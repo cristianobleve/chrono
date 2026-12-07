@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { apiFetch } from "@/lib/cloudConfig";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -123,7 +124,7 @@ export default function ResetPasswordPage() {
     setMessage("");
 
     try {
-      const res = await fetch("/api/auth/reset-password", {
+      const res = await apiFetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim() }),

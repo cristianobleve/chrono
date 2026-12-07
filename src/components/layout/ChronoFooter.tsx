@@ -9,17 +9,17 @@ export const ChronoFooter: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <footer className="w-full bg-[#09090b] border-t border-white/5 py-3.5 px-4 sm:px-6 md:px-10 select-none shrink-0 text-xs text-zinc-500 mt-auto">
-      <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2.5">
+    <footer className="w-full bg-[#09090b] border-t border-white/[0.07] py-4 px-4 sm:px-6 md:px-10 select-none shrink-0 text-xs text-zinc-500 mt-auto">
+      <div className="w-full max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5">
         <Link
           href="/settings/database"
-          className="flex items-center gap-2 hover:text-white transition-colors group"
+          className="inline-flex items-center gap-2 squircle-badge px-2.5 py-1 bg-[#121216] border border-white/[0.07] hover:border-white/[0.16] hover:text-white transition-colors group"
         >
-          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span className="font-medium text-zinc-400 group-hover:text-white text-xs">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+          <span className="font-medium text-zinc-300 group-hover:text-white text-[11px]">
             {t.nav.allSystemsOperational}
           </span>
-          <ArrowRight size={12} className="text-zinc-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+          <ArrowRight size={12} className="text-zinc-500 group-hover:text-white transition-colors" />
         </Link>
 
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px] text-zinc-500">

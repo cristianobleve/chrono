@@ -2,6 +2,8 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
+import { isDesktopApp } from "@/lib/desktop";
+import { getCloudConfig } from "@/lib/cloudConfig";
 import {
   ChevronDown,
   UserPlus,
@@ -55,6 +57,10 @@ export const AccountSwitcherMenu: React.FC = () => {
 
   const handleLogout = async () => {
     setIsOpen(false);
+    if (isDesktopApp()) {
+      await useLinearStore.getState().disconnectCloudAccount();
+      return;
+    }
     try {
       await supabase.auth.signOut();
     } catch (err) {
@@ -193,14 +199,25 @@ export const AccountSwitcherMenu: React.FC = () => {
               <span>Impostazioni Profilo</span>
             </Link>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 text-xs transition-colors cursor-pointer group"
-            >
-              <LogOut className="w-3.5 h-3.5 text-rose-400" />
-              <span>Esci dall'account</span>
-            </button>
+            {isDesktopApp() && getCloudConfig().mode === "local" ? (
+              <Link
+                href="/settings/database"
+                onClick={() => setIsOpen(false)}
+                className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-300 hover:text-white hover:bg-white/[0.06] text-xs transition-colors cursor-pointer group"
+              >
+                <LogOut className="w-3.5 h-3.5 text-zinc-400 group-hover:text-white transition-colors" />
+                <span>Collega account Chrono</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 text-xs transition-colors cursor-pointer group"
+              >
+                <LogOut className="w-3.5 h-3.5 text-rose-400" />
+                <span>{isDesktopApp() ? "Passa in modalita locale" : "Esci dall'account"}</span>
+              </button>
+            )}
           </div>
         </div>
       )}

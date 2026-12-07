@@ -316,17 +316,17 @@ export const ProjectsListView: React.FC = () => {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t.common.search}
-                    className="pl-8 pr-3 py-2 rounded-[8px] bg-zinc-900/90 border border-white/10 text-white text-xs placeholder:text-zinc-500 focus:outline-none focus:border-white/30 transition-all w-full sm:w-56"
+                    className="pl-8 pr-3 py-2 squircle-control bg-[#131317] border border-white/[0.08] text-white text-xs placeholder:text-zinc-500 focus:outline-none focus:border-white/25 transition-colors w-full sm:w-56"
                   />
                 </div>
 
                 {/* View Mode Toggle (Grid vs List) */}
-                <div className="flex items-center p-0.5 rounded-[8px] bg-zinc-900 border border-white/10">
+                <div className="flex items-center p-1 squircle-tray gap-0.5">
                   <button
                     onClick={() => setViewMode("grid")}
                     className={cn(
-                      "p-1.5 rounded-[6px] text-xs transition-colors cursor-pointer",
-                      viewMode === "grid" ? "bg-zinc-800 text-white shadow-sm" : "text-zinc-500 hover:text-zinc-300"
+                      "p-1.5 squircle-control text-xs transition-colors cursor-pointer",
+                      viewMode === "grid" ? "bg-white text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
                     )}
                     title="Grid"
                   >
@@ -335,8 +335,8 @@ export const ProjectsListView: React.FC = () => {
                   <button
                     onClick={() => setViewMode("list")}
                     className={cn(
-                      "p-1.5 rounded-[6px] text-xs transition-colors cursor-pointer",
-                      viewMode === "list" ? "bg-zinc-800 text-white shadow-sm" : "text-zinc-500 hover:text-zinc-300"
+                      "p-1.5 squircle-control text-xs transition-colors cursor-pointer",
+                      viewMode === "list" ? "bg-white text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
                     )}
                     title="List"
                   >
@@ -347,7 +347,7 @@ export const ProjectsListView: React.FC = () => {
                 {/* Primary CTA */}
                 <button
                   onClick={() => setActiveModal("new_project")}
-                  className="px-3.5 py-1.5 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  className="px-3.5 py-2 squircle-control bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <Add className="w-3.5 h-3.5" />
                   <span>{t.projects.newProject}</span>
@@ -401,8 +401,8 @@ export const ProjectsListView: React.FC = () => {
                 </button>
               </div>
 
-              {/* Status Filters: EQUAL AND FIXED WIDTH TABS (Never resize or shift) */}
-              <div className="grid grid-cols-4 w-full sm:w-80 h-8 p-0.5 rounded-[8px] bg-zinc-900/90 border border-white/10 shrink-0 self-start sm:self-auto">
+              {/* Status Filters: Tactile Squircle Tray */}
+              <div className="grid grid-cols-4 w-full sm:w-80 h-9 p-1 squircle-tray shrink-0 self-start sm:self-auto gap-0.5">
                 {[
                   { key: "all", label: t.projects.all },
                   { key: "Planned", label: t.projects.planned },
@@ -413,9 +413,9 @@ export const ProjectsListView: React.FC = () => {
                     key={st.key}
                     onClick={() => setFilterStatus(st.key)}
                     className={cn(
-                      "w-full h-full flex items-center justify-center text-center rounded-[6px] text-xs font-medium transition-all cursor-pointer truncate",
+                      "w-full h-full flex items-center justify-center text-center squircle-control text-xs font-medium transition-colors cursor-pointer truncate",
                       filterStatus.toLowerCase() === st.key.toLowerCase()
-                        ? "bg-zinc-800 text-white shadow-sm border border-white/10"
+                        ? "bg-white text-zinc-950"
                         : "text-zinc-400 hover:text-white"
                     )}
                   >
@@ -515,9 +515,9 @@ export const ProjectsListView: React.FC = () => {
 
                 return (
                   <Link key={proj.id} href={`/project/${proj.slug}`} className="block">
-                    <div className="group rounded-[12px] bg-[#0c0d0e] border border-white/5 hover:border-white/15 transition-shadow duration-200 overflow-hidden flex flex-col hover:shadow-2xl relative cursor-pointer h-full">
-                      {/* 1. Cover Header with Smooth Ambient Dissolve */}
-                      <div className="h-36 w-full relative overflow-hidden bg-[#0c0d0e] shrink-0">
+                    <div className="group squircle-card overflow-hidden flex flex-col relative cursor-pointer h-full">
+                      {/* 1. Cover Header */}
+                      <div className="h-36 w-full relative overflow-hidden bg-[#101013] shrink-0">
                         {proj.coverUrl ? (
                           <img
                             src={proj.coverUrl}
@@ -549,7 +549,7 @@ export const ProjectsListView: React.FC = () => {
                               e.stopPropagation();
                               deleteProject(proj.id);
                             }}
-                            className="p-1.5 rounded-[6px] bg-black/60 backdrop-blur-md border border-white/10 text-zinc-400 hover:text-red-400 hover:bg-red-950/60 opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
+                            className="p-1.5 squircle-badge bg-[#121216] border border-white/15 text-zinc-400 hover:text-red-400 hover:bg-[#1e1113] opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                             title={t.projectsList.moveToTrash}
                           >
                             <Trash2 className="w-3.5 h-3.5" />

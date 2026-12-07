@@ -4,6 +4,12 @@ import React, { useEffect, useState, useRef } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { supabaseSync } from "@/lib/supabaseSync";
 import { supabase } from "@/lib/supabase";
+import { isDesktopApp } from "@/lib/desktop";
+import {
+  getCloudConfig,
+  isSupabaseConfigured,
+  subscribeCloudConfig,
+} from "@/lib/cloudConfig";
 import { describeCron } from "@/lib/cronUtils";
 
 export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
@@ -26,8 +32,15 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
       }
     });
 
-    // 1. Intercept hash-based or query-based auth tokens (e.g. #access_token=...&type=recovery on root URL)
+    // 1. Hydrate desktop SQLite store first, then run cloud auth/sync when connected
     void (async () => {
+      await useLinearStore.getState().bootstrapDesktopStorage();
+      const cfg = getCloudConfig();
+      if ((isDesktopApp() && cfg.mode === "local") || !isSupabaseConfigured()) {
+        useLinearStore.setState({ supabaseStatus: "local", isWorkspaceLoading: false });
+        return;
+      }
+
       if (typeof window !== "undefined") {
         const hash = window.location.hash;
         if (hash && hash.includes("access_token=")) {
@@ -153,9 +166,24 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
       await pullFromSupabase();
     })();
 
-    // 3. Setup Postgres Realtime Channel
-    console.log("[Supabase Realtime] Connecting to live postgres channel...");
-    const unsubscribe = supabaseSync.subscribeToRealtime(
+    // 3. Setup Postgres Realtime Channel only when Cloud Mode is active
+    let realtimeUnsubscribe: (() => void) | null = null;
+    let realtimePullTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRealtimePull = () => {
+      if (realtimePullTimer) clearTimeout(realtimePullTimer);
+      realtimePullTimer = setTimeout(() => {
+        realtimePullTimer = null;
+        void pullFromSupabase();
+      }, 1500);
+    };
+
+    const attachRealtime = () => {
+      if (realtimeUnsubscribe) return;
+      const cfg = getCloudConfig();
+      if ((isDesktopApp() && cfg.mode === "local") || !isSupabaseConfigured()) {
+        return;
+      }
+      realtimeUnsubscribe = supabaseSync.subscribeToRealtime(
       // On Project Change
       (eventType, row) => {
         if (!row) return;
@@ -319,7 +347,7 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
 
         if (eventType === "INSERT") {
           // Never blindly add workspaces. Refresh from server to verify explicit membership!
-          void pullFromSupabase();
+          scheduleRealtimePull();
         } else if (eventType === "UPDATE") {
           if (!store.workspaces.some((w) => w.id === row.id)) return;
           useLinearStore.setState({
@@ -346,7 +374,7 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
             workspaces: remaining,
           });
           if (store.currentWorkspaceId === row.id) {
-            void pullFromSupabase();
+            scheduleRealtimePull();
           }
         }
       },
@@ -356,7 +384,7 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
         if (!row) return;
         console.log("[Supabase Realtime] Evento invito ricevuto:", eventType, row);
         window.dispatchEvent(new CustomEvent("chrono:invitations-changed", { detail: { eventType, row } }));
-        void pullFromSupabase();
+        scheduleRealtimePull();
 
         const currentUserEmail = useLinearStore.getState().currentUser.email?.toLowerCase();
         if (eventType === "INSERT" && row.email && currentUserEmail === row.email.toLowerCase()) {
@@ -373,7 +401,7 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
         if (!row) return;
         console.log("[Supabase Realtime] Evento membro ricevuto:", eventType, row);
         window.dispatchEvent(new CustomEvent("chrono:members-changed", { detail: { eventType, row } }));
-        void pullFromSupabase();
+        scheduleRealtimePull();
       },
 
       // On Workspace Notification Change (Realtime stream)
@@ -390,10 +418,34 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
     );
 
     setIsSubscribed(true);
+    };
+
+    attachRealtime();
+
+    const unsubscribeCloudCfg = subscribeCloudConfig((nextCfg) => {
+      if (nextCfg.mode === "local") {
+        if (realtimeUnsubscribe) {
+          realtimeUnsubscribe();
+          realtimeUnsubscribe = null;
+        }
+        setIsSubscribed(false);
+        useLinearStore.setState({ supabaseStatus: "local" });
+      } else if (nextCfg.mode === "cloud" && isSupabaseConfigured()) {
+        attachRealtime();
+        void pullFromSupabase();
+      }
+    });
 
     return () => {
       authSubscription.unsubscribe();
-      unsubscribe();
+      unsubscribeCloudCfg();
+      if (realtimePullTimer) {
+        clearTimeout(realtimePullTimer);
+      }
+      if (realtimeUnsubscribe) {
+        realtimeUnsubscribe();
+        realtimeUnsubscribe = null;
+      }
     };
   }, [pullFromSupabase, addToast]);
 

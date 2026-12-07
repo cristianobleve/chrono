@@ -2,6 +2,8 @@
 
 import React from "react";
 import { useLinearStore } from "@/store/useLinearStore";
+import { isDesktopApp } from "@/lib/desktop";
+import { getCloudConfig, getEffectiveSupabaseCredentials } from "@/lib/cloudConfig";
 import { ShieldCheck, Clock, Key, Database, Sparkles, CheckCircle2, Globe, Server, LogOut, Upload, Trash2, Image as ImageIcon } from "lucide-react";
 import { InternalIdBadge } from "@/components/ui/InternalIdBadge";
 import { UserAvatar } from "@/components/ui/UserAvatar";
@@ -328,13 +330,34 @@ export default function SettingsGeneralPage() {
           <div className="rounded-[16px] bg-zinc-900/60 border border-white/5 p-5 flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5 text-xs font-bold text-white">
-                <Database className="w-4 h-4 text-emerald-400" />
-                <span>Supabase PostgreSQL</span>
+                <Database className="w-4 h-4 text-zinc-200" />
+                <span>
+                  {isDesktopApp() && getCloudConfig().mode === "local"
+                    ? "Archivio Locale (SQLite)"
+                    : "Supabase PostgreSQL"}
+                </span>
               </div>
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <span className="w-2 h-2 rounded-full bg-zinc-200" />
             </div>
             <span className="text-xs text-zinc-400 font-mono truncate">
-              bicoxqwmpznpjjgwmrgw.supabase.co
+              {(() => {
+                const cfg = getCloudConfig();
+                if (isDesktopApp() && cfg.mode === "local") {
+                  return "sqlite:chrono.db";
+                }
+                if (cfg.serverUrl) {
+                  return cfg.serverUrl;
+                }
+                const creds = getEffectiveSupabaseCredentials();
+                if (creds?.url) {
+                  try {
+                    return new URL(creds.url).host;
+                  } catch {
+                    return creds.url;
+                  }
+                }
+                return "Non configurato";
+              })()}
             </span>
           </div>
 
@@ -369,6 +392,10 @@ export default function SettingsGeneralPage() {
           <button
             type="button"
             onClick={async () => {
+              if (isDesktopApp()) {
+                await useLinearStore.getState().disconnectCloudAccount();
+                return;
+              }
               try {
                 const { supabase } = await import("@/lib/supabase");
                 await supabase.auth.signOut();

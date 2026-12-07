@@ -7,6 +7,8 @@
  *   with zero egress fees and high-speed global CDN delivery.
  */
 
+import { apiFetch, hasRemoteApiBackend } from "./cloudConfig";
+
 export interface UploadResult {
   url: string;
   filename: string;
@@ -199,16 +201,38 @@ export async function removeLocalCover(accountId: string): Promise<void> {
 }
 
 export async function uploadMediaFile(file: File): Promise<UploadResult> {
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error("Il file supera il limite di 10 MB");
+  }
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Sono supportati solo file immagine");
+  }
+
+  if (!hasRemoteApiBackend()) {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Impossibile leggere il file immagine"));
+      reader.readAsDataURL(file);
+    });
+    return {
+      url: dataUrl,
+      filename: file.name,
+      size: file.size,
+      mimeType: file.type,
+    };
+  }
+
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch("/api/upload", {
+  const response = await apiFetch("/api/upload", {
     method: "POST",
     body: formData,
   });
 
   if (!response.ok) {
-    const errorData = await response.json();
+    const errorData = await response.json().catch(() => ({}));
     throw new Error(errorData.error || "Failed to upload media file");
   }
 

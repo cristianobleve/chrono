@@ -30,23 +30,7 @@ export async function POST(req: NextRequest) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    // If Cloudflare R2 / S3 environment variables are provided:
-    const R2_BUCKET = process.env.R2_BUCKET_NAME;
-    const R2_PUBLIC_URL = process.env.R2_PUBLIC_DOMAIN;
-
-    if (R2_BUCKET && R2_PUBLIC_URL) {
-      // Direct integration with AWS SDK / R2 S3Client
-      // e.g. await s3.send(new PutObjectCommand({ ... }))
-      const publicUrl = `${R2_PUBLIC_URL}/${filename}`;
-      return NextResponse.json({
-        url: publicUrl,
-        filename,
-        size: file.size,
-        mimeType: file.type,
-      });
-    }
-
-    // Fallback: Generate a data URI only when object storage is unavailable.
+    // Return data URI until an S3/R2 object storage client is configured
     const base64Data = buffer.toString("base64");
     const dataUrl = `data:${file.type};base64,${base64Data}`;
 

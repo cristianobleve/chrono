@@ -24,6 +24,7 @@ import {
 import { InternalIdBadge } from "@/components/ui/InternalIdBadge";
 import { LinearSelect } from "@/components/ui/LinearSelect";
 import { supabase } from "@/lib/supabase";
+import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { cn } from "@/lib/utils";
 
 type WorkspaceInvitation = {
@@ -89,8 +90,14 @@ export default function SettingsMembersPage() {
       return;
     }
 
+    if (!hasRemoteApiBackend()) {
+      setLoading(false);
+      setCanManage(false);
+      return;
+    }
+
     try {
-      const response = await fetch(`/api/workspace/invites?workspace_id=${encodeURIComponent(workspace.id)}`, {
+      const response = await apiFetch(`/api/workspace/invites?workspace_id=${encodeURIComponent(workspace.id)}`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
 
@@ -173,7 +180,7 @@ export default function SettingsMembersPage() {
 
     setIsSendingInvite(true);
     try {
-      const response = await fetch("/api/workspace/invites", {
+      const response = await apiFetch("/api/workspace/invites", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ workspace_id: workspace.id, email: inviteEmail.trim(), role: inviteRole }),
@@ -199,7 +206,7 @@ export default function SettingsMembersPage() {
   const revokeInvitation = async (id: string) => {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) return;
-    const response = await fetch("/api/workspace/invites", {
+    const response = await apiFetch("/api/workspace/invites", {
       method: "DELETE",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
       body: JSON.stringify({ id, workspace_id: workspace.id }),
@@ -216,7 +223,7 @@ export default function SettingsMembersPage() {
   const updateMemberRole = async (memberId: string, role: WorkspaceMember["role"]) => {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) return;
-    const response = await fetch("/api/workspace/invites", {
+    const response = await apiFetch("/api/workspace/invites", {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
       body: JSON.stringify({ action: "update_member", workspace_id: workspace.id, member_id: memberId, role }),
@@ -245,7 +252,7 @@ export default function SettingsMembersPage() {
 
     setIsRemoving(true);
     try {
-      const response = await fetch("/api/workspace/invites", {
+      const response = await apiFetch("/api/workspace/invites", {
         method: "DELETE",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ member_id: memberToRemove.id, workspace_id: workspace.id }),

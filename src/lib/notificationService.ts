@@ -3,6 +3,11 @@
  * Supports native Desktop OS push notifications, in-app notification center, and Web Audio chimes.
  */
 
+import {
+  isDesktopApp,
+  sendDesktopNotification as sendTauriNotification,
+} from "./desktop";
+
 export type NotificationPermissionState = "granted" | "denied" | "default" | "unsupported";
 
 export function getNotificationPermissionStatus(): NotificationPermissionState {
@@ -35,6 +40,11 @@ export function sendDesktopNotification(
     onClick?: () => void;
   }
 ): boolean {
+  if (isDesktopApp()) {
+    void sendTauriNotification(title, options?.body || "Notifica da Chrono Platform");
+    return true;
+  }
+
   if (typeof window === "undefined" || !("Notification" in window)) {
     return false;
   }

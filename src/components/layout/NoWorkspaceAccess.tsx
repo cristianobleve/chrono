@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { LogOut, Check, Mail, Loader2, RefreshCw } from "lucide-react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { supabase } from "@/lib/supabase";
+import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { CreateWorkspacePage } from "@/components/workspaces/CreateWorkspacePage";
 
 type PendingInvite = {
@@ -51,7 +52,11 @@ export const NoWorkspaceAccess: React.FC = () => {
         return;
       }
 
-      const res = await fetch("/api/notifications", {
+      if (!hasRemoteApiBackend()) {
+        setIsChecked(true);
+        return;
+      }
+      const res = await apiFetch("/api/notifications", {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (!res.ok) {
@@ -132,7 +137,7 @@ export const NoWorkspaceAccess: React.FC = () => {
       } = await supabase.auth.getSession();
       if (!session?.access_token) return;
 
-      const res = await fetch("/api/workspace/invites", {
+      const res = await apiFetch("/api/workspace/invites", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",

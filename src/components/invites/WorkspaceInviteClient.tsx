@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, UserCheck, LogOut, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { apiFetch } from "@/lib/cloudConfig";
 
 type InvitePreview = {
   valid: boolean;
@@ -56,7 +57,7 @@ export function WorkspaceInviteClient({ token }: WorkspaceInviteClientProps) {
           setCurrentUserEmail(session?.user?.email?.toLowerCase() || null);
         }
 
-        const res = await fetch(`/api/workspace/invites?preview_token=${encodeURIComponent(token)}`);
+        const res = await apiFetch(`/api/workspace/invites?preview_token=${encodeURIComponent(token)}`);
         const json = await res.json();
 
         if (!res.ok) {
@@ -100,7 +101,7 @@ export function WorkspaceInviteClient({ token }: WorkspaceInviteClientProps) {
         return;
       }
 
-      const response = await fetch("/api/workspace/invites", {
+      const response = await apiFetch("/api/workspace/invites", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -137,7 +138,7 @@ export function WorkspaceInviteClient({ token }: WorkspaceInviteClientProps) {
         return;
       }
 
-      const response = await fetch("/api/workspace/invites", {
+      const response = await apiFetch("/api/workspace/invites", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",

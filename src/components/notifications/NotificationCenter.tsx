@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, Check, Inbox, Loader, ChevronRight } from "reicon-react";
 import { supabase } from "@/lib/supabase";
+import { apiFetch, getCloudConfig, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { useLinearStore } from "@/store/useLinearStore";
 import { useTranslation } from "@/i18n";
 import type { TranslationDictionary } from "@/i18n";
@@ -66,9 +67,14 @@ export function NotificationCenter() {
 
   const load = async () => {
     try {
+      if (getCloudConfig().mode === "local" || !hasRemoteApiBackend()) {
+        setItems([]);
+        setUnread(0);
+        return;
+      }
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) return;
-      const response = await fetch("/api/notifications", {
+      const response = await apiFetch("/api/notifications", {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (!response.ok) return;
@@ -89,7 +95,11 @@ export function NotificationCenter() {
 
     window.addEventListener("chrono:notifications-changed", handleRealtime);
     window.addEventListener("chrono:invitations-changed", handleRealtime);
-    const timer = window.setInterval(() => void load(), 15000);
+    const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        void load();
+      }
+    }, 60000);
 
     return () => {
       window.removeEventListener("chrono:notifications-changed", handleRealtime);
@@ -109,9 +119,10 @@ export function NotificationCenter() {
   }, []);
 
   const markAllRead = async () => {
+    if (getCloudConfig().mode === "local" || !hasRemoteApiBackend()) return;
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) return;
-    await fetch("/api/notifications", {
+    await apiFetch("/api/notifications", {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
       body: JSON.stringify({ all: true }),
@@ -138,7 +149,7 @@ export function NotificationCenter() {
         if (hrefToken) payload.token = hrefToken;
       }
 
-      const res = await fetch("/api/workspace/invites", {
+      const res = await apiFetch("/api/workspace/invites", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",

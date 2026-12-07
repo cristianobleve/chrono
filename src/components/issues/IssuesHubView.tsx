@@ -134,7 +134,7 @@ export const IssuesHubView: React.FC = () => {
         <div className="flex w-full sm:w-auto items-center gap-2">
           <button
             onClick={() => setActiveModal("new_issue")}
-            className="flex w-full sm:w-auto items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-zinc-200 text-zinc-950 rounded-[10px] text-xs font-semibold shadow-sm transition-all cursor-pointer"
+            className="flex w-full sm:w-auto items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-zinc-200 text-zinc-950 squircle-control text-xs font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             <span>{t.issues.newIssue}</span>
@@ -154,15 +154,14 @@ export const IssuesHubView: React.FC = () => {
               const groupIssues = filteredIssues.filter((i) => i.status === st.key);
 
               return (
-                <div key={st.key} className="rounded-[16px] bg-zinc-900/60 border border-white/5 flex flex-col overflow-hidden shadow-lg">
+                <div key={st.key} className="squircle-card flex flex-col overflow-hidden">
                   {/* Group Header */}
-                  <div className="h-11 px-5 bg-zinc-900/80 border-b border-white/5 flex items-center justify-between text-xs text-zinc-400">
+                  <div className="h-11 px-5 bg-[#141418] border-b border-white/[0.07] flex items-center justify-between text-xs text-zinc-400">
                     <div className="flex items-center gap-2.5">
                       <StatusIcon status={st.key} />
-                      <span className="font-bold text-white text-xs">{st.label}</span>
+                      <span className="font-semibold text-white text-xs">{st.label}</span>
                       <span
-                        className="text-[10px] font-mono text-zinc-400 px-2 py-0.5 rounded bg-zinc-800"
-                        style={{ fontFamily: "'DM Mono', monospace" }}
+                        className="text-[10px] font-mono text-zinc-300 px-2 py-0.5 squircle-badge bg-[#1c1c22] border border-white/[0.08]"
                       >
                         {groupIssues.length}
                       </span>
@@ -170,7 +169,7 @@ export const IssuesHubView: React.FC = () => {
 
                     <button
                       onClick={() => setActiveModal("new_issue")}
-                      className="p-1 hover:text-white rounded text-zinc-500 transition-colors cursor-pointer"
+                      className="p-1.5 squircle-badge hover:bg-white/[0.06] hover:text-white text-zinc-400 transition-colors cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -178,11 +177,11 @@ export const IssuesHubView: React.FC = () => {
 
                   {/* Group Rows */}
                   {groupIssues.length === 0 ? (
-                    <div className="px-6 py-4 text-xs text-zinc-500 italic">
+                    <div className="px-6 py-4 text-xs text-zinc-500">
                       Nessuna issue in stato {st.label}
                     </div>
                   ) : (
-                    <div className="divide-y divide-white/5">
+                    <div className="divide-y divide-white/[0.06]">
                       {groupIssues.map((issue) => {
                         const proj = projects.find((p) => p.id === issue.projectId);
 
@@ -190,7 +189,7 @@ export const IssuesHubView: React.FC = () => {
                           <div
                             key={issue.id}
                             onClick={() => setSelectedIssueId(issue.id)}
-                            className="h-12 min-w-0 px-4 sm:px-5 flex items-center justify-between hover:bg-zinc-800/40 transition-colors text-xs group cursor-pointer"
+                            className="h-12 min-w-0 px-4 sm:px-5 flex items-center justify-between hover:bg-white/[0.03] transition-colors text-xs group cursor-pointer"
                           >
                             <div className="flex items-center gap-3.5 min-w-0 flex-1 overflow-hidden">
                               {/* Priority */}

@@ -283,6 +283,58 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: true });
       }
 
+      // 6b. ISSUE LISTS
+      case "upsert_issue_list": {
+        const listRow = {
+          id: payload.id,
+          workspace_id: payload.workspace_id || workspaceId,
+          name: payload.name,
+          color: payload.color || "#5e6ad2",
+          icon: payload.icon || null,
+          filters: payload.filters || {},
+          sort_by: payload.sort_by || "createdAt",
+          sort_dir: payload.sort_dir || "desc",
+          updated_at: new Date().toISOString(),
+        };
+        const { error } = await supabaseServer.from("issue_lists").upsert(listRow);
+        if (error) {
+          console.error("[API Sync] upsert_issue_list error:", error);
+          return NextResponse.json({ error: error.message }, { status: 500 });
+        }
+        return NextResponse.json({ success: true });
+      }
+
+      case "delete_issue_list": {
+        const { error } = await supabaseServer
+          .from("issue_lists")
+          .delete()
+          .eq("id", payload.id);
+        if (error) {
+          console.error("[API Sync] delete_issue_list error:", error);
+          return NextResponse.json({ error: error.message }, { status: 500 });
+        }
+        return NextResponse.json({ success: true });
+      }
+
+      // 6c. POMODORO SESSIONS
+      case "upsert_pomodoro": {
+        const pomoRow = {
+          id: payload.id,
+          workspace_id: payload.workspace_id || workspaceId,
+          account_id: payload.account_id || auth.accountId,
+          issue_id: payload.issue_id || null,
+          duration: payload.duration || 1500,
+          type: payload.type || "focus",
+          completed_at: payload.completed_at || new Date().toISOString(),
+        };
+        const { error } = await supabaseServer.from("pomodoro_sessions").upsert(pomoRow);
+        if (error) {
+          console.error("[API Sync] upsert_pomodoro error:", error);
+          return NextResponse.json({ error: error.message }, { status: 500 });
+        }
+        return NextResponse.json({ success: true });
+      }
+
       // 7. WORKSPACES
       case "upsert_workspace": {
         const wsRow = {
@@ -428,17 +480,24 @@ export async function POST(req: Request) {
 
       // 9. BULK SYNC (Push All)
       case "bulk_sync": {
-        const { workspaces, projects, milestones, issues, habits, tags, folders } = payload;
+        const { workspaces, projects, milestones, issues, habits, tags, folders, issueLists, pomodoroSessions } = payload;
         const results: Record<string, any> = {};
 
         // Order matters for FK constraints:
-        // workspaces -> projects -> milestones -> issues -> rest
+        // workspaces -> folders -> projects -> milestones -> issues -> rest
 
         if (workspaces && workspaces.length > 0) {
           const { error: wsErr } = await supabaseServer
             .from("workspaces")
             .upsert(workspaces);
           results.workspaces = wsErr ? wsErr.message : "ok";
+        }
+
+        if (folders && folders.length > 0) {
+          const { error: fdErr } = await supabaseServer
+            .from("project_folders")
+            .upsert(folders);
+          results.folders = fdErr ? fdErr.message : "ok";
         }
 
         if (projects && projects.length > 0) {
@@ -494,11 +553,22 @@ export async function POST(req: Request) {
           results.tags = tgErr ? tgErr.message : "ok";
         }
 
-        if (folders && folders.length > 0) {
-          const { error: fdErr } = await supabaseServer
-            .from("project_folders")
-            .upsert(folders);
-          results.folders = fdErr ? fdErr.message : "ok";
+        if (issueLists && issueLists.length > 0) {
+          const { error: ilErr } = await supabaseServer
+            .from("issue_lists")
+            .upsert(issueLists);
+          results.issueLists = ilErr ? ilErr.message : "ok";
+        }
+
+        if (pomodoroSessions && pomodoroSessions.length > 0) {
+          const safePomos = pomodoroSessions.map((s: any) => ({
+            ...s,
+            account_id: s.account_id || auth.accountId,
+          }));
+          const { error: pmErr } = await supabaseServer
+            .from("pomodoro_sessions")
+            .upsert(safePomos);
+          results.pomodoroSessions = pmErr ? pmErr.message : "ok";
         }
 
         return NextResponse.json({ success: true, results });
@@ -608,6 +678,8 @@ export async function POST(req: Request) {
             habits: [],
             tags: [],
             folders: [],
+            issueLists: [],
+            pomodoroSessions: [],
             accounts: [],
             projectLinks: [],
           });
@@ -620,10 +692,11 @@ export async function POST(req: Request) {
         const [
           { data: workspaces },
           { data: projects },
-          { data: issues },
           { data: habits },
           { data: tags },
           { data: folders },
+          { data: issueLists },
+          { data: pomodoroSessions },
         ] = await Promise.all([
           supabaseServer
             .from("workspaces")
@@ -632,15 +705,9 @@ export async function POST(req: Request) {
             .order("created_at", { ascending: true }),
           supabaseServer
             .from("projects")
-            .select("id, identifier, internal_id, workspace_id, team_id, name, slug, summary, description, status, priority, lead_id, start_date, target_date, icon, icon_bg, icon_color, icon_symbol, icon_shape, cover_url, cover_gradient, parent_project_id, created_at, updated_at")
+            .select("id, identifier, internal_id, workspace_id, team_id, folder_id, name, slug, summary, description, status, priority, lead_id, start_date, target_date, icon, icon_bg, icon_color, icon_symbol, icon_custom_emoji, icon_shape, cover_url, cover_gradient, parent_project_id, related_project_ids, category, created_at, updated_at")
             .in("workspace_id", effectiveWsIds)
             .order("created_at", { ascending: false }),
-          supabaseServer
-            .from("issues")
-            .select("id, identifier, internal_id, workspace_id, team_id, project_id, assignee_id, creator_id, title, description, status, priority, due_date, due_time, reminder_date, reminder_time, recurrence, recurrence_days, eisenhower_quadrant, labels, tags, estimate, sort_order, completed_at, created_at, updated_at")
-            .in("workspace_id", effectiveWsIds)
-            .order("created_at", { ascending: false })
-            .limit(500),
           supabaseServer
             .from("habits")
             .select("id, workspace_id, account_id, title, category, icon, color, frequency, target_days, completed_dates, streak, created_at")
@@ -656,7 +723,35 @@ export async function POST(req: Request) {
             .select("id, workspace_id, name, icon, color, created_at")
             .in("workspace_id", effectiveWsIds)
             .order("created_at", { ascending: true }),
+          supabaseServer
+            .from("issue_lists")
+            .select("id, workspace_id, name, color, icon, filters, sort_by, sort_dir, created_at, updated_at")
+            .in("workspace_id", effectiveWsIds)
+            .order("created_at", { ascending: true }),
+          supabaseServer
+            .from("pomodoro_sessions")
+            .select("id, workspace_id, account_id, issue_id, duration, type, completed_at")
+            .in("workspace_id", effectiveWsIds)
+            .order("completed_at", { ascending: false })
+            .limit(200),
         ]);
+
+        // Paginate issues in 1000-row batches so workspaces with >500 issues never truncate silently
+        const issues: any[] = [];
+        const PAGE_SIZE = 1000;
+        for (let page = 0; page < 10; page++) {
+          const from = page * PAGE_SIZE;
+          const to = from + PAGE_SIZE - 1;
+          const { data: issueBatch, error: issueErr } = await supabaseServer
+            .from("issues")
+            .select("id, identifier, internal_id, workspace_id, team_id, project_id, milestone_id, parent_issue_id, assignee_id, creator_id, title, description, status, priority, due_date, due_time, reminder_date, reminder_time, recurrence, recurrence_days, recurrence_interval, eisenhower_quadrant, labels, tags, estimate, sort_order, completed_at, created_at, updated_at")
+            .in("workspace_id", effectiveWsIds)
+            .order("created_at", { ascending: false })
+            .range(from, to);
+          if (issueErr || !issueBatch || issueBatch.length === 0) break;
+          issues.push(...issueBatch);
+          if (issueBatch.length < PAGE_SIZE) break;
+        }
 
         const projectIds = (projects || []).map((project) => project.id);
         const [{ data: milestones }, { data: projectLinks }, { data: memberAccounts }] = await Promise.all([
@@ -688,6 +783,8 @@ export async function POST(req: Request) {
           habits: habits || [],
           tags: tags || [],
           folders: folders || [],
+          issueLists: issueLists || [],
+          pomodoroSessions: pomodoroSessions || [],
           accounts: accounts || [],
           projectLinks: projectLinks || [],
         });
@@ -777,6 +874,8 @@ async function resolveWorkspaceId(action: string, payload: any): Promise<string 
   if (["upsert_habit", "delete_habit"].includes(action)) return lookupWorkspaceId("habits", id);
   if (["upsert_tag", "delete_tag"].includes(action)) return lookupWorkspaceId("tags", id);
   if (["upsert_folder", "delete_folder"].includes(action)) return lookupWorkspaceId("project_folders", id);
+  if (["upsert_issue_list", "delete_issue_list"].includes(action)) return lookupWorkspaceId("issue_lists", id);
+  if (action === "upsert_pomodoro") return lookupWorkspaceId("pomodoro_sessions", id);
 
   if (["upsert_milestone", "delete_milestone"].includes(action)) {
     if (action === "upsert_milestone" && payload?.project_id) {
@@ -802,7 +901,7 @@ async function resolveWorkspaceId(action: string, payload: any): Promise<string 
 
   if (action === "bulk_sync") {
     const workspaceIds = new Set<string>();
-    for (const collection of [payload?.projects, payload?.issues, payload?.habits, payload?.tags, payload?.folders]) {
+    for (const collection of [payload?.projects, payload?.issues, payload?.habits, payload?.tags, payload?.folders, payload?.issueLists, payload?.pomodoroSessions]) {
       for (const row of collection || []) {
         if (row.workspace_id) workspaceIds.add(row.workspace_id);
       }

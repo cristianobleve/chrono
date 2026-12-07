@@ -21,7 +21,9 @@ import { Silk } from "@/components/ui/react-bits/Silk";
 // import { AsciiWaveBackground } from "@/components/ui/react-bits/AsciiWaveBackground";
 // import { AsciiVideoPlayer } from "@/components/ui/react-bits/AsciiVideoPlayer";
 import { isPasskeySupported } from "@/lib/passkeyAuth";
-import { supabase } from "@/lib/supabase";
+import { refreshSupabaseClient, supabase } from "@/lib/supabase";
+import { isDesktopApp } from "@/lib/desktop";
+import { getCloudConfig, probeChronoServer, saveCloudConfig } from "@/lib/cloudConfig";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -37,9 +39,16 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [passkeyAvailable, setPasskeyAvailable] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+  const [serverUrl, setServerUrl] = useState("");
 
   useEffect(() => {
     setPasskeyAvailable(isPasskeySupported());
+    const desktop = isDesktopApp();
+    setIsDesktop(desktop);
+    if (desktop) {
+      setServerUrl(getCloudConfig().serverUrl || "");
+    }
   }, []);
 
   const handlePasswordLogin = async (e: React.FormEvent) => {
@@ -49,6 +58,20 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
+      if (isDesktop && serverUrl.trim()) {
+        const res = await probeChronoServer(serverUrl.trim());
+        if (!res.ok || !res.supabaseUrl || !res.supabaseAnonKey) {
+          throw new Error(res.error || "Server Chrono non raggiungibile.");
+        }
+        saveCloudConfig({
+          mode: "cloud",
+          serverUrl: res.serverUrl,
+          supabaseUrl: res.supabaseUrl,
+          supabaseAnonKey: res.supabaseAnonKey,
+        });
+        refreshSupabaseClient();
+      }
+
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
@@ -61,6 +84,11 @@ export default function LoginPage() {
         throw new Error("Sessione non disponibile. Riprova tra qualche secondo.");
       }
 
+      saveCloudConfig({
+        mode: "cloud",
+        linkedEmail: data.session.user?.email || email.trim(),
+      });
+
       addToast({
         title: "Accesso Effettuato",
         description: `Benvenuto su Chrono!`,
@@ -68,7 +96,12 @@ export default function LoginPage() {
       });
 
       const nextPath = new URLSearchParams(window.location.search).get("next");
-      const destination = nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/projects";
+      const destination =
+        nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
+          ? nextPath
+          : isDesktop
+            ? "/issues"
+            : "/projects";
       window.location.assign(destination);
     } catch (err: any) {
       addToast({
@@ -197,6 +230,18 @@ export default function LoginPage() {
 
           {/* Email & Password Form */}
           <form onSubmit={handlePasswordLogin} className="flex flex-col gap-3 text-xs">
+            {isDesktop && (
+              <div className="flex flex-col gap-1">
+                <input
+                  type="text"
+                  placeholder="URL istanza Chrono (opzionale)"
+                  value={serverUrl}
+                  onChange={(e) => setServerUrl(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-900/40 border border-white/10 focus:border-white/20 text-white text-xs placeholder:text-zinc-500 focus:outline-none transition-colors"
+                />
+              </div>
+            )}
+
             <div className="flex flex-col gap-1">
               <input
                 type="email"
@@ -259,6 +304,21 @@ export default function LoginPage() {
                 Sign up
               </Link>
             </div>
+
+            {isDesktop && (
+              <div className="text-[11px] text-zinc-400 pt-2 border-t border-white/5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveCloudConfig({ mode: "local" });
+                    router.replace("/issues");
+                  }}
+                  className="text-zinc-300 hover:text-white font-medium transition-colors underline underline-offset-2 cursor-pointer"
+                >
+                  Continua in modalita locale senza account
+                </button>
+              </div>
+            )}
 
             <div className="text-[11px] text-zinc-500 pt-2 border-t border-white/5">
               Forgot your password?{" "}

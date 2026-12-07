@@ -38,7 +38,9 @@ import { ChatMessage, PromptTemplate } from "@/types";
 import { parseBulkProjectsMarkdown } from "@/lib/markdownProjectParser";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { sendAgentChatRequest } from "@/lib/aiClient";
 import { useTranslation } from "@/i18n";
+import { apiFetch } from "@/lib/cloudConfig";
 
 export const LinearAgentView: React.FC = () => {
   const { t } = useTranslation();
@@ -152,27 +154,22 @@ export const LinearAgentView: React.FC = () => {
 
     try {
       const activeCustomConfig = preferences.agentConfigs?.[selectedModelId];
-      const res = await fetch("/api/agent/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: promptText.trim(),
-          history: messages.map((m) => ({ sender: m.sender, text: m.text })),
-          apiKey: activeCustomConfig?.apiKey || preferences.apiKeys?.[activeModelDef.providerKey] || preferences.geminiApiKey || "",
-          baseUrl: activeCustomConfig?.baseUrl || "",
-          systemPrompt: activeCustomConfig?.systemPrompt || "",
-          temperature: activeCustomConfig?.temperature || 0.7,
-          model: selectedModelId,
-          workspaceContext: {
-            team,
-            projects,
-            issues,
-            currentUser,
-          },
-        }),
+      const data = await sendAgentChatRequest({
+        prompt: promptText.trim(),
+        history: messages.map((m) => ({ sender: m.sender, text: m.text })),
+        apiKey: activeCustomConfig?.apiKey || preferences.apiKeys?.[activeModelDef.providerKey] || preferences.geminiApiKey || "",
+        baseUrl: activeCustomConfig?.baseUrl || "",
+        systemPrompt: activeCustomConfig?.systemPrompt || "",
+        temperature: activeCustomConfig?.temperature || 0.7,
+        model: selectedModelId,
+        workspaceContext: {
+          team,
+          projects,
+          issues,
+          currentUser,
+        },
       });
 
-      const data = await res.json();
       let actionResult = data.actionResult;
 
       if (

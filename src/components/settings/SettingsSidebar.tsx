@@ -47,7 +47,7 @@ export const SettingsSidebar: React.FC = () => {
     <div className="p-4 flex flex-col gap-5 w-full select-none text-xs">
       <Link
         href="/projects"
-        className="px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-colors flex items-center gap-2 text-xs font-medium cursor-pointer"
+        className="px-3 py-2 squircle-control bg-[#131317] border border-white/[0.07] text-zinc-300 hover:text-white hover:border-white/[0.16] transition-colors flex items-center gap-2 text-xs font-medium cursor-pointer"
       >
         <ArrowLeft className="w-3.5 h-3.5" />
         <span>Torna ai progetti</span>
@@ -66,14 +66,14 @@ export const SettingsSidebar: React.FC = () => {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "px-2.5 py-1.5 rounded-lg font-medium transition-colors text-xs flex items-center justify-between gap-2.5",
+                  "px-2.5 py-2 squircle-control font-medium transition-colors text-xs flex items-center justify-between gap-2.5",
                   isActive
-                    ? "text-white bg-white/10 font-semibold"
-                    : "text-zinc-400 hover:text-white hover:bg-white/5"
+                    ? "bg-white text-zinc-950 font-semibold"
+                    : "text-zinc-400 hover:text-white hover:bg-white/[0.05]"
                 )}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className={cn(isActive ? "text-white" : "text-zinc-500")}>
+                  <span className={cn(isActive ? "text-zinc-950" : "text-zinc-500")}>
                     {item.icon}
                   </span>
                   <span className="truncate">{item.label}</span>
@@ -97,14 +97,14 @@ export const SettingsSidebar: React.FC = () => {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "px-2.5 py-1.5 rounded-lg font-medium transition-colors text-xs flex items-center justify-between gap-2.5",
+                  "px-2.5 py-2 squircle-control font-medium transition-colors text-xs flex items-center justify-between gap-2.5",
                   isActive
-                    ? "text-white bg-white/10 font-semibold"
-                    : "text-zinc-400 hover:text-white hover:bg-white/5"
+                    ? "bg-white text-zinc-950 font-semibold"
+                    : "text-zinc-400 hover:text-white hover:bg-white/[0.05]"
                 )}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className={cn(isActive ? "text-white" : "text-zinc-500")}>
+                  <span className={cn(isActive ? "text-zinc-950" : "text-zinc-500")}>
                     {item.icon}
                   </span>
                   <span className="truncate">{item.label}</span>
