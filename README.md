@@ -1,5 +1,5 @@
 <p align="left">
-  <img src="assets/header.svg" alt="Chrono" width="100%" />
+  <img src="assets/chrono_readme_bg.png" alt="Chrono" width="100%" />
 </p>
 
 <p align="left">
@@ -50,6 +50,16 @@ Chrono implements a strict multi-tenant model directly inside PostgreSQL on Supa
 <p align="left">
   <img src="screenshots/architecture.png" alt="Chrono System Architecture and Multi-Tenant Isolation" width="100%" />
 </p>
+
+## <img src="assets/icons/terminal.svg" width="18" height="18" align="absmiddle" /> Desktop Installation (Windows)
+
+Chrono Desktop is available on Windows Package Manager (Winget) under the package ID `Cristiano.Chrono`:
+
+```powershell
+winget install Cristiano.Chrono
+```
+
+Prebuilt Windows installer (`.exe`), portable binary (`chrono_desktop.exe`), and `.msi` packages are also published on [GitHub Releases](https://github.com/cristianobleve/chrono/releases).
 
 ## <img src="assets/icons/terminal.svg" width="18" height="18" align="absmiddle" /> Getting Started
 
