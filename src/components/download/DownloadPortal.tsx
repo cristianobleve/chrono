@@ -62,7 +62,7 @@ const WINDOWS_ARTIFACTS: ReleaseArtifact[] = [
   },
 ];
 
-const WINGET_COMMAND = "winget install CristianoBleve.Chrono";
+const WINGET_COMMAND = "winget install Cristiano.Chrono";
 const BUILD_SOURCE_COMMANDS = [
   "git clone https://github.com/cristianobleve/chrono.git",
   "cd chrono",
@@ -242,7 +242,7 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = ({ compact = false 
             </div>
 
             <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-2 border-t border-white/[0.07]">
-              <span>ID pacchetto: CristianoBleve.Chrono</span>
+              <span>ID pacchetto: Cristiano.Chrono</span>
               <Link
                 href="/settings/database"
                 className="text-zinc-300 hover:text-white transition-colors"
