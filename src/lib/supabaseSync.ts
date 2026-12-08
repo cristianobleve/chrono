@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { apiFetch, getCloudConfig, hasRemoteApiBackend } from "./cloudConfig";
 import { describeCron } from "./cronUtils";
 import { sortMilestones } from "./utils";
 import {
@@ -10,6 +11,8 @@ import {
   Habit,
   Tag,
   ProjectFolder,
+  IssueList,
+  PomodoroSession,
   TimelineEvent,
 } from "@/types";
 
@@ -69,10 +72,14 @@ export const supabaseSync = {
       icon_bg: p.iconBg || "#121419",
       icon_color: p.iconColor || "#5e6ad2",
       icon_symbol: p.iconSymbol || null,
+      icon_custom_emoji: p.iconCustomEmoji || null,
       icon_shape: p.iconShape || "squircle",
       cover_url: p.coverUrl || null,
       cover_gradient: p.coverGradient || null,
+      folder_id: p.folderId || null,
       parent_project_id: p.parentProjectId || null,
+      related_project_ids: p.relatedProjectIds || [],
+      category: p.category || null,
       updated_at: new Date().toISOString(),
     };
   },
@@ -106,6 +113,7 @@ export const supabaseSync = {
       team_id: teamId,
       parent_issue_id: i.parentIssueId || null,
       project_id: i.projectId || null,
+      milestone_id: i.milestoneId || null,
       assignee_id: i.assigneeId || i.assignee?.id || null,
       creator_id: i.creatorId || i.creator?.id || null,
       title: i.title || "Untitled Issue",
@@ -118,6 +126,7 @@ export const supabaseSync = {
       reminder_time: i.reminderTime || null,
       recurrence: i.cronExpression ? `cron:${i.cronExpression}` : (i.recurrence || "none"),
       recurrence_days: i.recurrenceDays || [],
+      recurrence_interval: i.recurrenceInterval ?? null,
       eisenhower_quadrant: i.eisenhowerQuadrant || null,
       labels: i.labels || [],
       tags: i.tags || [],
@@ -176,6 +185,38 @@ export const supabaseSync = {
   },
 
   /**
+   * Format IssueList to Supabase snake_case columns
+   */
+  formatIssueListRow(l: IssueList, workspaceId?: string) {
+    return {
+      id: l.id,
+      workspace_id: l.workspaceId || workspaceId || "",
+      name: l.name,
+      color: l.color || "#5e6ad2",
+      icon: l.icon || null,
+      filters: l.filters || {},
+      sort_by: l.sortBy || "createdAt",
+      sort_dir: l.sortDir || "desc",
+      updated_at: new Date().toISOString(),
+    };
+  },
+
+  /**
+   * Format PomodoroSession to Supabase snake_case columns
+   */
+  formatPomodoroRow(s: PomodoroSession, workspaceId?: string, accountId?: string) {
+    return {
+      id: s.id,
+      workspace_id: s.workspaceId || workspaceId || "",
+      account_id: accountId || "user-1",
+      issue_id: s.issueId || null,
+      duration: s.duration,
+      type: s.type || "focus",
+      completed_at: s.completedAt || new Date().toISOString(),
+    };
+  },
+
+  /**
    * Format Workspace to Supabase snake_case columns
    */
   formatWorkspaceRow(w: Workspace) {
@@ -199,13 +240,16 @@ export const supabaseSync = {
   async callApiSync(action: string, payload: any) {
     if (typeof window !== "undefined") {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.access_token) {
-          console.warn("[supabaseSync] Skipping API call: no authenticated session");
+        if (getCloudConfig().mode === "local" || !hasRemoteApiBackend()) {
           return null;
         }
 
-        const res = await fetch("/api/sync", {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) {
+          return null;
+        }
+
+        const res = await apiFetch("/api/sync", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -470,6 +514,59 @@ export const supabaseSync = {
   },
 
   /**
+   * Sync single issue list to Supabase
+   */
+  async syncIssueList(list: IssueList, workspaceId?: string) {
+    const row = this.formatIssueListRow(list, workspaceId);
+    const apiRes = await this.callApiSync("upsert_issue_list", row);
+    if (apiRes && apiRes.success) return;
+
+    try {
+      const { error } = await supabase.from("issue_lists").upsert(row);
+      if (error) {
+        console.warn("Supabase syncIssueList notice:", error.message || error.details || error);
+      }
+    } catch (err: any) {
+      console.warn("Supabase syncIssueList failed:", err?.message || err);
+    }
+  },
+
+  /**
+   * Delete issue list from Supabase
+   */
+  async deleteIssueList(id: string) {
+    const apiRes = await this.callApiSync("delete_issue_list", { id });
+    if (apiRes && apiRes.success) return;
+
+    try {
+      const { error } = await supabase.from("issue_lists").delete().eq("id", id);
+      if (error) {
+        console.warn("Supabase deleteIssueList notice:", error.message || error.details || error);
+      }
+    } catch (err: any) {
+      console.warn("Supabase deleteIssueList failed:", err?.message || err);
+    }
+  },
+
+  /**
+   * Sync single pomodoro session to Supabase
+   */
+  async syncPomodoroSession(session: PomodoroSession, workspaceId?: string, accountId?: string) {
+    const row = this.formatPomodoroRow(session, workspaceId, accountId);
+    const apiRes = await this.callApiSync("upsert_pomodoro", row);
+    if (apiRes && apiRes.success) return;
+
+    try {
+      const { error } = await supabase.from("pomodoro_sessions").upsert(row);
+      if (error) {
+        console.warn("Supabase syncPomodoroSession notice:", error.message || error.details || error);
+      }
+    } catch (err: any) {
+      console.warn("Supabase syncPomodoroSession failed:", err?.message || err);
+    }
+  },
+
+  /**
    * Sync single workspace to Supabase
    */
   async syncWorkspace(workspace: Workspace): Promise<{ success: boolean; error?: string }> {
@@ -621,10 +718,14 @@ export const supabaseSync = {
         iconBg: p.icon_bg || "#121419",
         iconColor: p.icon_color || "#71717a",
         iconSymbol: p.icon_symbol,
+        iconCustomEmoji: p.icon_custom_emoji,
         iconShape: p.icon_shape || "squircle",
         coverUrl: p.cover_url,
         coverGradient: p.cover_gradient,
+        folderId: p.folder_id || null,
         parentProjectId: p.parent_project_id,
+        relatedProjectIds: p.related_project_ids || [],
+        category: p.category || null,
         milestones: sortMilestones(milestonesByProject[p.id] || []),
         links: linksByProject[p.id] || [],
         createdAt: p.created_at,
@@ -637,7 +738,9 @@ export const supabaseSync = {
         internalId: i.internal_id,
         workspaceId: i.workspace_id,
         teamId: i.team_id || "team-1",
+        parentIssueId: i.parent_issue_id || null,
         projectId: i.project_id,
+        milestoneId: i.milestone_id || null,
         assigneeId: i.assignee_id,
         creatorId: i.creator_id,
         title: i.title,
@@ -650,6 +753,7 @@ export const supabaseSync = {
         reminderTime: i.reminder_time,
         recurrence: (i.recurrence && i.recurrence.startsWith("cron:")) ? "custom" : (i.recurrence || "none"),
         recurrenceDays: i.recurrence_days || [],
+        recurrenceInterval: i.recurrence_interval ?? null,
         cronExpression: (i.recurrence && i.recurrence.startsWith("cron:")) ? i.recurrence.replace("cron:", "") : null,
         cronHumanReadable: (i.recurrence && i.recurrence.startsWith("cron:")) ? describeCron(i.recurrence.replace("cron:", "")) : null,
         eisenhowerQuadrant: i.eisenhower_quadrant,
@@ -708,6 +812,28 @@ export const supabaseSync = {
         createdAt: f.created_at,
       }));
 
+      const mappedIssueLists: IssueList[] = (apiRes.issueLists || []).map((l: any) => ({
+        id: l.id,
+        workspaceId: l.workspace_id,
+        name: l.name,
+        color: l.color || "#5e6ad2",
+        icon: l.icon || undefined,
+        filters: l.filters || {},
+        sortBy: l.sort_by || "createdAt",
+        sortDir: l.sort_dir || "desc",
+        createdAt: l.created_at,
+        updatedAt: l.updated_at,
+      }));
+
+      const mappedPomodoros: PomodoroSession[] = (apiRes.pomodoroSessions || []).map((s: any) => ({
+        id: s.id,
+        workspaceId: s.workspace_id,
+        issueId: s.issue_id || null,
+        duration: s.duration,
+        type: s.type || "focus",
+        completedAt: s.completed_at,
+      }));
+
       const mappedAccounts: Account[] = (apiRes.accounts || []).map((a: any) => ({
         id: a.id,
         identifier: a.identifier,
@@ -729,6 +855,8 @@ export const supabaseSync = {
         habits: mappedHabits,
         tags: mappedTags,
         folders: mappedFolders,
+        issueLists: mappedIssueLists,
+        pomodoroSessions: mappedPomodoros,
         accounts: mappedAccounts,
       };
     }
@@ -783,6 +911,8 @@ export const supabaseSync = {
         { data: habits },
         { data: tags },
         { data: folders },
+        { data: issueLists },
+        { data: pomodoroSessions },
         { data: accounts },
         { data: projectLinks },
       ] = await Promise.all([
@@ -793,6 +923,8 @@ export const supabaseSync = {
         supabase.from("habits").select("*").in("workspace_id", targetWsIds),
         supabase.from("tags").select("*").in("workspace_id", targetWsIds),
         supabase.from("project_folders").select("*").in("workspace_id", targetWsIds),
+        supabase.from("issue_lists").select("*").in("workspace_id", targetWsIds),
+        supabase.from("pomodoro_sessions").select("*").in("workspace_id", targetWsIds).order("completed_at", { ascending: false }).limit(200),
         supabase.from("accounts").select("*"),
         supabase.from("project_links").select("*"),
       ]);
@@ -839,10 +971,14 @@ export const supabaseSync = {
         iconBg: p.icon_bg || "#121419",
         iconColor: p.icon_color || "#71717a",
         iconSymbol: p.icon_symbol,
+        iconCustomEmoji: p.icon_custom_emoji,
         iconShape: p.icon_shape || "squircle",
         coverUrl: p.cover_url,
         coverGradient: p.cover_gradient,
+        folderId: p.folder_id || null,
         parentProjectId: p.parent_project_id,
+        relatedProjectIds: p.related_project_ids || [],
+        category: p.category || null,
         milestones: sortMilestones(milestonesByProject[p.id] || []),
         links: linksByProject[p.id] || [],
         createdAt: p.created_at,
@@ -857,6 +993,7 @@ export const supabaseSync = {
         teamId: i.team_id || "team-1",
         parentIssueId: i.parent_issue_id || null,
         projectId: i.project_id,
+        milestoneId: i.milestone_id || null,
         assigneeId: i.assignee_id,
         creatorId: i.creator_id,
         title: i.title,
@@ -869,6 +1006,7 @@ export const supabaseSync = {
         reminderTime: i.reminder_time,
         recurrence: (i.recurrence && i.recurrence.startsWith("cron:")) ? "custom" : (i.recurrence || "none"),
         recurrenceDays: i.recurrence_days || [],
+        recurrenceInterval: i.recurrence_interval ?? null,
         cronExpression: (i.recurrence && i.recurrence.startsWith("cron:")) ? i.recurrence.replace("cron:", "") : null,
         cronHumanReadable: (i.recurrence && i.recurrence.startsWith("cron:")) ? describeCron(i.recurrence.replace("cron:", "")) : null,
         eisenhowerQuadrant: i.eisenhower_quadrant,
@@ -927,6 +1065,28 @@ export const supabaseSync = {
         createdAt: f.created_at,
       }));
 
+      const mappedIssueLists: IssueList[] = (issueLists || []).map((l: any) => ({
+        id: l.id,
+        workspaceId: l.workspace_id,
+        name: l.name,
+        color: l.color || "#5e6ad2",
+        icon: l.icon || undefined,
+        filters: l.filters || {},
+        sortBy: l.sort_by || "createdAt",
+        sortDir: l.sort_dir || "desc",
+        createdAt: l.created_at,
+        updatedAt: l.updated_at,
+      }));
+
+      const mappedPomodoros: PomodoroSession[] = (pomodoroSessions || []).map((s: any) => ({
+        id: s.id,
+        workspaceId: s.workspace_id,
+        issueId: s.issue_id || null,
+        duration: s.duration,
+        type: s.type || "focus",
+        completedAt: s.completed_at,
+      }));
+
       let cachedAccounts: Account[] = [];
       if (typeof window !== "undefined") {
         try {
@@ -975,6 +1135,8 @@ export const supabaseSync = {
         habits: mappedHabits,
         tags: mappedTags,
         folders: mappedFolders,
+        issueLists: mappedIssueLists,
+        pomodoroSessions: mappedPomodoros,
         accounts: mappedAccounts,
       };
     } catch (err) {
@@ -994,6 +1156,8 @@ export const supabaseSync = {
     habits: Habit[];
     tags: Tag[];
     folders: ProjectFolder[];
+    issueLists?: IssueList[];
+    pomodoroSessions?: PomodoroSession[];
     workspaceId: string;
   }) {
     try {
@@ -1003,6 +1167,8 @@ export const supabaseSync = {
       const habitRows = (data.habits || []).map((h) => this.formatHabitRow(h, data.workspaceId));
       const tagRows = (data.tags || []).map((t) => this.formatTagRow(t, data.workspaceId));
       const folderRows = (data.folders || []).map((f) => this.formatFolderRow(f, data.workspaceId));
+      const issueListRows = (data.issueLists || []).map((l) => this.formatIssueListRow(l, data.workspaceId));
+      const pomodoroRows = (data.pomodoroSessions || []).map((s) => this.formatPomodoroRow(s, data.workspaceId));
 
       const milestoneRows: any[] = [];
       data.projects.forEach((p) => {
@@ -1019,6 +1185,8 @@ export const supabaseSync = {
         habits: habitRows,
         tags: tagRows,
         folders: folderRows,
+        issueLists: issueListRows,
+        pomodoroSessions: pomodoroRows,
       });
 
       if (apiRes && apiRes.success) {
@@ -1027,12 +1195,14 @@ export const supabaseSync = {
 
       // Fallback
       if (wsRows.length > 0) await supabase.from("workspaces").upsert(wsRows);
+      if (folderRows.length > 0) await supabase.from("project_folders").upsert(folderRows);
       if (projRows.length > 0) await supabase.from("projects").upsert(projRows);
       if (milestoneRows.length > 0) await supabase.from("project_milestones").upsert(milestoneRows);
       if (issueRows.length > 0) await supabase.from("issues").upsert(issueRows);
       if (habitRows.length > 0) await supabase.from("habits").upsert(habitRows);
       if (tagRows.length > 0) await supabase.from("tags").upsert(tagRows);
-      if (folderRows.length > 0) await supabase.from("project_folders").upsert(folderRows);
+      if (issueListRows.length > 0) await supabase.from("issue_lists").upsert(issueListRows);
+      if (pomodoroRows.length > 0) await supabase.from("pomodoro_sessions").upsert(pomodoroRows);
 
       return { success: true };
     } catch (err: any) {

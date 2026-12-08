@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-07T23:27:12.782Z",
+        "reason": "Pre-existing self-hosted Inter Display webfont in public/fonts matching Mansio design system"
+      }
+    ]
+  }
+}

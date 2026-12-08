@@ -7,6 +7,10 @@ const publicPaths = [
   "/method",
   "/security",
   "/resources",
+  "/download",
+  "/installer",
+  "/privacy",
+  "/terms",
   "/ascii-generator",
   "/login",
   "/signup",
@@ -17,6 +21,7 @@ const publicPaths = [
   "/api/email-preview",
   "/api/workspace/invites",
   "/api/auth/reset-password",
+  "/api/public-config",
 ];
 
 function isPublicRequest(request: NextRequest) {
@@ -74,16 +79,49 @@ export async function middleware(request: NextRequest) {
     },
   );
 
-  const { data: { user } } = await supabase.auth.getUser();
-  const authHeader = request.headers.get("authorization");
   const isApi = pathname.startsWith("/api/");
+  const corsHeaders: Record<string, string> = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  };
+
+  if (isApi && request.method === "OPTIONS") {
+    return new NextResponse(null, { status: 204, headers: corsHeaders });
+  }
+
+  const applyApiCors = (res: NextResponse) => {
+    if (isApi) {
+      Object.entries(corsHeaders).forEach(([k, v]) => res.headers.set(k, v));
+    }
+    return res;
+  };
+
+  const authHeader = request.headers.get("authorization");
 
   if (isApi && authHeader?.startsWith("Bearer ")) {
-    return response;
+    return applyApiCors(response);
+  }
+
+  const isAuthEntryPage = pathname === "/login" || pathname === "/signup";
+  if (isPublicRequest(request) && !isAuthEntryPage) {
+    return applyApiCors(response);
+  }
+
+  const hasAuthCookie = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
+  let user: { id: string } | null = null;
+
+  if (hasAuthCookie) {
+    try {
+      const { data } = await supabase.auth.getUser();
+      user = data.user;
+    } catch {
+      user = null;
+    }
   }
 
   if (!user && isApi && !isPublicRequest(request)) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return applyApiCors(NextResponse.json({ error: "Authentication required" }, { status: 401 }));
   }
 
   if (!user && !isPublicRequest(request)) {
@@ -98,7 +136,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL(destination, request.url));
   }
 
-  return response;
+  return applyApiCors(response);
 }
 
 export const config = {

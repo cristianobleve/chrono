@@ -1,14 +1,14 @@
 import React from "react";
-import { ChronoInstallerDialog } from "@/components/installer/ChronoInstallerDialog";
+import { DownloadPortal } from "@/components/download/DownloadPortal";
 
 export const metadata = {
-  title: "Chrono Setup",
+  title: "Chrono Desktop Releases",
 };
 
 export default function InstallerPage() {
   return (
-    <div className="h-screen w-screen overflow-hidden bg-[#0c0d10] text-white flex flex-col">
-      <ChronoInstallerDialog isStandaloneWindow={true} />
+    <div className="min-h-screen w-full bg-[#09090b] text-white overflow-y-auto scroll-stable">
+      <DownloadPortal compact />
     </div>
   );
 }

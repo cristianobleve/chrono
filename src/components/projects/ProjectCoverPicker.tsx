@@ -14,6 +14,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { UnsplashPhotoSkeleton } from "@/components/ui/Skeleton";
 
 export interface CoverPreset {
@@ -180,9 +181,13 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
 
   // Live Query Search Execution
   const executeUnsplashQuery = async (queryText: string) => {
+    if (!hasRemoteApiBackend()) {
+      setIsSearching(false);
+      return;
+    }
     setIsSearching(true);
     try {
-      const res = await fetch(`/api/unsplash/search?query=${encodeURIComponent(queryText)}`);
+      const res = await apiFetch(`/api/unsplash/search?query=${encodeURIComponent(queryText)}`);
       if (res.ok) {
         const data = await res.json();
         if (data.results && data.results.length > 0) {

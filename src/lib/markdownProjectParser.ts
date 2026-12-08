@@ -534,3 +534,79 @@ function extractDate(str: string): string | null {
   }
   return null;
 }
+
+export function exportProjectToMarkdown(
+  project: import("@/types").Project,
+  projectIssues: import("@/types").Issue[]
+): string {
+  const lines: string[] = [];
+  lines.push(`# ${project.name}`);
+  lines.push("");
+  if (project.summary) {
+    lines.push(`> ${project.summary}`);
+    lines.push("");
+  }
+
+  lines.push("## Metadata");
+  lines.push(`- **Status**: ${project.status}`);
+  lines.push(`- **Priority**: ${project.priority}`);
+  if (project.targetDate) lines.push(`- **Target Date**: ${project.targetDate}`);
+  if (project.startDate) lines.push(`- **Start Date**: ${project.startDate}`);
+  if (project.icon) lines.push(`- **Icon**: ${project.icon}`);
+  if (project.iconColor) lines.push(`- **Icon Color**: ${project.iconColor}`);
+  if (project.iconBg) lines.push(`- **Icon Bg**: ${project.iconBg}`);
+  if (project.coverUrl && !project.coverUrl.startsWith("local-cover:")) {
+    lines.push(`- **Cover**: ${project.coverUrl}`);
+  }
+  if (project.coverGradient) {
+    lines.push(`- **Gradient**: ${project.coverGradient}`);
+  }
+  lines.push("");
+
+  if (project.description) {
+    lines.push("## Description");
+    lines.push(project.description);
+    lines.push("");
+  }
+
+  if (project.milestones && project.milestones.length > 0) {
+    lines.push("## Milestones");
+    for (const ms of project.milestones) {
+      const check = ms.completed ? "x" : " ";
+      const targetSuffix = ms.targetDate ? ` (Target: ${ms.targetDate})` : "";
+      lines.push(`- [${check}] ${ms.name}${targetSuffix}`);
+    }
+    lines.push("");
+  }
+
+  if (projectIssues.length > 0) {
+    lines.push("## Issues");
+    for (const iss of projectIssues) {
+      lines.push(`### ${iss.title}`);
+      lines.push(`- **Status**: ${iss.status}`);
+      lines.push(`- **Priority**: ${iss.priority}`);
+      if (iss.estimate) lines.push(`- **Estimate**: ${iss.estimate}`);
+      if (iss.labels && iss.labels.length > 0) {
+        lines.push(`- **Labels**: ${iss.labels.join(", ")}`);
+      }
+      if (iss.description) {
+        lines.push(iss.description);
+      }
+      lines.push("");
+    }
+  }
+
+  return lines.join("\n").trim() + "\n";
+}
+
+export function exportBulkProjectsToMarkdown(
+  projects: import("@/types").Project[],
+  issues: import("@/types").Issue[]
+): string {
+  return projects
+    .map((proj) => {
+      const projIssues = issues.filter((i) => i.projectId === proj.id);
+      return exportProjectToMarkdown(proj, projIssues);
+    })
+    .join("\n---\n\n");
+}

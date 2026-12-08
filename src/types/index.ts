@@ -57,7 +57,7 @@ export interface WorkspaceMember {
   joinedAt: string;
 }
 
-export type SupabaseSyncStatus = "connected" | "offline" | "syncing" | "error";
+export type SupabaseSyncStatus = "connected" | "local" | "offline" | "syncing" | "error";
 
 export interface User {
   id: string;

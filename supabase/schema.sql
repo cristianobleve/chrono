@@ -13,6 +13,17 @@ CREATE TABLE IF NOT EXISTS accounts (
     email TEXT UNIQUE NOT NULL,
     avatar_url TEXT,
     role TEXT DEFAULT 'member', -- owner, admin, member, guest
+    cover_url TEXT,
+    cover_gradient TEXT,
+    department TEXT,
+    title TEXT,
+    bio TEXT,
+    location TEXT,
+    timezone TEXT,
+    phone TEXT,
+    github TEXT,
+    twitter TEXT,
+    website TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -132,10 +143,13 @@ CREATE TABLE IF NOT EXISTS projects (
     icon_bg TEXT DEFAULT '#2a0808',
     icon_color TEXT DEFAULT '#e53e3e',
     icon_symbol TEXT,
+    icon_custom_emoji TEXT,
     icon_shape TEXT DEFAULT 'squircle',
     cover_url TEXT,
     cover_gradient TEXT,
     parent_project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+    related_project_ids JSONB DEFAULT '[]'::jsonb,
+    category TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
     UNIQUE(workspace_id, slug)
@@ -181,6 +195,7 @@ CREATE TABLE IF NOT EXISTS issues (
     workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
     team_id TEXT REFERENCES teams(id) ON DELETE CASCADE,
     project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+    milestone_id TEXT REFERENCES project_milestones(id) ON DELETE SET NULL,
     parent_issue_id TEXT REFERENCES issues(id) ON DELETE SET NULL,
     assignee_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
     creator_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
@@ -194,6 +209,7 @@ CREATE TABLE IF NOT EXISTS issues (
     reminder_time TEXT,
     recurrence TEXT DEFAULT 'none', -- none, daily, weekly, monthly, custom
     recurrence_days JSONB DEFAULT '[]'::jsonb,
+    recurrence_interval INT,
     eisenhower_quadrant TEXT, -- q1, q2, q3, q4
     labels JSONB DEFAULT '[]'::jsonb,
     tags JSONB DEFAULT '[]'::jsonb,
@@ -242,9 +258,14 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     convert_emoticons BOOLEAN DEFAULT TRUE,
     send_comments_on TEXT DEFAULT 'ctrl_enter',
     font_size TEXT DEFAULT 'default',
+    use_pointer_cursors BOOLEAN DEFAULT TRUE,
+    underline_links BOOLEAN DEFAULT FALSE,
     theme TEXT DEFAULT 'dark',
+    language TEXT DEFAULT 'it',
     ai_model TEXT DEFAULT 'gemini-2.5-flash',
     api_keys JSONB DEFAULT '{}'::jsonb,
+    base_urls JSONB DEFAULT '{}'::jsonb,
+    agent_configs JSONB DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );

@@ -21,6 +21,7 @@ import { NewAccountModal } from "@/components/accounts/NewAccountModal";
 import { TimelineDrawer } from "@/components/timeline/TimelineDrawer";
 import { NoWorkspaceAccess } from "@/components/layout/NoWorkspaceAccess";
 import { isDesktopApp } from "@/lib/desktop";
+import { getCloudConfig } from "@/lib/cloudConfig";
 import { startChronoTour } from "@/lib/onboarding/chronoTour";
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -28,9 +29,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const setActiveModal = useLinearStore((state) => state.setActiveModal);
   const activeModal = useLinearStore((state) => state.activeModal);
   const isWorkspaceLoading = useLinearStore((state) => state.isWorkspaceLoading);
+  const _hasHydrated = useLinearStore((state) => state._hasHydrated);
+  const _desktopStorageReady = useLinearStore((state) => state._desktopStorageReady);
+  const bootstrapDesktopStorage = useLinearStore((state) => state.bootstrapDesktopStorage);
+  const ensureLocalStandaloneWorkspace = useLinearStore(
+    (state) => state.ensureLocalStandaloneWorkspace
+  );
   const workspace = useLinearStore((state) => state.workspace);
   const workspaces = useLinearStore((state) => state.workspaces);
-  const createWorkspace = useLinearStore((state) => state.createWorkspace);
   const supabaseStatus = useLinearStore((state) => state.supabaseStatus);
   const pathname = usePathname();
   const router = useRouter();
@@ -42,7 +48,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const isImport = pathname === "/projects/import" || pathname?.startsWith("/projects/import");
   const isLogin = pathname === "/login" || pathname === "/signup" || pathname === "/reset-password" || pathname?.startsWith("/invite/");
   const isHome = pathname === "/";
-  const isMarketing = ["/product", "/method", "/security", "/resources"].some(
+  const isMarketing = ["/product", "/method", "/security", "/resources", "/download", "/installer", "/privacy", "/terms"].some(
     (route) => pathname === route || pathname?.startsWith(`${route}/`)
   );
   const isAsciiGenerator = pathname === "/ascii-generator";
@@ -122,19 +128,31 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }, [activeModal, setActiveModal, isStandalone, router]);
 
   useEffect(() => {
-    if (isDesktopApp() && workspaces.length === 0 && !isWorkspaceLoading) {
-      createWorkspace(
-        {
-          name: "Workspace Personale",
-          slug: "workspace-personale",
-          icon: "chrono",
-        },
-        false
-      ).catch((err) => {
-        console.warn("[Desktop] Errore inizializzazione automatica workspace:", err);
-      });
+    if (isDesktopApp()) {
+      void bootstrapDesktopStorage();
     }
-  }, [workspaces.length, isWorkspaceLoading, createWorkspace]);
+  }, [bootstrapDesktopStorage]);
+
+  useEffect(() => {
+    if (
+      isDesktopApp() &&
+      !isStandalone &&
+      _hasHydrated &&
+      _desktopStorageReady &&
+      !isWorkspaceLoading &&
+      workspaces.length === 0 &&
+      getCloudConfig().mode === "local"
+    ) {
+      ensureLocalStandaloneWorkspace();
+    }
+  }, [
+    isStandalone,
+    _hasHydrated,
+    _desktopStorageReady,
+    isWorkspaceLoading,
+    workspaces.length,
+    ensureLocalStandaloneWorkspace,
+  ]);
 
   useEffect(() => {
     if (workspaces.length > 0 && !isStandalone && !isWorkspaceLoading) {
@@ -167,13 +185,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     <div className="h-screen min-h-screen w-full flex flex-col bg-[#09090b] text-ink overflow-x-hidden select-none">
       <ChronoNavbar />
 
-      {supabaseStatus !== "connected" && (
+      {supabaseStatus !== "connected" && supabaseStatus !== "local" && (
         <div
           className={cn(
-            "fixed top-[4.75rem] right-4 z-[80] flex items-center gap-2 rounded-[10px] border px-3 py-1.5 text-[11px] shadow-lg backdrop-blur-md animate-fade-in",
-            supabaseStatus === "syncing" && "border-amber-400/20 bg-amber-950/70 text-amber-200",
-            supabaseStatus === "offline" && "border-zinc-500/30 bg-zinc-900/90 text-zinc-300",
-            supabaseStatus === "error" && "border-red-400/25 bg-red-950/70 text-red-200"
+            "fixed top-[4.85rem] right-4 z-[80] flex items-center gap-2 squircle-badge border px-3 py-1.5 text-[11px] shadow-md animate-fade-in",
+            supabaseStatus === "syncing" && "border-amber-400/25 bg-[#1b160c] text-amber-200",
+            supabaseStatus === "offline" && "border-white/10 bg-[#141418] text-zinc-300",
+            supabaseStatus === "error" && "border-red-400/30 bg-[#1d1012] text-red-200"
           )}
           role="status"
           aria-live="polite"
@@ -181,7 +199,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           <span
             className={cn(
               "h-1.5 w-1.5 rounded-full",
-              supabaseStatus === "syncing" && "bg-amber-300 animate-pulse",
+              supabaseStatus === "syncing" && "bg-amber-300",
               supabaseStatus === "offline" && "bg-zinc-400",
               supabaseStatus === "error" && "bg-red-400"
             )}
@@ -204,13 +222,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           <aside className="w-64 border-r border-white/5 bg-[#09090b] shrink-0 overflow-y-auto hidden md:flex flex-col pt-20 md:pt-24">
             <SettingsSidebar />
           </aside>
-          <div className="flex-1 flex flex-col min-h-0 overflow-y-auto bg-[#09090b] pt-20 md:pt-24">
+          <div className="flex-1 flex flex-col min-h-0 overflow-y-auto scroll-stable bg-[#09090b] pt-20 md:pt-[5.25rem]">
             <main className="flex-1 flex flex-col w-full">{children}</main>
             <ChronoFooter />
           </div>
         </div>
       ) : (
-        <div className={cn("flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden bg-[#09090b]", !isFullBleed && "pt-20 md:pt-24")}>
+        <div className={cn("flex-1 flex flex-col min-h-0 overflow-y-auto scroll-stable overflow-x-hidden bg-[#09090b]", !isFullBleed && "pt-20 md:pt-[5.25rem]")}>
           <main className="flex-1 flex flex-col w-full">{children}</main>
           <ChronoFooter />
         </div>
@@ -227,10 +245,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <TimelineDrawer />
       <ToastContainer />
 
-      {/* Global Workspace Transition Overlay (Clean, Professional, No Gradient Blobs) */}
+      {/* Global Workspace Transition Overlay */}
       {isWorkspaceLoading && (
-        <div className="fixed inset-0 z-[999] bg-[#09090b]/90 backdrop-blur-md flex flex-col items-center justify-center gap-3.5 animate-fade-in select-none">
-          <div className="w-14 h-14 rounded-[16px] bg-zinc-900 border border-white/10 flex items-center justify-center shadow-lg">
+        <div className="fixed inset-0 z-[999] bg-[#09090b]/95 flex flex-col items-center justify-center gap-3.5 animate-fade-in select-none">
+          <div className="w-14 h-14 squircle-card flex items-center justify-center">
             <ChronoLogo size={28} glow={false} />
           </div>
           <div className="flex flex-col items-center gap-1">
@@ -241,8 +259,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               {t.common.workspaceSyncing}
             </span>
           </div>
-          <div className="w-48 h-1 bg-zinc-800 rounded-full overflow-hidden mt-1 border border-white/5">
-            <div className="w-1/2 h-full bg-white rounded-full animate-pulse" />
+          <div className="w-48 h-1 bg-[#16161a] rounded-full overflow-hidden mt-1 border border-white/[0.06]">
+            <div className="w-1/2 h-full bg-white rounded-full" />
           </div>
         </div>
       )}

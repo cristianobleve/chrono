@@ -22,7 +22,7 @@ export function ClientHomeRedirect() {
     let target = VIEW_TO_PATH[defaultHomeView] || "/agent";
     try {
       if (typeof window !== "undefined") {
-        const stored = localStorage.getItem("chrono_app_store_v7");
+        const stored = localStorage.getItem("chrono_app_store_v8") || localStorage.getItem("chrono_app_store_v7");
         if (stored) {
           const parsed = JSON.parse(stored);
           const pref = parsed?.state?.preferences?.defaultHomeView;

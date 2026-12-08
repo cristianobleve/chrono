@@ -49,23 +49,23 @@ export const CommandMenu: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[4px] flex items-start justify-center pt-[15vh] px-4 animate-fade-in"
+      className="fixed inset-0 z-50 bg-black/75 flex items-start justify-center pt-[15vh] px-4 animate-fade-in"
       onClick={handleClose}
     >
       <div
-        className="w-full max-w-xl bg-zinc-950 border border-white/10 rounded-2xl shadow-2xl overflow-hidden text-xs select-none animate-slide-up"
+        className="w-full max-w-xl bg-[#101013] border border-white/[0.11] squircle-shell shadow-[0_24px_48px_-12px_rgba(0,0,0,0.85)] overflow-hidden text-xs select-none animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
         <Command label="Command Menu" className="w-full flex flex-col">
           {/* Search bar input */}
-          <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/5 bg-zinc-900/80 backdrop-blur-md">
-            <Search className="w-4 h-4 text-zinc-500 shrink-0" />
+          <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/[0.07] bg-[#141418]">
+            <Search className="w-4 h-4 text-zinc-400 shrink-0" />
             <Command.Input
               placeholder={t.commandMenu.searchPlaceholder}
               className="w-full bg-transparent text-white placeholder:text-zinc-500 focus:outline-none text-[13px]"
               autoFocus
             />
-            <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-400 font-mono text-[10px]">ESC</span>
+            <span className="px-1.5 py-0.5 squircle-badge bg-[#1c1c22] border border-white/10 text-zinc-400 font-mono text-[10px]">ESC</span>
           </div>
 
           {/* Results list */}
@@ -256,10 +256,10 @@ export const CommandMenu: React.FC = () => {
           </Command.List>
 
           {/* Footer toolbar info */}
-          <div className="px-4 py-2.5 border-t border-white/5 bg-zinc-900/80 backdrop-blur-md flex items-center justify-between text-[11px] text-zinc-500">
+          <div className="px-4 py-2.5 border-t border-white/[0.07] bg-[#141418] flex items-center justify-between text-[11px] text-zinc-500">
             <div className="flex items-center gap-3">
-              <span>Naviga <span className="px-1 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-400 font-mono text-[9px]">↑</span> <span className="px-1 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-400 font-mono text-[9px]">↓</span></span>
-              <span>Seleziona <span className="px-1 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-400 font-mono text-[9px]">↵</span></span>
+              <span>Naviga <span className="px-1 py-0.5 squircle-badge bg-[#1c1c22] border border-white/10 text-zinc-400 font-mono text-[9px]">↑</span> <span className="px-1 py-0.5 squircle-badge bg-[#1c1c22] border border-white/10 text-zinc-400 font-mono text-[9px]">↓</span></span>
+              <span>Seleziona <span className="px-1 py-0.5 squircle-badge bg-[#1c1c22] border border-white/10 text-zinc-400 font-mono text-[9px]">↵</span></span>
             </div>
             <span>Chrono Command Palette</span>
           </div>

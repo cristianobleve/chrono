@@ -4,6 +4,8 @@ import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useLinearStore } from "@/store/useLinearStore";
+import { isDesktopApp } from "@/lib/desktop";
+import { getCloudConfig } from "@/lib/cloudConfig";
 import {
   Sparkles,
   Box,
@@ -78,6 +80,10 @@ export const ChronoNavbar: React.FC = () => {
   const handleLogout = async () => {
     setUserMenuOpen(false);
     setMobileMenuOpen(false);
+    if (isDesktopApp() && getCloudConfig().mode === "cloud") {
+      await useLinearStore.getState().disconnectCloudAccount();
+      return;
+    }
     try {
       await supabase.auth.signOut();
     } catch (e) {}
@@ -132,16 +138,22 @@ export const ChronoNavbar: React.FC = () => {
   ];
 
   return (
-    <header className="fixed top-0 inset-x-0 z-40 w-full px-2.5 sm:px-4 md:px-8 pt-2.5 sm:pt-3 select-none pointer-events-none">
-      {/* Clean Floating Bar: Zero nested background boxes */}
-      <div className="w-full max-w-7xl mx-auto px-2 sm:px-3.5 h-[50px] sm:h-[54px] rounded-[10px] bg-zinc-950/90 backdrop-blur-xl border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.5)] flex items-center justify-between pointer-events-auto transition-all gap-2">
-        {/* Left: Workspace Selector (Clean ghost) */}
-        <div data-tour="workspace-switcher" className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+    <header className="fixed top-0 inset-x-0 z-40 w-full px-3 sm:px-5 md:px-8 pt-2.5 sm:pt-3 select-none pointer-events-none">
+      {/* Three True Floating SaaS Squircle Islands */}
+      <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-2.5">
+        {/* Island 1 (Left): Workspace Switcher Island */}
+        <div
+          data-tour="workspace-switcher"
+          className="pointer-events-auto h-11 px-1.5 squircle-tray bg-[#101013] border border-white/[0.09] shadow-[0_10px_28px_-10px_rgba(0,0,0,0.7)] flex items-center min-w-0 shrink-0"
+        >
           <WorkspaceSwitcherDropdown variant="navbar" />
         </div>
 
-        {/* Center: Flat Navigation Links (Visible on large screens >= 1024px to guarantee no overlap with workspace or tools) */}
-        <nav data-tour="main-nav" className="hidden lg:flex items-center gap-0.5 xl:gap-1 shrink-0">
+        {/* Island 2 (Center): Navigation Tabs Island */}
+        <nav
+          data-tour="main-nav"
+          className="pointer-events-auto hidden lg:flex items-center gap-0.5 h-11 px-1.5 squircle-tray bg-[#101013] border border-white/[0.09] shadow-[0_10px_28px_-10px_rgba(0,0,0,0.7)] shrink-0"
+        >
           {mainNavItems.map((item) => {
             const isActive = item.match(pathname);
             const Icon = item.icon;
@@ -150,46 +162,46 @@ export const ChronoNavbar: React.FC = () => {
                 key={item.label}
                 href={item.href}
                 className={cn(
-                  "h-8 px-2.5 xl:px-3 rounded-[6px] text-xs font-medium tracking-tight transition-colors inline-flex items-center gap-1.5 xl:gap-2 select-none shrink-0",
+                  "h-8 px-3 squircle-control text-xs font-medium tracking-tight transition-colors inline-flex items-center gap-1.5 select-none shrink-0 whitespace-nowrap",
                   isActive
-                    ? "text-white bg-white/[0.08]"
-                    : "text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]"
+                    ? "bg-white text-zinc-950"
+                    : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
                 )}
               >
-                <Icon size={14} className={cn("shrink-0", isActive ? "text-white" : "text-zinc-400")} />
-                <span className="truncate">{item.label}</span>
+                <Icon size={14} className={cn("shrink-0", isActive ? "text-zinc-950" : "text-zinc-400")} />
+                <span>{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        {/* Right Tools: Clean Ghost Search -> + Nuovo Primary -> Avatar -> Mobile Menu */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Ghost Search Trigger */}
+        {/* Island 3 (Right): Search, Quick Create, Notifications & Profile Island */}
+        <div className="pointer-events-auto flex items-center gap-1 h-11 px-1.5 squircle-tray bg-[#101013] border border-white/[0.09] shadow-[0_10px_28px_-10px_rgba(0,0,0,0.7)] shrink-0">
+          {/* Search Trigger */}
           <button
             data-tour="search-command"
             type="button"
             onClick={() => setActiveModal("command_menu")}
-            className="flex items-center justify-center lg:justify-between w-8 h-8 lg:w-36 xl:w-48 px-2 lg:px-2.5 rounded-[6px] hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-200 transition-colors text-xs cursor-pointer group shrink-0"
+            className="flex items-center justify-center lg:justify-between w-8 h-8 lg:w-32 xl:w-40 px-2 lg:px-2.5 squircle-control bg-[#18181e] border border-white/[0.06] hover:border-white/[0.15] text-zinc-400 hover:text-zinc-100 transition-colors text-xs cursor-pointer group shrink-0"
             title="Cerca nel workspace o digita un comando (⌘K)"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <Search size={14} className="text-zinc-500 group-hover:text-zinc-300 shrink-0" />
-              <span className="hidden lg:inline text-[11px] text-zinc-400 group-hover:text-zinc-300 truncate select-none">
+              <Search size={14} className="text-zinc-500 group-hover:text-zinc-200 shrink-0" />
+              <span className="hidden lg:inline text-[11px] text-zinc-400 group-hover:text-zinc-200 truncate select-none">
                 {t.common.search}
               </span>
             </div>
-            <kbd className="hidden lg:inline-flex items-center justify-center px-1.5 py-0.5 text-[9px] font-mono text-zinc-400 bg-white/[0.06] rounded-[4px] shrink-0">
+            <kbd className="hidden lg:inline-flex items-center justify-center px-1.5 py-0.5 text-[9px] font-mono text-zinc-400 bg-[#101013] border border-white/[0.08] squircle-badge shrink-0">
               ⌘K
             </kbd>
           </button>
 
-          {/* New Issue Button: White "+ Nuovo" action button */}
+          {/* New Issue Button */}
           <button
             data-tour="new-issue-btn"
             type="button"
             onClick={() => setActiveModal("new_issue")}
-            className="h-8 px-2 sm:px-3 rounded-[6px] bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer shadow-sm shrink-0"
+            className="h-8 px-2.5 sm:px-3 squircle-control bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer shrink-0"
             title="Nuova Issue (C)"
             aria-label="Nuova Issue"
           >
@@ -199,18 +211,15 @@ export const ChronoNavbar: React.FC = () => {
 
           <NotificationCenter />
 
-          {/* Vertical Divider */}
-          <div className="h-4 w-px bg-white/10 mx-0.5 shrink-0" />
-
-          {/* User Profile Avatar: Exact h-8 w-8 box matching "+ Nuovo" button */}
+          {/* User Profile Avatar */}
           <div className="relative shrink-0 flex items-center" ref={userMenuRef}>
             <button
               suppressHydrationWarning
               type="button"
               onClick={() => setUserMenuOpen(!userMenuOpen)}
               className={cn(
-                "h-8 w-8 p-0 rounded-[6px] border border-white/15 hover:border-white/30 bg-zinc-850 flex items-center justify-center transition-all cursor-pointer shrink-0 focus:outline-none overflow-hidden select-none",
-                userMenuOpen && "border-white/40 ring-1 ring-white/20"
+                "h-8 w-8 p-0 squircle-control border border-white/15 hover:border-white/35 bg-[#19191f] flex items-center justify-center transition-colors cursor-pointer shrink-0 focus:outline-none overflow-hidden select-none",
+                userMenuOpen && "border-white/45 ring-1 ring-white/25"
               )}
               title={currentUserName}
               aria-label="Menu utente"
@@ -224,7 +233,7 @@ export const ChronoNavbar: React.FC = () => {
             </button>
 
             {userMenuOpen && (
-              <div className="absolute right-0 top-full mt-2 w-64 bg-[#0c0d0e] border border-white/10 rounded-[10px] shadow-[0_24px_50px_rgba(0,0,0,0.95)] p-1.5 z-50 flex flex-col animate-slide-up select-none">
+              <div className="absolute right-0 top-full mt-2.5 w-64 bg-[#101013] border border-white/[0.11] squircle-shell shadow-[0_24px_48px_-12px_rgba(0,0,0,0.85)] p-1.5 z-50 flex flex-col animate-slide-up select-none">
                 {/* User Info Header with Avatar */}
                 <div className="px-2.5 py-2 flex items-center gap-2.5 border-b border-white/5">
                   <UserAvatar
@@ -238,7 +247,10 @@ export const ChronoNavbar: React.FC = () => {
                       {currentUserName}
                     </span>
                     <span className="text-[11px] text-zinc-400 font-sans truncate leading-tight mt-0.5">
-                      {currentUser.email || "Non autenticato"}
+                      {currentUser.email ||
+                        (isDesktopApp() && getCloudConfig().mode === "local"
+                          ? "Modalita locale (SQLite)"
+                          : "Non autenticato")}
                     </span>
                   </div>
                 </div>
@@ -293,14 +305,27 @@ export const ChronoNavbar: React.FC = () => {
 
                 {/* Logout Action */}
                 <div className="pt-1 border-t border-white/5">
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[7px] text-xs text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer text-left group font-normal"
-                  >
-                    <Logout size={14} className="text-zinc-400 group-hover:text-red-400 transition-colors" />
-                    <span>{t.nav.signOut}</span>
-                  </button>
+                  {isDesktopApp() && getCloudConfig().mode === "local" ? (
+                    <Link
+                      href="/settings/database"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[7px] text-xs text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer text-left group font-normal"
+                    >
+                      <Settings size={14} className="text-zinc-400 group-hover:text-white transition-colors" />
+                      <span>Collega account Chrono</span>
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[7px] text-xs text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer text-left group font-normal"
+                    >
+                      <Logout size={14} className="text-zinc-400 group-hover:text-red-400 transition-colors" />
+                      <span>
+                        {isDesktopApp() ? "Torna in modalita locale" : t.nav.signOut}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -310,7 +335,7 @@ export const ChronoNavbar: React.FC = () => {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="flex h-8 w-8 items-center justify-center rounded-[6px] border border-white/10 text-zinc-400 hover:text-white lg:hidden shrink-0 transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center squircle-control border border-white/10 bg-[#18181e] text-zinc-300 hover:text-white lg:hidden shrink-0 transition-colors cursor-pointer"
             aria-label={mobileMenuOpen ? t.common.close : t.nav.settings}
             aria-expanded={mobileMenuOpen}
           >
@@ -321,7 +346,7 @@ export const ChronoNavbar: React.FC = () => {
 
       {/* Mobile & Tablet Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="mx-auto mt-2 w-full max-w-7xl rounded-[10px] border border-white/10 bg-[#0c0d0e] p-2.5 shadow-[0_24px_50px_rgba(0,0,0,0.95)] pointer-events-auto lg:hidden animate-slide-up select-none">
+        <div className="mx-auto mt-2 w-full max-w-7xl squircle-shell border border-white/[0.11] bg-[#101013] p-2.5 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.85)] pointer-events-auto lg:hidden animate-slide-up select-none">
           <nav className="grid grid-cols-2 sm:grid-cols-3 gap-1.5" aria-label="Navigazione mobile e tablet">
             {mainNavItems.map((item) => {
               const Icon = item.icon;
@@ -332,10 +357,10 @@ export const ChronoNavbar: React.FC = () => {
                   href={item.href}
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
-                    "flex min-h-[44px] items-center gap-2.5 rounded-[7px] px-3 text-xs font-medium transition-colors",
+                    "flex min-h-[44px] items-center gap-2.5 squircle-control px-3 text-xs font-medium transition-colors",
                     isActive
-                      ? "bg-white/[0.1] text-white"
-                      : "text-zinc-400 hover:bg-white/[0.05] hover:text-white"
+                      ? "bg-white text-zinc-950 font-semibold"
+                      : "text-zinc-400 hover:bg-white/[0.06] hover:text-white"
                   )}
                 >
                   <Icon size={16} className="shrink-0" />
@@ -349,7 +374,7 @@ export const ChronoNavbar: React.FC = () => {
                 setMobileMenuOpen(false);
                 setActiveModal("new_issue");
               }}
-              className="flex min-h-[44px] items-center gap-2.5 rounded-[7px] px-3 text-xs font-medium text-zinc-300 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
+              className="flex min-h-[44px] items-center gap-2.5 squircle-control px-3 text-xs font-medium text-zinc-300 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
             >
               <Add size={16} className="shrink-0" />
               <span className="truncate">{t.issues.newIssue}</span>
@@ -357,7 +382,7 @@ export const ChronoNavbar: React.FC = () => {
             <Link
               href="/settings/general"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex min-h-[44px] items-center gap-2.5 rounded-[7px] px-3 text-xs font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-white transition-colors"
+              className="flex min-h-[44px] items-center gap-2.5 squircle-control px-3 text-xs font-medium text-zinc-400 hover:bg-white/[0.06] hover:text-white transition-colors"
             >
               <Settings size={16} className="shrink-0" />
               <span className="truncate">{t.nav.settings}</span>

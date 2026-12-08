@@ -5,6 +5,7 @@ import { useLinearStore } from "@/store/useLinearStore";
 import { X, UserPlus, User as UserIcon, Check, Copy, CheckCircle2, Loader2, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
+import { apiFetch } from "@/lib/cloudConfig";
 
 export const NewAccountModal: React.FC = () => {
   const { activeModal, setActiveModal, workspace, addToast } = useLinearStore();
@@ -38,7 +39,7 @@ export const NewAccountModal: React.FC = () => {
         return;
       }
 
-      const response = await fetch("/api/workspace/invites", {
+      const response = await apiFetch("/api/workspace/invites", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ workspace_id: workspace.id, email: email.trim(), role }),

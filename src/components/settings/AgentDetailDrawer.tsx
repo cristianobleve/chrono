@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { AIModelDefinition } from "@/lib/aiModels";
 import { AgentCustomConfig } from "@/types";
+import { sendAgentChatRequest } from "@/lib/aiClient";
 import {
   X,
   Sparkles,
@@ -123,31 +124,23 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
     const start = performance.now();
 
     try {
-      const res = await fetch("/api/agent/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: testPrompt,
-          model: model.id,
-          apiKey: apiKey.trim(),
-          baseUrl: baseUrl.trim(),
-          systemPrompt,
-          temperature,
-          workspaceContext: {},
-        }),
+      const data = await sendAgentChatRequest({
+        prompt: testPrompt,
+        model: model.id,
+        apiKey: apiKey.trim(),
+        baseUrl: baseUrl.trim(),
+        systemPrompt,
+        temperature,
+        workspaceContext: {},
       });
 
-      const data = await res.json();
       const end = performance.now();
       setLatencyMs(Math.round(end - start));
-
-      if (res.ok) {
-        setTestResponse(data.text || "Risposta ricevuta con successo.");
-      } else {
-        setTestResponse(`Errore: ${data.error || "Impossibile completare la richiesta."}`);
-      }
+      setTestResponse(data.text || "Risposta ricevuta con successo.");
     } catch (e: any) {
-      setTestResponse(`Eccezione di rete: ${e.message}`);
+      const end = performance.now();
+      setLatencyMs(Math.round(end - start));
+      setTestResponse(`Errore: ${e.message || "Impossibile completare la richiesta."}`);
     } finally {
       setIsTesting(false);
     }

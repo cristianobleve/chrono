@@ -177,8 +177,8 @@ export function MarketingChrome({ children, floatingHeader = false }: MarketingC
             <div className="flex flex-col gap-4 pt-6 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
               <span>{t.footer.copyright}</span>
               <div className="flex items-center gap-5">
-                <span className="hover:text-zinc-300 cursor-pointer transition-colors">{t.footer.privacy}</span>
-                <span className="hover:text-zinc-300 cursor-pointer transition-colors">{t.footer.terms}</span>
+                <Link href="/privacy" className="hover:text-zinc-300 transition-colors">{t.footer.privacy}</Link>
+                <Link href="/terms" className="hover:text-zinc-300 transition-colors">{t.footer.terms}</Link>
                 <LinearSelect
                   options={languageOptions}
                   value={lang}

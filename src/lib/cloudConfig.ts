@@ -1,0 +1,225 @@
+import { isDesktopApp } from "./desktop";
+import { saveCloudConfigToSqlite } from "./desktopStorage";
+
+export type ChronoConnectionMode = "local" | "cloud";
+
+export interface ChronoCloudConfig {
+  mode: ChronoConnectionMode;
+  serverUrl: string;
+  supabaseUrl: string;
+  supabaseAnonKey: string;
+  linkedEmail: string | null;
+  lastSyncedAt: string | null;
+}
+
+const CLOUD_CONFIG_STORAGE_KEY = "chrono_cloud_config_v1";
+
+const ENV_SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+const ENV_SUPABASE_ANON_KEY = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
+const ENV_CHRONO_API_URL = (process.env.NEXT_PUBLIC_CHRONO_API_URL || "").trim();
+
+const DEFAULT_CONFIG: ChronoCloudConfig = {
+  mode: "local",
+  serverUrl: "",
+  supabaseUrl: "",
+  supabaseAnonKey: "",
+  linkedEmail: null,
+  lastSyncedAt: null,
+};
+
+type ConfigListener = (config: ChronoCloudConfig) => void;
+const listeners = new Set<ConfigListener>();
+
+export function normalizeServerUrl(raw: string): string {
+  const trimmed = (raw || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^(localhost|127\.0\.0\.1)(:\d+)?(\/.*)?$/i.test(trimmed)) {
+    return `http://${trimmed}`;
+  }
+  return `https://${trimmed}`;
+}
+
+export function getCloudConfig(): ChronoCloudConfig {
+  if (typeof window === "undefined") {
+    return {
+      ...DEFAULT_CONFIG,
+      mode: ENV_SUPABASE_URL && ENV_SUPABASE_ANON_KEY ? "cloud" : "local",
+      serverUrl: normalizeServerUrl(ENV_CHRONO_API_URL),
+      supabaseUrl: ENV_SUPABASE_URL,
+      supabaseAnonKey: ENV_SUPABASE_ANON_KEY,
+    };
+  }
+
+  try {
+    const raw = window.localStorage.getItem(CLOUD_CONFIG_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ChronoCloudConfig>;
+      return {
+        mode: parsed.mode === "cloud" ? "cloud" : "local",
+        serverUrl: normalizeServerUrl(parsed.serverUrl || ""),
+        supabaseUrl: (parsed.supabaseUrl || "").trim(),
+        supabaseAnonKey: (parsed.supabaseAnonKey || "").trim(),
+        linkedEmail: parsed.linkedEmail || null,
+        lastSyncedAt: parsed.lastSyncedAt || null,
+      };
+    }
+  } catch {
+    // Fallback to environment defaults
+  }
+
+  // On web, default to cloud mode when Supabase env vars are configured.
+  // On desktop standalone builds, stay plug-and-play in local mode until the user connects an account.
+  const desktop = isDesktopApp();
+  return {
+    ...DEFAULT_CONFIG,
+    mode: !desktop && ENV_SUPABASE_URL && ENV_SUPABASE_ANON_KEY ? "cloud" : "local",
+    serverUrl: normalizeServerUrl(ENV_CHRONO_API_URL),
+    supabaseUrl: ENV_SUPABASE_URL,
+    supabaseAnonKey: ENV_SUPABASE_ANON_KEY,
+  };
+}
+
+export function saveCloudConfig(updates: Partial<ChronoCloudConfig>): ChronoCloudConfig {
+  const current = getCloudConfig();
+  const next: ChronoCloudConfig = {
+    ...current,
+    ...updates,
+    serverUrl:
+      updates.serverUrl !== undefined ? normalizeServerUrl(updates.serverUrl) : current.serverUrl,
+    supabaseUrl:
+      updates.supabaseUrl !== undefined ? updates.supabaseUrl.trim() : current.supabaseUrl,
+    supabaseAnonKey:
+      updates.supabaseAnonKey !== undefined
+        ? updates.supabaseAnonKey.trim()
+        : current.supabaseAnonKey,
+  };
+
+  if (typeof window !== "undefined") {
+    const serialized = JSON.stringify(next);
+    try {
+      window.localStorage.setItem(CLOUD_CONFIG_STORAGE_KEY, serialized);
+    } catch {
+      // Ignore storage quota errors
+    }
+    if (isDesktopApp()) {
+      saveCloudConfigToSqlite(serialized);
+    }
+    listeners.forEach((fn) => fn(next));
+  }
+
+  return next;
+}
+
+export function subscribeCloudConfig(listener: ConfigListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function getEffectiveSupabaseCredentials(): { url: string; anonKey: string } | null {
+  const cfg = getCloudConfig();
+  const url = (cfg.supabaseUrl || ENV_SUPABASE_URL).trim();
+  const anonKey = (cfg.supabaseAnonKey || ENV_SUPABASE_ANON_KEY).trim();
+  if (!url || !anonKey) return null;
+  return { url, anonKey };
+}
+
+export function isSupabaseConfigured(): boolean {
+  return getEffectiveSupabaseCredentials() !== null;
+}
+
+export function getChronoApiBaseUrl(): string {
+  if (typeof window === "undefined") {
+    return normalizeServerUrl(ENV_CHRONO_API_URL);
+  }
+  const cfg = getCloudConfig();
+  if (cfg.serverUrl) return cfg.serverUrl;
+  if (ENV_CHRONO_API_URL) return normalizeServerUrl(ENV_CHRONO_API_URL);
+  if (!isDesktopApp()) return "";
+  return "";
+}
+
+export function hasRemoteApiBackend(): boolean {
+  if (typeof window === "undefined") return false;
+  if (!isDesktopApp()) return true;
+  return Boolean(getChronoApiBaseUrl());
+}
+
+export function buildApiUrl(path: string): string {
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const baseUrl = getChronoApiBaseUrl();
+  if (!baseUrl) return cleanPath;
+  return `${baseUrl}${cleanPath}`;
+}
+
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  if (typeof window !== "undefined" && isDesktopApp() && !hasRemoteApiBackend()) {
+    throw new Error("Nessun server Chrono remoto configurato per questa azione online");
+  }
+  const url = buildApiUrl(path);
+  return fetch(url, init);
+}
+
+export interface RemoteChronoServerProbe {
+  ok: boolean;
+  serverUrl: string;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+  latencyMs?: number;
+  error?: string;
+}
+
+export async function probeChronoServer(rawUrl: string): Promise<RemoteChronoServerProbe> {
+  const serverUrl = normalizeServerUrl(rawUrl);
+  if (!serverUrl) {
+    return { ok: false, serverUrl: "", error: "Inserisci un indirizzo server Chrono valido." };
+  }
+
+  const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+  try {
+    const res = await fetch(`${serverUrl}/api/public-config`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    });
+    const elapsed = Math.round(
+      (typeof performance !== "undefined" ? performance.now() : Date.now()) - started
+    );
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        serverUrl,
+        latencyMs: elapsed,
+        error: `Il server ha risposto con stato ${res.status}.`,
+      };
+    }
+
+    const data = (await res.json()) as {
+      ok?: boolean;
+      supabaseUrl?: string;
+      supabaseAnonKey?: string;
+    };
+
+    if (!data?.supabaseUrl || !data?.supabaseAnonKey) {
+      return {
+        ok: false,
+        serverUrl,
+        latencyMs: elapsed,
+        error: "Configurazione pubblica Supabase mancante sul server Chrono remoto.",
+      };
+    }
+
+    return {
+      ok: true,
+      serverUrl,
+      supabaseUrl: data.supabaseUrl,
+      supabaseAnonKey: data.supabaseAnonKey,
+      latencyMs: elapsed,
+    };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Errore di connessione al server";
+    return { ok: false, serverUrl, error: message };
+  }
+}

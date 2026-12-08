@@ -18,6 +18,7 @@ import {
   Tag,
   Habit,
   ProjectFolder,
+  PomodoroSession,
   EisenhowerQuadrant,
   IssueStatus,
   IssuePriority,
@@ -33,8 +34,31 @@ import {
 } from "@/types";
 import { ParsedProjectImport } from "@/lib/markdownProjectParser";
 import { supabaseSync } from "@/lib/supabaseSync";
+import { supabase } from "@/lib/supabase";
+import { isDesktopApp } from "@/lib/desktop";
+import {
+  getCloudConfig,
+  saveCloudConfig,
+  isSupabaseConfigured,
+  hasRemoteApiBackend,
+} from "@/lib/cloudConfig";
+import {
+  LOCAL_USER_ID,
+  LOCAL_WORKSPACE_ID,
+  enqueueSqliteWrite,
+  readStandaloneMeta,
+  syncDesktopStorageOnBoot,
+  writeStandaloneMeta,
+} from "@/lib/desktopStorage";
 import { formatUserDisplayName } from "@/lib/userUtils";
 import { sortMilestones } from "@/lib/utils";
+
+let desktopBootstrapPromise: Promise<void> | null = null;
+let activePullPromise: Promise<boolean> | null = null;
+let lastPullCompletedAt = 0;
+const PULL_COOLDOWN_MS = 4000;
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const initialAccounts: Account[] = [];
 const initialWorkspaces: Workspace[] = [];
@@ -150,6 +174,7 @@ export interface PomodoroState {
   timeLeft: number; // in seconds
   isRunning: boolean;
   completedSessions: number;
+  sessions?: PomodoroSession[];
 }
 
 interface LinearState {
@@ -196,7 +221,12 @@ interface LinearState {
   }) => TimelineEvent;
   clearTimeline: (workspaceId?: string) => void;
 
-  // Workspace Actions
+  // Workspace & Desktop Hydration Actions
+  _hasHydrated: boolean;
+  _desktopStorageReady: boolean;
+  setHasHydrated: (ready: boolean) => void;
+  bootstrapDesktopStorage: () => Promise<void>;
+  ensureLocalStandaloneWorkspace: () => Workspace | null;
   isWorkspaceLoading: boolean;
   switchWorkspace: (workspaceId: string, router?: any) => Promise<void>;
   createWorkspace: (workspaceData: Partial<Workspace>, includeDemoData?: boolean) => Promise<Workspace>;
@@ -214,6 +244,12 @@ interface LinearState {
   syncWithSupabase: () => Promise<void>;
   pushToSupabase: () => Promise<{ success: boolean; error?: string }>;
   pullFromSupabase: () => Promise<boolean>;
+  syncLocalWorkspaceToCloud: (workspaceId?: string) => Promise<{
+    success: boolean;
+    error?: string;
+    cloudWorkspaceId?: string;
+  }>;
+  disconnectCloudAccount: () => Promise<void>;
   restorePreviousUserData: () => Promise<void>;
 
   // Trash & Soft-Delete Actions
@@ -306,6 +342,9 @@ const safeStorage: StateStorage = {
   },
   setItem: (name: string, value: string) => {
     if (typeof window === "undefined") return;
+    if (isDesktopApp()) {
+      enqueueSqliteWrite(name, value);
+    }
     try {
       window.localStorage.setItem(name, value);
     } catch (err) {
@@ -349,10 +388,16 @@ export const useLinearStore = create<LinearState>()(
       workspace: initialWorkspace,
       workspaces: initialWorkspaces,
       currentWorkspaceId: "",
+      _hasHydrated: false,
+      _desktopStorageReady: false,
+      setHasHydrated: (ready) => set({ _hasHydrated: ready }),
       isWorkspaceLoading: false,
       accounts: initialAccounts,
       currentAccountId: "",
-      supabaseStatus: "connected",
+      supabaseStatus:
+        typeof window !== "undefined" && isDesktopApp() && getCloudConfig().mode === "local"
+          ? "local"
+          : "connected",
       team: initialTeam,
       projects: initialProjects,
       issues: initialIssues,
@@ -367,6 +412,7 @@ export const useLinearStore = create<LinearState>()(
         timeLeft: 25 * 60,
         isRunning: false,
         completedSessions: 0,
+        sessions: [],
       },
       preferences: initialPreferences,
       chatSessions: initialChatSessions,
@@ -452,31 +498,31 @@ export const useLinearStore = create<LinearState>()(
             trash: remainingTrash,
             projects: [item.payload, ...state.projects],
           });
-          supabaseSync.syncRecord("projects", "upsert", item.payload);
+          void supabaseSync.syncProject(item.payload);
         } else if (item.category === "issue") {
           set({
             trash: remainingTrash,
             issues: [item.payload, ...state.issues],
           });
-          supabaseSync.syncRecord("issues", "upsert", item.payload);
+          void supabaseSync.syncIssue(item.payload);
         } else if (item.category === "habit") {
           set({
             trash: remainingTrash,
             habits: [item.payload, ...state.habits],
           });
-          supabaseSync.syncRecord("habits", "upsert", item.payload);
+          void supabaseSync.syncHabit(item.payload, state.currentWorkspaceId, state.currentUser.id);
         } else if (item.category === "tag") {
           set({
             trash: remainingTrash,
             tags: [item.payload, ...state.tags],
           });
-          supabaseSync.syncRecord("tags", "upsert", item.payload);
+          void supabaseSync.syncTag(item.payload, state.currentWorkspaceId);
         } else if (item.category === "folder") {
           set({
             trash: remainingTrash,
             projectFolders: [item.payload, ...state.projectFolders],
           });
-          supabaseSync.syncRecord("project_folders", "upsert", item.payload);
+          void supabaseSync.syncFolder(item.payload, state.currentWorkspaceId);
         }
 
         get().addTimelineEvent({
@@ -598,7 +644,9 @@ export const useLinearStore = create<LinearState>()(
 
       createWorkspace: async (workspaceData, includeDemoData = false) => {
         const state = get();
-        const id = workspaceData.id || "ws-" + Date.now();
+        const isLocalDesktop = isDesktopApp() && getCloudConfig().mode === "local";
+        const id =
+          workspaceData.id || (isLocalDesktop ? "ws-local-" + Date.now() : "ws-" + Date.now());
         const wsCount = state.workspaces.length + 1;
         const slug = workspaceData.slug || (workspaceData.name || "workspace")
           .toLowerCase()
@@ -931,24 +979,384 @@ export const useLinearStore = create<LinearState>()(
         }
       },
 
+      bootstrapDesktopStorage: async () => {
+        if (typeof window === "undefined" || !isDesktopApp()) {
+          set({ _desktopStorageReady: true });
+          return;
+        }
+        if (!desktopBootstrapPromise) {
+          desktopBootstrapPromise = (async () => {
+            try {
+              const { restoredFromSqlite } = await syncDesktopStorageOnBoot();
+              if (restoredFromSqlite) {
+                await useLinearStore.persist.rehydrate();
+              }
+            } finally {
+              set({ _desktopStorageReady: true });
+            }
+          })();
+        }
+        await desktopBootstrapPromise;
+      },
+
+      ensureLocalStandaloneWorkspace: () => {
+        const state = get();
+        if (!state._hasHydrated || !state._desktopStorageReady) {
+          return null;
+        }
+
+        const defaultLocalUser: User = {
+          id: state.currentUser.id || LOCAL_USER_ID,
+          identifier: state.currentUser.identifier || "USR-1",
+          internalId: state.currentUser.internalId || "usr_local_owner",
+          name: state.currentUser.name || "Utente Locale",
+          username: state.currentUser.username || "locale",
+          email: state.currentUser.email || "",
+          role:
+            state.currentUser.role === "member" && !state.currentUser.id
+              ? "owner"
+              : state.currentUser.role || "owner",
+          avatar: state.currentUser.avatar ?? null,
+          avatarUrl: state.currentUser.avatarUrl,
+        };
+
+        if (state.workspaces.length > 0) {
+          const existingActive =
+            state.workspaces.find((w) => w.id === state.currentWorkspaceId) || state.workspaces[0];
+          const isLocalMode = getCloudConfig().mode === "local";
+          const needsRepair =
+            state.currentWorkspaceId !== existingActive.id ||
+            state.workspace?.id !== existingActive.id ||
+            !state.currentUser.id ||
+            (isLocalMode && state.supabaseStatus !== "local");
+
+          if (needsRepair) {
+            set({
+              currentWorkspaceId: existingActive.id,
+              workspace: existingActive,
+              currentUser: defaultLocalUser,
+              supabaseStatus: isLocalMode ? "local" : state.supabaseStatus,
+              isWorkspaceLoading: false,
+            });
+          }
+
+          const meta = readStandaloneMeta();
+          if (!meta?.bootstrapped) {
+            writeStandaloneMeta({
+              bootstrapped: true,
+              primaryWorkspaceId: existingActive.id,
+              createdAt: existingActive.createdAt || new Date().toISOString(),
+            });
+          }
+          return existingActive;
+        }
+
+        const meta = readStandaloneMeta();
+        const targetId = meta?.primaryWorkspaceId || LOCAL_WORKSPACE_ID;
+        const now = new Date().toISOString();
+
+        const localWorkspace: Workspace = {
+          id: targetId,
+          identifier: "CHR-1",
+          internalId: "ws_local_personal",
+          name: "Workspace Personale",
+          slug: "workspace-personale",
+          icon: "chrono",
+          iconBg: "#121419",
+          iconColor: "#e4e4e7",
+          plan: "Free",
+          region: "Local SQLite",
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        const localTeam: Team = {
+          id: `team-${targetId}`,
+          identifier: "TEM-1",
+          internalId: "team_local_core",
+          name: "Core",
+          key: "COR",
+          icon: "zap",
+          workspaceId: targetId,
+          members: [defaultLocalUser],
+        };
+
+        writeStandaloneMeta({
+          bootstrapped: true,
+          primaryWorkspaceId: targetId,
+          createdAt: now,
+        });
+
+        const localAccount: Account = {
+          id: defaultLocalUser.id,
+          identifier: defaultLocalUser.identifier || "USR-1",
+          internalId: defaultLocalUser.internalId || "usr_local_owner",
+          name: defaultLocalUser.name,
+          username: defaultLocalUser.username,
+          email: defaultLocalUser.email,
+          role: "owner",
+          avatarUrl: defaultLocalUser.avatarUrl,
+          createdAt: now,
+        };
+
+        set({
+          workspaces: [localWorkspace],
+          workspace: localWorkspace,
+          currentWorkspaceId: localWorkspace.id,
+          team: localTeam,
+          currentUser: defaultLocalUser,
+          accounts: state.accounts.length > 0 ? state.accounts : [localAccount],
+          currentAccountId: state.currentAccountId || defaultLocalUser.id,
+          supabaseStatus: getCloudConfig().mode === "local" ? "local" : state.supabaseStatus,
+          isWorkspaceLoading: false,
+        });
+
+        return localWorkspace;
+      },
+
+      syncLocalWorkspaceToCloud: async (workspaceId) => {
+        const state = get();
+        const targetId = workspaceId || state.currentWorkspaceId || state.workspace?.id;
+        const sourceWs = state.workspaces.find((w) => w.id === targetId);
+        if (!sourceWs) {
+          return { success: false, error: "Workspace locale non trovato." };
+        }
+
+        if (!isSupabaseConfigured()) {
+          return {
+            success: false,
+            error: "Configura prima l'indirizzo del server Chrono nelle impostazioni.",
+          };
+        }
+
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session?.access_token) {
+          return {
+            success: false,
+            error: "Accedi prima al tuo account Chrono online per sincronizzare.",
+          };
+        }
+
+        if (!hasRemoteApiBackend()) {
+          return {
+            success: false,
+            error:
+              "Inserisci l'URL della tua istanza Chrono online (es. https://tuo-dominio.com) per completare il caricamento su database.",
+          };
+        }
+
+        set({ supabaseStatus: "syncing" });
+
+        // Cloud Postgres workspace IDs must be valid RFC-4122 UUIDs
+        const cloudWorkspaceId = UUID_REGEX.test(sourceWs.id) ? sourceWs.id : crypto.randomUUID();
+        const oldId = sourceWs.id;
+        const now = new Date().toISOString();
+
+        const cloudWorkspace: Workspace = {
+          ...sourceWs,
+          id: cloudWorkspaceId,
+          region: sourceWs.region === "Local SQLite" ? "eu-central-1" : sourceWs.region,
+          updatedAt: now,
+        };
+
+        saveCloudConfig({
+          mode: "cloud",
+          linkedEmail: session.user?.email || null,
+        });
+
+        const wsSyncRes = await supabaseSync.syncWorkspace(cloudWorkspace);
+        if (!wsSyncRes.success) {
+          set({ supabaseStatus: "error" });
+          return {
+            success: false,
+            error: wsSyncRes.error || "Creazione workspace remoto non riuscita.",
+          };
+        }
+
+        // Remap all child entities linked to the old local workspace ID, local owner ID, and local team ID
+        const authEmail = session.user?.email?.toLowerCase();
+        const matchedCloudAcc = authEmail
+          ? state.accounts.find((a) => a.email?.toLowerCase() === authEmail)
+          : null;
+        const targetOwnerId = matchedCloudAcc?.id || state.currentAccountId || session.user?.id || null;
+        const localUserIds = new Set([LOCAL_USER_ID, "user-1", "usr-local-owner"]);
+        const remapOwner = (id?: string | null) =>
+          id && localUserIds.has(id) ? targetOwnerId : (id ?? null);
+        const targetTeamId = `team-${cloudWorkspaceId}`;
+
+        if (oldId !== cloudWorkspaceId) {
+          set((curr) => ({
+            workspaces: curr.workspaces.map((w) => (w.id === oldId ? cloudWorkspace : w)),
+            workspace: curr.workspace?.id === oldId ? cloudWorkspace : curr.workspace,
+            currentWorkspaceId:
+              curr.currentWorkspaceId === oldId ? cloudWorkspaceId : curr.currentWorkspaceId,
+            team:
+              curr.team.workspaceId === oldId
+                ? { ...curr.team, id: targetTeamId, workspaceId: cloudWorkspaceId }
+                : curr.team,
+            projects: curr.projects.map((p) =>
+              p.workspaceId === oldId
+                ? {
+                    ...p,
+                    workspaceId: cloudWorkspaceId,
+                    teamId: targetTeamId,
+                    leadId: remapOwner(p.leadId) || undefined,
+                  }
+                : p
+            ),
+            issues: curr.issues.map((i) =>
+              i.workspaceId === oldId
+                ? {
+                    ...i,
+                    workspaceId: cloudWorkspaceId,
+                    teamId: targetTeamId,
+                    assigneeId: remapOwner(i.assigneeId),
+                    creatorId: remapOwner(i.creatorId),
+                  }
+                : i
+            ),
+            habits: curr.habits.map((h) =>
+              h.workspaceId === oldId ? { ...h, workspaceId: cloudWorkspaceId } : h
+            ),
+            tags: curr.tags.map((t) =>
+              t.workspaceId === oldId ? { ...t, workspaceId: cloudWorkspaceId } : t
+            ),
+            projectFolders: curr.projectFolders.map((f) =>
+              f.workspaceId === oldId ? { ...f, workspaceId: cloudWorkspaceId } : f
+            ),
+            issueLists: curr.issueLists.map((l) =>
+              l.workspaceId === oldId ? { ...l, workspaceId: cloudWorkspaceId } : l
+            ),
+            timelineEvents: curr.timelineEvents.map((ev) =>
+              ev.workspaceId === oldId ? { ...ev, workspaceId: cloudWorkspaceId } : ev
+            ),
+          }));
+
+          const meta = readStandaloneMeta();
+          if (meta && meta.primaryWorkspaceId === oldId) {
+            writeStandaloneMeta({
+              ...meta,
+              primaryWorkspaceId: cloudWorkspaceId,
+            });
+          }
+        }
+
+        const updatedState = get();
+        const wsProjects = updatedState.projects.filter((p) => p.workspaceId === cloudWorkspaceId);
+        const wsIssues = updatedState.issues.filter((i) => i.workspaceId === cloudWorkspaceId);
+        const wsHabits = updatedState.habits.filter((h) => h.workspaceId === cloudWorkspaceId);
+        const wsTags = updatedState.tags.filter((t) => t.workspaceId === cloudWorkspaceId);
+        const wsFolders = updatedState.projectFolders.filter(
+          (f) => f.workspaceId === cloudWorkspaceId
+        );
+        const wsIssueLists = updatedState.issueLists.filter(
+          (l) => l.workspaceId === cloudWorkspaceId
+        );
+        const wsPomodoros = (updatedState.pomodoro.sessions || []).filter(
+          (s) => !s.workspaceId || s.workspaceId === oldId || s.workspaceId === cloudWorkspaceId
+        ).map((s) => ({ ...s, workspaceId: cloudWorkspaceId }));
+
+        const pushRes = await supabaseSync.pushAllToSupabase({
+          workspaces: [cloudWorkspace],
+          accounts: updatedState.accounts,
+          projects: wsProjects,
+          issues: wsIssues,
+          habits: wsHabits,
+          tags: wsTags,
+          folders: wsFolders,
+          issueLists: wsIssueLists,
+          pomodoroSessions: wsPomodoros,
+          workspaceId: cloudWorkspaceId,
+        });
+
+        if (!pushRes.success) {
+          set({ supabaseStatus: "error" });
+          return {
+            success: false,
+            error: pushRes.error || "Sincronizzazione entita workspace non riuscita.",
+          };
+        }
+
+        saveCloudConfig({
+          mode: "cloud",
+          linkedEmail: session.user?.email || null,
+          lastSyncedAt: new Date().toISOString(),
+        });
+
+        set({ supabaseStatus: "connected" });
+        return { success: true, cloudWorkspaceId };
+      },
+
+      disconnectCloudAccount: async () => {
+        try {
+          await supabase.auth.signOut();
+        } catch {
+          // Proceed returning to local state cleanly even if offline
+        }
+
+        if (isDesktopApp()) {
+          saveCloudConfig({
+            mode: "local",
+            linkedEmail: null,
+          });
+          set({ supabaseStatus: "local" });
+          get().ensureLocalStandaloneWorkspace();
+          get().addToast({
+            title: "Modalita locale attiva",
+            description: "Account online disconnesso. I dati locali su questo PC restano salvati.",
+            type: "info",
+          });
+        } else {
+          set({
+            workspaces: [],
+            workspace: emptyWorkspace,
+            currentWorkspaceId: "",
+            projects: [],
+            issues: [],
+            habits: [],
+            tags: [],
+            projectFolders: [],
+            trash: [],
+            supabaseStatus: "offline",
+          });
+        }
+      },
+
       pushToSupabase: async () => {
+        if (!isSupabaseConfigured() || (isDesktopApp() && getCloudConfig().mode === "local")) {
+          set({ supabaseStatus: isDesktopApp() ? "local" : "offline" });
+          get().addToast({
+            title: "Modalita locale attiva",
+            description: "Collega un account Chrono online per sincronizzare su database remoto.",
+            type: "info",
+          });
+          return { success: false, error: "Modalita locale attiva" };
+        }
         const state = get();
         if (state.workspaces.length === 0 || !state.currentWorkspaceId) {
           return { success: true };
         }
+        if (state.currentWorkspaceId.startsWith("ws-local-")) {
+          return get().syncLocalWorkspaceToCloud(state.currentWorkspaceId);
+        }
         set({ supabaseStatus: "syncing" });
         const res = await supabaseSync.pushAllToSupabase({
-          workspaces: state.workspaces,
+          workspaces: state.workspaces.filter((w) => !w.id.startsWith("ws-local-")),
           accounts: state.accounts,
-          projects: state.projects,
-          issues: state.issues,
-          habits: state.habits,
-          tags: state.tags,
-          folders: state.projectFolders,
+          projects: state.projects.filter((p) => !p.workspaceId?.startsWith("ws-local-")),
+          issues: state.issues.filter((i) => !i.workspaceId?.startsWith("ws-local-")),
+          habits: state.habits.filter((h) => !h.workspaceId?.startsWith("ws-local-")),
+          tags: state.tags.filter((t) => !t.workspaceId?.startsWith("ws-local-")),
+          folders: state.projectFolders.filter((f) => !f.workspaceId?.startsWith("ws-local-")),
+          issueLists: state.issueLists.filter((l) => !l.workspaceId?.startsWith("ws-local-")),
+          pomodoroSessions: (state.pomodoro.sessions || []).filter((s) => !s.workspaceId?.startsWith("ws-local-")),
           workspaceId: state.currentWorkspaceId,
         });
 
         if (res.success) {
+          saveCloudConfig({ lastSyncedAt: new Date().toISOString() });
           set({ supabaseStatus: "connected" });
           get().addToast({
             title: "Cloud Sync Completato",
@@ -968,20 +1376,88 @@ export const useLinearStore = create<LinearState>()(
       },
 
       pullFromSupabase: async () => {
-        set({ supabaseStatus: "syncing" });
-        const data = await supabaseSync.pullAllFromSupabase(get().currentWorkspaceId || undefined);
-        if (data) {
-          const accounts = data.accounts && data.accounts.length > 0 ? data.accounts : get().accounts;
-          const currentEmail = get().currentUser.email?.toLowerCase();
+        if (!isSupabaseConfigured() || (isDesktopApp() && getCloudConfig().mode === "local")) {
+          set({ supabaseStatus: isDesktopApp() ? "local" : "offline" });
+          return false;
+        }
+
+        if (activePullPromise) {
+          return activePullPromise;
+        }
+
+        if (Date.now() - lastPullCompletedAt < PULL_COOLDOWN_MS) {
+          return true;
+        }
+
+        activePullPromise = (async () => {
+          try {
+            const {
+              data: { session },
+            } = await supabase.auth.getSession();
+            if (!session?.user) {
+              set({ supabaseStatus: isDesktopApp() ? "local" : "offline" });
+              return false;
+            }
+
+            if (get().supabaseStatus !== "connected") {
+              set({ supabaseStatus: "syncing" });
+            }
+            const data = await supabaseSync.pullAllFromSupabase(get().currentWorkspaceId || undefined);
+            if (!data) {
+              set({
+                supabaseStatus:
+                  isDesktopApp() && getCloudConfig().mode === "local" ? "local" : "offline",
+              });
+              return false;
+            }
+
+            lastPullCompletedAt = Date.now();
+            const accounts = data.accounts && data.accounts.length > 0 ? data.accounts : get().accounts;
+          const currentEmail = (session.user.email || get().currentUser.email || "").toLowerCase();
           const matchingAccount = currentEmail
             ? accounts.find((a) => a.email?.toLowerCase() === currentEmail)
             : null;
 
           const remoteWorkspaces = data.workspaces || [];
 
-          // STRICT ISOLATION GUARD: If the authenticated user is not a member of any workspace,
-          // isolate workspace access while preserving any uncommitted local state.
+          // Preserve local standalone workspaces on desktop or any unpushed ws-local-* workspace
+          const existingWorkspaces = get().workspaces;
+          const localStandaloneWorkspaces = existingWorkspaces.filter(
+            (w) => w.id.startsWith("ws-local-") && !remoteWorkspaces.some((rw) => rw.id === w.id)
+          );
+
           if (remoteWorkspaces.length === 0) {
+            if (isDesktopApp() && existingWorkspaces.length > 0) {
+              saveCloudConfig({
+                linkedEmail: session.user.email || null,
+                lastSyncedAt: new Date().toISOString(),
+              });
+              set({
+                supabaseStatus: "connected",
+                ...(matchingAccount
+                  ? {
+                      accounts: [matchingAccount],
+                      currentAccountId: matchingAccount.id,
+                      currentUser: {
+                        id: matchingAccount.id,
+                        identifier: matchingAccount.identifier,
+                        internalId: matchingAccount.internalId,
+                        name: matchingAccount.name,
+                        username: matchingAccount.username,
+                        email: matchingAccount.email,
+                        role: matchingAccount.role,
+                        avatarUrl:
+                          matchingAccount.avatarUrl ||
+                          get().currentUser.avatarUrl ||
+                          get().currentUser.avatar ||
+                          undefined,
+                      },
+                    }
+                  : {}),
+              });
+              return true;
+            }
+
             set({
               supabaseStatus: "connected",
               workspaces: [],
@@ -1017,62 +1493,129 @@ export const useLinearStore = create<LinearState>()(
             return true;
           }
 
-          // User is verified member of one or more workspaces.
-          // Only accept workspaces verified by Supabase membership.
-          const workspaces = remoteWorkspaces;
-          const allowedWsIds = new Set(workspaces.map((w) => w.id));
+          // User is verified member of one or more remote workspaces.
+          // Retain unpushed local standalone workspaces side-by-side without overwriting them.
+          const workspaces = [...remoteWorkspaces, ...localStandaloneWorkspaces];
+          const allowedWsIds = new Set(remoteWorkspaces.map((w) => w.id));
+          const localWsIds = new Set(localStandaloneWorkspaces.map((w) => w.id));
+          const allVisibleWsIds = new Set(workspaces.map((w) => w.id));
 
-          const currentWorkspaceId = allowedWsIds.has(get().currentWorkspaceId)
+          const currentWorkspaceId = allVisibleWsIds.has(get().currentWorkspaceId)
             ? get().currentWorkspaceId
             : workspaces[0].id;
           const activeWorkspace = workspaces.find((w) => w.id === currentWorkspaceId) || workspaces[0];
 
-          // Retain and reconcile local projects that belong to allowed workspaces or active workspace
-          const remoteProjects = (data.projects || []).filter((p) => p.workspaceId && allowedWsIds.has(p.workspaceId));
+          // Retain and reconcile local projects that belong to remote allowed workspaces (Last-Write-Wins by updatedAt)
+          const localProjectById = new Map(get().projects.map((p) => [p.id, p]));
+          const newerLocalProjectsToPush: Project[] = [];
+          const remoteProjects = (data.projects || [])
+            .filter((p) => p.workspaceId && allowedWsIds.has(p.workspaceId))
+            .map((rp) => {
+              const lp = localProjectById.get(rp.id);
+              if (lp && lp.updatedAt && rp.updatedAt && new Date(lp.updatedAt).getTime() > new Date(rp.updatedAt).getTime()) {
+                newerLocalProjectsToPush.push(lp);
+                return lp;
+              }
+              return rp;
+            });
           const remoteProjectIds = new Set(remoteProjects.map((p) => p.id));
           const remoteProjectSlugs = new Set(remoteProjects.map((p) => p.slug));
 
+          const localStandaloneProjects = get().projects.filter(
+            (p) => p.workspaceId && localWsIds.has(p.workspaceId)
+          );
+
+          const defaultRemoteWsId = remoteWorkspaces[0].id;
           const localOnlyProjects = get().projects.filter((p) => {
-            const belongsToAllowed = !p.workspaceId || allowedWsIds.has(p.workspaceId) || p.workspaceId === currentWorkspaceId;
+            if (p.workspaceId && localWsIds.has(p.workspaceId)) return false;
+            const belongsToAllowed = !p.workspaceId || allowedWsIds.has(p.workspaceId);
             const existsInRemote = remoteProjectIds.has(p.id) || (p.slug && remoteProjectSlugs.has(p.slug));
             return belongsToAllowed && !existsInRemote;
           }).map((p) => ({
             ...p,
-            workspaceId: p.workspaceId && allowedWsIds.has(p.workspaceId) ? p.workspaceId : currentWorkspaceId,
+            workspaceId: p.workspaceId && allowedWsIds.has(p.workspaceId) ? p.workspaceId : defaultRemoteWsId,
           }));
 
-          // Background sync local-only projects to remote Supabase so they persist across sessions
-          if (localOnlyProjects.length > 0) {
-            localOnlyProjects.forEach((p) => {
-              void supabaseSync.syncProject(p);
+          // Background sync local-only or newer local projects belonging to remote workspaces
+          [...localOnlyProjects, ...newerLocalProjectsToPush].forEach((p) => {
+            void supabaseSync.syncProject(p);
+          });
+
+          const projects = [...remoteProjects, ...localOnlyProjects, ...localStandaloneProjects];
+
+          // Retain and reconcile local issues (Last-Write-Wins by updatedAt)
+          const localIssueById = new Map(get().issues.map((i) => [i.id, i]));
+          const newerLocalIssuesToPush: Issue[] = [];
+          const remoteIssues = (data.issues || [])
+            .filter((i) => i.workspaceId && allowedWsIds.has(i.workspaceId))
+            .map((ri) => {
+              const li = localIssueById.get(ri.id);
+              if (li && li.updatedAt && ri.updatedAt && new Date(li.updatedAt).getTime() > new Date(ri.updatedAt).getTime()) {
+                newerLocalIssuesToPush.push(li);
+                return li;
+              }
+              return ri;
             });
-          }
-
-          const projects = [...remoteProjects, ...localOnlyProjects];
-
-          // Retain and reconcile local issues
-          const remoteIssues = (data.issues || []).filter((i) => i.workspaceId && allowedWsIds.has(i.workspaceId));
           const remoteIssueIds = new Set(remoteIssues.map((i) => i.id));
 
+          const localStandaloneIssues = get().issues.filter(
+            (i) => i.workspaceId && localWsIds.has(i.workspaceId)
+          );
+
           const localOnlyIssues = get().issues.filter((i) => {
-            const belongsToAllowed = !i.workspaceId || allowedWsIds.has(i.workspaceId) || i.workspaceId === currentWorkspaceId;
+            if (i.workspaceId && localWsIds.has(i.workspaceId)) return false;
+            const belongsToAllowed = !i.workspaceId || allowedWsIds.has(i.workspaceId);
             return belongsToAllowed && !remoteIssueIds.has(i.id);
           }).map((i) => ({
             ...i,
-            workspaceId: i.workspaceId && allowedWsIds.has(i.workspaceId) ? i.workspaceId : currentWorkspaceId,
+            workspaceId: i.workspaceId && allowedWsIds.has(i.workspaceId) ? i.workspaceId : defaultRemoteWsId,
           }));
 
-          if (localOnlyIssues.length > 0) {
-            localOnlyIssues.forEach((iss) => {
-              void supabaseSync.syncIssue(iss);
-            });
-          }
+          [...localOnlyIssues, ...newerLocalIssuesToPush].forEach((iss) => {
+            void supabaseSync.syncIssue(iss);
+          });
 
-          const issues = [...remoteIssues, ...localOnlyIssues];
+          const issues = [...remoteIssues, ...localOnlyIssues, ...localStandaloneIssues];
 
-          const habits = (data.habits || []).filter((h) => !h.workspaceId || allowedWsIds.has(h.workspaceId));
-          const tags = (data.tags || []).filter((t) => !t.workspaceId || allowedWsIds.has(t.workspaceId));
-          const projectFolders = (data.folders || []).filter((f) => !f.workspaceId || allowedWsIds.has(f.workspaceId));
+          const localStandaloneHabits = get().habits.filter(
+            (h) => h.workspaceId && localWsIds.has(h.workspaceId)
+          );
+          const localStandaloneTags = get().tags.filter(
+            (t) => t.workspaceId && localWsIds.has(t.workspaceId)
+          );
+          const localStandaloneFolders = get().projectFolders.filter(
+            (f) => f.workspaceId && localWsIds.has(f.workspaceId)
+          );
+          const localStandaloneIssueLists = get().issueLists.filter(
+            (l) => l.workspaceId && localWsIds.has(l.workspaceId)
+          );
+
+          const habits = [
+            ...(data.habits || []).filter((h) => !h.workspaceId || allowedWsIds.has(h.workspaceId)),
+            ...localStandaloneHabits,
+          ];
+          const tags = [
+            ...(data.tags || []).filter((t) => !t.workspaceId || allowedWsIds.has(t.workspaceId)),
+            ...localStandaloneTags,
+          ];
+          const projectFolders = [
+            ...(data.folders || []).filter((f) => !f.workspaceId || allowedWsIds.has(f.workspaceId)),
+            ...localStandaloneFolders,
+          ];
+          const issueLists = [
+            ...(data.issueLists || []).filter((l) => !l.workspaceId || allowedWsIds.has(l.workspaceId)),
+            ...localStandaloneIssueLists,
+          ];
+          const remotePomodoroIds = new Set((data.pomodoroSessions || []).map((s) => s.id));
+          const mergedPomodoroSessions = [
+            ...(data.pomodoroSessions || []),
+            ...(get().pomodoro.sessions || []).filter((s) => !remotePomodoroIds.has(s.id)),
+          ];
+
+          saveCloudConfig({
+            linkedEmail: session.user.email || null,
+            lastSyncedAt: new Date().toISOString(),
+          });
 
           set({
             supabaseStatus: "connected",
@@ -1106,13 +1649,20 @@ export const useLinearStore = create<LinearState>()(
             habits,
             tags,
             projectFolders,
+            issueLists,
+            pomodoro: {
+              ...get().pomodoro,
+              sessions: mergedPomodoroSessions,
+            },
           });
 
-          return true;
-        } else {
-          set({ supabaseStatus: "offline" });
-          return false;
-        }
+            return true;
+          } finally {
+            activePullPromise = null;
+          }
+        })();
+
+        return activePullPromise;
       },
 
       restorePreviousUserData: async () => {
@@ -2031,6 +2581,7 @@ export const useLinearStore = create<LinearState>()(
           updatedAt: new Date().toISOString(),
         };
         set((s) => ({ issueLists: [...s.issueLists, newList] }));
+        void supabaseSync.syncIssueList(newList, newList.workspaceId);
         return newList;
       },
       updateIssueList: (id, updates) => {
@@ -2039,9 +2590,14 @@ export const useLinearStore = create<LinearState>()(
             l.id === id ? { ...l, ...updates, updatedAt: new Date().toISOString() } : l
           ),
         }));
+        const updated = get().issueLists.find((l) => l.id === id);
+        if (updated) {
+          void supabaseSync.syncIssueList(updated, updated.workspaceId);
+        }
       },
       deleteIssueList: (id) => {
         set((s) => ({ issueLists: s.issueLists.filter((l) => l.id !== id) }));
+        void supabaseSync.deleteIssueList(id);
       },
 
       // Project Folders Implementation
@@ -2410,6 +2966,7 @@ export const useLinearStore = create<LinearState>()(
         habits: state.habits,
         tags: state.tags,
         projectFolders: state.projectFolders,
+        issueLists: state.issueLists,
         timelineEvents: (state.timelineEvents || []).slice(0, 50),
         trash: (state.trash || []).slice(0, 15),
         pomodoro: state.pomodoro,
@@ -2417,6 +2974,18 @@ export const useLinearStore = create<LinearState>()(
         chatSessions: (state.chatSessions || []).slice(0, 5),
         activeSessionId: state.activeSessionId,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          state.setHasHydrated(true);
+        }
+        queueMicrotask(() => {
+          try {
+            useLinearStore.getState().setHasHydrated(true);
+          } catch {
+            // Store initialization pending
+          }
+        });
+      },
     }
   )
 );
