@@ -148,7 +148,7 @@ const getSavedLang = (): "it" | "en" | "de" | "fr" | "es" | "ru" => {
       }
     } catch (_) {}
   }
-  return "it";
+  return "en";
 };
 
 const initialPreferences: UserPreferences = {

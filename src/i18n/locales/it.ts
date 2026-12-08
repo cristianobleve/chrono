@@ -779,7 +779,7 @@ export const it: TranslationDictionary = {
     resourcesHeading: "Risorse",
     systemStatus: "Tutti i sistemi operativi",
     openApp: "Apri applicazione",
-    copyright: "© 2026 Chrono. Tutti i diritti riservati.",
+    copyright: "© 2026 Cristiano Bleve. Tutti i diritti riservati.",
     privacy: "Privacy",
     terms: "Termini",
     language: "Lingua",

@@ -20,9 +20,14 @@ export const translations: Record<SupportedLanguage, TranslationDictionary> = {
   ru,
 };
 
-export const SUPPORTED_LANGUAGES: LanguageInfo[] = [
-  { code: "it", name: "Italian", nativeName: "Italiano", badge: "IT" },
+export const MARKETING_LANGUAGES: LanguageInfo[] = [
   { code: "en", name: "English", nativeName: "English", badge: "EN" },
+  { code: "it", name: "Italian", nativeName: "Italiano", badge: "IT" },
+];
+
+export const SUPPORTED_LANGUAGES: LanguageInfo[] = [
+  { code: "en", name: "English", nativeName: "English", badge: "EN" },
+  { code: "it", name: "Italian", nativeName: "Italiano", badge: "IT" },
   { code: "de", name: "German", nativeName: "Deutsch", badge: "DE" },
   { code: "fr", name: "French", nativeName: "Français", badge: "FR" },
   { code: "es", name: "Spanish", nativeName: "Español", badge: "ES" },
@@ -30,7 +35,7 @@ export const SUPPORTED_LANGUAGES: LanguageInfo[] = [
 ];
 
 export function getStoredLanguage(): SupportedLanguage {
-  if (typeof window === "undefined") return "it";
+  if (typeof window === "undefined") return "en";
   try {
     const local = window.localStorage.getItem("chrono_language");
     if (local && local in translations) {
@@ -41,14 +46,14 @@ export function getStoredLanguage(): SupportedLanguage {
       return match[1] as SupportedLanguage;
     }
   } catch (_) {}
-  return "it";
+  return "en";
 }
 
 export function getTranslation(lang?: string | null): TranslationDictionary {
   if (lang && lang in translations) {
     return translations[lang as SupportedLanguage];
   }
-  return translations.it;
+  return translations.en;
 }
 
 import { useState, useEffect } from "react";
@@ -63,7 +68,7 @@ export function useTranslation() {
   }, []);
 
   // During SSR or first render on client, keep deterministic language to avoid hydration mismatch
-  let currentLang: SupportedLanguage = "it";
+  let currentLang: SupportedLanguage = "en";
   if (mounted) {
     if (storeLang && storeLang in translations) {
       currentLang = storeLang as SupportedLanguage;
@@ -72,7 +77,7 @@ export function useTranslation() {
     }
   }
 
-  const t = translations[currentLang] || translations.it;
+  const t = translations[currentLang] || translations.en;
 
   const setLanguage = (lang: SupportedLanguage) => {
     if (typeof window !== "undefined") {

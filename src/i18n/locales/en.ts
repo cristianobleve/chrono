@@ -778,7 +778,7 @@ export const en: TranslationDictionary = {
     resourcesHeading: "Resources",
     systemStatus: "All systems operational",
     openApp: "Open app",
-    copyright: "© 2026 Chrono. All rights reserved.",
+    copyright: "© 2026 Cristiano Bleve. All rights reserved.",
     privacy: "Privacy",
     terms: "Terms",
     language: "Language",

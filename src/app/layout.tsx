@@ -47,10 +47,10 @@ const interDisplay = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "Chrono | Il lavoro ha bisogno di direzione",
+    default: "Chrono | The disciplined system for engineering teams",
     template: "%s | Chrono",
   },
-  description: "Chrono riunisce progetti, issue, scadenze e decisioni in un sistema chiaro per i team di prodotto e sviluppo.",
+  description: "Chrono unifies projects, issues, milestones, and focus workflows in a real-time system for product and engineering teams.",
   icons: {
     icon: "/icon.png",
     shortcut: "/icon.png",
@@ -64,7 +64,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="it" className={`dark h-full ${geist.variable} ${geistMono.variable} ${interDisplay.variable}`}>
+    <html lang="en" className={`dark h-full ${geist.variable} ${geistMono.variable} ${interDisplay.variable}`}>
       <body className="chrono-app bg-[#09090b] text-ink h-full w-full overflow-x-hidden antialiased font-sans">
         <SupabaseRealtimeProvider>
           <NotificationSchedulerProvider>
