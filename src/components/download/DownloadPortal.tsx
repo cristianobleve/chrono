@@ -15,7 +15,7 @@ import { getClientPlatform } from "@/lib/desktop";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-const RELEASE_VERSION = "2.0.0";
+const RELEASE_VERSION = "2.1.0";
 const RELEASE_TAG = `v${RELEASE_VERSION}`;
 const RELEASE_BASE_URL = `https://github.com/cristianobleve/chrono/releases/download/${RELEASE_TAG}`;
 const RELEASES_PAGE_URL = `https://github.com/cristianobleve/chrono/releases/tag/${RELEASE_TAG}`;
@@ -37,14 +37,14 @@ interface ReleaseArtifact {
 const WINDOWS_ARTIFACTS: ReleaseArtifact[] = [
   {
     id: "win-setup",
-    filename: "Chrono_2.0.0_x64-setup.exe",
+    filename: "Chrono_2.1.0_x64-setup.exe",
     labelIt: "Installer",
     labelEn: "Installer",
     format: "NSIS .exe",
-    size: "6.00 MB",
+    size: "6.04 MB",
     noteIt: "Installazione per utente corrente con aggiornamenti automatici e collegamenti.",
     noteEn: "Per-user installation with automatic updates and desktop shortcuts.",
-    sha256: "48d799954840c9b6e0c2641a638a10f06287ccc071993039e5954ada68b01c7e",
+    sha256: "c068f800f45841ac6304e7db8481c58134866ad0788f71e62357a854300d8000",
   },
   {
     id: "win-portable",
@@ -52,21 +52,21 @@ const WINDOWS_ARTIFACTS: ReleaseArtifact[] = [
     labelIt: "Portatile",
     labelEn: "Portable",
     format: "Portable .exe",
-    size: "17.7 MB",
+    size: "17.8 MB",
     noteIt: "Binario singolo pronto all'esecuzione senza installazione.",
     noteEn: "Single standalone binary ready to run without installation.",
-    sha256: "95e82d56ca6415af31b010f370eb9fa3706cc36e61e18abdaf4224681e93f0df",
+    sha256: "23a3a377006f2bfce6e9c65946e7ebfe7863f47dc81a34948b5c809e69fec630",
   },
   {
     id: "win-msi",
-    filename: "Chrono_2.0.0_x64_en-US.msi",
+    filename: "Chrono_2.1.0_x64_en-US.msi",
     labelIt: "MSI Aziendale",
     labelEn: "Enterprise MSI",
     format: "Installer .msi",
-    size: "8.84 MB",
+    size: "8.88 MB",
     noteIt: "Pacchetto standard Windows Installer per distribuzioni gestite.",
     noteEn: "Standard Windows Installer package for managed deployments.",
-    sha256: "b2c03dd5aca47145bf231718e91c6bcb64bcc4a9a7da5c898c1318d2171708bb",
+    sha256: "a06f65bb71701b43dd3ce707aead29955aec8be2f24e901cc0b844be667f81fb",
   },
 ];
 
