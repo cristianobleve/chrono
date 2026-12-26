@@ -16,7 +16,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { formatUserDisplayName, useHydrated } from "@/lib/userUtils";
 import { UserAvatar } from "@/components/ui/UserAvatar";
-import { supabase } from "@/lib/supabase";
+import { performClientSignOut } from "@/lib/authClient";
 
 export const AccountSwitcherMenu: React.FC = () => {
   const {
@@ -61,13 +61,7 @@ export const AccountSwitcherMenu: React.FC = () => {
       await useLinearStore.getState().disconnectCloudAccount();
       return;
     }
-    try {
-      await supabase.auth.signOut();
-    } catch (err) {
-      console.error("[AccountMenu] Logout error:", err);
-    } finally {
-      window.location.assign("/login");
-    }
+    await performClientSignOut("/login");
   };
 
   const getRoleBadge = () => {

@@ -22,6 +22,7 @@ import {
 } from "reicon-react";
 import { ChronoLogo } from "@/components/ui/ChronoLogo";
 import { getReicon } from "@/lib/icons/reiconRegistry";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import { cn } from "@/lib/utils";
 
 export interface WorkspaceIconProps {
@@ -83,7 +84,7 @@ export const WorkspaceIcon: React.FC<WorkspaceIconProps> = ({
   if (logoUrl) {
     iconContent = (
       <img
-        src={logoUrl}
+        src={resolveClientMediaUrl(logoUrl) || logoUrl}
         alt={name || "Workspace Logo"}
         className="w-full h-full object-cover rounded-[inherit]"
       />

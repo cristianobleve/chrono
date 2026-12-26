@@ -2,10 +2,13 @@ import { supabase } from "./supabase";
 import { apiFetch, getCloudConfig, hasRemoteApiBackend } from "./cloudConfig";
 import { describeCron } from "./cronUtils";
 import { sortMilestones } from "./utils";
+import { normalizeStoredMediaUrl, rewriteLegacyMediaUrlsInText } from "./mediaUrl";
 import {
   Workspace,
   Account,
   Project,
+  ProjectUpdate,
+  ActivityLog,
   Issue,
   Milestone,
   Habit,
@@ -14,7 +17,109 @@ import {
   IssueList,
   PomodoroSession,
   TimelineEvent,
+  IssueComment,
+  IssueAttachment,
 } from "@/types";
+
+function mapProjectsCollection(params: {
+  projects: any[];
+  milestones: any[];
+  projectLinks: any[];
+  projectUpdates?: any[];
+  activityLogs?: any[];
+}): Project[] {
+  const milestonesByProject: Record<string, Milestone[]> = {};
+  for (const m of params.milestones || []) {
+    const ms: Milestone = {
+      id: m.id,
+      name: m.name,
+      targetDate: m.target_date,
+      completed: Boolean(m.completed),
+      projectId: m.project_id,
+      sortOrder: m.sort_order || 0,
+    };
+    if (!milestonesByProject[m.project_id]) milestonesByProject[m.project_id] = [];
+    milestonesByProject[m.project_id].push(ms);
+  }
+
+  const linksByProject: Record<string, import("@/types").ProjectLink[]> = {};
+  for (const l of params.projectLinks || []) {
+    const link = { id: l.id, title: l.title, url: l.url, category: l.category };
+    if (!linksByProject[l.project_id]) linksByProject[l.project_id] = [];
+    linksByProject[l.project_id].push(link);
+  }
+
+  const updatesByProject: Record<string, ProjectUpdate[]> = {};
+  for (const u of params.projectUpdates || []) {
+    const upd: ProjectUpdate = {
+      id: u.id,
+      body: u.body,
+      status: u.status || "on_track",
+      projectId: u.project_id,
+      authorId: u.author_id || "",
+      source: u.source || "user",
+      metadata: u.metadata || undefined,
+      createdAt: u.created_at,
+    };
+    if (!updatesByProject[u.project_id]) updatesByProject[u.project_id] = [];
+    updatesByProject[u.project_id].push(upd);
+  }
+
+  const activitiesByProject: Record<string, ActivityLog[]> = {};
+  for (const a of params.activityLogs || []) {
+    if (!a.project_id) continue;
+    const act: ActivityLog = {
+      id: a.id,
+      userId: a.user_id || "",
+      action: a.action,
+      entityType: a.entity_type || undefined,
+      entityId: a.entity_id || undefined,
+      projectId: a.project_id,
+      source: a.source || "user",
+      details: a.details || null,
+      createdAt: a.created_at,
+    };
+    if (!activitiesByProject[a.project_id]) activitiesByProject[a.project_id] = [];
+    activitiesByProject[a.project_id].push(act);
+  }
+
+  return (params.projects || []).map((p: any) => ({
+    id: p.id,
+    identifier: p.identifier,
+    internalId: p.internal_id,
+    workspaceId: p.workspace_id,
+    teamId: p.team_id || "team-1",
+    name: p.name,
+    slug: p.slug,
+    summary: p.summary || "",
+    description: rewriteLegacyMediaUrlsInText(p.description || "") || "",
+    status: p.status || "Planned",
+    priority: p.priority || "medium",
+    leadId: p.lead_id,
+    startDate: p.start_date,
+    targetDate: p.target_date,
+    icon: (p.icon ? normalizeStoredMediaUrl(p.icon) : null) || p.icon || "P",
+    iconBg: (p.icon_bg ? normalizeStoredMediaUrl(p.icon_bg) : null) || p.icon_bg || "#121419",
+    iconColor: p.icon_color || "#71717a",
+    iconSymbol: p.icon_symbol,
+    iconCustomEmoji: p.icon_custom_emoji,
+    iconShape: p.icon_shape || "squircle",
+    coverUrl: normalizeStoredMediaUrl(p.cover_url),
+    coverGradient: p.cover_gradient,
+    folderId: p.folder_id || null,
+    parentProjectId: p.parent_project_id,
+    relatedProjectIds: p.related_project_ids || [],
+    category: p.category || null,
+    externalRef: p.external_ref || null,
+    repoUrl: p.repo_url || null,
+    milestones: sortMilestones(milestonesByProject[p.id] || []),
+    links: linksByProject[p.id] || [],
+    updates: updatesByProject[p.id] || [],
+    activities: activitiesByProject[p.id] || [],
+    createdAt: p.created_at,
+    updatedAt: p.updated_at,
+  }));
+}
 
 export interface SupabaseHealth {
   connected: boolean;
@@ -62,24 +167,26 @@ export const supabaseSync = {
       name: p.name || "Untitled Project",
       slug: p.slug || `project-${Date.now()}`,
       summary: p.summary || null,
-      description: p.description || null,
+      description: rewriteLegacyMediaUrlsInText(p.description || null),
       status: p.status || "Planned",
       priority: p.priority || "medium",
       lead_id: p.leadId || p.lead?.id || null,
       start_date: p.startDate || null,
       target_date: p.targetDate || null,
-      icon: p.icon || p.name?.charAt(0) || "P",
-      icon_bg: p.iconBg || "#121419",
+      icon: (p.icon ? normalizeStoredMediaUrl(p.icon) : null) || p.icon || p.name?.charAt(0) || "P",
+      icon_bg: (p.iconBg ? normalizeStoredMediaUrl(p.iconBg) : null) || p.iconBg || "#121419",
       icon_color: p.iconColor || "#5e6ad2",
       icon_symbol: p.iconSymbol || null,
       icon_custom_emoji: p.iconCustomEmoji || null,
       icon_shape: p.iconShape || "squircle",
-      cover_url: p.coverUrl || null,
+      cover_url: normalizeStoredMediaUrl(p.coverUrl),
       cover_gradient: p.coverGradient || null,
       folder_id: p.folderId || null,
       parent_project_id: p.parentProjectId || null,
       related_project_ids: p.relatedProjectIds || [],
       category: p.category || null,
+      ...(p.externalRef !== undefined ? { external_ref: p.externalRef } : {}),
+      ...(p.repoUrl !== undefined ? { repo_url: p.repoUrl } : {}),
       updated_at: new Date().toISOString(),
     };
   },
@@ -132,6 +239,15 @@ export const supabaseSync = {
       tags: i.tags || [],
       estimate: i.estimate || null,
       sort_order: i.sortOrder || 1,
+      blocked_by_ids: Array.isArray(i.blockedByIds) ? i.blockedByIds : [],
+      attachments: Array.isArray(i.attachments)
+        ? i.attachments.map((att) => ({
+            ...att,
+            url: normalizeStoredMediaUrl(att.url) || att.url,
+          }))
+        : [],
+      pr_url: i.prUrl || null,
+      ...(i.externalRef !== undefined ? { external_ref: i.externalRef } : {}),
       completed_at: i.completedAt || null,
       updated_at: new Date().toISOString(),
     };
@@ -616,10 +732,10 @@ export const supabaseSync = {
       name: account.name,
       username: account.username,
       email: account.email,
-      avatar_url: account.avatarUrl !== undefined ? account.avatarUrl : null,
+      avatar_url: normalizeStoredMediaUrl(account.avatarUrl),
       role: account.role || "member",
     };
-    if (account.coverUrl !== undefined) row.cover_url = account.coverUrl;
+    if (account.coverUrl !== undefined) row.cover_url = normalizeStoredMediaUrl(account.coverUrl);
     if (account.coverGradient !== undefined) row.cover_gradient = account.coverGradient;
     if (account.department !== undefined) row.department = account.department;
     if (account.title !== undefined) row.title = account.title;
@@ -657,14 +773,84 @@ export const supabaseSync = {
   /**
    * Log activity to Supabase activity_logs
    */
-  async logActivity(data: { action: string; details?: string; projectId?: string; issueId?: string; userId?: string }) {
+  async logActivity(data: { action: string; details?: string; projectId?: string; issueId?: string; userId?: string; workspaceId?: string }) {
     await this.callApiSync("log_activity", {
+      workspace_id: data.workspaceId || null,
       action: data.action,
       details: data.details,
       project_id: data.projectId || null,
       issue_id: data.issueId || null,
       user_id: data.userId || null,
     });
+  },
+
+  /**
+   * Sync a structured project update to Supabase project_updates
+   */
+  async syncProjectUpdate(update: ProjectUpdate, workspaceId?: string) {
+    const row = {
+      id: update.id,
+      workspace_id: workspaceId || null,
+      project_id: update.projectId,
+      author_id: update.authorId || null,
+      status: update.status || "on_track",
+      body: update.body,
+      source: update.source || "user",
+      metadata: update.metadata || {},
+      created_at: update.createdAt,
+    };
+    const apiRes = await this.callApiSync("upsert_project_update", row);
+    if (apiRes && apiRes.success) return;
+
+    try {
+      await supabase.from("project_updates").upsert(row);
+    } catch (err: any) {
+      console.warn("Supabase syncProjectUpdate notice:", err?.message || err);
+    }
+  },
+
+  /**
+   * Sync an issue comment to Supabase issue_comments
+   */
+  async syncIssueComment(comment: IssueComment, workspaceId?: string) {
+    const normalizedAttachments: IssueAttachment[] = (comment.attachments || []).map((att) => ({
+      ...att,
+      url: normalizeStoredMediaUrl(att.url) || att.url,
+    }));
+    const row = {
+      id: comment.id,
+      workspace_id: comment.workspaceId || workspaceId || null,
+      issue_id: comment.issueId,
+      author_id: comment.authorId || null,
+      author_name: comment.authorName || "Collaboratore",
+      body: comment.body,
+      attachments: normalizedAttachments,
+      source: comment.source || "user",
+      created_at: comment.createdAt,
+      updated_at: comment.updatedAt || comment.createdAt,
+    };
+    const apiRes = await this.callApiSync("upsert_issue_comment", row);
+    if (apiRes && apiRes.success) return;
+
+    try {
+      await supabase.from("issue_comments").upsert(row);
+    } catch (err: any) {
+      console.warn("Supabase syncIssueComment notice:", err?.message || err);
+    }
+  },
+
+  /**
+   * Delete an issue comment from Supabase
+   */
+  async deleteIssueComment(id: string) {
+    const apiRes = await this.callApiSync("delete_issue_comment", { id });
+    if (apiRes && apiRes.success) return;
+
+    try {
+      await supabase.from("issue_comments").delete().eq("id", id);
+    } catch (err: any) {
+      console.warn("Supabase deleteIssueComment notice:", err?.message || err);
+    }
   },
 
   /**
@@ -676,61 +862,13 @@ export const supabaseSync = {
       workspace_id: workspaceId || undefined,
     });
     if (apiRes && apiRes.success) {
-      const milestonesByProject: Record<string, Milestone[]> = {};
-      (apiRes.milestones || []).forEach((m: any) => {
-        const ms: Milestone = {
-          id: m.id,
-          name: m.name,
-          targetDate: m.target_date,
-          completed: Boolean(m.completed),
-          projectId: m.project_id,
-          sortOrder: m.sort_order || 0,
-        };
-        if (!milestonesByProject[m.project_id]) {
-          milestonesByProject[m.project_id] = [];
-        }
-        milestonesByProject[m.project_id].push(ms);
+      const mappedProjects = mapProjectsCollection({
+        projects: apiRes.projects || [],
+        milestones: apiRes.milestones || [],
+        projectLinks: apiRes.projectLinks || [],
+        projectUpdates: apiRes.projectUpdates || [],
+        activityLogs: apiRes.activityLogs || [],
       });
-
-      const linksByProject: Record<string, import("@/types").ProjectLink[]> = {};
-      (apiRes.projectLinks || []).forEach((l: any) => {
-        const link = { id: l.id, title: l.title, url: l.url, category: l.category };
-        if (!linksByProject[l.project_id]) linksByProject[l.project_id] = [];
-        linksByProject[l.project_id].push(link);
-      });
-
-      const mappedProjects: Project[] = (apiRes.projects || []).map((p: any) => ({
-        id: p.id,
-        identifier: p.identifier,
-        internalId: p.internal_id,
-        workspaceId: p.workspace_id,
-        teamId: p.team_id || "team-1",
-        name: p.name,
-        slug: p.slug,
-        summary: p.summary || "",
-        description: p.description || "",
-        status: p.status || "Planned",
-        priority: p.priority || "medium",
-        leadId: p.lead_id,
-        startDate: p.start_date,
-        targetDate: p.target_date,
-        icon: p.icon || "P",
-        iconBg: p.icon_bg || "#121419",
-        iconColor: p.icon_color || "#71717a",
-        iconSymbol: p.icon_symbol,
-        iconCustomEmoji: p.icon_custom_emoji,
-        iconShape: p.icon_shape || "squircle",
-        coverUrl: p.cover_url,
-        coverGradient: p.cover_gradient,
-        folderId: p.folder_id || null,
-        parentProjectId: p.parent_project_id,
-        relatedProjectIds: p.related_project_ids || [],
-        category: p.category || null,
-        milestones: sortMilestones(milestonesByProject[p.id] || []),
-        links: linksByProject[p.id] || [],
-        createdAt: p.created_at,
-        updatedAt: p.updated_at,
-      }));
 
       const mappedIssues: Issue[] = (apiRes.issues || []).map((i: any) => ({
         id: i.id,
@@ -761,9 +899,35 @@ export const supabaseSync = {
         tags: i.tags || [],
         estimate: i.estimate,
         sortOrder: i.sort_order,
+        blockedByIds: Array.isArray(i.blocked_by_ids) ? i.blocked_by_ids : [],
+        attachments: Array.isArray(i.attachments)
+          ? i.attachments.map((att: any) => ({
+              ...att,
+              url: att?.url ? normalizeStoredMediaUrl(att.url) || att.url : att?.url,
+            }))
+          : [],
+        prUrl: i.pr_url || null,
         completedAt: i.completed_at,
         createdAt: i.created_at,
         updatedAt: i.updated_at,
+      }));
+
+      const mappedIssueComments: IssueComment[] = (apiRes.issueComments || []).map((c: any) => ({
+        id: c.id,
+        issueId: c.issue_id,
+        workspaceId: c.workspace_id,
+        authorId: c.author_id || "",
+        authorName: c.author_name || "Collaboratore",
+        body: c.body || "",
+        attachments: Array.isArray(c.attachments)
+          ? c.attachments.map((att: any) => ({
+              ...att,
+              url: att?.url ? normalizeStoredMediaUrl(att.url) || att.url : att?.url,
+            }))
+          : [],
+        source: c.source || "user",
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
       }));
 
       const mappedWorkspaces: Workspace[] = (apiRes.workspaces || []).map((w: any) => ({
@@ -776,6 +940,7 @@ export const supabaseSync = {
         iconBg: w.icon_bg || "#121419",
         iconColor: w.icon_color || "#71717a",
         plan: w.plan || "Pro",
+        role: (w.role as Workspace["role"]) || "member",
         createdAt: w.created_at,
         updatedAt: w.updated_at,
       }));
@@ -841,7 +1006,8 @@ export const supabaseSync = {
         name: a.name,
         username: a.username,
         email: a.email,
-        avatarUrl: a.avatar_url || a.avatarUrl || null,
+        avatarUrl: normalizeStoredMediaUrl(a.avatar_url ?? a.avatarUrl),
+        coverUrl: normalizeStoredMediaUrl(a.cover_url ?? a.coverUrl),
         role: a.role || "member",
         workspaces: a.workspaces || [],
         activeWorkspaceId: a.active_workspace_id || a.activeWorkspaceId,
@@ -852,6 +1018,7 @@ export const supabaseSync = {
         workspaces: mappedWorkspaces,
         projects: mappedProjects,
         issues: mappedIssues,
+        issueComments: mappedIssueComments,
         habits: mappedHabits,
         tags: mappedTags,
         folders: mappedFolders,
@@ -888,6 +1055,9 @@ export const supabaseSync = {
         .select("workspace_id, role")
         .or(`account_id.eq.${effectiveAccountId},account_id.eq.${user.id}`);
 
+      const roleByWsId = new Map<string, Workspace["role"]>(
+        (memberships || []).map((m: any) => [m.workspace_id, (m.role as Workspace["role"]) || "member"])
+      );
       const userWsIds = (memberships || []).map((m: any) => m.workspace_id);
       if (userWsIds.length === 0) {
         return {
@@ -915,6 +1085,9 @@ export const supabaseSync = {
         { data: pomodoroSessions },
         { data: accounts },
         { data: projectLinks },
+        { data: projectUpdates },
+        { data: activityLogs },
+        { data: issueComments },
       ] = await Promise.all([
         supabase.from("workspaces").select("*").in("id", targetWsIds),
         supabase.from("projects").select("*").in("workspace_id", targetWsIds),
@@ -927,63 +1100,18 @@ export const supabaseSync = {
         supabase.from("pomodoro_sessions").select("*").in("workspace_id", targetWsIds).order("completed_at", { ascending: false }).limit(200),
         supabase.from("accounts").select("*"),
         supabase.from("project_links").select("*"),
+        supabase.from("project_updates").select("*").in("workspace_id", targetWsIds).order("created_at", { ascending: false }).limit(200),
+        supabase.from("activity_logs").select("*").in("workspace_id", targetWsIds).order("created_at", { ascending: false }).limit(250),
+        supabase.from("issue_comments").select("*").in("workspace_id", targetWsIds).order("created_at", { ascending: true }).limit(500),
       ]);
 
-      const milestonesByProject: Record<string, Milestone[]> = {};
-      (milestones || []).forEach((m: any) => {
-        const ms: Milestone = {
-          id: m.id,
-          name: m.name,
-          targetDate: m.target_date,
-          completed: Boolean(m.completed),
-          projectId: m.project_id,
-          sortOrder: m.sort_order || 0,
-        };
-        if (!milestonesByProject[m.project_id]) {
-          milestonesByProject[m.project_id] = [];
-        }
-        milestonesByProject[m.project_id].push(ms);
+      const mappedProjects = mapProjectsCollection({
+        projects: projects || [],
+        milestones: milestones || [],
+        projectLinks: projectLinks || [],
+        projectUpdates: projectUpdates || [],
+        activityLogs: activityLogs || [],
       });
-
-      const linksByProject: Record<string, import("@/types").ProjectLink[]> = {};
-      (projectLinks || []).forEach((l: any) => {
-        const link = { id: l.id, title: l.title, url: l.url, category: l.category };
-        if (!linksByProject[l.project_id]) linksByProject[l.project_id] = [];
-        linksByProject[l.project_id].push(link);
-      });
-
-      const mappedProjects: Project[] = (projects || []).map((p: any) => ({
-        id: p.id,
-        identifier: p.identifier,
-        internalId: p.internal_id,
-        workspaceId: p.workspace_id,
-        teamId: p.team_id || "team-1",
-        name: p.name,
-        slug: p.slug,
-        summary: p.summary || "",
-        description: p.description || "",
-        status: p.status || "Planned",
-        priority: p.priority || "medium",
-        leadId: p.lead_id,
-        startDate: p.start_date,
-        targetDate: p.target_date,
-        icon: p.icon || "P",
-        iconBg: p.icon_bg || "#121419",
-        iconColor: p.icon_color || "#71717a",
-        iconSymbol: p.icon_symbol,
-        iconCustomEmoji: p.icon_custom_emoji,
-        iconShape: p.icon_shape || "squircle",
-        coverUrl: p.cover_url,
-        coverGradient: p.cover_gradient,
-        folderId: p.folder_id || null,
-        parentProjectId: p.parent_project_id,
-        relatedProjectIds: p.related_project_ids || [],
-        category: p.category || null,
-        milestones: sortMilestones(milestonesByProject[p.id] || []),
-        links: linksByProject[p.id] || [],
-        createdAt: p.created_at,
-        updatedAt: p.updated_at,
-      }));
 
       const mappedIssues: Issue[] = (issues || []).map((i: any) => ({
         id: i.id,
@@ -1014,9 +1142,35 @@ export const supabaseSync = {
         tags: i.tags || [],
         estimate: i.estimate,
         sortOrder: i.sort_order,
+        blockedByIds: Array.isArray(i.blocked_by_ids) ? i.blocked_by_ids : [],
+        attachments: Array.isArray(i.attachments)
+          ? i.attachments.map((att: any) => ({
+              ...att,
+              url: att?.url ? normalizeStoredMediaUrl(att.url) || att.url : att?.url,
+            }))
+          : [],
+        prUrl: i.pr_url || null,
         completedAt: i.completed_at,
         createdAt: i.created_at,
         updatedAt: i.updated_at,
+      }));
+
+      const mappedIssueComments: IssueComment[] = (issueComments || []).map((c: any) => ({
+        id: c.id,
+        issueId: c.issue_id,
+        workspaceId: c.workspace_id,
+        authorId: c.author_id || "",
+        authorName: c.author_name || "Collaboratore",
+        body: c.body || "",
+        attachments: Array.isArray(c.attachments)
+          ? c.attachments.map((att: any) => ({
+              ...att,
+              url: att?.url ? normalizeStoredMediaUrl(att.url) || att.url : att?.url,
+            }))
+          : [],
+        source: c.source || "user",
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
       }));
 
       const mappedWorkspaces: Workspace[] = (workspaces || []).map((w: any) => ({
@@ -1029,6 +1183,7 @@ export const supabaseSync = {
         iconBg: w.icon_bg || "#121419",
         iconColor: w.icon_color || "#71717a",
         plan: w.plan || "Pro",
+        role: roleByWsId.get(w.id) || "member",
         createdAt: w.created_at,
         updatedAt: w.updated_at,
       }));
@@ -1109,11 +1264,11 @@ export const supabaseSync = {
           name: a.name || localAcc?.name,
           username: a.username || localAcc?.username,
           email: a.email || localAcc?.email,
-          avatarUrl: a.avatar_url !== undefined ? a.avatar_url : (localAcc?.avatarUrl || null),
+          avatarUrl: normalizeStoredMediaUrl(a.avatar_url !== undefined ? a.avatar_url : (localAcc?.avatarUrl || null)),
           role: a.role || localAcc?.role || "member",
           workspaces: a.workspaces || localAcc?.workspaces || [],
           activeWorkspaceId: a.active_workspace_id || a.activeWorkspaceId || localAcc?.activeWorkspaceId,
-          coverUrl: a.cover_url !== undefined ? a.cover_url : (localAcc?.coverUrl || null),
+          coverUrl: normalizeStoredMediaUrl(a.cover_url !== undefined ? a.cover_url : (localAcc?.coverUrl || null)),
           coverGradient: a.cover_gradient !== undefined ? a.cover_gradient : (localAcc?.coverGradient || null),
           department: a.department !== undefined ? a.department : (localAcc?.department || null),
           title: a.title !== undefined ? a.title : (localAcc?.title || null),
@@ -1132,6 +1287,7 @@ export const supabaseSync = {
         workspaces: mappedWorkspaces,
         projects: mappedProjects,
         issues: mappedIssues,
+        issueComments: mappedIssueComments,
         habits: mappedHabits,
         tags: mappedTags,
         folders: mappedFolders,

@@ -14,7 +14,12 @@ import {
   saveLocalCover,
   getLocalCover,
   removeLocalCover,
+  uploadMediaFile,
 } from "@/lib/storage";
+import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
+import { getSupabaseClient } from "@/lib/supabase";
+import { normalizeStoredMediaUrl, resolveClientMediaUrl } from "@/lib/mediaUrl";
+import { ArrowLeft, Loader2, Users } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Account, AccountRole, Issue, Project } from "@/types";
@@ -97,23 +102,25 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
   const [copiedId, setCopiedId] = useState(false);
   const avatarFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Identify target account/user
-  const targetAccount = useMemo(() => {
-    const decoded = userId ? decodeURIComponent(userId) : "";
-    const cleanHandle = decoded.startsWith("@") ? decoded.slice(1).toLowerCase() : decoded.toLowerCase();
+  const decoded = userId ? decodeURIComponent(userId) : "";
+  const cleanHandle = decoded.startsWith("@") ? decoded.slice(1).toLowerCase() : decoded.toLowerCase();
 
-    const isSelfMatch =
-      !userId ||
-      userId === "me" ||
-      userId === currentUser.id ||
-      userId === currentUser.email ||
-      (currentUser.username && cleanHandle === currentUser.username.toLowerCase());
+  const isSelfRequested =
+    !userId ||
+    userId === "me" ||
+    userId === currentUser.id ||
+    (currentUser.email ? decoded.toLowerCase() === currentUser.email.toLowerCase() : false) ||
+    (currentUser.username ? cleanHandle === currentUser.username.toLowerCase() : false) ||
+    (currentUser.identifier ? cleanHandle === currentUser.identifier.toLowerCase() : false) ||
+    (currentUser.internalId ? decoded === currentUser.internalId : false);
 
-    if (isSelfMatch) {
+  // Identify local target account/user without falling back to accounts[0]
+  const localTargetAccount = useMemo<Account | null>(() => {
+    if (isSelfRequested) {
       const found = accounts.find(
         (a) =>
           a.id === currentUser.id ||
-          a.email?.toLowerCase() === currentUser.email?.toLowerCase() ||
+          (currentUser.email && a.email?.toLowerCase() === currentUser.email.toLowerCase()) ||
           (a.username && currentUser.username && a.username.toLowerCase() === currentUser.username.toLowerCase())
       );
       return {
@@ -124,7 +131,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
         username: currentUser.username || found?.username || "utente",
         email: currentUser.email || found?.email || "",
         avatarUrl: currentUser.avatarUrl || currentUser.avatar || found?.avatarUrl || null,
-        role: (currentUser.role as AccountRole) || found?.role || "member",
+        role: (workspace?.role as AccountRole) || (currentUser.role as AccountRole) || found?.role || "member",
         department: currentUser.department || found?.department || "Engineering",
         title: currentUser.title || found?.title || "Collaboratore del team",
         bio: currentUser.bio || found?.bio || null,
@@ -150,41 +157,136 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
           (a.identifier && a.identifier.toLowerCase() === cleanHandle) ||
           (a.email && a.email.toLowerCase() === decoded.toLowerCase()) ||
           (a.name && a.name.toLowerCase() === cleanHandle)
-      ) ||
-      accounts[0] || {
-        id: userId,
-        identifier: "USR",
-        internalId: `usr_${userId}`,
-        name: cleanHandle || "Membro Workspace",
-        username: cleanHandle || "membro",
-        email: "",
-        role: "member" as AccountRole,
-        department: "Engineering",
-        title: "Collaboratore",
-        createdAt: new Date().toISOString(),
-      }
+      ) || null
     );
-  }, [userId, currentUser, accounts]);
+  }, [isSelfRequested, decoded, cleanHandle, userId, currentUser, accounts]);
+
+  const [remoteAccount, setRemoteAccount] = useState<Account | null>(null);
+  const [remoteActivities, setRemoteActivities] = useState<
+    Array<{
+      id: string;
+      action: string;
+      entityTitle: string;
+      description?: string;
+      timestamp: string;
+    }>
+  >([]);
+  const [lookupStatus, setLookupStatus] = useState<"idle" | "loading" | "found" | "not_found">("idle");
+
+  useEffect(() => {
+    let active = true;
+    setRemoteAccount(null);
+    setRemoteActivities([]);
+
+    if (!decoded || isSelfRequested) {
+      setLookupStatus(localTargetAccount ? "found" : "idle");
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!hasRemoteApiBackend()) {
+      setLookupStatus(localTargetAccount ? "found" : "not_found");
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!localTargetAccount) {
+      setLookupStatus("loading");
+    }
+
+    const fetchProfile = async () => {
+      try {
+        const supabase = getSupabaseClient();
+        const headers: Record<string, string> = {};
+        if (supabase) {
+          const { data } = await supabase.auth.getSession();
+          if (data.session?.access_token) {
+            headers.Authorization = `Bearer ${data.session.access_token}`;
+          }
+        }
+        const workspaceQuery = workspace?.id
+          ? `?workspaceId=${encodeURIComponent(workspace.id)}`
+          : "";
+        const res = await apiFetch(`/api/profiles/${encodeURIComponent(decoded)}${workspaceQuery}`, {
+          headers,
+        });
+        if (!active) return;
+        if (!res.ok) {
+          setRemoteAccount(null);
+          setRemoteActivities([]);
+          setLookupStatus(localTargetAccount ? "found" : "not_found");
+          return;
+        }
+        const payload = (await res.json()) as {
+          found?: boolean;
+          account?: Account;
+          recentActivities?: Array<{
+            id: string;
+            action: string;
+            entityTitle: string;
+            description?: string;
+            timestamp: string;
+          }>;
+        };
+        if (!active) return;
+        if (payload.found && payload.account) {
+          setRemoteAccount(payload.account);
+          setRemoteActivities(Array.isArray(payload.recentActivities) ? payload.recentActivities : []);
+          setLookupStatus("found");
+        } else {
+          setRemoteAccount(null);
+          setRemoteActivities([]);
+          setLookupStatus(localTargetAccount ? "found" : "not_found");
+        }
+      } catch {
+        if (!active) return;
+        setRemoteAccount(null);
+        setRemoteActivities([]);
+        setLookupStatus(localTargetAccount ? "found" : "not_found");
+      }
+    };
+
+    void fetchProfile();
+    return () => {
+      active = false;
+    };
+  }, [decoded, isSelfRequested, localTargetAccount, workspace?.id]);
+
+  const activeAccount = useMemo(() => {
+    if (!localTargetAccount) return remoteAccount;
+    if (!remoteAccount) return localTargetAccount;
+    return {
+      ...localTargetAccount,
+      role: remoteAccount.role || localTargetAccount.role,
+    };
+  }, [localTargetAccount, remoteAccount]);
 
   // Permissions
-  const isSelf =
-    targetAccount.id === currentUser.id ||
-    targetAccount.email?.toLowerCase() === currentUser.email?.toLowerCase();
+  const isSelf = Boolean(
+    activeAccount &&
+      (activeAccount.id === currentUser.id ||
+        (currentUser.email &&
+          activeAccount.email?.toLowerCase() === currentUser.email.toLowerCase()))
+  );
 
-  const currentRole = (currentUser.role as AccountRole) || "member";
+  const currentRole = ((workspace?.role || currentUser.role) as AccountRole) || "member";
   const viewerIsAdmin = currentRole === "admin" || currentRole === "owner";
   const viewerIsOwner = currentRole === "owner";
   const canEdit = isSelf || viewerIsAdmin;
 
   // Assigned issues
   const assignedIssues = useMemo(() => {
+    if (!activeAccount) return [];
     return issues.filter(
       (iss) =>
-        iss.assigneeId === targetAccount.id ||
-        iss.assignee?.id === targetAccount.id ||
-        (targetAccount.email && iss.assignee?.email?.toLowerCase() === targetAccount.email.toLowerCase())
+        iss.assigneeId === activeAccount.id ||
+        iss.assignee?.id === activeAccount.id ||
+        (activeAccount.email &&
+          iss.assignee?.email?.toLowerCase() === activeAccount.email.toLowerCase())
     );
-  }, [issues, targetAccount]);
+  }, [issues, activeAccount]);
 
   const filteredIssues = useMemo(() => {
     if (taskFilter === "all") return assignedIssues;
@@ -196,27 +298,54 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
 
   // Associated projects (Lead or Member)
   const associatedProjects = useMemo(() => {
+    if (!activeAccount) return [];
     return projects.filter((p) => {
       const isLead =
-        p.lead?.id === targetAccount.id ||
-        (targetAccount.email && p.lead?.email?.toLowerCase() === targetAccount.email.toLowerCase());
+        p.lead?.id === activeAccount.id ||
+        (activeAccount.email && p.lead?.email?.toLowerCase() === activeAccount.email.toLowerCase());
       const isMember = p.members?.some(
         (m) =>
-          m.id === targetAccount.id ||
-          (targetAccount.email && m.email?.toLowerCase() === targetAccount.email.toLowerCase())
+          m.id === activeAccount.id ||
+          (activeAccount.email && m.email?.toLowerCase() === activeAccount.email.toLowerCase())
       );
       return isLead || isMember;
     });
-  }, [projects, targetAccount]);
+  }, [projects, activeAccount]);
 
   // Recent timeline activities
   const recentActivities = useMemo(() => {
-    return timelineEvents.filter(
-      (ev) =>
-        ev.authorId === targetAccount.id ||
-        (targetAccount.name && ev.authorName?.toLowerCase() === targetAccount.name.toLowerCase())
+    if (!activeAccount) return [];
+    const storeEvents = timelineEvents
+      .filter(
+        (ev) =>
+          ev.authorId === activeAccount.id ||
+          (activeAccount.name && ev.authorName?.toLowerCase() === activeAccount.name.toLowerCase())
+      )
+      .map((ev) => ({
+        id: ev.id,
+        action: ev.action,
+        entityTitle: ev.entityTitle,
+        description: ev.description,
+        timestamp: ev.timestamp,
+      }));
+    const seen = new Set(storeEvents.map((ev) => ev.id));
+    const merged: Array<{
+      id: string;
+      action: string;
+      entityTitle: string;
+      description?: string;
+      timestamp: string;
+    }> = [...storeEvents];
+    for (const ev of remoteActivities) {
+      if (!seen.has(ev.id)) {
+        seen.add(ev.id);
+        merged.push(ev);
+      }
+    }
+    return merged.sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
     );
-  }, [timelineEvents, targetAccount]);
+  }, [timelineEvents, remoteActivities, activeAccount]);
 
   // Metrics
   const totalTasksCount = assignedIssues.length;
@@ -228,7 +357,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
   // Handlers
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !activeAccount) return;
 
     if (file.size > 2.5 * 1024 * 1024) {
       addToast({
@@ -239,11 +368,36 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
       return;
     }
 
+    const targetId = activeAccount.id || currentUser.id || "user-1";
+
+    if (hasRemoteApiBackend()) {
+      void uploadMediaFile(file, { kind: "avatar" })
+        .then((res) => {
+          if (isSelf) {
+            updateCurrentUser({ avatarUrl: res.url });
+          }
+          updateAccount(targetId, { avatarUrl: res.url });
+          addToast({
+            title: "Foto profilo aggiornata",
+            description: "Immagine del profilo salvata e sincronizzata.",
+            type: "success",
+          });
+        })
+        .catch(() => {
+          addToast({
+            title: "Errore di caricamento",
+            description: "Impossibile caricare l'immagine sul server.",
+            type: "error",
+          });
+        });
+      e.target.value = "";
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result !== "string") return;
       const dataUrl = reader.result;
-      const targetId = targetAccount.id || currentUser.id || "user-1";
       void saveLocalAvatar(targetId, dataUrl)
         .then((localRef) => {
           if (isSelf) {
@@ -282,12 +436,18 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
   };
 
   const [resolvedCoverUrl, setResolvedCoverUrl] = useState<string | null>(
-    targetAccount.coverUrl || null
+    activeAccount?.coverUrl || null
   );
 
   useEffect(() => {
     let active = true;
-    const cover = targetAccount.coverUrl;
+    if (!activeAccount) {
+      setResolvedCoverUrl(null);
+      return () => {
+        active = false;
+      };
+    }
+    const cover = activeAccount.coverUrl;
     if (cover) {
       if (cover.startsWith("local-cover:")) {
         const id = cover.replace("local-cover:", "");
@@ -298,7 +458,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
         setResolvedCoverUrl(cover);
       }
     } else {
-      void getLocalCover(targetAccount.id).then((val) => {
+      void getLocalCover(activeAccount.id).then((val) => {
         if (active && val) {
           setResolvedCoverUrl(val);
         } else if (active) {
@@ -309,13 +469,14 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
     return () => {
       active = false;
     };
-  }, [targetAccount.coverUrl, targetAccount.id]);
+  }, [activeAccount]);
 
   const handleUpdateCover = async (coverUrl: string | null, coverGradient: string | null) => {
-    let finalCoverUrl = coverUrl;
-    if (coverUrl) {
-      finalCoverUrl = await saveLocalCover(targetAccount.id, coverUrl);
-      setResolvedCoverUrl(coverUrl);
+    const normalizedCover = coverUrl ? normalizeStoredMediaUrl(coverUrl) || coverUrl : null;
+    let finalCoverUrl = normalizedCover;
+    if (normalizedCover) {
+      finalCoverUrl = await saveLocalCover(targetAccount.id, normalizedCover);
+      setResolvedCoverUrl(normalizedCover);
     } else {
       await removeLocalCover(targetAccount.id);
       setResolvedCoverUrl(null);
@@ -384,15 +545,15 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
   };
 
   // Edit Modal Form State
-  const [formName, setFormName] = useState(targetAccount.name || "");
-  const [formTitle, setFormTitle] = useState(targetAccount.title || "");
-  const [formDept, setFormDept] = useState(targetAccount.department || "Engineering");
-  const [formBio, setFormBio] = useState(targetAccount.bio || "");
-  const [formLocation, setFormLocation] = useState(targetAccount.location || "");
-  const [formPhone, setFormPhone] = useState(targetAccount.phone || "");
-  const [formGithub, setFormGithub] = useState(targetAccount.github || "");
-  const [formTwitter, setFormTwitter] = useState(targetAccount.twitter || "");
-  const [formWebsite, setFormWebsite] = useState(targetAccount.website || "");
+  const [formName, setFormName] = useState(activeAccount?.name || "");
+  const [formTitle, setFormTitle] = useState(activeAccount?.title || "");
+  const [formDept, setFormDept] = useState(activeAccount?.department || "Engineering");
+  const [formBio, setFormBio] = useState(activeAccount?.bio || "");
+  const [formLocation, setFormLocation] = useState(activeAccount?.location || "");
+  const [formPhone, setFormPhone] = useState(activeAccount?.phone || "");
+  const [formGithub, setFormGithub] = useState(activeAccount?.github || "");
+  const [formTwitter, setFormTwitter] = useState(activeAccount?.twitter || "");
+  const [formWebsite, setFormWebsite] = useState(activeAccount?.website || "");
 
   const openEditModal = () => {
     setFormName(targetAccount.name || "");
@@ -459,18 +620,99 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
     );
   };
 
+  if (!activeAccount && !isSelfRequested && (lookupStatus === "idle" || lookupStatus === "loading")) {
+    return (
+      <div className="flex-1 w-full flex flex-col items-center justify-center min-h-[70vh] bg-[#08090a] text-ink px-6">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="w-5 h-5 animate-spin text-ink-muted" />
+          <p className="text-sm text-ink-muted">Ricerca profilo @{cleanHandle || decoded}...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeAccount) {
+    const suggestedMembers = accounts.slice(0, 6);
+    return (
+      <div className="flex-1 w-full flex flex-col justify-center min-h-[75vh] bg-[#08090a] text-ink px-6 py-16">
+        <div className="w-full max-w-2xl mx-auto border border-white/10 bg-[#101114] rounded-xl p-6 sm:p-8 flex flex-col items-start gap-6">
+          <div className="flex items-start gap-4">
+            <div className="w-11 h-11 rounded-xl border border-white/10 bg-[#18191d] flex items-center justify-center shrink-0 text-ink-muted">
+              <UserX className="w-5 h-5" />
+            </div>
+            <div className="flex flex-col items-start gap-1.5">
+              <span className="text-xs font-mono text-ink-muted">404</span>
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
+                Profilo non trovato
+              </h1>
+              <p className="text-sm text-ink-muted leading-relaxed">
+                Nessun account corrisponde a{" "}
+                <span className="text-ink font-medium">@{cleanHandle || decoded}</span> nei workspace accessibili.
+              </p>
+            </div>
+          </div>
+
+          {suggestedMembers.length > 0 && (
+            <div className="w-full pt-4 border-t border-white/10 flex flex-col items-start gap-3">
+              <div className="flex items-center gap-2 text-xs text-ink-muted">
+                <Users className="w-3.5 h-3.5" />
+                <span>Membri disponibili nei tuoi workspace</span>
+              </div>
+              <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {suggestedMembers.map((member) => {
+                  const slug = member.username || member.id;
+                  return (
+                    <Link
+                      key={member.id}
+                      href={`/u/${encodeURIComponent(slug)}`}
+                      className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-white/10 bg-[#15161a] hover:bg-[#1b1d22] hover:border-white/20 transition-colors"
+                    >
+                      <div className="min-w-0 flex flex-col items-start">
+                        <span className="text-sm font-medium text-ink truncate w-full">{member.name}</span>
+                        <span className="text-xs text-ink-muted truncate w-full">
+                          @{member.username || member.identifier}
+                        </span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="w-full pt-2 flex flex-wrap items-center gap-3">
+            <Link
+              href="/u"
+              className="inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-white text-[#08090a] text-xs font-medium hover:bg-white/90 transition-colors"
+            >
+              Vai al tuo profilo
+            </Link>
+            <Link
+              href="/projects"
+              className="inline-flex items-center gap-2 h-9 px-4 rounded-lg border border-white/10 bg-[#18191d] hover:bg-[#202227] text-xs font-medium text-ink transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Torna ai progetti</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const targetAccount = activeAccount;
   const hasCover = Boolean(resolvedCoverUrl || targetAccount.coverGradient);
 
   return (
     <div className="flex-1 w-full flex flex-col select-none text-ink pb-24 bg-[#08090a]">
       {/* 1. Profile Background Cover Banner */}
       {hasCover ? (
-        <div className="w-full h-64 sm:h-72 md:h-88 lg:h-[26rem] relative overflow-hidden group select-none shrink-0 bg-[#08090a]">
+        <div className="w-full h-48 sm:h-60 md:h-72 lg:h-80 relative overflow-hidden group select-none shrink-0 bg-[#08090a]">
           {resolvedCoverUrl ? (
             <img
-              src={resolvedCoverUrl}
+              src={resolveClientMediaUrl(resolvedCoverUrl) || resolvedCoverUrl}
               alt=""
-              className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-700 ease-out"
+              className="w-full h-full object-cover object-center"
             />
           ) : (
             <div

@@ -1,33 +1,31 @@
 "use client";
 
-import React, { useEffect, useState, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useLinearStore } from "@/store/useLinearStore";
 import {
   UserPlus,
   Mail,
   Trash2,
-  Clock3,
   Copy,
-  ShieldAlert,
-  ShieldCheck,
-  Lock,
   AlertTriangle,
-  Crown,
-  Shield,
-  User as UserIcon,
   Loader2,
+  Search,
+  X,
   Check,
-  ArrowLeft,
-  ChevronDown,
 } from "lucide-react";
-import { InternalIdBadge } from "@/components/ui/InternalIdBadge";
 import { LinearSelect } from "@/components/ui/LinearSelect";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { supabase } from "@/lib/supabase";
 import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { cn } from "@/lib/utils";
 
-type WorkspaceInvitation = {
+interface WorkspaceInvitationAccount {
+  name: string;
+  email: string;
+}
+
+interface WorkspaceInvitation {
   id: string;
   workspace_id: string;
   email: string;
@@ -37,16 +35,26 @@ type WorkspaceInvitation = {
   created_at: string;
   accepted_at?: string | null;
   accepted_by?: string | null;
-  accepted_by_account?: { name: string; email: string } | null;
-};
+  accepted_by_account?: WorkspaceInvitationAccount | null;
+}
 
-type WorkspaceMember = {
+interface WorkspaceMemberAccount {
+  id: string;
+  name: string;
+  email: string;
+  identifier?: string;
+  internal_id?: string;
+  username?: string;
+  avatar_url?: string | null;
+}
+
+interface WorkspaceMember {
   id: string;
   account_id: string;
   role: "owner" | "admin" | "member" | "guest";
   joined_at: string;
-  account: { id: string; name: string; email: string; identifier?: string; internal_id?: string; username?: string } | null;
-};
+  account: WorkspaceMemberAccount | null;
+}
 
 const ROLE_RANKS: Record<string, number> = {
   owner: 1,
@@ -62,44 +70,48 @@ const ROLE_LABELS: Record<string, string> = {
   guest: "Ospite",
 };
 
-import { useTranslation } from "@/i18n";
+const INVITE_STATUS_LABELS: Record<WorkspaceInvitation["status"], string> = {
+  pending: "In attesa",
+  accepted: "Accettato",
+  revoked: "Revocato",
+  expired: "Scaduto",
+};
 
 export default function SettingsMembersPage() {
-  const { team, workspace, currentUser, addToast } = useLinearStore();
-  const { t } = useTranslation();
+  const { workspace, currentUser, addToast } = useLinearStore();
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "member" | "guest">("member");
   const [invitations, setInvitations] = useState<WorkspaceInvitation[]>([]);
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [canManage, setCanManage] = useState<boolean | null>(null);
   const [currentRole, setCurrentRole] = useState<"owner" | "admin" | "member" | "guest">("member");
   const [createdInvitationLink, setCreatedInvitationLink] = useState("");
+  const [copiedLink, setCopiedLink] = useState(false);
   const [isSendingInvite, setIsSendingInvite] = useState(false);
 
-  // Elimination modal state
   const [memberToRemove, setMemberToRemove] = useState<WorkspaceMember | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
 
   const loadData = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.access_token) {
-      setLoading(false);
-      setCanManage(false);
-      return;
-    }
-
-    if (!hasRemoteApiBackend()) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.access_token || !hasRemoteApiBackend()) {
       setLoading(false);
       setCanManage(false);
       return;
     }
 
     try {
-      const response = await apiFetch(`/api/workspace/invites?workspace_id=${encodeURIComponent(workspace.id)}`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
+      const response = await apiFetch(
+        `/api/workspace/invites?workspace_id=${encodeURIComponent(workspace.id)}`,
+        {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }
+      );
 
       if (response.status === 403) {
         const errData = await response.json().catch(() => ({}));
@@ -128,19 +140,28 @@ export default function SettingsMembersPage() {
   useEffect(() => {
     void loadData();
 
-    // Direct channel subscription for instant realtime on members and invites
     const channel = supabase
       .channel(`members-live-${workspace.id}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "workspace_invitations", filter: `workspace_id=eq.${workspace.id}` },
+        {
+          event: "*",
+          schema: "public",
+          table: "workspace_invitations",
+          filter: `workspace_id=eq.${workspace.id}`,
+        },
         () => {
           void loadData();
         }
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "workspace_members", filter: `workspace_id=eq.${workspace.id}` },
+        {
+          event: "*",
+          schema: "public",
+          table: "workspace_members",
+          filter: `workspace_id=eq.${workspace.id}`,
+        },
         () => {
           void loadData();
         }
@@ -161,20 +182,36 @@ export default function SettingsMembersPage() {
     };
   }, [workspace.id]);
 
-  // Keep inviteRole valid if current user is admin
   useEffect(() => {
     if (currentRole === "admin" && inviteRole === "admin") {
       setInviteRole("member");
     }
   }, [currentRole, inviteRole]);
 
+  useEffect(() => {
+    if (!memberToRemove) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isRemoving) {
+        setMemberToRemove(null);
+      }
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [memberToRemove, isRemoving]);
+
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inviteEmail.trim() || isSendingInvite) return;
 
-    const { data: { session } } = await supabase.auth.getSession();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
     if (!session?.access_token) {
-      addToast({ title: "Autenticazione richiesta", description: "Accedi per invitare membri al workspace.", type: "error" });
+      addToast({
+        title: "Autenticazione richiesta",
+        description: "Accedi per invitare collaboratori nel workspace.",
+        type: "error",
+      });
       return;
     }
 
@@ -182,55 +219,105 @@ export default function SettingsMembersPage() {
     try {
       const response = await apiFetch("/api/workspace/invites", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ workspace_id: workspace.id, email: inviteEmail.trim(), role: inviteRole }),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          workspace_id: workspace.id,
+          email: inviteEmail.trim(),
+          role: inviteRole,
+        }),
       });
       const result = await response.json();
       if (!response.ok) {
-        addToast({ title: "Invito non creato", description: result.error || "Impossibile creare l'invito.", type: "error" });
+        addToast({
+          title: "Invito non creato",
+          description: result.error || "Impossibile creare l'invito.",
+          type: "error",
+        });
         return;
       }
       const invitationLink = `${window.location.origin}/invite/${result.token}`;
       await navigator.clipboard?.writeText(invitationLink);
       setCreatedInvitationLink(invitationLink);
-      addToast({ title: "Invito creato", description: "Il link di invito è stato copiato negli appunti.", type: "success" });
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+      addToast({
+        title: "Invito creato",
+        description: "Link copiato negli appunti.",
+        type: "success",
+      });
       setInviteEmail("");
       await loadData();
-    } catch (err: any) {
-      addToast({ title: "Errore di rete", description: err?.message || "Impossibile creare l'invito.", type: "error" });
+    } catch (err) {
+      addToast({
+        title: "Errore di rete",
+        description: err instanceof Error ? err.message : "Impossibile creare l'invito.",
+        type: "error",
+      });
     } finally {
       setIsSendingInvite(false);
     }
   };
 
   const revokeInvitation = async (id: string) => {
-    const { data: { session } } = await supabase.auth.getSession();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
     if (!session?.access_token) return;
     const response = await apiFetch("/api/workspace/invites", {
       method: "DELETE",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
       body: JSON.stringify({ id, workspace_id: workspace.id }),
     });
     if (response.ok) {
-      setInvitations((items) => items.map((item) => item.id === id ? { ...item, status: "revoked" } : item));
-      addToast({ title: "Invito revocato", description: "Il link non è più utilizzabile.", type: "success" });
+      setInvitations((items) =>
+        items.map((item) => (item.id === id ? { ...item, status: "revoked" } : item))
+      );
+      addToast({
+        title: "Invito revocato",
+        description: "Il collegamento di accesso non è più attivo.",
+        type: "success",
+      });
     } else {
       const data = await response.json().catch(() => ({}));
-      addToast({ title: "Operazione non riuscita", description: data.error || "Impossibile revocare l'invito.", type: "error" });
+      addToast({
+        title: "Operazione non riuscita",
+        description: data.error || "Impossibile revocare l'invito.",
+        type: "error",
+      });
     }
   };
 
   const updateMemberRole = async (memberId: string, role: WorkspaceMember["role"]) => {
-    const { data: { session } } = await supabase.auth.getSession();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
     if (!session?.access_token) return;
     const response = await apiFetch("/api/workspace/invites", {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ action: "update_member", workspace_id: workspace.id, member_id: memberId, role }),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({
+        action: "update_member",
+        workspace_id: workspace.id,
+        member_id: memberId,
+        role,
+      }),
     });
     const result = await response.json();
     if (!response.ok) {
-      addToast({ title: "Ruolo non aggiornato", description: result.error || "Operazione non consentita.", type: "error" });
+      addToast({
+        title: "Ruolo non aggiornato",
+        description: result.error || "Operazione non consentita.",
+        type: "error",
+      });
       return;
     }
     setMembers((items) =>
@@ -238,15 +325,25 @@ export default function SettingsMembersPage() {
         .map((item) => (item.id === memberId ? { ...item, role } : item))
         .sort((a, b) => (ROLE_RANKS[a.role] || 99) - (ROLE_RANKS[b.role] || 99))
     );
-    addToast({ title: "Ruolo aggiornato", description: `Ruolo impostato su ${ROLE_LABELS[role] || role}.`, type: "success" });
+    addToast({
+      title: "Ruolo aggiornato",
+      description: `Nuovo ruolo applicato: ${ROLE_LABELS[role] || role}.`,
+      type: "success",
+    });
   };
 
   const handleConfirmRemoval = async () => {
     if (!memberToRemove || isRemoving) return;
 
-    const { data: { session } } = await supabase.auth.getSession();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
     if (!session?.access_token) {
-      addToast({ title: "Autenticazione richiesta", description: "Accedi per completare l'operazione.", type: "error" });
+      addToast({
+        title: "Autenticazione richiesta",
+        description: "Accedi per completare l'operazione.",
+        type: "error",
+      });
       return;
     }
 
@@ -254,86 +351,108 @@ export default function SettingsMembersPage() {
     try {
       const response = await apiFetch("/api/workspace/invites", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ member_id: memberToRemove.id, workspace_id: workspace.id }),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          member_id: memberToRemove.id,
+          workspace_id: workspace.id,
+        }),
       });
       const result = await response.json();
       if (!response.ok) {
-        addToast({ title: "Membro non rimosso", description: result.error || "Operazione non consentita.", type: "error" });
+        addToast({
+          title: "Collaboratore non rimosso",
+          description: result.error || "Operazione non consentita.",
+          type: "error",
+        });
         return;
       }
       setMembers((items) => items.filter((item) => item.id !== memberToRemove.id));
-      addToast({ title: "Membro rimosso", description: "L'accesso al workspace è stato revocato.", type: "success" });
+      addToast({
+        title: "Collaboratore rimosso",
+        description: "Accesso al workspace revocato.",
+        type: "success",
+      });
       setMemberToRemove(null);
-    } catch (err: any) {
-      addToast({ title: "Errore di connessione", description: err?.message || "Impossibile rimuovere il membro.", type: "error" });
+    } catch (err) {
+      addToast({
+        title: "Errore di connessione",
+        description: err instanceof Error ? err.message : "Impossibile rimuovere il collaboratore.",
+        type: "error",
+      });
     } finally {
       setIsRemoving(false);
     }
   };
 
   const sortedMembers = useMemo(() => {
-    return [...members].sort((a, b) => {
-      const rankA = ROLE_RANKS[a.role] || 99;
-      const rankB = ROLE_RANKS[b.role] || 99;
-      if (rankA !== rankB) return rankA - rankB;
-      const nameA = a.account?.name || "";
-      const nameB = b.account?.name || "";
-      return nameA.localeCompare(nameB);
-    });
-  }, [members]);
+    const q = searchQuery.trim().toLowerCase();
+    return [...members]
+      .filter((m) => {
+        if (!q) return true;
+        const nameMatch = m.account?.name?.toLowerCase().includes(q);
+        const emailMatch = m.account?.email?.toLowerCase().includes(q);
+        const userMatch = m.account?.username?.toLowerCase().includes(q);
+        return Boolean(nameMatch || emailMatch || userMatch);
+      })
+      .sort((a, b) => {
+        const rankA = ROLE_RANKS[a.role] || 99;
+        const rankB = ROLE_RANKS[b.role] || 99;
+        if (rankA !== rankB) return rankA - rankB;
+        return (a.account?.name || "").localeCompare(b.account?.name || "");
+      });
+  }, [members, searchQuery]);
 
   const ownerCount = useMemo(() => {
     return members.filter((m) => m.role === "owner").length;
   }, [members]);
 
-  // Loading indicator
   if (loading) {
     return (
-      <div className="flex-1 p-6 md:p-10 w-full max-w-5xl flex items-center justify-center min-h-[400px]">
-        <div className="flex items-center gap-3 text-zinc-400 text-xs font-medium">
-          <Loader2 className="w-4 h-4 animate-spin text-white" />
-          <span>Verifica autorizzazioni workspace...</span>
-        </div>
+      <div className="flex-1 p-6 md:p-10 w-full max-w-4xl flex flex-col gap-6">
+        <div className="h-14 border-b border-white/10" />
+        <div className="h-24 rounded-[12px] bg-[#101014] border border-white/10" />
+        <div className="h-44 rounded-[12px] bg-[#101014] border border-white/10" />
       </div>
     );
   }
 
-  // Access restricted guard for Associati
   if (canManage === false) {
     return (
-      <div className="flex-1 p-6 md:p-10 w-full max-w-5xl flex flex-col items-center justify-center min-h-[460px] text-ink select-none">
-        <div className="w-full max-w-lg p-8 rounded-[16px] bg-zinc-950 border border-white/10 flex flex-col items-center text-center shadow-xl">
-          <div className="w-12 h-12 rounded-[12px] bg-zinc-900 border border-white/10 flex items-center justify-center text-zinc-300 mb-4">
-            <Lock className="w-6 h-6" />
-          </div>
-
-          <h1 className="text-xl font-bold text-white tracking-tight">
-            Accesso riservato ad Owner e Admin
+      <div className="flex-1 p-6 md:p-10 w-full max-w-4xl flex flex-col gap-8 text-ink select-none pb-24">
+        <header className="flex flex-col gap-1 border-b border-white/10 pb-5">
+          <h1 className="text-xl md:text-2xl font-semibold text-white tracking-tight">
+            Collaboratori
           </h1>
-
-          <p className="text-xs text-zinc-400 mt-2.5 leading-relaxed">
-            La gestione del personale, dei ruoli e degli inviti è riservata esclusivamente ai proprietari (Owner) e agli amministratori (Admin) del workspace.
+          <p className="text-xs text-zinc-400 max-w-[65ch]">
+            Gestisci accessi, permessi e inviti attivi del workspace.
           </p>
+        </header>
 
-          <div className="mt-4 px-3.5 py-2 rounded-[10px] bg-zinc-900/80 border border-white/5 flex items-center gap-2 text-xs">
-            <span className="text-zinc-500">Il tuo ruolo attuale in questo workspace:</span>
-            <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 font-semibold uppercase text-[10px] border border-white/10">
-              {ROLE_LABELS[currentRole] || "Associato"}
-            </span>
+        <div className="p-6 rounded-[12px] bg-[#101014] border border-white/10 flex flex-col gap-4 max-w-xl">
+          <div className="flex flex-col gap-1.5">
+            <h2 className="text-sm font-semibold text-white">
+              Accesso riservato ad Owner e Admin
+            </h2>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Solo i proprietari e gli amministratori del workspace possono invitare collaboratori o modificare i ruoli. Il tuo ruolo attuale in questo workspace è{" "}
+              <span className="text-zinc-200 font-medium">
+                {ROLE_LABELS[currentRole] || "Associato"}
+              </span>
+              .
+            </p>
           </div>
 
-          <p className="text-[11px] text-zinc-500 mt-4 max-w-sm">
-            Se hai bisogno di invitare colleghi o modificare autorizzazioni, contatta un referente amministrativo del workspace.
-          </p>
-
-          <Link
-            href="/projects"
-            className="mt-6 px-4 py-2.5 rounded-[12px] bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-colors flex items-center gap-2"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Torna ai progetti</span>
-          </Link>
+          <div>
+            <Link
+              href="/projects"
+              className="inline-flex items-center px-3.5 py-2 rounded-[8px] bg-white hover:bg-zinc-200 text-[#08080a] text-xs font-semibold transition-colors"
+            >
+              Torna ai progetti
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -343,418 +462,391 @@ export default function SettingsMembersPage() {
   const isCurrentAdmin = currentRole === "admin";
 
   return (
-    <div className="flex-1 p-6 md:p-10 w-full max-w-5xl flex flex-col gap-8 text-ink select-none pb-24">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
-            {t.membersSettings.title}
+    <div className="flex-1 p-6 md:p-10 w-full max-w-4xl flex flex-col gap-10 text-ink select-none pb-24">
+      {/* Header */}
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl md:text-2xl font-semibold text-white tracking-tight">
+            Collaboratori
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            {t.membersSettings.subtitle}
+          <p className="text-xs text-zinc-400 max-w-[65ch]">
+            Gestisci accessi, permessi e inviti attivi del workspace.
           </p>
         </div>
 
-        {/* Current User Role Badge */}
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-[10px] bg-zinc-950 border border-white/10 self-start sm:self-auto shrink-0">
-          <span className="text-[11px] text-zinc-500">Il tuo ruolo:</span>
-          <span
-            className={cn(
-              "px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border",
-              isCurrentOwner
-                ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
-                : "bg-white/10 border-white/20 text-white"
-            )}
-          >
-            {ROLE_LABELS[currentRole]}
-          </span>
-        </div>
-      </div>
+        <span className="text-xs text-zinc-400 shrink-0">
+          Ruolo corrente:{" "}
+          <span className="text-white font-medium">{ROLE_LABELS[currentRole]}</span>
+        </span>
+      </header>
 
-      {/* Role Hierarchy Legend */}
-      <div className="p-4 rounded-[14px] bg-zinc-950 border border-white/10 flex flex-col gap-3">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-          Gerarchia dei ruoli nel workspace
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-          {/* Owner */}
-          <div className="p-3 rounded-[10px] bg-zinc-900/60 border border-white/5 flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <Crown className="w-3.5 h-3.5 text-amber-400" />
-              <span className="font-semibold text-white">1. Owner</span>
-            </div>
-            <p className="text-[11px] text-zinc-400 leading-relaxed">
-              Controllo completo sul workspace. Gestisce e revoca sia gli Admin che gli Associati.
-            </p>
-          </div>
-
-          {/* Admin */}
-          <div className="p-3 rounded-[10px] bg-zinc-900/60 border border-white/5 flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <Shield className="w-3.5 h-3.5 text-sky-400" />
-              <span className="font-semibold text-white">2. Admin</span>
-            </div>
-            <p className="text-[11px] text-zinc-400 leading-relaxed">
-              Gestisce e revoca gli Associati. Non può modificare né rimuovere altri Admin o l'Owner.
-            </p>
-          </div>
-
-          {/* Associato */}
-          <div className="p-3 rounded-[10px] bg-zinc-900/60 border border-white/5 flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <UserIcon className="w-3.5 h-3.5 text-zinc-400" />
-              <span className="font-semibold text-white">3. Associato</span>
-            </div>
-            <p className="text-[11px] text-zinc-400 leading-relaxed">
-              Collaboratore con accesso a progetti, issue e milestone. Non accede a questa sezione.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Invite Member Section */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-            Invita Nuovo Membro
-          </h2>
+      {/* Invite Form Section */}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-sm font-semibold text-white">Invita un collaboratore</h2>
           <Link
             href="/email-preview"
-            target="_blank"
-            className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-white transition-colors"
+            className="text-xs text-zinc-400 hover:text-white transition-colors"
           >
-            <Mail className="w-3.5 h-3.5" />
-            <span>Anteprima email inviti</span>
+            Anteprima email invito
           </Link>
         </div>
-        <form onSubmit={handleSendInvite} className="p-6 rounded-[16px] bg-zinc-950 border border-white/10 flex flex-col gap-4">
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-            <div className="sm:col-span-5 relative flex items-center">
-              <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5" />
+
+        <form
+          onSubmit={handleSendInvite}
+          className="p-4 md:p-5 rounded-[12px] bg-[#101014] border border-white/10 flex flex-col gap-3"
+        >
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="relative flex-1 min-w-0">
+              <label htmlFor="invite-email" className="sr-only">
+                Indirizzo email collaboratore
+              </label>
+              <Mail className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="invite-email"
                 type="email"
-                placeholder="collega@organizzazione.com"
+                placeholder="nome@azienda.com"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 required
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-[12px] bg-zinc-900/60 border border-white/10 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/30 transition-colors"
+                className="w-full h-9 pl-9 pr-3 rounded-[8px] bg-[#08080a] border border-white/10 focus:border-white/30 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
               />
             </div>
 
-            <div className="sm:col-span-4">
+            <div className="sm:w-60 shrink-0">
               <LinearSelect
                 size="md"
                 fullWidth
                 value={inviteRole}
-                onChange={(val) => setInviteRole(val as any)}
+                onChange={(val) => setInviteRole(val as "admin" | "member" | "guest")}
                 options={[
-                  { value: "member", label: "Associato (Collaboratore)" },
-                  ...(isCurrentOwner ? [{ value: "admin", label: "Admin (Amministratore)" }] : []),
+                  { value: "member", label: "Associato (Progetti e issue)" },
+                  ...(isCurrentOwner
+                    ? [{ value: "admin", label: "Admin (Gestione accessi)" }]
+                    : []),
                   { value: "guest", label: "Ospite (Sola lettura)" },
                 ]}
               />
             </div>
 
-            <div className="sm:col-span-3">
-              <button
-                type="submit"
-                disabled={!inviteEmail.trim() || isSendingInvite}
-                className="w-full px-4 py-2.5 rounded-[12px] bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {isSendingInvite ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <UserPlus className="w-4 h-4" />
-                )}
-                <span>Crea invito</span>
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={!inviteEmail.trim() || isSendingInvite}
+              className="h-9 px-4 rounded-[8px] bg-white hover:bg-zinc-200 text-[#08080a] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {isSendingInvite ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <UserPlus className="w-3.5 h-3.5" />
+              )}
+              <span>Invia invito</span>
+            </button>
           </div>
 
           {isCurrentAdmin && (
-            <p className="text-[11px] text-zinc-500">
-              Come Amministratore puoi invitare Associati e Ospiti. Solo l'Owner può nominare nuovi amministratori.
+            <p className="text-[11px] text-zinc-400">
+              Come Admin puoi invitare Associati e Ospiti. Solo l&apos;Owner può assegnare il ruolo Admin.
             </p>
           )}
         </form>
 
         {createdInvitationLink && (
-          <div className="flex items-center gap-2 rounded-[12px] border border-emerald-500/20 bg-emerald-500/5 p-3">
+          <div className="flex items-center gap-2 rounded-[10px] border border-white/15 bg-[#101014] px-3.5 py-2.5">
+            <label htmlFor="created-invite-link" className="sr-only">
+              Link di invito generato
+            </label>
             <input
+              id="created-invite-link"
               readOnly
               value={createdInvitationLink}
-              className="min-w-0 flex-1 bg-transparent text-[11px] text-emerald-300 outline-none"
+              className="min-w-0 flex-1 bg-transparent text-xs font-mono text-zinc-200 outline-none select-text"
             />
             <button
               type="button"
               onClick={() => {
                 void navigator.clipboard?.writeText(createdInvitationLink);
-                addToast({ title: "Link copiato", description: "Il link di invito è negli appunti.", type: "info" });
+                setCopiedLink(true);
+                setTimeout(() => setCopiedLink(false), 2000);
+                addToast({
+                  title: "Link copiato",
+                  description: "Collegamento di invito pronto negli appunti.",
+                  type: "info",
+                });
               }}
-              className="shrink-0 rounded-[8px] p-1.5 text-emerald-300 hover:bg-emerald-500/10 cursor-pointer"
-              title="Copia link invito"
+              className="h-7 px-2.5 rounded-[6px] bg-[#18191e] hover:bg-[#22242b] border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
             >
-              <Copy className="h-4 w-4" />
+              {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedLink ? "Copiato" : "Copia"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreatedInvitationLink("")}
+              className="p-1 text-zinc-500 hover:text-white transition-colors cursor-pointer shrink-0"
+              aria-label="Chiudi link invito"
+            >
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Members Roster List */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-            Membri del Workspace ({members.length})
-          </h2>
-          <span className="text-[11px] text-zinc-500">
-            Ordinati per gerarchia: Owner, Admin, Associato
+      {/* Active Members List */}
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-sm font-semibold text-white">Membri attivi</h2>
+            <span className="text-xs font-mono tabular-nums text-zinc-500">
+              {members.length}
+            </span>
+          </div>
+
+          {members.length > 3 && (
+            <div className="relative sm:w-56">
+              <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cerca membro..."
+                aria-label="Filtra collaboratori"
+                className="w-full h-8 pl-8 pr-3 rounded-[8px] bg-[#101014] border border-white/10 focus:border-white/25 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-[12px] bg-[#101014] border border-white/10 divide-y divide-white/[0.08]">
+          {sortedMembers.length === 0 ? (
+            <div className="px-5 py-6 text-xs text-zinc-400">
+              Nessun membro corrispondente al filtro inserito.
+            </div>
+          ) : (
+            sortedMembers.map((member) => {
+              const acc = member.account;
+              if (!acc) return null;
+              const isSelf = acc.id === currentUser.id || acc.email === currentUser.email;
+              const resolvedAvatar =
+                acc.avatar_url || (isSelf ? currentUser.avatarUrl || currentUser.avatar : null);
+
+              const canEditRole =
+                !isSelf &&
+                (isCurrentOwner || (isCurrentAdmin && member.role === "member"));
+
+              const canRemove =
+                !isSelf &&
+                (isCurrentOwner
+                  ? member.role !== "owner" || ownerCount > 1
+                  : isCurrentAdmin && member.role === "member");
+
+              return (
+                <div
+                  key={member.id}
+                  className="px-4 py-3.5 md:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors"
+                >
+                  <Link
+                    href={`/u/@${encodeURIComponent((acc.username || acc.id).replace(/^@+/, ""))}`}
+                    className="flex items-center gap-3.5 min-w-0 group"
+                  >
+                    <UserAvatar
+                      name={acc.name}
+                      avatarUrl={resolvedAvatar}
+                      size="md"
+                      className="w-9 h-9 rounded-[8px] border border-white/15 shrink-0"
+                    />
+
+                    <div className="flex flex-col min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm font-medium text-white group-hover:underline truncate">
+                          {acc.name}
+                        </span>
+                        {isSelf && (
+                          <span className="text-[11px] text-zinc-400 shrink-0">(Tu)</span>
+                        )}
+                        {acc.username && (
+                          <span className="hidden sm:inline text-xs text-zinc-500 font-mono truncate">
+                            @{acc.username.replace(/^@+/, "")}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-zinc-400 truncate">{acc.email}</span>
+                    </div>
+                  </Link>
+
+                  <div className="flex items-center gap-3 shrink-0 self-end sm:self-auto">
+                    {canEditRole ? (
+                      <LinearSelect
+                        size="sm"
+                        align="right"
+                        value={member.role}
+                        onChange={(newRole) =>
+                          void updateMemberRole(member.id, newRole as WorkspaceMember["role"])
+                        }
+                        options={[
+                          ...(isCurrentOwner ? [{ value: "owner", label: "Owner" }] : []),
+                          ...(isCurrentOwner ? [{ value: "admin", label: "Admin" }] : []),
+                          { value: "member", label: "Associato" },
+                          { value: "guest", label: "Ospite" },
+                        ]}
+                      />
+                    ) : (
+                      <span className="text-xs text-zinc-300 font-medium px-2 py-1 rounded-[6px] bg-white/[0.04] border border-white/[0.08]">
+                        {ROLE_LABELS[member.role] || member.role}
+                      </span>
+                    )}
+
+                    {canRemove && (
+                      <button
+                        type="button"
+                        onClick={() => setMemberToRemove(member)}
+                        className="h-8 px-2.5 rounded-[7px] text-zinc-400 hover:text-rose-300 hover:bg-rose-950/40 border border-transparent hover:border-rose-500/30 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs"
+                        aria-label={`Rimuovi ${acc.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Rimuovi</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </section>
+
+      {/* Invitations History */}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-baseline gap-2">
+          <h2 className="text-sm font-semibold text-white">Inviti</h2>
+          <span className="text-xs font-mono tabular-nums text-zinc-500">
+            {invitations.length}
           </span>
         </div>
 
-        <div className="flex flex-col gap-2.5">
-          {sortedMembers.map((member) => {
-            const acc = member.account;
-            if (!acc) return null;
-            const isSelf = acc.id === currentUser.id || acc.email === currentUser.email;
-
-            // Discord-style permissions:
-            // - Owner can edit any role except self (to avoid accidental lockout)
-            // - Admin can only edit roles of Associati (cannot touch Owner or other Admins)
-            const canEditRole =
-              !isSelf &&
-              (isCurrentOwner ||
-                (isCurrentAdmin && member.role === "member"));
-
-            // - Owner can remove anyone (except self, and last owner protected)
-            // - Admin can ONLY remove Associati
-            const canRemove =
-              !isSelf &&
-              (isCurrentOwner
-                ? member.role !== "owner" || ownerCount > 1
-                : isCurrentAdmin && member.role === "member");
-
-            const isTargetAdmin = member.role === "admin";
-            const isTargetOwner = member.role === "owner";
-
-            return (
-              <div
-                key={member.id}
-                className="p-4 rounded-[14px] bg-zinc-950 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                {/* Member details with link to full Profile */}
-                <Link
-                  href={`/u/@${acc.username || acc.id}`}
-                  className="flex items-center gap-3.5 min-w-0 group hover:opacity-90 transition-opacity"
-                  title="Visualizza scheda profilo completa"
-                >
-                  <div className="w-10 h-10 rounded-[12px] bg-zinc-900 text-white border border-white/10 flex items-center justify-center font-bold text-xs shadow-sm shrink-0 group-hover:border-white/30 transition-colors">
-                    {acc.name ? acc.name.charAt(0).toUpperCase() : "U"}
-                  </div>
-
-                  <div className="flex flex-col min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-white text-xs truncate group-hover:text-sky-300 transition-colors">
-                        {acc.name}
-                      </span>
-
-                      {isSelf && (
-                        <span className="px-1.5 py-0.2 rounded-[4px] bg-white/10 text-white border border-white/20 text-[9px] font-bold uppercase tracking-wider">
-                          Tu
-                        </span>
-                      )}
-
-                      {/* Role indicator pill */}
-                      <span
-                        className={cn(
-                          "px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider border",
-                          member.role === "owner" && "bg-amber-500/10 border-amber-500/30 text-amber-300",
-                          member.role === "admin" && "bg-sky-500/10 border-sky-500/30 text-sky-300",
-                          member.role === "member" && "bg-zinc-800 border-white/10 text-zinc-300",
-                          member.role === "guest" && "bg-zinc-900 border-white/5 text-zinc-500"
-                        )}
-                      >
-                        {ROLE_LABELS[member.role] || member.role}
-                      </span>
-
-                      <InternalIdBadge
-                        id={acc.identifier || "USR"}
-                        internalId={acc.internal_id}
-                        size="xs"
-                      />
-                    </div>
-
-                    <span className="text-[11px] text-zinc-400 font-mono truncate mt-0.5">
-                      {acc.email}
-                    </span>
-                  </div>
-                </Link>
-
-                {/* Actions & Custom Role Dropdown Selector */}
-                <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-auto">
-                  {canEditRole ? (
-                    <LinearSelect
-                      size="sm"
-                      align="right"
-                      value={member.role}
-                      onChange={(newRole) => void updateMemberRole(member.id, newRole as any)}
-                      options={[
-                        ...(isCurrentOwner ? [{ value: "owner", label: "Owner" }] : []),
-                        ...(isCurrentOwner ? [{ value: "admin", label: "Admin" }] : []),
-                        { value: "member", label: "Associato" },
-                        { value: "guest", label: "Ospite" },
-                      ]}
-                    />
-                  ) : (
-                    <div className="text-[11px] text-zinc-500 px-2 py-1">
-                      {isSelf
-                        ? "Il tuo profilo"
-                        : isCurrentAdmin && (isTargetOwner || isTargetAdmin)
-                        ? "Pari grado o superiore"
-                        : ""}
-                    </div>
-                  )}
-
-                  {canRemove ? (
-                    <button
-                      type="button"
-                      onClick={() => setMemberToRemove(member)}
-                      className="px-2.5 py-1.5 rounded-[8px] text-zinc-400 hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 transition-all cursor-pointer flex items-center gap-1.5 text-xs"
-                      title="Rimuovi dal workspace"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span className="hidden md:inline">Rimuovi</span>
-                    </button>
-                  ) : !isSelf && (
-                    <div className="w-7 h-7 flex items-center justify-center text-zinc-600" title="Non rimovibile con i tuoi permessi">
-                      <Lock className="w-3.5 h-3.5" />
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Invitations List */}
-      <div className="flex flex-col gap-2">
-        <h2 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-          Inviti Inviati ({invitations.length})
-        </h2>
-        {invitations.length === 0 && (
-          <p className="text-xs text-zinc-500 p-5 rounded-[14px] bg-zinc-950 border border-white/10">
-            Nessun invito registrato per questo workspace.
-          </p>
-        )}
-        {invitations.map((invitation) => {
-          const canRevokeInvite =
-            invitation.status === "pending" &&
-            (isCurrentOwner || (isCurrentAdmin && invitation.role !== "admin"));
-
-          return (
-            <div
-              key={invitation.id}
-              className="p-4 rounded-[14px] bg-zinc-950 border border-white/10 flex items-center justify-between gap-4"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs font-semibold text-white truncate">
-                  <Mail className="w-4 h-4 text-zinc-500 shrink-0" />
-                  <span>{invitation.email}</span>
-                </div>
-                <span className="text-[11px] text-zinc-500 flex items-center gap-1.5 mt-1">
-                  <Clock3 className="w-3 h-3" />
-                  {invitation.status === "accepted" && invitation.accepted_at
-                    ? `Accettato il ${new Date(invitation.accepted_at).toLocaleDateString("it-IT")} da ${invitation.accepted_by_account?.name || invitation.email}`
-                    : `Scade il ${new Date(invitation.expires_at).toLocaleDateString("it-IT")}`}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[10px] text-zinc-400 uppercase font-mono">
-                  {ROLE_LABELS[invitation.role] || invitation.role} · {invitation.status}
-                </span>
-
-                {canRevokeInvite && (
-                  <button
-                    type="button"
-                    onClick={() => void revokeInvitation(invitation.id)}
-                    className="p-1.5 rounded-[8px] text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
-                    title="Revoca invito"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
+        <div className="rounded-[12px] bg-[#101014] border border-white/10 divide-y divide-white/[0.08]">
+          {invitations.length === 0 ? (
+            <div className="px-5 py-5 text-xs text-zinc-400">
+              Nessun invito attivo. Genera un collegamento dal modulo sopra per aggiungere collaboratori.
             </div>
-          );
-        })}
-      </div>
+          ) : (
+            invitations.map((invitation) => {
+              const canRevokeInvite =
+                invitation.status === "pending" &&
+                (isCurrentOwner || (isCurrentAdmin && invitation.role !== "admin"));
 
-      {/* Confirmation Modal for Member Elimination */}
+              return (
+                <div
+                  key={invitation.id}
+                  className="px-4 py-3.5 md:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex flex-col min-w-0 gap-0.5">
+                    <span className="text-xs font-medium text-white truncate">
+                      {invitation.email}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
+                      <span>Ruolo: {ROLE_LABELS[invitation.role] || invitation.role}</span>
+                      <span>
+                        {invitation.status === "accepted" && invitation.accepted_at
+                          ? `Accettato il ${new Date(invitation.accepted_at).toLocaleDateString("it-IT")}`
+                          : `Scade il ${new Date(invitation.expires_at).toLocaleDateString("it-IT")}`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-auto">
+                    <span
+                      className={cn(
+                        "px-2 py-0.5 rounded-[6px] border text-[11px] font-medium",
+                        invitation.status === "pending" &&
+                          "bg-white/[0.06] border-white/15 text-zinc-200",
+                        invitation.status === "accepted" &&
+                          "bg-emerald-500/10 border-emerald-500/25 text-emerald-300",
+                        (invitation.status === "revoked" || invitation.status === "expired") &&
+                          "bg-white/[0.02] border-white/[0.08] text-zinc-500"
+                      )}
+                    >
+                      {INVITE_STATUS_LABELS[invitation.status] || invitation.status}
+                    </span>
+
+                    {canRevokeInvite && (
+                      <button
+                        type="button"
+                        onClick={() => void revokeInvitation(invitation.id)}
+                        className="h-8 px-2.5 rounded-[7px] text-zinc-400 hover:text-rose-300 hover:bg-rose-950/40 border border-transparent hover:border-rose-500/30 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs"
+                        title="Revoca invito"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Revoca</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </section>
+
+      {/* Removal Confirmation Dialog */}
       {memberToRemove && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="remove-member-title"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => {
             if (!isRemoving) setMemberToRemove(null);
           }}
         >
           <div
-            className="w-full max-w-md rounded-[16px] bg-zinc-950 border border-white/15 p-6 flex flex-col gap-5 text-ink shadow-2xl animate-scale-in"
+            className="w-full max-w-md rounded-[12px] bg-[#101014] border border-white/15 p-6 flex flex-col gap-5 text-ink shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
-            <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-[12px] bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" />
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-[8px] bg-rose-950/60 border border-rose-500/25 text-rose-300 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
               </div>
-              <div className="flex flex-col">
-                <h3 className="text-base font-bold text-white tracking-tight">
-                  Rimuovi dal workspace
+              <div className="flex flex-col gap-0.5">
+                <h3 id="remove-member-title" className="text-sm font-semibold text-white">
+                  Rimuovi collaboratore
                 </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Revoca dell'accesso per questo collaboratore.
+                <p className="text-xs text-zinc-400">
+                  L&apos;accesso al workspace verrà revocato immediatamente.
                 </p>
               </div>
             </div>
 
-            {/* Target Member Card */}
-            <div className="p-3.5 rounded-[12px] bg-zinc-900/70 border border-white/5 flex items-center justify-between gap-3">
+            <div className="p-3 rounded-[8px] bg-[#08080a] border border-white/10 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-[10px] bg-zinc-800 text-white flex items-center justify-center font-bold text-xs shrink-0">
-                  {memberToRemove.account?.name ? memberToRemove.account.name.charAt(0).toUpperCase() : "U"}
-                </div>
+                <UserAvatar
+                  name={memberToRemove.account?.name}
+                  avatarUrl={memberToRemove.account?.avatar_url}
+                  size="md"
+                  className="w-8 h-8 rounded-[6px] shrink-0"
+                />
                 <div className="flex flex-col min-w-0">
-                  <span className="text-xs font-semibold text-white truncate">
+                  <span className="text-xs font-medium text-white truncate">
                     {memberToRemove.account?.name}
                   </span>
-                  <span className="text-[11px] text-zinc-400 font-mono truncate">
+                  <span className="text-[11px] text-zinc-400 truncate">
                     {memberToRemove.account?.email}
                   </span>
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-zinc-800 text-zinc-300 border border-white/10 shrink-0">
+              <span className="text-[11px] text-zinc-300 font-medium shrink-0">
                 {ROLE_LABELS[memberToRemove.role] || memberToRemove.role}
               </span>
             </div>
 
-            {/* Warning Text */}
-            <div className="text-xs text-zinc-300 leading-relaxed bg-red-500/5 border border-red-500/15 rounded-[12px] p-3.5">
-              <p>
-                Questa persona perderà immediatamente l'accesso a tutti i progetti, issue, documenti e attività del workspace{" "}
-                <span className="text-white font-medium">{team.name}</span>.
-              </p>
-              <p className="text-[11px] text-zinc-400 mt-2">
-                I contenuti già creati (issue, commenti, milestone) rimarranno conservati nello storico.
-              </p>
-            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              I contenuti già creati come issue, commenti e milestone restano conservati nello storico del workspace.
+            </p>
 
-            {/* Action Buttons */}
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 disabled={isRemoving}
                 onClick={() => setMemberToRemove(null)}
-                className="px-4 py-2.5 rounded-[10px] bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+                className="h-9 px-3.5 rounded-[8px] bg-[#18191e] hover:bg-[#22242b] border border-white/10 text-zinc-300 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
               >
                 Annulla
               </button>
@@ -762,10 +854,10 @@ export default function SettingsMembersPage() {
                 type="button"
                 disabled={isRemoving}
                 onClick={() => void handleConfirmRemoval()}
-                className="px-4 py-2.5 rounded-[10px] bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="h-9 px-3.5 rounded-[8px] bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {isRemoving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Rimuovi dal workspace</span>
+                <span>Rimuovi collaboratore</span>
               </button>
             </div>
           </div>

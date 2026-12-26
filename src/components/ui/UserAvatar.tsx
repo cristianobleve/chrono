@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { getLocalAvatar } from "@/lib/storage";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 
 export interface UserAvatarProps {
   name?: string | null;
@@ -70,7 +71,8 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     return name.trim().substring(0, 2).toUpperCase();
   }, [name]);
 
-  const imageSource = avatarUrl?.startsWith("local-avatar:") ? resolvedAvatarUrl : avatarUrl;
+  const rawImageSource = avatarUrl?.startsWith("local-avatar:") ? resolvedAvatarUrl : avatarUrl;
+  const imageSource = rawImageSource ? resolveClientMediaUrl(rawImageSource) || rawImageSource : null;
   const hasImage = Boolean(imageSource && !imgError);
 
   return (

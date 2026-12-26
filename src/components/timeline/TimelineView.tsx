@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { ProjectIconBadge } from "@/components/ui/ProjectIconBadge";
+import { ProjectRoadmapPanel } from "@/components/timeline/ProjectRoadmapPanel";
 import { useTranslation } from "@/i18n";
 import type { TranslationDictionary } from "@/i18n";
 
@@ -75,7 +76,7 @@ const TimelineExportDropdown: React.FC<ExportDropdownProps> = ({
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className={cn(
-          "h-8 px-3 rounded-lg bg-zinc-900/80 hover:bg-zinc-850 border border-white/10 hover:border-white/20 text-zinc-200 hover:text-white text-xs font-medium transition-all flex items-center gap-2 cursor-pointer shadow-sm",
+          "h-8 px-3 rounded-lg bg-zinc-900/80 hover:bg-zinc-850 border border-white/10 hover:border-white/20 text-zinc-200 hover:text-white text-xs font-medium transition-colors flex items-center gap-2 cursor-pointer shadow-sm",
           isOpen && "bg-zinc-800 border-white/20 text-white shadow-md"
         )}
       >
@@ -159,8 +160,24 @@ export const TimelineView: React.FC = () => {
   const [selectedProject, setSelectedProject] = useState<string>("all");
   const [selectedAuthor, setSelectedAuthor] = useState<string>("all");
   const [selectedEntityType, setSelectedEntityType] = useState<string>("all");
+  const [sectionMode, setSectionMode] = useState<"roadmap" | "activity">("roadmap");
   const [viewMode, setViewMode] = useState<"visual" | "table">("visual");
   const [dateRange, setDateRange] = useState<"all" | "7d" | "30d">("all");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const viewParam = params.get("view");
+    const projectParam = params.get("project");
+    if (viewParam === "activity") {
+      setSectionMode("activity");
+    } else if (viewParam === "roadmap") {
+      setSectionMode("roadmap");
+    }
+    if (projectParam) {
+      setSelectedProject(projectParam);
+    }
+  }, []);
 
   const entityOptions: SelectOption[] = useMemo(
     () => [
@@ -386,17 +403,56 @@ export const TimelineView: React.FC = () => {
             </div>
           </div>
 
-          {/* Dedicated Custom Export Selector (CSV, JSON, Print) */}
-          <TimelineExportDropdown
-            t={t.timeline}
-            onExportCSV={exportCSV}
-            onExportJSON={exportJSON}
-            onPrint={() => window.print()}
-          />
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Top Mode Switcher: Roadmap Progetti vs Registro Attività */}
+            <div className="flex items-center h-9 rounded-xl bg-zinc-900/90 border border-white/10 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setSectionMode("roadmap")}
+                className={cn(
+                  "h-full px-3 rounded-[9px] text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer",
+                  sectionMode === "roadmap"
+                    ? "bg-white text-zinc-950 font-semibold"
+                    : "text-zinc-400 hover:text-white"
+                )}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Roadmap Progetti</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSectionMode("activity")}
+                className={cn(
+                  "h-full px-3 rounded-[9px] text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer",
+                  sectionMode === "activity"
+                    ? "bg-white text-zinc-950 font-semibold"
+                    : "text-zinc-400 hover:text-white"
+                )}
+              >
+                <Activity className="w-3.5 h-3.5" />
+                <span>Registro Attività</span>
+              </button>
+            </div>
+
+            {sectionMode === "activity" && (
+              <TimelineExportDropdown
+                t={t.timeline}
+                onExportCSV={exportCSV}
+                onExportJSON={exportJSON}
+                onPrint={() => window.print()}
+              />
+            )}
+          </div>
         </div>
       </div>
 
       <div className="max-w-7xl w-full mx-auto p-6 flex flex-col gap-6">
+        {sectionMode === "roadmap" ? (
+          <ProjectRoadmapPanel
+            initialProjectFilter={selectedProject !== "all" ? selectedProject : undefined}
+          />
+        ) : (
+          <>
         {/* Metric Cards Row - Quiet & Monochromatic */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="p-3.5 rounded-xl bg-zinc-900/40 border border-white/10 flex items-center justify-between">
@@ -595,7 +651,7 @@ export const TimelineView: React.FC = () => {
                         </div>
 
                         {/* Card Content */}
-                        <div className="p-4 rounded-xl bg-zinc-900/40 hover:bg-zinc-900/70 border border-white/10 transition-all shadow-sm">
+                        <div className="p-4 rounded-xl bg-zinc-900/40 hover:bg-zinc-900/70 border border-white/10 transition-colors shadow-sm">
                           {/* Top Header Row */}
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                             <div className="flex items-center gap-2 flex-wrap">
@@ -745,6 +801,8 @@ export const TimelineView: React.FC = () => {
               </table>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

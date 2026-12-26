@@ -178,16 +178,19 @@ export const LinearSelect: React.FC<LinearSelectProps> = ({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
         setIsOpen(false);
       }
     };
 
     document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("keydown", handleKeyDown, true);
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("keydown", handleKeyDown, true);
     };
   }, [isOpen]);
 
@@ -278,9 +281,9 @@ export const LinearSelect: React.FC<LinearSelectProps> = ({
   ) : null;
 
   const sizeClasses = {
-    sm: "h-7 px-2.5 py-1 text-xs rounded-md",
-    md: "h-8 px-3 py-1.5 text-xs rounded-lg",
-    lg: "h-9 px-3.5 py-2 text-xs rounded-lg",
+    sm: "h-7 px-2.5 py-1 text-xs rounded-[7px]",
+    md: "h-8 px-3 py-1.5 text-xs rounded-[8px]",
+    lg: "h-9 px-3.5 py-2 text-xs rounded-[9px]",
   };
 
   return (

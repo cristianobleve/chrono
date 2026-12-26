@@ -246,13 +246,13 @@ export default function AsciiGeneratorPage() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#08090c] text-ink font-sans flex flex-col select-none">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#08090c] text-ink font-sans flex flex-col select-none">
       {/* Top Header */}
-      <header className="w-full bg-zinc-950 border-b border-white/5 px-6 py-3.5 flex items-center justify-between z-30">
-        <div className="flex items-center gap-4">
+      <header className="w-full bg-zinc-950 border-b border-white/5 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 z-30">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-4 min-w-0">
           <Link
             href="/projects"
-            className="flex items-center gap-2 text-zinc-400 hover:text-white transition-colors text-xs font-medium px-2.5 py-1.5 rounded-lg bg-zinc-900/60 border border-white/10 hover:border-white/20"
+            className="min-h-[38px] inline-flex items-center gap-2 text-zinc-400 hover:text-white transition-colors text-xs font-medium px-2.5 py-1.5 rounded-lg bg-zinc-900/60 border border-white/10 hover:border-white/20 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Torna ai progetti</span>
@@ -260,22 +260,22 @@ export default function AsciiGeneratorPage() {
 
           <div className="h-4 w-px bg-white/5 hidden sm:block" />
 
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-white/10 flex items-center justify-center shadow-sm">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-white/10 flex items-center justify-center shadow-sm shrink-0">
               <ChronoLogo size={16} />
             </div>
-            <span className="font-semibold text-sm text-white tracking-tight">
+            <h1 className="font-semibold text-sm text-white tracking-tight truncate">
               Color ASCII Art Generator
-            </span>
+            </h1>
           </div>
         </div>
 
         {/* Quick Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleCopyText}
-            className="px-3 py-1.5 rounded-lg bg-zinc-900/60 hover:bg-zinc-800 border border-white/10 hover:border-white/20 text-white text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-zinc-900/60 hover:bg-zinc-800 border border-white/10 hover:border-white/20 text-white text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copied ? "Copiato" : "Copia testo"}</span>
@@ -284,7 +284,7 @@ export default function AsciiGeneratorPage() {
           <button
             type="button"
             onClick={handleDownloadImage}
-            className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Esporta PNG</span>

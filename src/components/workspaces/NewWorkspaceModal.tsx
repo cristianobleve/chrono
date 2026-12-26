@@ -2,19 +2,13 @@
 
 import React, { useState } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
-import { X, ChevronDown, Check, Loader2 } from "lucide-react";
+import { X, Check, Loader2 } from "lucide-react";
 import { WorkspaceIcon } from "@/components/workspaces/WorkspaceIcon";
 import {
   WorkspaceIconPicker,
   WORKSPACE_COLOR_PALETTES,
 } from "@/components/workspaces/WorkspaceIconPicker";
 import { useTranslation } from "@/i18n";
-import { LinearSelect } from "@/components/ui/LinearSelect";
-
-const REGION_OPTIONS = [
-  { value: "European Union", label: "European Union (Frankfurt)" },
-  { value: "United States", label: "United States (N. Virginia)" },
-];
 
 export const NewWorkspaceModal: React.FC = () => {
   const { t } = useTranslation();
@@ -26,7 +20,6 @@ export const NewWorkspaceModal: React.FC = () => {
   const [iconBg, setIconBg] = useState(WORKSPACE_COLOR_PALETTES[0].bg);
   const [iconColor, setIconColor] = useState(WORKSPACE_COLOR_PALETTES[0].color);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [region, setRegion] = useState("European Union");
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -60,7 +53,6 @@ export const NewWorkspaceModal: React.FC = () => {
         iconBg,
         iconColor,
         logoUrl,
-        region,
         plan: "Pro",
       });
       handleClose();
@@ -158,36 +150,21 @@ export const NewWorkspaceModal: React.FC = () => {
           {/* URL */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[11px] font-medium text-zinc-400">
-              URL
+              Slug workspace
             </label>
             <div className="h-9 px-3 rounded-lg bg-[#141518] border border-white/10 flex items-center text-xs text-zinc-500 focus-within:border-white/30 transition-colors">
               <span className="shrink-0 select-none font-mono text-[11px] text-zinc-500">
-                chrono.engineering/
+                chrono.cristianobleve.com/
               </span>
               <input
                 type="text"
-                placeholder="acme"
+                placeholder="personal"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
                 className="flex-1 bg-transparent text-white text-xs focus:outline-none pl-1"
               />
             </div>
           </div>
-
-          {/* Region */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-medium text-zinc-400">
-              Region
-            </label>
-            <LinearSelect
-              size="md"
-              fullWidth
-              value={region}
-              onChange={setRegion}
-              options={REGION_OPTIONS}
-            />
-          </div>
-
 
           {/* Footer Actions */}
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/5">

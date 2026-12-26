@@ -4,6 +4,7 @@ import React from "react";
 import { Project } from "@/types";
 import { cn } from "@/lib/utils";
 import { getReicon } from "@/lib/icons/reiconRegistry";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 
 interface ProjectIconBadgeProps {
   project?: Project | null;
@@ -50,7 +51,9 @@ export const ProjectIconBadge: React.FC<ProjectIconBadgeProps> = ({
   );
 
   // If either icon or iconBg is an image URL, treat as custom image
-  const imageSrc = isIconImage ? currentIcon : isBgImage ? currentBg : null;
+  const rawImageSrc = isIconImage ? currentIcon : isBgImage ? currentBg : null;
+  const imageSrc = rawImageSrc ? resolveClientMediaUrl(rawImageSrc) || rawImageSrc : null;
+  const resolvedBgImage = isBgImage && currentBg ? resolveClientMediaUrl(currentBg) || currentBg : null;
 
   const ReiconComponent = !imageSrc && currentIcon ? getReicon(currentIcon) : null;
 
@@ -102,7 +105,7 @@ export const ProjectIconBadge: React.FC<ProjectIconBadgeProps> = ({
         maxWidth: dim,
         maxHeight: dim,
         backgroundColor: isBgImage ? undefined : currentBg,
-        backgroundImage: isBgImage && isIconImage ? `url(${currentBg})` : undefined,
+        backgroundImage: isBgImage && isIconImage && resolvedBgImage ? `url(${resolvedBgImage})` : undefined,
         backgroundSize: "cover",
         backgroundPosition: "center",
         color: currentColor,

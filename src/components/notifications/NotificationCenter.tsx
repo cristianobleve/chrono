@@ -1,31 +1,46 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell, Check, Inbox, Loader, ChevronRight } from "reicon-react";
+import { useRouter } from "next/navigation";
+import {
+  Bell,
+  CalendarClock,
+  Check,
+  Loader2,
+  UserPlus,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { apiFetch, getCloudConfig, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { useLinearStore } from "@/store/useLinearStore";
+import { StatusIcon } from "@/components/ui/StatusIcon";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "@/i18n";
 import type { TranslationDictionary } from "@/i18n";
 
-type NotificationItem = {
+interface NotificationMetadata {
+  invitation_id?: string;
+  workspace_id?: string;
+  role?: string;
+  token?: string;
+}
+
+interface NotificationItem {
   id: string;
   type?: string;
   title: string;
   body?: string | null;
   href?: string | null;
-  metadata?: {
-    invitation_id?: string;
-    workspace_id?: string;
-    role?: string;
-    token?: string;
-  } | null;
+  metadata?: NotificationMetadata | null;
   read_at?: string | null;
   created_at: string;
-};
+}
 
-function formatRelativeTime(dateString: string, t: TranslationDictionary["notifications"], lang: string): string {
+function formatRelativeTime(
+  dateString: string,
+  t: TranslationDictionary["notifications"],
+  lang: string
+): string {
   try {
     const date = new Date(dateString);
     const now = new Date();
@@ -47,14 +62,28 @@ function formatRelativeTime(dateString: string, t: TranslationDictionary["notifi
       es: "es-ES",
       ru: "ru-RU",
     };
-    return date.toLocaleDateString(localeMap[lang] || "en-US", { day: "numeric", month: "short" });
+    return date.toLocaleDateString(localeMap[lang] || "it-IT", {
+      day: "numeric",
+      month: "short",
+    });
   } catch {
     return dateString;
   }
 }
 
+function formatDueDateLabel(dueDate: string, todayStr: string): { label: string; isOverdue: boolean } {
+  if (dueDate < todayStr) {
+    return { label: "Scaduta", isOverdue: true };
+  }
+  if (dueDate === todayStr) {
+    return { label: "Oggi", isOverdue: false };
+  }
+  return { label: dueDate, isOverdue: false };
+}
+
 export function NotificationCenter() {
   const { t, lang } = useTranslation();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"all" | "unread">("all");
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -62,8 +91,26 @@ export function NotificationCenter() {
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
+  const issues = useLinearStore((s) => s.issues);
+  const currentWorkspaceId = useLinearStore((s) => s.currentWorkspaceId);
+  const setSelectedIssueId = useLinearStore((s) => s.setSelectedIssueId);
   const pullFromSupabase = useLinearStore((s) => s.pullFromSupabase);
   const addToast = useLinearStore((s) => s.addToast);
+
+  const todayStr = new Date().toISOString().split("T")[0];
+
+  const dueReminders = useMemo(() => {
+    return issues
+      .filter((issue) => {
+        if (currentWorkspaceId && issue.workspaceId !== currentWorkspaceId) return false;
+        if (issue.status === "done" || issue.status === "canceled") return false;
+        const dueHit = Boolean(issue.dueDate && issue.dueDate <= todayStr);
+        const reminderHit = Boolean(issue.reminderDate && issue.reminderDate <= todayStr);
+        return dueHit || reminderHit;
+      })
+      .sort((a, b) => (a.dueDate || a.reminderDate || "").localeCompare(b.dueDate || b.reminderDate || ""))
+      .slice(0, 4);
+  }, [issues, currentWorkspaceId, todayStr]);
 
   const load = async () => {
     try {
@@ -72,7 +119,9 @@ export function NotificationCenter() {
         setUnread(0);
         return;
       }
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!session?.access_token) return;
       const response = await apiFetch("/api/notifications", {
         headers: { Authorization: `Bearer ${session.access_token}` },
@@ -109,44 +158,89 @@ export function NotificationCenter() {
   }, []);
 
   useEffect(() => {
-    const close = (event: MouseEvent) => {
+    const closeOutside = (event: MouseEvent) => {
       if (ref.current && !ref.current.contains(event.target as Node)) {
         setOpen(false);
       }
     };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, []);
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && open) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", closeOutside);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", closeOutside);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
 
-  const markAllRead = async () => {
+  const markSingleRead = async (item: NotificationItem) => {
+    if (item.read_at) return;
+    setItems((current) =>
+      current.map((entry) =>
+        entry.id === item.id ? { ...entry, read_at: new Date().toISOString() } : entry
+      )
+    );
+    setUnread((u) => Math.max(0, u - 1));
+
     if (getCloudConfig().mode === "local" || !hasRemoteApiBackend()) return;
-    const { data: { session } } = await supabase.auth.getSession();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
     if (!session?.access_token) return;
     await apiFetch("/api/notifications", {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ id: item.id }),
+    });
+  };
+
+  const markAllRead = async () => {
+    if (getCloudConfig().mode === "local" || !hasRemoteApiBackend()) return;
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.access_token) return;
+    await apiFetch("/api/notifications", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
       body: JSON.stringify({ all: true }),
     });
-    setItems((current) => current.map((item) => ({ ...item, read_at: item.read_at || new Date().toISOString() })));
+    setItems((current) =>
+      current.map((item) => ({ ...item, read_at: item.read_at || new Date().toISOString() }))
+    );
     setUnread(0);
   };
 
   const handleInviteAction = async (item: NotificationItem, action: "accept" | "reject") => {
-    const { data: { session } } = await supabase.auth.getSession();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
     if (!session?.access_token) return;
 
     setActionLoadingId(item.id);
     try {
-      const payload: any = {
-        action: action === "reject" ? "reject" : "accept",
+      const payload: {
+        action: "accept" | "reject";
+        token?: string;
+        invitation_id?: string;
+      } = {
+        action,
       };
       if (item.metadata?.token) {
         payload.token = item.metadata.token;
       } else if (item.metadata?.invitation_id) {
         payload.invitation_id = item.metadata.invitation_id;
-      } else {
-        const hrefToken = item.href?.startsWith("/invite/") ? item.href.replace("/invite/", "") : null;
-        if (hrefToken) payload.token = hrefToken;
+      } else if (item.href?.startsWith("/invite/")) {
+        payload.token = item.href.replace("/invite/", "");
       }
 
       const res = await apiFetch("/api/workspace/invites", {
@@ -170,22 +264,27 @@ export function NotificationCenter() {
 
       addToast({
         title: action === "accept" ? "Invito accettato" : "Invito rifiutato",
-        description: action === "accept" ? "Il workspace è stato aggiunto al tuo account." : "L'invito è stato rimosso.",
+        description:
+          action === "accept"
+            ? "Il workspace è stato aggiunto al tuo account."
+            : "L'invito è stato rimosso.",
         type: "success",
       });
 
       setItems((current) =>
-        current.map((it) => (it.id === item.id ? { ...it, read_at: new Date().toISOString() } : it))
+        current.map((it) =>
+          it.id === item.id ? { ...it, read_at: new Date().toISOString() } : it
+        )
       );
       setUnread((u) => Math.max(0, u - 1));
 
       if (action === "accept") {
         await pullFromSupabase();
       }
-    } catch (err: any) {
+    } catch (err) {
       addToast({
         title: "Errore di connessione",
-        description: err?.message || "Riprova tra poco.",
+        description: err instanceof Error ? err.message : "Riprova tra poco.",
         type: "error",
       });
     } finally {
@@ -194,171 +293,293 @@ export function NotificationCenter() {
   };
 
   const filteredItems = tab === "unread" ? items.filter((it) => !it.read_at) : items;
+  const showDueSection = tab === "all" && dueReminders.length > 0;
+  const hasAnyContent = filteredItems.length > 0 || showDueSection;
 
   return (
     <div className="relative" ref={ref}>
-      {/* Bell Trigger Button */}
+      {/* Bell Trigger */}
       <button
         type="button"
         onClick={() => {
-          setOpen((value) => !value);
-          if (!open) void load();
+          const next = !open;
+          setOpen(next);
+          if (next) void load();
         }}
-        className="relative flex h-8 w-8 items-center justify-center rounded-[6px] border border-transparent text-zinc-400 hover:border-white/10 hover:bg-white/[0.06] hover:text-white transition-colors"
+        className={cn(
+          "relative flex h-8 w-8 items-center justify-center rounded-[7px] border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400",
+          open
+            ? "border-white/20 bg-white/10 text-white"
+            : "border-transparent text-zinc-400 hover:border-white/10 hover:bg-white/[0.06] hover:text-white"
+        )}
         title={t.notifications.title}
         aria-label={t.notifications.title}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls="chrono-notifications-popover"
       >
-        <Bell size={16} />
+        <Bell className="w-4 h-4" />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-bold text-black font-mono shadow-sm">
+          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-bold text-[#08080a] font-mono tabular-nums">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
       </button>
 
-      {/* Vercel-Style Popover */}
+      {/* Popover Panel */}
       {open && (
-        <div className="absolute right-0 top-full z-[100] mt-2 w-[390px] sm:w-[420px] overflow-hidden rounded-xl border border-white/10 bg-[#000000] text-white shadow-[0_24px_60px_rgba(0,0,0,0.95)] animate-slide-up select-none">
+        <div
+          id="chrono-notifications-popover"
+          role="dialog"
+          aria-label="Centro notifiche"
+          className="t-menu-dropdown absolute right-0 top-[calc(100%+10px)] z-[100] w-[min(calc(100vw-2rem),400px)] overflow-hidden rounded-[12px] border border-white/[0.12] bg-[#101014] text-white shadow-[0_20px_50px_rgba(0,0,0,0.85)] select-none"
+        >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 bg-zinc-950/60">
-            {/* Segmented Tabs (Vercel Style) */}
-            <div className="flex items-center gap-1 bg-zinc-900/80 p-0.5 rounded-lg border border-white/5">
-              <button
-                type="button"
-                onClick={() => setTab("all")}
-                className={`px-2.5 py-1 text-xs rounded-[6px] transition-colors ${
-                  tab === "all"
-                    ? "bg-white/10 text-white font-medium shadow-sm"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                {t.notifications.all}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab("unread")}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-[6px] transition-colors ${
-                  tab === "unread"
-                    ? "bg-white/10 text-white font-medium shadow-sm"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                <span>{t.notifications.unread}</span>
-                {unread > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-white text-[10px] font-mono">
-                    {unread}
-                  </span>
-                )}
-              </button>
+          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3 bg-[#101014]">
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-semibold text-white">Notifiche</span>
+              <div className="flex items-center gap-0.5 bg-[#08080a] p-0.5 rounded-[7px] border border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setTab("all")}
+                  className={cn(
+                    "px-2.5 py-1 text-[11px] rounded-[5px] transition-colors cursor-pointer",
+                    tab === "all"
+                      ? "bg-white/[0.1] text-white font-medium"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  )}
+                >
+                  {t.notifications.all}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab("unread")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded-[5px] transition-colors cursor-pointer",
+                    tab === "unread"
+                      ? "bg-white/[0.1] text-white font-medium"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  )}
+                >
+                  <span>{t.notifications.unread}</span>
+                  {unread > 0 && (
+                    <span className="text-[10px] font-mono tabular-nums text-zinc-300">
+                      {unread}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
 
-            {/* Mark as read */}
             {unread > 0 && (
               <button
                 type="button"
                 onClick={() => void markAllRead()}
                 className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-white transition-colors cursor-pointer"
               >
-                <Check size={14} />
-                <span>{t.notifications.markAllRead}</span>
+                <Check className="w-3.5 h-3.5" />
+                <span>Segna lette</span>
               </button>
             )}
           </div>
 
-          {/* List Area */}
-          <div className="max-h-[380px] overflow-y-auto divide-y divide-white/5">
-            {filteredItems.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 border border-white/5 text-zinc-500 mb-2.5">
-                  <Inbox size={20} />
+          {/* Content List */}
+          <div className="max-h-[380px] overflow-y-auto divide-y divide-white/[0.07]">
+            {!hasAnyContent ? (
+              <div className="px-5 py-6 text-left flex flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                  <p className="text-xs font-medium text-white">
+                    {tab === "unread"
+                      ? "Nessuna notifica non letta"
+                      : "Nessuna notifica recente"}
+                  </p>
+                  <p className="text-xs text-zinc-400 leading-relaxed max-w-[44ch]">
+                    {tab === "unread"
+                      ? "Hai letto tutti gli avvisi del workspace."
+                      : "Inviti al workspace, menzioni e scadenze imminenti compaiono qui appena disponibili."}
+                  </p>
                 </div>
-                <p className="text-xs font-semibold text-zinc-300">
-                  {tab === "unread" ? t.notifications.noUnread : t.notifications.noNotifications}
-                </p>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <Link
+                    href="/inbox"
+                    onClick={() => setOpen(false)}
+                    className="px-3 py-1.5 rounded-[7px] bg-[#18191e] hover:bg-[#22242b] border border-white/10 text-[11px] font-medium text-zinc-200 hover:text-white transition-colors"
+                  >
+                    Apri scadenze
+                  </Link>
+                  <Link
+                    href="/settings/preferences"
+                    onClick={() => setOpen(false)}
+                    className="px-3 py-1.5 rounded-[7px] border border-transparent hover:border-white/10 text-[11px] font-medium text-zinc-400 hover:text-white transition-colors"
+                  >
+                    Configura avvisi
+                  </Link>
+                </div>
               </div>
             ) : (
-              filteredItems.map((item) => {
-                const isInvite = item.type === "workspace_invitation" && !item.read_at;
-                const isLoadingThis = actionLoadingId === item.id;
-                const isUnread = !item.read_at;
+              <>
+                {filteredItems.map((item) => {
+                  const isInvite = item.type === "workspace_invitation" && !item.read_at;
+                  const isLoadingThis = actionLoadingId === item.id;
+                  const isUnread = !item.read_at;
 
-                return (
-                  <div
-                    key={item.id}
-                    className={`group px-4 py-3.5 transition-colors hover:bg-white/[0.03] ${
-                      isUnread ? "bg-white/[0.015]" : ""
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      {/* Unread dot or icon */}
-                      <div className="mt-1 flex h-4 w-4 shrink-0 items-center justify-center">
-                        {isUnread ? (
-                          <span className="h-2 w-2 rounded-full bg-white shadow-sm" />
-                        ) : (
-                          <span className="h-1.5 w-1.5 rounded-full bg-zinc-800" />
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <p className="text-xs font-semibold text-zinc-100 truncate leading-tight">
-                            {item.title}
-                          </p>
-                          <time className="text-[10px] text-zinc-500 font-mono shrink-0">
-                            {formatRelativeTime(item.created_at, t.notifications, lang)}
-                          </time>
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => {
+                        if (!isInvite && item.href) {
+                          void markSingleRead(item);
+                          setOpen(false);
+                          router.push(item.href);
+                        }
+                      }}
+                      className={cn(
+                        "px-4 py-3.5 transition-colors",
+                        !isInvite && item.href && "cursor-pointer",
+                        isUnread
+                          ? "bg-white/[0.03] hover:bg-white/[0.05]"
+                          : "hover:bg-white/[0.025]"
+                      )}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-white/10 bg-[#08080a] text-zinc-300">
+                          {item.type === "workspace_invitation" ? (
+                            <UserPlus className="w-3.5 h-3.5" />
+                          ) : (
+                            <Bell className="w-3.5 h-3.5" />
+                          )}
                         </div>
 
-                        {item.body && (
-                          <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
-                            {item.body}
-                          </p>
-                        )}
-
-                        {/* Interactive Invite Action Buttons (Vercel Style) */}
-                        {isInvite && (
-                          <div className="mt-3 flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isLoadingThis}
-                              onClick={() => handleInviteAction(item, "accept")}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-zinc-200 transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
-                            >
-                              {isLoadingThis ? (
-                                <Loader size={14} className="animate-spin" />
-                              ) : (
-                                <Check size={14} strokeWidth={2.5} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {isUnread && (
+                                <span
+                                  className="h-1.5 w-1.5 rounded-full bg-white shrink-0"
+                                  aria-label="Non letta"
+                                />
                               )}
-                              {t.notifications.accept}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isLoadingThis}
-                              onClick={() => handleInviteAction(item, "reject")}
-                              className="rounded-lg border border-white/10 bg-zinc-900/60 px-3.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors disabled:opacity-50 cursor-pointer"
-                            >
-                              {t.notifications.decline}
-                            </button>
+                              <p className="text-xs font-medium text-white truncate">
+                                {item.title}
+                              </p>
+                            </div>
+                            <time className="text-[11px] text-zinc-500 font-mono tabular-nums shrink-0">
+                              {formatRelativeTime(item.created_at, t.notifications, lang)}
+                            </time>
                           </div>
-                        )}
+
+                          {item.body && (
+                            <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
+                              {item.body}
+                            </p>
+                          )}
+
+                          {isInvite && (
+                            <div className="mt-3 flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isLoadingThis}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleInviteAction(item, "accept");
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-[7px] bg-white px-3 py-1.5 text-xs font-semibold text-[#08080a] hover:bg-zinc-200 transition-colors disabled:opacity-50 cursor-pointer"
+                              >
+                                {isLoadingThis ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Check className="w-3.5 h-3.5" />
+                                )}
+                                <span>{t.notifications.accept}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isLoadingThis}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleInviteAction(item, "reject");
+                                }}
+                                className="rounded-[7px] border border-white/10 bg-[#18191e] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white hover:bg-[#22242b] transition-colors disabled:opacity-50 cursor-pointer"
+                              >
+                                {t.notifications.decline}
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
+                  );
+                })}
+
+                {showDueSection && (
+                  <div className="bg-[#0c0d10]">
+                    <div className="px-4 py-2 flex items-center justify-between border-b border-white/[0.06]">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+                        <CalendarClock className="w-3.5 h-3.5 text-zinc-500" />
+                        <span>Scadenze e promemoria</span>
+                      </span>
+                      <span className="text-[11px] font-mono tabular-nums text-zinc-500">
+                        {dueReminders.length}
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-white/[0.05]">
+                      {dueReminders.map((issue) => {
+                        const dateRef = issue.dueDate || issue.reminderDate || todayStr;
+                        const { label, isOverdue } = formatDueDateLabel(dateRef, todayStr);
+                        return (
+                          <button
+                            key={issue.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedIssueId(issue.id);
+                              setOpen(false);
+                            }}
+                            className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <StatusIcon status={issue.status} />
+                              <span className="font-mono text-[10px] text-zinc-500 shrink-0">
+                                {issue.identifier}
+                              </span>
+                              <span className="text-xs text-zinc-200 truncate">
+                                {issue.title}
+                              </span>
+                            </div>
+                            <span
+                              className={cn(
+                                "text-[11px] font-mono tabular-nums shrink-0",
+                                isOverdue ? "text-amber-300" : "text-zinc-400"
+                              )}
+                            >
+                              {label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                );
-              })
+                )}
+              </>
             )}
           </div>
 
-          {/* Footer (Vercel Style) */}
-          <div className="border-t border-white/10 bg-zinc-950/80 px-4 py-2 flex items-center justify-between text-[11px] text-zinc-500">
-            <span>Chrono Notifiche</span>
+          {/* Footer */}
+          <div className="border-t border-white/[0.08] bg-[#0c0d10] px-4 py-2.5 flex items-center justify-between text-[11px]">
+            <Link
+              href="/settings/preferences"
+              onClick={() => setOpen(false)}
+              className="text-zinc-400 hover:text-white transition-colors"
+            >
+              Preferenze avvisi
+            </Link>
             <Link
               href="/settings/members"
               onClick={() => setOpen(false)}
-              className="inline-flex items-center gap-1 text-zinc-400 hover:text-white transition-colors"
+              className="text-zinc-400 hover:text-white transition-colors"
             >
-              <span>Membri e inviti</span>
-              <ChevronRight size={12} />
+              Gestisci collaboratori
             </Link>
           </div>
         </div>

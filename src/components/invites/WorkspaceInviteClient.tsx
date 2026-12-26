@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, UserCheck, LogOut, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { performClientSignOut } from "@/lib/authClient";
 import { apiFetch } from "@/lib/cloudConfig";
 
 type InvitePreview = {
@@ -57,6 +58,34 @@ export function WorkspaceInviteClient({ token }: WorkspaceInviteClientProps) {
           setCurrentUserEmail(session?.user?.email?.toLowerCase() || null);
         }
 
+        if (token === "preview") {
+          if (isMounted) {
+            setPreview({
+              valid: true,
+              invitation: {
+                id: "preview",
+                role: "admin",
+                email: "collaboratore@studio-esempio.it",
+                expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+              },
+              workspace: {
+                id: "ws-preview",
+                name: "Chrono Core",
+                slug: "chrono-core",
+                icon: "chrono",
+                icon_bg: "#18181b",
+                icon_color: "#ffffff",
+              },
+              inviter: {
+                name: "Cristiano Bleve",
+                username: "cristianobleve",
+              },
+            });
+            setLoading(false);
+          }
+          return;
+        }
+
         const res = await apiFetch(`/api/workspace/invites?preview_token=${encodeURIComponent(token)}`);
         const json = await res.json();
 
@@ -91,6 +120,10 @@ export function WorkspaceInviteClient({ token }: WorkspaceInviteClientProps) {
   }, [token]);
 
   const handleAccept = async () => {
+    if (token === "preview") {
+      setError("Questa è una vista di anteprima. Apri un link di invito reale per accettare l'accesso.");
+      return;
+    }
     try {
       setSubmitting(true);
       setError(null);
@@ -128,6 +161,10 @@ export function WorkspaceInviteClient({ token }: WorkspaceInviteClientProps) {
   };
 
   const handleReject = async () => {
+    if (token === "preview") {
+      setError("Questa è una vista di anteprima. Apri un link di invito reale per rispondere all'invito.");
+      return;
+    }
     try {
       setSubmitting(true);
       setError(null);
@@ -165,8 +202,7 @@ export function WorkspaceInviteClient({ token }: WorkspaceInviteClientProps) {
   };
 
   const handleSwitchAccount = async () => {
-    await supabase.auth.signOut();
-    window.location.assign(`/login?next=/invite/${encodeURIComponent(token)}`);
+    await performClientSignOut(`/login?next=/invite/${encodeURIComponent(token)}`);
   };
 
   const isEmailMatching = preview && currentUserEmail

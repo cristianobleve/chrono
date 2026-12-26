@@ -11,6 +11,7 @@ import {
   subscribeCloudConfig,
 } from "@/lib/cloudConfig";
 import { describeCron } from "@/lib/cronUtils";
+import { normalizeStoredMediaUrl } from "@/lib/mediaUrl";
 
 export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -143,7 +144,7 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
                 username: account.username,
                 email: account.email,
                 role: account.role,
-                avatarUrl: account.avatarUrl || undefined,
+                avatarUrl: normalizeStoredMediaUrl(account.avatarUrl) || undefined,
               },
             });
           } else if (session?.user) {
@@ -211,12 +212,12 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
               leadId: row.lead_id,
               startDate: row.start_date,
               targetDate: row.target_date,
-              icon: row.icon || "P",
-              iconBg: row.icon_bg || "#121419",
+              icon: (row.icon ? normalizeStoredMediaUrl(row.icon) : null) || row.icon || "P",
+              iconBg: (row.icon_bg ? normalizeStoredMediaUrl(row.icon_bg) : null) || row.icon_bg || "#121419",
               iconColor: row.icon_color || "#5e6ad2",
               iconSymbol: row.icon_symbol,
               iconShape: row.icon_shape || "squircle",
-              coverUrl: row.cover_url,
+              coverUrl: normalizeStoredMediaUrl(row.cover_url),
               coverGradient: row.cover_gradient,
               parentProjectId: row.parent_project_id,
               createdAt: row.created_at || new Date().toISOString(),
@@ -247,10 +248,10 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
                   description: row.description ?? p.description,
                   targetDate: row.target_date ?? p.targetDate,
                   startDate: row.start_date ?? p.startDate,
-                  coverUrl: row.cover_url ?? p.coverUrl,
+                  coverUrl: row.cover_url !== undefined ? normalizeStoredMediaUrl(row.cover_url) : p.coverUrl,
                   coverGradient: row.cover_gradient ?? p.coverGradient,
-                  icon: row.icon ?? p.icon,
-                  iconBg: row.icon_bg ?? p.iconBg,
+                  icon: (row.icon !== undefined ? normalizeStoredMediaUrl(row.icon) : null) ?? row.icon ?? p.icon,
+                  iconBg: (row.icon_bg !== undefined ? normalizeStoredMediaUrl(row.icon_bg) : null) ?? row.icon_bg ?? p.iconBg,
                   iconColor: row.icon_color ?? p.iconColor,
                   updatedAt: row.updated_at || new Date().toISOString(),
                 };
@@ -301,6 +302,14 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
               tags: row.tags || [],
               estimate: row.estimate,
               sortOrder: row.sort_order || 1,
+              blockedByIds: Array.isArray(row.blocked_by_ids) ? row.blocked_by_ids : [],
+              attachments: Array.isArray(row.attachments)
+                ? row.attachments.map((att: any) => ({
+                    ...att,
+                    url: att?.url ? normalizeStoredMediaUrl(att.url) || att.url : att?.url,
+                  }))
+                : [],
+              prUrl: row.pr_url || null,
               completedAt: row.completed_at,
               createdAt: row.created_at || new Date().toISOString(),
               updatedAt: row.updated_at || new Date().toISOString(),
@@ -327,6 +336,14 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
                   labels: row.labels ?? i.labels,
                   tags: row.tags ?? i.tags,
                   estimate: row.estimate ?? i.estimate,
+                  blockedByIds: Array.isArray(row.blocked_by_ids) ? row.blocked_by_ids : i.blockedByIds,
+                  attachments: Array.isArray(row.attachments)
+                    ? row.attachments.map((att: any) => ({
+                        ...att,
+                        url: att?.url ? normalizeStoredMediaUrl(att.url) || att.url : att?.url,
+                      }))
+                    : i.attachments,
+                  prUrl: row.pr_url !== undefined ? row.pr_url : i.prUrl,
                   updatedAt: row.updated_at || new Date().toISOString(),
                 };
               }

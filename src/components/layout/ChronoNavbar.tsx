@@ -24,7 +24,7 @@ import {
 import { cn } from "@/lib/utils";
 import { WorkspaceSwitcherDropdown } from "@/components/workspaces/WorkspaceSwitcherDropdown";
 import { UserAvatar } from "@/components/ui/UserAvatar";
-import { supabase } from "@/lib/supabase";
+import { performClientSignOut } from "@/lib/authClient";
 import { useHydrated } from "@/lib/userUtils";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
 import { useTranslation } from "@/i18n";
@@ -84,49 +84,7 @@ export const ChronoNavbar: React.FC = () => {
       await useLinearStore.getState().disconnectCloudAccount();
       return;
     }
-    try {
-      await supabase.auth.signOut();
-    } catch (e) {}
-
-    useLinearStore.setState({
-      workspaces: [],
-      workspace: {
-        id: "",
-        identifier: "",
-        internalId: "",
-        name: "",
-        slug: "",
-        icon: "chrono",
-        iconBg: "#121419",
-        iconColor: "#5e6ad2",
-        plan: "Free",
-        createdAt: "",
-        updatedAt: "",
-      },
-      currentWorkspaceId: "",
-      projects: [],
-      issues: [],
-      habits: [],
-      tags: [],
-      projectFolders: [],
-      trash: [],
-      timelineEvents: [],
-      accounts: [],
-      currentAccountId: "",
-    });
-
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.removeItem("chrono_app_store_v8");
-      } catch (_) {}
-    }
-
-    addToast({
-      title: "Disconnessione",
-      description: "Sei uscito dal tuo account con successo.",
-      type: "info",
-    });
-    router.push("/login");
+    await performClientSignOut("/login");
   };
 
   const mainNavItems = [
@@ -258,11 +216,20 @@ export const ChronoNavbar: React.FC = () => {
                 {/* Navigation Items */}
                 <div className="flex flex-col gap-0.5 py-1">
                   <Link
-                    href="/settings/general"
+                    href={currentUser.username ? `/u/@${encodeURIComponent(currentUser.username)}` : "/u"}
                     onClick={() => setUserMenuOpen(false)}
                     className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-[7px] text-xs text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors group cursor-pointer"
                   >
                     <User size={14} className="text-zinc-400 group-hover:text-white transition-colors" />
+                    <span>Profilo pubblico</span>
+                  </Link>
+
+                  <Link
+                    href="/settings/general"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-[7px] text-xs text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors group cursor-pointer"
+                  >
+                    <Settings size={14} className="text-zinc-400 group-hover:text-white transition-colors" />
                     <span>{t.nav.profileAndAccount}</span>
                   </Link>
 

@@ -8,12 +8,17 @@
  */
 
 import { apiFetch, hasRemoteApiBackend } from "./cloudConfig";
+import { getSupabaseClient } from "./supabase";
 
 export interface UploadResult {
   url: string;
   filename: string;
   size: number;
   mimeType: string;
+  originalSize?: number;
+  width?: number | null;
+  height?: number | null;
+  savingsPct?: number;
 }
 
 const MEDIA_DB_NAME = "chrono-media-cache";
@@ -200,9 +205,12 @@ export async function removeLocalCover(accountId: string): Promise<void> {
   } catch {}
 }
 
-export async function uploadMediaFile(file: File): Promise<UploadResult> {
-  if (file.size > 10 * 1024 * 1024) {
-    throw new Error("Il file supera il limite di 10 MB");
+export async function uploadMediaFile(
+  file: File,
+  options: { kind?: "cover" | "icon" | "avatar" | "attachment"; format?: "webp" | "avif" } = {}
+): Promise<UploadResult> {
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error("Il file supera il limite di 15 MB");
   }
   if (!file.type.startsWith("image/")) {
     throw new Error("Sono supportati solo file immagine");
@@ -225,10 +233,23 @@ export async function uploadMediaFile(file: File): Promise<UploadResult> {
 
   const formData = new FormData();
   formData.append("file", file);
+  if (options.kind) formData.append("kind", options.kind);
+  if (options.format) formData.append("format", options.format);
+
+  const headers: Record<string, string> = {};
+  try {
+    const { data } = await getSupabaseClient().auth.getSession();
+    if (data?.session?.access_token) {
+      headers.Authorization = `Bearer ${data.session.access_token}`;
+    }
+  } catch {
+    // Web cookie session will be used
+  }
 
   const response = await apiFetch("/api/upload", {
     method: "POST",
     body: formData,
+    headers,
   });
 
   if (!response.ok) {

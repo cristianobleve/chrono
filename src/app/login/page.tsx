@@ -24,11 +24,14 @@ import { isPasskeySupported } from "@/lib/passkeyAuth";
 import { refreshSupabaseClient, supabase } from "@/lib/supabase";
 import { isDesktopApp } from "@/lib/desktop";
 import { getCloudConfig, probeChronoServer, saveCloudConfig } from "@/lib/cloudConfig";
+import { useTranslation } from "@/i18n";
 
 export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { addToast } = useLinearStore();
+  const { lang } = useTranslation();
+  const isIt = lang === "it";
 
   const nextParam = searchParams?.get("next");
   const signupHref = nextParam ? `/signup?next=${encodeURIComponent(nextParam)}` : "/signup";
@@ -38,6 +41,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [passkeyAvailable, setPasskeyAvailable] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [serverUrl, setServerUrl] = useState("");
@@ -51,9 +57,32 @@ export default function LoginPage() {
     }
   }, []);
 
+  const validateEmailValue = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return isIt ? "Inserisci il tuo indirizzo email." : "Enter your email address.";
+    }
+    if (!trimmed.includes("@") || !trimmed.split("@")[1]?.includes(".")) {
+      return isIt ? "L'email deve includere una chiocciola (@) e un dominio valido." : "Email must include @ and a valid domain.";
+    }
+    return null;
+  };
+
+  const validatePasswordValue = (raw: string): string | null => {
+    if (!raw) {
+      return isIt ? "Inserisci la password." : "Enter your password.";
+    }
+    return null;
+  };
+
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) return;
+    const eErr = validateEmailValue(email);
+    const pErr = validatePasswordValue(password);
+    setEmailError(eErr);
+    setPasswordError(pErr);
+    setFormError(null);
+    if (eErr || pErr) return;
 
     setLoading(true);
 
@@ -103,10 +132,17 @@ export default function LoginPage() {
             ? "/issues"
             : "/projects";
       window.location.assign(destination);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : isIt
+            ? "Impossibile completare l'accesso. Verifica le credenziali."
+            : "Unable to sign in. Check your credentials.";
+      setFormError(msg);
       addToast({
-        title: "Errore di Accesso",
-        description: err.message || "Impossibile completare il login.",
+        title: isIt ? "Accesso non riuscito" : "Sign in failed",
+        description: msg,
         type: "error",
       });
     } finally {
@@ -157,7 +193,7 @@ export default function LoginPage() {
       <div className="w-full lg:w-[460px] xl:w-[490px] flex flex-col justify-between p-6 sm:p-10 md:p-12 z-20 bg-zinc-950 border-r border-white/5 shrink-0">
         {/* Brand Logo Header */}
         <header className="flex items-center justify-between">
-          <Link href="/projects" className="flex items-center gap-2.5 group">
+          <Link href="/" className="flex items-center gap-2.5 group" aria-label="Chrono home">
             <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-white/10 flex items-center justify-center shadow-sm">
               <img src="/icon.png" alt="" className="h-full w-full object-contain" />
             </div>
@@ -169,10 +205,10 @@ export default function LoginPage() {
         <div className="my-auto w-full flex flex-col gap-5 py-6">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
-              Welcome back.
+              {isIt ? "Bentornato." : "Welcome back."}
             </h1>
             <p className="text-xs text-zinc-400 mt-1 font-normal">
-              Log in to your account below.
+              {isIt ? "Accedi al tuo account Chrono." : "Log in to your account below."}
             </p>
           </div>
 
@@ -224,17 +260,21 @@ export default function LoginPage() {
           {/* Divider */}
           <div className="flex items-center gap-3 text-zinc-500 text-[10px] font-medium uppercase tracking-wider my-0.5">
             <div className="flex-1 h-px bg-white/5" />
-            <span>OR</span>
+            <span>{isIt ? "OPPURE" : "OR"}</span>
             <div className="flex-1 h-px bg-white/5" />
           </div>
 
           {/* Email & Password Form */}
-          <form onSubmit={handlePasswordLogin} className="flex flex-col gap-3 text-xs">
+          <form onSubmit={handlePasswordLogin} noValidate className="flex flex-col gap-3 text-xs">
             {isDesktop && (
               <div className="flex flex-col gap-1">
+                <label htmlFor="login-server-url" className="text-[11px] text-zinc-400">
+                  {isIt ? "URL istanza Chrono (opzionale)" : "Chrono instance URL (optional)"}
+                </label>
                 <input
+                  id="login-server-url"
                   type="text"
-                  placeholder="URL istanza Chrono (opzionale)"
+                  placeholder={isIt ? "https://chrono.cristianobleve.com" : "https://chrono.cristianobleve.com"}
                   value={serverUrl}
                   onChange={(e) => setServerUrl(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-900/40 border border-white/10 focus:border-white/20 text-white text-xs placeholder:text-zinc-500 focus:outline-none transition-colors"
@@ -243,44 +283,94 @@ export default function LoginPage() {
             )}
 
             <div className="flex flex-col gap-1">
+              <label htmlFor="login-email" className="text-[11px] text-zinc-400">
+                Email
+              </label>
               <input
+                id="login-email"
                 type="email"
-                required
-                placeholder="name@company.com"
+                placeholder={isIt ? "nome@azienda.com" : "name@company.com"}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (emailError) setEmailError(null);
+                  if (formError) setFormError(null);
+                }}
+                onBlur={() => setEmailError(validateEmailValue(email))}
                 autoComplete="email"
+                aria-invalid={Boolean(emailError)}
+                aria-describedby={emailError ? "login-email-error" : undefined}
                 className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-900/40 border border-white/10 focus:border-white/20 text-white text-xs placeholder:text-zinc-500 focus:outline-none transition-colors"
               />
+              {emailError && (
+                <p id="login-email-error" role="alert" className="text-[11px] text-red-400 mt-0.5">
+                  {emailError}
+                </p>
+              )}
             </div>
 
-            <div className="relative flex items-center">
-              <input
-                type={showPassword ? "text" : "password"}
-                required
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                className="w-full px-3.5 py-2.5 pr-10 rounded-lg bg-zinc-900/40 border border-white/10 focus:border-white/20 text-white text-xs placeholder:text-zinc-500 focus:outline-none transition-colors"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 text-zinc-500 hover:text-white transition-colors cursor-pointer"
-                aria-label={showPassword ? "Nascondi password" : "Mostra password"}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="login-password" className="text-[11px] text-zinc-400">
+                Password
+              </label>
+              <div className="relative flex items-center">
+                <input
+                  id="login-password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                    if (formError) setFormError(null);
+                  }}
+                  onBlur={() => setPasswordError(validatePasswordValue(password))}
+                  autoComplete="current-password"
+                  aria-invalid={Boolean(passwordError)}
+                  aria-describedby={passwordError ? "login-password-error" : undefined}
+                  className="w-full px-3.5 py-2.5 pr-10 rounded-lg bg-zinc-900/40 border border-white/10 focus:border-white/20 text-white text-xs placeholder:text-zinc-500 focus:outline-none transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 text-zinc-500 hover:text-white transition-colors cursor-pointer"
+                  aria-label={
+                    showPassword
+                      ? isIt
+                        ? "Nascondi password"
+                        : "Hide password"
+                      : isIt
+                        ? "Mostra password"
+                        : "Show password"
+                  }
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              {passwordError && (
+                <p id="login-password-error" role="alert" className="text-[11px] text-red-400 mt-0.5">
+                  {passwordError}
+                </p>
+              )}
             </div>
+
+            {formError && (
+              <p role="alert" className="text-[11px] text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+                {formError}
+              </p>
+            )}
 
             {/* Primary Submit Button */}
             <button
               type="submit"
               disabled={loading}
-              className="mt-1 w-full py-2.5 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-50 text-black font-semibold text-xs transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
+              className="mt-1 w-full min-h-[42px] py-2.5 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-50 text-black font-semibold text-xs transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
             >
-              {loading ? <span>Signing in...</span> : <span>Sign in</span>}
+              {loading ? (
+                <span>{isIt ? "Accesso in corso..." : "Signing in..."}</span>
+              ) : (
+                <span>{isIt ? "Accedi" : "Sign in"}</span>
+              )}
             </button>
           </form>
 
@@ -292,16 +382,16 @@ export default function LoginPage() {
               className="text-zinc-400 hover:text-white font-medium transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 group"
             >
               <Fingerprint className="w-3.5 h-3.5 text-zinc-400 group-hover:text-white transition-colors" />
-              <span>Sign in with passkey instead</span>
+              <span>{isIt ? "Accedi con passkey" : "Sign in with passkey instead"}</span>
             </button>
 
             <div className="text-[11px] text-zinc-500">
-              Need an account?{" "}
+              {isIt ? "Non hai ancora un account? " : "Need an account? "}
               <Link
                 href={signupHref}
                 className="text-zinc-300 hover:text-white font-medium transition-colors underline underline-offset-2"
               >
-                Sign up
+                {isIt ? "Registrati" : "Sign up"}
               </Link>
             </div>
 
@@ -315,15 +405,15 @@ export default function LoginPage() {
                   }}
                   className="text-zinc-300 hover:text-white font-medium transition-colors underline underline-offset-2 cursor-pointer"
                 >
-                  Continua in modalita locale senza account
+                  {isIt ? "Continua in modalità locale senza account" : "Continue locally without an account"}
                 </button>
               </div>
             )}
 
             <div className="text-[11px] text-zinc-500 pt-2 border-t border-white/5">
-              Forgot your password?{" "}
+              {isIt ? "Password dimenticata? " : "Forgot your password? "}
               <Link href={resetHref} className="text-zinc-400 hover:text-white transition-colors underline underline-offset-2">
-                Reset password
+                {isIt ? "Reimposta password" : "Reset password"}
               </Link>
             </div>
           </div>

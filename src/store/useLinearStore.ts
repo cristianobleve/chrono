@@ -31,6 +31,8 @@ import {
   TimelineEntityType,
   TimelineDiffItem,
   IssueList,
+  IssueComment,
+  IssueAttachment,
 } from "@/types";
 import { ParsedProjectImport } from "@/lib/markdownProjectParser";
 import { supabaseSync } from "@/lib/supabaseSync";
@@ -188,6 +190,7 @@ interface LinearState {
   team: Team;
   projects: Project[];
   issues: Issue[];
+  issueComments: IssueComment[];
   habits: Habit[];
   tags: Tag[];
   projectFolders: ProjectFolder[];
@@ -284,8 +287,12 @@ interface LinearState {
     options?: { exclude?: string | string[] }
   ) => number;
   deleteIssue: (id: string) => void;
+  bulkDeleteIssues: (ids: string[]) => void;
   moveIssueToStatus: (id: string, status: IssueStatus) => void;
   moveIssueToQuadrant: (id: string, quadrant: EisenhowerQuadrant) => void;
+  addIssueComment: (issueId: string, body: string, attachments?: IssueAttachment[]) => IssueComment | null;
+  deleteIssueComment: (commentId: string) => void;
+  toggleIssueBlockedBy: (issueId: string, blockerId: string) => void;
 
   // Habit Actions
   addHabit: (habitData: Omit<Habit, "id" | "streak" | "completedDates" | "createdAt">) => Habit;
@@ -404,6 +411,7 @@ export const useLinearStore = create<LinearState>()(
       habits: initialHabits,
       tags: initialTags,
       projectFolders: initialProjectFolders,
+      issueComments: [],
       trash: [],
       issueLists: [],
       pomodoro: {
@@ -601,6 +609,14 @@ export const useLinearStore = create<LinearState>()(
           isWorkspaceLoading: true,
           workspace: targetWorkspace,
           currentWorkspaceId: workspaceId,
+          ...(targetWorkspace.role
+            ? {
+                currentUser: {
+                  ...state.currentUser,
+                  role: targetWorkspace.role,
+                },
+              }
+            : {}),
           selectedIssueId: null,
           activeModal: null,
         });
@@ -665,6 +681,7 @@ export const useLinearStore = create<LinearState>()(
           fiscalYearStart: workspaceData.fiscalYearStart || "January",
           region: workspaceData.region || "European Union",
           plan: "Free",
+          role: workspaceData.role || "owner",
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
@@ -1514,7 +1531,11 @@ export const useLinearStore = create<LinearState>()(
               const lp = localProjectById.get(rp.id);
               if (lp && lp.updatedAt && rp.updatedAt && new Date(lp.updatedAt).getTime() > new Date(rp.updatedAt).getTime()) {
                 newerLocalProjectsToPush.push(lp);
-                return lp;
+                return {
+                  ...lp,
+                  updates: (rp.updates && rp.updates.length > 0) ? rp.updates : lp.updates,
+                  activities: (rp.activities && rp.activities.length > 0) ? rp.activities : lp.activities,
+                };
               }
               return rp;
             });
@@ -1576,6 +1597,16 @@ export const useLinearStore = create<LinearState>()(
           });
 
           const issues = [...remoteIssues, ...localOnlyIssues, ...localStandaloneIssues];
+          const remoteComments = (data.issueComments || []).filter(
+            (c) => !c.workspaceId || allowedWsIds.has(c.workspaceId)
+          );
+          const remoteCommentIds = new Set(remoteComments.map((c) => c.id));
+          const localOnlyComments = (get().issueComments || []).filter(
+            (c) => !remoteCommentIds.has(c.id) && c.workspaceId && localWsIds.has(c.workspaceId)
+          );
+          const issueComments = [...remoteComments, ...localOnlyComments].sort(
+            (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+          );
 
           const localStandaloneHabits = get().habits.filter(
             (h) => h.workspaceId && localWsIds.has(h.workspaceId)
@@ -1639,13 +1670,14 @@ export const useLinearStore = create<LinearState>()(
                     name: matchingAccount.name,
                     username: matchingAccount.username,
                     email: matchingAccount.email,
-                    role: matchingAccount.role,
+                    role: activeWorkspace?.role || matchingAccount.role,
                     avatarUrl: matchingAccount.avatarUrl || get().currentUser.avatarUrl || get().currentUser.avatar || undefined,
                   },
                 }
               : {}),
             projects,
             issues,
+            issueComments,
             habits,
             tags,
             projectFolders,
@@ -1726,8 +1758,8 @@ export const useLinearStore = create<LinearState>()(
           icon: projectData.icon || "L",
           iconColor: projectData.iconColor || "#e53e3e",
           iconBg: projectData.iconBg || "#2a0808",
-          coverUrl: projectData.coverUrl || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1600&q=80",
-          coverGradient: projectData.coverGradient || null,
+          coverUrl: projectData.coverUrl !== undefined ? projectData.coverUrl : null,
+          coverGradient: projectData.coverGradient ?? null,
           teamId: state.team.id,
           leadId: projectData.leadId || state.currentUser.id,
           lead: projectData.lead || state.currentUser,
@@ -2204,8 +2236,28 @@ export const useLinearStore = create<LinearState>()(
       createIssue: (issueData) => {
         const state = get();
         const id = "issue-" + Date.now();
-        const nextNum = state.issues.length + 1;
-        const identifier = `${state.team.key}-${nextNum}`;
+        const teamKey = state.team.key || "CHR";
+        const keyPattern = new RegExp(`^${teamKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(\\d+)$`, "i");
+        let maxNum = 0;
+        for (const existing of state.issues) {
+          const match = existing.identifier?.match(keyPattern);
+          if (match) {
+            const parsed = Number.parseInt(match[1], 10);
+            if (!Number.isNaN(parsed) && parsed > maxNum) maxNum = parsed;
+          }
+        }
+        for (const trashed of state.trash) {
+          if (trashed.category !== "issue") continue;
+          const payloadId = (trashed.payload as Partial<Issue> | undefined)?.identifier || trashed.title;
+          const prefix = payloadId?.split(":")[0]?.trim();
+          const match = prefix?.match(keyPattern);
+          if (match) {
+            const parsed = Number.parseInt(match[1], 10);
+            if (!Number.isNaN(parsed) && parsed > maxNum) maxNum = parsed;
+          }
+        }
+        const nextNum = maxNum + 1;
+        const identifier = `${teamKey}-${nextNum}`;
 
         const targetWorkspaceId = issueData.workspaceId || state.currentWorkspaceId || state.workspace?.id || "";
 
@@ -2235,6 +2287,9 @@ export const useLinearStore = create<LinearState>()(
           recurrence: issueData.recurrence || "none",
           recurrenceDays: issueData.recurrenceDays || [],
           eisenhowerQuadrant: issueData.eisenhowerQuadrant || null,
+          blockedByIds: issueData.blockedByIds || [],
+          attachments: issueData.attachments || [],
+          prUrl: issueData.prUrl || null,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
@@ -2338,6 +2393,7 @@ export const useLinearStore = create<LinearState>()(
           else if (s.includes("cancel")) normalizedUpdates.status = "canceled";
         }
 
+        const updatedRows: Issue[] = [];
         set((state) => ({
           issues: state.issues.map((issue) => {
             // 1. Check if excluded
@@ -2384,15 +2440,25 @@ export const useLinearStore = create<LinearState>()(
 
             if (isMatch) {
               count++;
-              return {
+              const nextIssue = {
                 ...issue,
                 ...normalizedUpdates,
+                ...(normalizedUpdates.status === "done"
+                  ? { completedAt: new Date().toISOString() }
+                  : normalizedUpdates.status
+                  ? { completedAt: null }
+                  : {}),
                 updatedAt: new Date().toISOString(),
               };
+              updatedRows.push(nextIssue);
+              return nextIssue;
             }
             return issue;
           }),
         }));
+        updatedRows.forEach((iss) => {
+          void supabaseSync.syncIssue(iss);
+        });
         return count;
       },
 
@@ -2465,6 +2531,117 @@ export const useLinearStore = create<LinearState>()(
           description: `${issue.identifier} spostata nel quadrante ${quadrant.toUpperCase()}`,
           type: "info",
         });
+      },
+
+      bulkDeleteIssues: (ids) => {
+        if (!ids || ids.length === 0) return;
+        const idSet = new Set(ids);
+        const state = get();
+        const targets = state.issues.filter((i) => idSet.has(i.id));
+        if (targets.length === 0) return;
+
+        const now = new Date().toISOString();
+        const newTrashItems: TrashItem[] = targets.map((issue, idx) => ({
+          id: `trash-${Date.now()}-${idx}`,
+          originalId: issue.id,
+          category: "issue",
+          title: `${issue.identifier}: ${issue.title}`,
+          description: issue.description?.slice(0, 100),
+          workspaceId: state.currentWorkspaceId,
+          deletedAt: now,
+          deletedBy: state.currentUser.name,
+          payload: issue,
+        }));
+
+        set((s) => ({
+          issues: s.issues.filter((i) => !idSet.has(i.id)),
+          trash: [...newTrashItems, ...s.trash],
+        }));
+
+        targets.forEach((issue) => {
+          void supabaseSync.deleteIssue(issue.id);
+        });
+
+        get().addToast({
+          title: "Issue spostate nel Cestino",
+          description: `${targets.length} issue rimosse.`,
+          actionLabel: "Apri Cestino",
+          actionHref: "/trash",
+          type: "info",
+        });
+      },
+
+      addIssueComment: (issueId, body, attachments = []) => {
+        const cleanBody = body.trim();
+        if (!cleanBody && attachments.length === 0) return null;
+        const state = get();
+        const issue = state.issues.find((i) => i.id === issueId || i.identifier === issueId);
+        if (!issue) return null;
+
+        const now = new Date().toISOString();
+        const newComment: IssueComment = {
+          id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          issueId: issue.id,
+          workspaceId: issue.workspaceId || state.currentWorkspaceId,
+          authorId: state.currentUser.id || "user-1",
+          authorName: state.currentUser.name || "Utente",
+          body: cleanBody,
+          attachments,
+          source: "user",
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        set((s) => ({
+          issueComments: [...s.issueComments, newComment],
+        }));
+
+        void supabaseSync.syncIssueComment(newComment, newComment.workspaceId);
+
+        get().addTimelineEvent({
+          action: "issue_updated",
+          entityType: "issue",
+          entityId: issue.id,
+          entityIdentifier: issue.identifier,
+          entityTitle: issue.title,
+          description: `Commento aggiunto su ${issue.identifier}: "${cleanBody.slice(0, 90)}"`,
+          workspaceId: issue.workspaceId || state.currentWorkspaceId,
+          metadata: { projectId: issue.projectId },
+        });
+
+        return newComment;
+      },
+
+      deleteIssueComment: (commentId) => {
+        set((s) => ({
+          issueComments: s.issueComments.filter((c) => c.id !== commentId),
+        }));
+        void supabaseSync.deleteIssueComment(commentId);
+      },
+
+      toggleIssueBlockedBy: (issueId, blockerId) => {
+        const state = get();
+        const target = state.issues.find((i) => i.id === issueId);
+        const blocker = state.issues.find((i) => i.id === blockerId);
+        if (!target || !blocker || target.id === blocker.id) return;
+
+        const current = target.blockedByIds || [];
+        const exists = current.includes(blocker.id);
+
+        if (!exists && (blocker.blockedByIds || []).includes(target.id)) {
+          state.addToast({
+            title: "Dipendenza circolare bloccata",
+            description: `${blocker.identifier} dipende già da ${target.identifier}.`,
+            type: "warning",
+          });
+          return;
+        }
+
+        const nextBlockedBy = exists
+          ? current.filter((id) => id !== blocker.id)
+          : [...current, blocker.id];
+
+        state.updateIssue(target.id, { blockedByIds: nextBlockedBy });
       },
 
       // Habits Implementation
@@ -2805,19 +2982,22 @@ export const useLinearStore = create<LinearState>()(
       addProjectUpdate: (projectId, body, status) => {
         const state = get();
         const id = "upd-" + Date.now();
+        const targetProject = state.projects.find((p) => p.id === projectId || p.slug === projectId);
+        const resolvedProjectId = targetProject?.id || projectId;
         const update: ProjectUpdate = {
           id,
           body,
           status,
-          projectId,
+          projectId: resolvedProjectId,
           authorId: state.currentUser.id,
           author: state.currentUser,
+          source: "user",
           createdAt: new Date().toISOString(),
         };
 
         set((state) => ({
           projects: state.projects.map((p) => {
-            if (p.id === projectId || p.slug === projectId) {
+            if (p.id === resolvedProjectId || p.slug === projectId) {
               return {
                 ...p,
                 updates: [update, ...(p.updates || [])],
@@ -2826,6 +3006,8 @@ export const useLinearStore = create<LinearState>()(
             return p;
           }),
         }));
+
+        void supabaseSync.syncProjectUpdate(update, targetProject?.workspaceId || state.currentWorkspaceId || undefined);
       },
 
       updatePreferences: (updates) => {

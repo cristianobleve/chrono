@@ -244,11 +244,6 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
 
   const handleDeleteProject = () => {
     deleteProject(project.id);
-    addToast({
-      title: "Progetto eliminato",
-      description: `Il progetto ${project.name} è stato rimosso.`,
-      type: "info",
-    });
     onClose();
     router.push("/projects");
   };
@@ -374,8 +369,8 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                     <ProjectIconBadge project={project} size="lg" />
                     <div className="flex flex-col">
                       <span className="font-bold text-white text-sm font-heading">{project.name}</span>
-                      <span className="text-[11px] text-zinc-400 mt-0.5">
-                        {project.slug}.{team.key.toLowerCase()}.chrono.engineering
+                      <span className="text-[11px] font-mono text-zinc-400 mt-0.5">
+                        /{project.slug}
                       </span>
                     </div>
                   </div>
@@ -717,10 +712,10 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                 <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="text-sm font-bold text-white">
-                    Eliminazione Definitiva del Progetto
+                    Sposta Progetto nel Cestino
                   </h3>
                   <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
-                    L'eliminazione rimuoverà il progetto <strong>{project.name}</strong> dal workspace. Tutte le task collegate verranno dissociate. Questa operazione è irreversibile.
+                    Il progetto <strong>{project.name}</strong> verrà rimosso dal workspace attivo e spostato nel Cestino, da cui potrai ripristinarlo o eliminarlo definitivamente.
                   </p>
                 </div>
               </div>
@@ -732,7 +727,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                     onClick={() => setConfirmDelete(true)}
                     className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-bold transition-all cursor-pointer"
                   >
-                    Elimina Progetto...
+                    Sposta nel Cestino...
                   </button>
                 ) : (
                   <div className="flex items-center gap-2">
@@ -741,7 +736,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                       onClick={handleDeleteProject}
                       className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-lg transition-all cursor-pointer"
                     >
-                      Conferma Eliminazione
+                      Conferma Spostamento
                     </button>
                     <button
                       type="button"

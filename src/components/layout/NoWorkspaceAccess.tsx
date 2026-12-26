@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { LogOut, Check, Mail, Loader2, RefreshCw } from "lucide-react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { supabase } from "@/lib/supabase";
+import { performClientSignOut } from "@/lib/authClient";
 import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { CreateWorkspacePage } from "@/components/workspaces/CreateWorkspacePage";
 
@@ -23,23 +24,24 @@ export const NoWorkspaceAccess: React.FC = () => {
   const [isChecked, setIsChecked] = useState(false);
   const [showCreateWorkspace, setShowCreateWorkspace] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      const idpAvatar =
-        session?.user?.user_metadata?.avatar_url ||
-        session?.user?.user_metadata?.picture ||
-        null;
-      if (idpAvatar) {
-        setAvatarUrl(idpAvatar);
-      } else {
-        const seed = encodeURIComponent(
-          session?.user?.email || session?.user?.id || currentUser.email || "user"
-        );
-        setAvatarUrl(`https://blobatar.dev/${seed}.svg`);
+      if (!session?.user) {
+        if (typeof window !== "undefined") {
+          window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+        }
+        return;
       }
+      setSessionEmail(session.user.email || null);
+      const idpAvatar =
+        session.user.user_metadata?.avatar_url ||
+        session.user.user_metadata?.picture ||
+        null;
+      setAvatarUrl(idpAvatar);
     });
-  }, [currentUser.email]);
+  }, []);
 
   const checkPendingInvites = async () => {
     try {
@@ -178,44 +180,7 @@ export const NoWorkspaceAccess: React.FC = () => {
   };
 
   const handleLogout = async () => {
-    try {
-      await supabase.auth.signOut();
-    } catch {}
-
-    useLinearStore.setState({
-      workspaces: [],
-      workspace: {
-        id: "",
-        identifier: "",
-        internalId: "",
-        name: "",
-        slug: "",
-        icon: "chrono",
-        iconBg: "#121419",
-        iconColor: "#5e6ad2",
-        plan: "Free",
-        createdAt: "",
-        updatedAt: "",
-      },
-      currentWorkspaceId: "",
-      projects: [],
-      issues: [],
-      habits: [],
-      tags: [],
-      projectFolders: [],
-      trash: [],
-      timelineEvents: [],
-      accounts: [],
-      currentAccountId: "",
-    });
-
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.removeItem("chrono_app_store_v8");
-      } catch {}
-    }
-
-    window.location.assign("/login");
+    await performClientSignOut("/login");
   };
 
   // Loading state while checking for invites
@@ -239,7 +204,8 @@ export const NoWorkspaceAccess: React.FC = () => {
   }
 
   // Pending invites view
-  const userEmail = currentUser.email || currentUser.name || "user";
+  const userEmail = sessionEmail || currentUser.email || currentUser.name || "account";
+  const userInitial = userEmail.charAt(0).toUpperCase();
 
   return (
     <div className="min-h-screen w-full flex flex-col justify-between bg-[#08090a] text-white select-none">
@@ -254,7 +220,7 @@ export const NoWorkspaceAccess: React.FC = () => {
         </button>
 
         <div className="flex items-center gap-2">
-          {avatarUrl && (
+          {avatarUrl ? (
             <img
               src={avatarUrl}
               alt=""
@@ -265,6 +231,10 @@ export const NoWorkspaceAccess: React.FC = () => {
                 (e.target as HTMLImageElement).style.display = "none";
               }}
             />
+          ) : (
+            <span className="w-5 h-5 rounded-full bg-zinc-800 border border-white/10 text-[10px] font-medium text-zinc-200 flex items-center justify-center shrink-0">
+              {userInitial}
+            </span>
           )}
           <span className="font-mono text-zinc-500 text-[11px] max-w-[200px] truncate">
             {userEmail}

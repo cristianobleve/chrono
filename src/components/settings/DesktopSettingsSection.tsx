@@ -191,7 +191,7 @@ export const DesktopSettingsSection: React.FC = () => {
               href="/download"
               className="px-3.5 py-1.5 rounded-[8px] bg-white text-zinc-950 font-semibold text-xs hover:bg-zinc-200 transition-colors shrink-0"
             >
-              Scarica Desktop v2.0.0
+              Scarica Desktop v2.1.0
             </Link>
           </div>
         )}

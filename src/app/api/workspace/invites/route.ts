@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { sendWorkspaceInviteEmail } from "@/lib/mailer";
+import { normalizeStoredMediaUrl } from "@/lib/mediaUrl";
 
 const supabaseServer = createClient(
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -162,7 +163,15 @@ export async function GET(req: Request) {
   const { data: memberAccounts } = allAccountIds.length
     ? await supabaseServer.from("accounts").select("id, identifier, internal_id, name, username, email, avatar_url, role, created_at").in("id", allAccountIds)
     : { data: [] };
-  const accountById = new Map((memberAccounts || []).map((account) => [account.id, account]));
+  const accountById = new Map(
+    (memberAccounts || []).map((account) => [
+      account.id,
+      {
+        ...account,
+        avatar_url: normalizeStoredMediaUrl(account.avatar_url) || account.avatar_url || null,
+      },
+    ])
+  );
   
   const roleRank: Record<string, number> = { owner: 1, admin: 2, member: 3, guest: 4 };
   const members = (memberships || [])
@@ -258,7 +267,7 @@ export async function POST(req: Request) {
   const mailResult = await sendWorkspaceInviteEmail({
     to: email,
     workspaceName: wsData?.name || "Workspace Chrono",
-    inviterName: inviterAccount?.name || auth.email || "A team administrator",
+    inviterName: inviterAccount?.name || auth.email || "Un amministratore",
     role,
     inviteUrl,
   });

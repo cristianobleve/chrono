@@ -44,9 +44,9 @@ export const InternalIdBadge: React.FC<InternalIdBadgeProps> = ({
   };
 
   const sizeClasses = {
-    xs: "text-[10px] px-1.5 py-0.5 gap-1 h-5.5 rounded-[6px]",
-    sm: "text-xs px-3 gap-1.5 h-7 rounded-[9px]",
-    md: "text-xs px-3.5 gap-1.5 h-8 rounded-[10px]",
+    xs: "text-[10px] px-2 gap-1 h-6 rounded-[6px]",
+    sm: "text-xs px-2.5 gap-1.5 h-8 rounded-[8px]",
+    md: "text-xs px-3 gap-1.5 h-9 rounded-[9px]",
   };
 
   return (
@@ -59,9 +59,9 @@ export const InternalIdBadge: React.FC<InternalIdBadgeProps> = ({
           : `ID: ${id}`
       }
       className={cn(
-        "inline-flex items-center whitespace-nowrap shrink-0 font-sans font-semibold tracking-tight rounded-[6px] bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-white/10 transition-all cursor-pointer select-none group",
+        "inline-flex items-center whitespace-nowrap shrink-0 font-sans font-medium tracking-tight bg-[#18191d] hover:bg-[#202227] text-zinc-300 hover:text-white border border-white/10 hover:border-white/20 transition-colors cursor-pointer select-none group shadow-sm",
         sizeClasses[size],
-        copied && "border-semantic-success/60 text-semantic-success bg-semantic-success/10",
+        copied && "border-emerald-500/50 text-emerald-300 bg-emerald-500/10",
         className
       )}
     >

@@ -2,7 +2,6 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowRight } from "reicon-react";
 import { useTranslation } from "@/i18n";
 
 export const ChronoFooter: React.FC = () => {
@@ -19,7 +18,6 @@ export const ChronoFooter: React.FC = () => {
           <span className="font-medium text-zinc-300 group-hover:text-white text-[11px]">
             {t.nav.allSystemsOperational}
           </span>
-          <ArrowRight size={12} className="text-zinc-500 group-hover:text-white transition-colors" />
         </Link>
 
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px] text-zinc-500">

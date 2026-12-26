@@ -1,23 +1,23 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Monitor,
-  Mobile,
-  Copy,
   Check,
-  Code,
-  ArrowRight,
-  Sparkles,
-  ShieldTick,
-  Rocket,
+  Copy,
+  ExternalLink,
+  KeyRound,
+  Mail,
+  Monitor,
   Send,
-} from "reicon-react";
+  Smartphone,
+  Sparkles,
+} from "lucide-react";
+import { useLinearStore } from "@/store/useLinearStore";
 import { cn } from "@/lib/utils";
 
 type EmailType = "invite" | "recovery" | "welcome";
-type ViewportMode = "desktop" | "mobile" | "full";
+type ViewportMode = "desktop" | "mobile";
 type TabMode = "visual" | "html" | "text";
 
 interface EmailPayload {
@@ -26,299 +26,435 @@ interface EmailPayload {
   html: string;
 }
 
+interface TemplateOption {
+  id: EmailType;
+  label: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const TEMPLATES: TemplateOption[] = [
+  {
+    id: "invite",
+    label: "Invito Workspace",
+    description: "Notifica inviata ai nuovi collaboratori con ruolo assegnato.",
+    icon: Mail,
+  },
+  {
+    id: "recovery",
+    label: "Recupero Password",
+    description: "Collegamento temporaneo per reimpostare l'accesso.",
+    icon: KeyRound,
+  },
+  {
+    id: "welcome",
+    label: "Benvenuto Account",
+    description: "Conferma iniziale alla creazione del profilo.",
+    icon: Sparkles,
+  },
+];
+
 export default function EmailPreviewPage() {
+  const currentUser = useLinearStore((state) => state.currentUser);
+
   const [selectedType, setSelectedType] = useState<EmailType>("invite");
   const [viewport, setViewport] = useState<ViewportMode>("desktop");
   const [tab, setTab] = useState<TabMode>("visual");
   const [emailData, setEmailData] = useState<EmailPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const [testEmail, setTestEmail] = useState("blevecristiano2018@gmail.com");
+  const [testEmail, setTestEmail] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const [sendResult, setSendResult] = useState<string | null>(null);
+  const [sendFeedback, setSendFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [iframeHeight, setIframeHeight] = useState<number>(640);
+
+  useEffect(() => {
+    if (!testEmail && currentUser?.email) {
+      setTestEmail(currentUser.email);
+    }
+  }, [currentUser?.email, testEmail]);
 
   useEffect(() => {
     let isCancelled = false;
     setLoading(true);
+    setLoadError(null);
+
     fetch(`/api/email-preview?type=${selectedType}&format=json`)
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`Risposta non valida (${res.status})`);
+        }
+        return res.json();
+      })
       .then((data: EmailPayload) => {
         if (!isCancelled) {
           setEmailData(data);
           setLoading(false);
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (!isCancelled) {
-          console.error("Error loading email preview:", err);
+          const message = err instanceof Error ? err.message : "Impossibile caricare il template.";
+          setLoadError(message);
           setLoading(false);
         }
       });
+
     return () => {
       isCancelled = true;
     };
   }, [selectedType]);
 
-  const handleCopy = (text: string, key: string) => {
-    void navigator.clipboard.writeText(text);
+  const measureIframeHeight = useCallback(() => {
+    const node = iframeRef.current;
+    if (!node) return;
+    try {
+      const doc = node.contentDocument;
+      if (!doc) return;
+      const measured = Math.max(
+        doc.documentElement?.scrollHeight || 0,
+        doc.body?.scrollHeight || 0
+      );
+      if (measured > 200) {
+        setIframeHeight(measured + 12);
+      }
+    } catch {
+      // Fallback height already set cleanly
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "visual") return;
+    const timer = setTimeout(measureIframeHeight, 240);
+    return () => clearTimeout(timer);
+  }, [viewport, tab, selectedType, measureIframeHeight]);
+
+  const handleCopy = (value: string, key: string) => {
+    void navigator.clipboard.writeText(value);
     setCopiedKey(key);
     setTimeout(() => {
-      setCopiedKey(null);
+      setCopiedKey((prev) => (prev === key ? null : prev));
     }, 2000);
   };
 
-  const handleSendTestEmail = async (mode: "current" | "all") => {
-    if (!testEmail || isSending) return;
+  const handleSendTestEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = testEmail.trim();
+    if (!target || !target.includes("@")) {
+      setSendFeedback({
+        ok: false,
+        text: "Inserisci un indirizzo email valido completo di @.",
+      });
+      return;
+    }
+    if (isSending) return;
+
     setIsSending(true);
-    setSendResult(null);
+    setSendFeedback(null);
 
     try {
       const res = await fetch("/api/email-preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          to: testEmail.trim(),
-          type: mode === "all" ? "all" : selectedType,
+          to: target,
+          type: selectedType,
         }),
       });
 
       const data = await res.json();
-      if (data.success) {
-        setSendResult(`Inviata con successo a ${testEmail}`);
+      if (res.ok && data.success) {
+        setSendFeedback({
+          ok: true,
+          text: `Email di prova inviata a ${target}.`,
+        });
       } else {
-        setSendResult(data.error || "Errore durante l'invio");
+        const detail =
+          data?.results?.[selectedType]?.error ||
+          data?.error ||
+          "Invio SMTP non riuscito. Verifica le credenziali server.";
+        setSendFeedback({ ok: false, text: detail });
       }
-    } catch (err: any) {
-      setSendResult(err?.message || "Errore di connessione");
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Errore di rete durante l'invio di prova.";
+      setSendFeedback({ ok: false, text: message });
     } finally {
       setIsSending(false);
-      setTimeout(() => {
-        setSendResult(null);
-      }, 5000);
     }
   };
 
-  const templates: { id: EmailType; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
-    { id: "invite", label: "Workspace Invite", icon: Rocket },
-    { id: "recovery", label: "Password Recovery", icon: ShieldTick },
-    { id: "welcome", label: "Welcome Account", icon: Sparkles },
-  ];
+  const activeTemplate = TEMPLATES.find((item) => item.id === selectedType) || TEMPLATES[0];
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-[#f4f4f5] flex flex-col font-sans">
-      {/* Top Bar */}
-      <header className="border-b border-[#27272a] bg-[#121316] px-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-30">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/settings"
-            className="flex items-center gap-2 text-xs text-zinc-400 hover:text-white transition-colors"
-          >
-            <span>Settings</span>
+    <div className="flex-1 p-6 md:p-10 w-full max-w-5xl flex flex-col gap-7 text-ink select-none pb-24">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <Link href="/settings/members" className="hover:text-white transition-colors">
+              Collaboratori
+            </Link>
             <span className="text-zinc-600">/</span>
-          </Link>
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-white tracking-tight">
-              Email Templates
-            </span>
-            <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-300">
-              Söhne & Reicon
-            </span>
+            <span className="text-zinc-300">Template Email</span>
+          </div>
+          <h1 className="text-xl md:text-2xl font-semibold text-white tracking-tight">
+            Template Email
+          </h1>
+          <p className="text-xs text-zinc-400 max-w-[65ch]">
+            Anteprima, ispezione sorgente e invio di prova delle comunicazioni inviate da Chrono.
+          </p>
+        </div>
+
+        <a
+          href={`/api/email-preview?type=${selectedType}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-h-[40px] sm:min-h-0 h-9 px-3 rounded-[8px] border border-white/10 bg-[#101014] hover:border-white/25 text-xs font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 transition-colors shrink-0 self-start sm:self-auto"
+        >
+          <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
+          <span>Apri HTML isolato</span>
+        </a>
+      </header>
+
+      {/* Template Switcher + View Controls */}
+      <section className="rounded-[12px] bg-[#101014] border border-white/10 p-4 md:p-5 flex flex-col gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Seleziona template email"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {TEMPLATES.map((tpl) => {
+              const Icon = tpl.icon;
+              const isSelected = selectedType === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setSelectedType(tpl.id)}
+                  className={cn(
+                    "min-h-[44px] sm:min-h-[36px] px-3 rounded-[8px] text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer border",
+                    isSelected
+                      ? "bg-white text-zinc-950 border-white font-semibold"
+                      : "bg-[#08080a] text-zinc-400 border-white/10 hover:text-white hover:border-white/20"
+                  )}
+                >
+                  <Icon
+                    className={cn("w-3.5 h-3.5", isSelected ? "text-zinc-950" : "text-zinc-500")}
+                  />
+                  <span>{tpl.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {tab === "visual" && (
+              <div className="flex items-center gap-1 p-1 rounded-[8px] bg-[#08080a] border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setViewport("desktop")}
+                  aria-label="Anteprima desktop"
+                  aria-pressed={viewport === "desktop"}
+                  className={cn(
+                    "min-h-[36px] sm:min-h-[28px] px-2.5 rounded-[6px] text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer",
+                    viewport === "desktop"
+                      ? "bg-zinc-800 text-white font-medium"
+                      : "text-zinc-400 hover:text-white"
+                  )}
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  <span>Desktop</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewport("mobile")}
+                  aria-label="Anteprima mobile"
+                  aria-pressed={viewport === "mobile"}
+                  className={cn(
+                    "min-h-[36px] sm:min-h-[28px] px-2.5 rounded-[6px] text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer",
+                    viewport === "mobile"
+                      ? "bg-zinc-800 text-white font-medium"
+                      : "text-zinc-400 hover:text-white"
+                  )}
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>Mobile</span>
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1 p-1 rounded-[8px] bg-[#08080a] border border-white/10">
+              {(
+                [
+                  { id: "visual", label: "Anteprima" },
+                  { id: "html", label: "HTML" },
+                  { id: "text", label: "Testo" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  aria-pressed={tab === item.id}
+                  className={cn(
+                    "min-h-[36px] sm:min-h-[28px] px-2.5 rounded-[6px] text-xs transition-colors cursor-pointer",
+                    tab === item.id
+                      ? "bg-zinc-800 text-white font-medium"
+                      : "text-zinc-400 hover:text-white"
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* Template Selector */}
-        <div className="flex items-center gap-1 bg-[#18181b] p-1 rounded-lg border border-[#27272a]">
-          {templates.map((tpl) => {
-            const Icon = tpl.icon;
-            const isSelected = selectedType === tpl.id;
-            return (
-              <button
-                key={tpl.id}
-                onClick={() => setSelectedType(tpl.id)}
-                className={cn(
-                  "flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer",
-                  isSelected
-                    ? "bg-white text-[#09090b] shadow-sm font-semibold"
-                    : "text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]"
-                )}
-              >
-                <Icon size={14} className={isSelected ? "text-[#09090b]" : "text-zinc-400"} />
-                <span>{tpl.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <p className="text-xs text-zinc-500">{activeTemplate.description}</p>
 
-        {/* Test Send Input & Controls */}
-        <div className="flex items-center gap-2">
-          <div className="hidden md:flex items-center gap-1.5 bg-[#18181b] border border-[#27272a] rounded-lg px-2.5 py-1">
+        {/* Subject + Test Send Row */}
+        <div className="pt-3 border-t border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-medium text-zinc-500 shrink-0">Oggetto:</span>
+            <span className="text-xs font-medium text-white truncate">
+              {emailData?.subject || "Caricamento..."}
+            </span>
+            {emailData && (
+              <button
+                type="button"
+                onClick={() => handleCopy(emailData.subject, "subject")}
+                aria-label="Copia oggetto email"
+                className="min-h-[32px] px-2 rounded-[6px] border border-white/10 bg-[#08080a] hover:border-white/25 text-[11px] text-zinc-300 hover:text-white inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+              >
+                {copiedKey === "subject" ? (
+                  <Check className="w-3 h-3 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                <span>{copiedKey === "subject" ? "Copiato" : "Copia"}</span>
+              </button>
+            )}
+          </div>
+
+          <form onSubmit={handleSendTestEmail} className="flex items-center gap-2 shrink-0">
+            <label htmlFor="preview-test-email" className="sr-only">
+              Destinatario invio di prova
+            </label>
             <input
+              id="preview-test-email"
               type="email"
               value={testEmail}
               onChange={(e) => setTestEmail(e.target.value)}
-              placeholder="Indirizzo test..."
-              className="bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none w-48 font-mono"
+              placeholder="destinatario@dominio.it"
+              className="h-9 w-52 sm:w-60 px-3 rounded-[8px] bg-[#08080a] border border-white/10 focus:border-white/30 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
             />
             <button
-              onClick={() => void handleSendTestEmail("current")}
-              disabled={isSending || !testEmail}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-white bg-zinc-800 hover:bg-zinc-700 px-2 py-1 rounded transition-colors disabled:opacity-50 cursor-pointer"
+              type="submit"
+              disabled={isSending}
+              className="h-9 px-3 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
             >
-              <Send size={12} />
-              <span>{isSending ? "Invio..." : "Invia"}</span>
+              <Send className="w-3.5 h-3.5" />
+              <span>{isSending ? "Invio..." : "Invia prova"}</span>
             </button>
-          </div>
-
-          {/* Viewport Controls */}
-          <div className="flex items-center gap-1 bg-[#18181b] p-1 rounded-lg border border-[#27272a]">
-            <button
-              onClick={() => setViewport("desktop")}
-              title="Desktop viewport (560px)"
-              className={cn(
-                "p-1.5 rounded text-xs transition-colors cursor-pointer",
-                viewport === "desktop" ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-white"
-              )}
-            >
-              <Monitor size={15} />
-            </button>
-            <button
-              onClick={() => setViewport("mobile")}
-              title="Mobile viewport (375px)"
-              className={cn(
-                "p-1.5 rounded text-xs transition-colors cursor-pointer",
-                viewport === "mobile" ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-white"
-              )}
-            >
-              <Mobile size={15} />
-            </button>
-          </div>
-
-          {/* Format Tabs */}
-          <div className="flex items-center gap-1 bg-[#18181b] p-1 rounded-lg border border-[#27272a]">
-            <button
-              onClick={() => setTab("visual")}
-              className={cn(
-                "px-2.5 py-1 text-xs rounded transition-colors cursor-pointer",
-                tab === "visual" ? "bg-zinc-800 text-white font-medium" : "text-zinc-400 hover:text-white"
-              )}
-            >
-              Visual
-            </button>
-            <button
-              onClick={() => setTab("html")}
-              className={cn(
-                "px-2.5 py-1 text-xs rounded transition-colors cursor-pointer",
-                tab === "html" ? "bg-zinc-800 text-white font-medium" : "text-zinc-400 hover:text-white"
-              )}
-            >
-              HTML
-            </button>
-            <button
-              onClick={() => setTab("text")}
-              className={cn(
-                "px-2.5 py-1 text-xs rounded transition-colors cursor-pointer",
-                tab === "text" ? "bg-zinc-800 text-white font-medium" : "text-zinc-400 hover:text-white"
-              )}
-            >
-              Plain Text
-            </button>
-          </div>
-
-          <a
-            href={`/api/email-preview?type=${selectedType}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#27272a] bg-[#18181b] text-xs font-medium text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors"
-          >
-            <span>Raw Link</span>
-            <ArrowRight size={13} />
-          </a>
+          </form>
         </div>
-      </header>
 
-      {/* Subject and Status Bar */}
-      <section className="bg-[#121316] border-b border-[#27272a] px-6 py-2.5 flex items-center justify-between text-xs text-zinc-400">
-        <div className="flex items-center gap-3 overflow-hidden">
-          <span className="font-semibold text-zinc-300 shrink-0">Subject:</span>
-          <span className="text-zinc-100 font-medium truncate">
-            {emailData?.subject || "Loading..."}
-          </span>
-          {sendResult && (
-            <span className="text-emerald-400 text-xs font-medium ml-2">
-              {sendResult}
-            </span>
-          )}
-        </div>
-        {emailData && (
-          <button
-            onClick={() => handleCopy(emailData.subject, "subject")}
-            className="flex items-center gap-1.5 text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0 ml-4"
+        {sendFeedback && (
+          <div
+            role="status"
+            className={cn(
+              "text-xs px-3 py-2 rounded-[8px] border",
+              sendFeedback.ok
+                ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-300"
+                : "bg-red-500/10 border-red-500/25 text-red-300"
+            )}
           >
-            {copiedKey === "subject" ? <Check size={13} /> : <Copy size={13} />}
-            <span>{copiedKey === "subject" ? "Copied" : "Copy Subject"}</span>
-          </button>
+            {sendFeedback.text}
+          </div>
         )}
       </section>
 
-      {/* Main Preview Container */}
-      <main className="flex-1 flex flex-col items-center justify-start p-6 bg-[#09090b] overflow-y-auto">
+      {/* Main Preview Stage */}
+      <section aria-label="Area anteprima email">
         {loading ? (
-          <div className="flex items-center justify-center h-64 text-sm text-zinc-500">
-            Rendering email template...
+          <div className="rounded-[12px] border border-white/10 bg-[#08080a] h-72 flex items-center justify-center text-xs text-zinc-500">
+            Caricamento anteprima email...
           </div>
-        ) : !emailData ? (
-          <div className="flex items-center justify-center h-64 text-sm text-red-400">
-            Failed to load email preview.
+        ) : loadError || !emailData ? (
+          <div className="rounded-[12px] border border-red-500/25 bg-red-500/10 p-6 text-xs text-red-300">
+            {loadError || "Impossibile caricare il template selezionato."}
           </div>
         ) : tab === "visual" ? (
-          <div
-            className={cn(
-              "transition-all duration-200 border border-[#27272a] rounded-xl overflow-hidden shadow-2xl bg-[#09090b]",
-              viewport === "desktop" && "w-full max-w-[620px]",
-              viewport === "mobile" && "w-full max-w-[390px]",
-              viewport === "full" && "w-full"
-            )}
-            style={{ minHeight: "680px" }}
-          >
-            <iframe
-              src={`/api/email-preview?type=${selectedType}`}
-              title="Email Preview"
-              className="w-full h-[760px] border-0 bg-[#09090b]"
-            />
+          <div className="rounded-[12px] border border-white/10 bg-[#08080a] p-4 sm:p-6 flex justify-center">
+            <div
+              className={cn(
+                "w-full transition-[max-width] duration-200 rounded-[10px] overflow-hidden border border-white/10 bg-[#f4f4f5]",
+                viewport === "desktop" ? "max-w-[640px]" : "max-w-[390px]"
+              )}
+            >
+              <iframe
+                ref={iframeRef}
+                key={`${selectedType}`}
+                src={`/api/email-preview?type=${selectedType}`}
+                title={`Anteprima ${activeTemplate.label}`}
+                scrolling="no"
+                onLoad={measureIframeHeight}
+                style={{ height: `${iframeHeight}px` }}
+                className="w-full border-0 bg-[#f4f4f5] block"
+              />
+            </div>
           </div>
         ) : tab === "html" ? (
-          <div className="w-full max-w-4xl relative">
-            <div className="absolute right-4 top-4 z-10">
+          <div className="rounded-[12px] border border-white/10 bg-[#101014] overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-zinc-400">Codice HTML completo</span>
               <button
+                type="button"
                 onClick={() => handleCopy(emailData.html, "html")}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-xs text-white border border-zinc-700 transition-colors cursor-pointer"
+                className="h-8 px-2.5 rounded-[7px] bg-[#08080a] border border-white/10 hover:border-white/25 text-xs text-zinc-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                {copiedKey === "html" ? <Check size={13} /> : <Copy size={13} />}
-                <span>{copiedKey === "html" ? "Copied HTML" : "Copy HTML"}</span>
+                {copiedKey === "html" ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedKey === "html" ? "HTML copiato" : "Copia HTML"}</span>
               </button>
             </div>
-            <pre className="p-6 rounded-xl border border-[#27272a] bg-[#121316] font-mono text-xs text-zinc-300 overflow-x-auto leading-relaxed max-h-[760px] select-all">
+            <pre className="p-5 font-mono text-xs text-zinc-300 overflow-x-auto leading-relaxed max-h-[680px] select-text">
               {emailData.html}
             </pre>
           </div>
         ) : (
-          <div className="w-full max-w-2xl relative">
-            <div className="absolute right-4 top-4 z-10">
+          <div className="rounded-[12px] border border-white/10 bg-[#101014] overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-zinc-400">Versione testo semplice</span>
               <button
+                type="button"
                 onClick={() => handleCopy(emailData.text, "text")}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-xs text-white border border-zinc-700 transition-colors cursor-pointer"
+                className="h-8 px-2.5 rounded-[7px] bg-[#08080a] border border-white/10 hover:border-white/25 text-xs text-zinc-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                {copiedKey === "text" ? <Check size={13} /> : <Copy size={13} />}
-                <span>{copiedKey === "text" ? "Copied Text" : "Copy Text"}</span>
+                {copiedKey === "text" ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedKey === "text" ? "Testo copiato" : "Copia testo"}</span>
               </button>
             </div>
-            <pre className="p-6 rounded-xl border border-[#27272a] bg-[#121316] font-mono text-xs text-zinc-300 overflow-x-auto whitespace-pre-wrap leading-relaxed max-h-[760px] select-all">
+            <pre className="p-5 font-mono text-xs text-zinc-300 overflow-x-auto whitespace-pre-wrap leading-relaxed max-h-[680px] select-text">
               {emailData.text}
             </pre>
           </div>
         )}
-      </main>
+      </section>
     </div>
   );
 }

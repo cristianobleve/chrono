@@ -1,42 +1,289 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLinearStore } from "@/store/useLinearStore";
 import { useRouter } from "next/navigation";
 import {
   X,
-  Plus,
-  Users,
-  User as UserIcon,
   Calendar,
-  Tag,
-  GitFork,
-  CheckCircle2,
-  MoreHorizontal,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Palette,
   Image as ImageIcon,
+  Trash2,
 } from "lucide-react";
 import { StatusIcon } from "@/components/ui/StatusIcon";
 import { PriorityIcon } from "@/components/ui/PriorityIcon";
 import { ProjectIconBadge } from "@/components/ui/ProjectIconBadge";
 import { ProjectIconPicker } from "@/components/projects/ProjectIconPicker";
 import { ProjectCoverPicker } from "@/components/projects/ProjectCoverPicker";
+import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
 import { Priority, ProjectStatus } from "@/types";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/i18n";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
+
+const DEFAULT_ICON_BG = "#18181b";
+const DEFAULT_ICON_COLOR = "#f4f4f5";
+
+const pad = (value: number) => String(value).padStart(2, "0");
+const toDateKey = (date: Date) =>
+  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+interface PortalDateButtonProps {
+  value: string;
+  onChange: (next: string) => void;
+  placeholder: string;
+  lang: string;
+}
+
+const PortalDateButton: React.FC<PortalDateButtonProps> = ({
+  value,
+  onChange,
+  placeholder,
+  lang,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [coords, setCoords] = useState<{ top?: number; bottom?: number; left: number }>({
+    left: 16,
+  });
+  const [viewDate, setViewDate] = useState(() => {
+    const parsed = value ? new Date(`${value}T12:00:00`) : new Date();
+    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  });
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (value) {
+      const parsed = new Date(`${value}T12:00:00`);
+      if (!Number.isNaN(parsed.getTime())) {
+        setViewDate(parsed);
+      }
+    }
+  }, [value]);
+
+  const updatePosition = useCallback(() => {
+    if (!triggerRef.current || typeof window === "undefined") return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const popoverWidth = 248;
+    const popoverHeight = 290;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const openAbove = spaceBelow < popoverHeight && spaceAbove > spaceBelow;
+    const left = Math.max(
+      12,
+      Math.min(rect.left, window.innerWidth - popoverWidth - 12)
+    );
+    setCoords({
+      top: openAbove ? undefined : rect.bottom + 6,
+      bottom: openAbove ? window.innerHeight - rect.top + 6 : undefined,
+      left,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const handleOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        !triggerRef.current?.contains(target) &&
+        !menuRef.current?.contains(target)
+      ) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey, true);
+    };
+  }, [open, updatePosition]);
+
+  const monthDays = useMemo(() => {
+    const firstDay = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1);
+    const startOffset = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 0).getDate();
+    return Array.from({ length: 42 }, (_, index) => {
+      const dayNumber = index - startOffset + 1;
+      return dayNumber > 0 && dayNumber <= daysInMonth
+        ? new Date(viewDate.getFullYear(), viewDate.getMonth(), dayNumber)
+        : null;
+    });
+  }, [viewDate]);
+
+  const intlLocale = lang === "en" ? "en-US" : lang === "it" ? "it-IT" : lang;
+  const displayLabel = value
+    ? new Date(`${value}T12:00:00`).toLocaleDateString(intlLocale, {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : placeholder;
+
+  const isIt = lang === "it";
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className={cn(
+          "h-8 px-2.5 rounded-[8px] border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30",
+          open
+            ? "bg-[#202227] border-white/25 text-white"
+            : "bg-[#18191d] hover:bg-[#202227] border-white/10 hover:border-white/20",
+          value ? "text-white" : "text-zinc-300 hover:text-white"
+        )}
+      >
+        <Calendar className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+        <span>{displayLabel}</span>
+      </button>
+
+      {open &&
+        mounted &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{
+              position: "fixed",
+              top: coords.top !== undefined ? `${coords.top}px` : undefined,
+              bottom: coords.bottom !== undefined ? `${coords.bottom}px` : undefined,
+              left: `${coords.left}px`,
+              zIndex: 99999,
+            }}
+            className="w-[248px] rounded-[12px] border border-white/10 bg-[#18191c] p-2.5 shadow-[0_18px_42px_rgba(0,0,0,0.85)] animate-slide-up select-none"
+          >
+            <div className="flex items-center justify-between px-1 pb-2">
+              <button
+                type="button"
+                aria-label={isIt ? "Mese precedente" : "Previous month"}
+                onClick={() =>
+                  setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1))
+                }
+                className="rounded-[6px] p-1 text-zinc-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="text-[11px] font-semibold capitalize text-white">
+                {viewDate.toLocaleDateString(intlLocale, { month: "long", year: "numeric" })}
+              </span>
+              <button
+                type="button"
+                aria-label={isIt ? "Mese successivo" : "Next month"}
+                onClick={() =>
+                  setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1))
+                }
+                className="rounded-[6px] p-1 text-zinc-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-7 gap-0.5 border-b border-white/[0.07] pb-1 text-center text-[10px] font-medium text-zinc-500">
+              {(isIt ? ["L", "M", "M", "G", "V", "S", "D"] : ["M", "T", "W", "T", "F", "S", "S"]).map(
+                (day, index) => (
+                  <span key={`${day}-${index}`}>{day}</span>
+                )
+              )}
+            </div>
+
+            <div className="grid grid-cols-7 gap-0.5 pt-1">
+              {monthDays.map((date, index) => {
+                if (!date) return <span key={`empty-${index}`} className="h-7" />;
+                const key = toDateKey(date);
+                const selected = value === key;
+                const today = toDateKey(new Date()) === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      onChange(key);
+                      setOpen(false);
+                    }}
+                    className={cn(
+                      "flex h-7 items-center justify-center rounded-[6px] text-[11px] transition-colors cursor-pointer",
+                      selected
+                        ? "bg-white font-semibold text-zinc-950"
+                        : "text-zinc-300 hover:bg-white/10 hover:text-white",
+                      today && !selected && "border border-white/30 text-white"
+                    )}
+                  >
+                    {date.getDate()}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-2 flex items-center justify-between border-t border-white/[0.07] pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(toDateKey(new Date()));
+                  setOpen(false);
+                }}
+                className="rounded-[6px] px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+              >
+                {isIt ? "Oggi" : "Today"}
+              </button>
+              {value && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange("");
+                    setOpen(false);
+                  }}
+                  className="rounded-[6px] px-2 py-1 text-[11px] text-zinc-400 hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                >
+                  {isIt ? "Rimuovi" : "Clear"}
+                </button>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+};
 
 export const NewProjectModal: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const {
     activeModal,
     setActiveModal,
     createProject,
+    addToast,
     currentWorkspaceId,
     team,
-    currentUser,
+    workspace,
   } = useLinearStore();
   const router = useRouter();
+
+  const isIt = lang === "it";
 
   const [name, setName] = useState("");
   const [summary, setSummary] = useState("");
@@ -44,31 +291,87 @@ export const NewProjectModal: React.FC = () => {
   const [status, setStatus] = useState<ProjectStatus>("Backlog");
   const [priority, setPriority] = useState<Priority>("none");
   const [targetDate, setTargetDate] = useState("");
-  const [startDate, setStartDate] = useState("");
+  const [nameError, setNameError] = useState(false);
 
-  // Superquadrato Customization
-  const [icon, setIcon] = useState("L");
-  const [iconBg, setIconBg] = useState("#2a0808");
-  const [iconColor, setIconColor] = useState("#e53e3e");
+  const [icon, setIcon] = useState("");
+  const [iconBg, setIconBg] = useState(DEFAULT_ICON_BG);
+  const [iconColor, setIconColor] = useState(DEFAULT_ICON_COLOR);
   const [showIconPicker, setShowIconPicker] = useState(false);
 
-  // Cover Image / Gradient Customization
-  const [coverUrl, setCoverUrl] = useState<string | null>("https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1600&q=80");
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [coverGradient, setCoverGradient] = useState<string | null>(null);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
 
-  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
-  const [priorityMenuOpen, setPriorityMenuOpen] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  const resetForm = useCallback(() => {
+    setName("");
+    setSummary("");
+    setDescription("");
+    setStatus("Backlog");
+    setPriority("none");
+    setTargetDate("");
+    setNameError(false);
+    setIcon("");
+    setIconBg(DEFAULT_ICON_BG);
+    setIconColor(DEFAULT_ICON_COLOR);
+    setCoverUrl(null);
+    setCoverGradient(null);
+    setShowIconPicker(false);
+    setShowCoverPicker(false);
+  }, []);
+
+  const handleClose = useCallback(() => {
+    resetForm();
+    setActiveModal(null);
+  }, [resetForm, setActiveModal]);
+
+  useEffect(() => {
+    if (activeModal !== "new_project") return;
+    resetForm();
+    const focusTimer = setTimeout(() => {
+      nameInputRef.current?.focus();
+    }, 30);
+    return () => {
+      clearTimeout(focusTimer);
+    };
+  }, [activeModal, resetForm]);
+
+  useEffect(() => {
+    if (activeModal !== "new_project") return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !showIconPicker && !showCoverPicker) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        handleClose();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [activeModal, showIconPicker, showCoverPicker, handleClose]);
 
   if (activeModal !== "new_project") return null;
 
-  const handleClose = () => {
-    setActiveModal(null);
-  };
+  const derivedInitial = name.trim() ? name.trim().charAt(0).toUpperCase() : "P";
+  const effectiveIcon = icon || derivedInitial;
 
-  const handleCreate = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
+  const submitProject = () => {
+    if (!name.trim()) {
+      setNameError(true);
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (!currentWorkspaceId) {
+      addToast({
+        title: "Workspace non selezionato",
+        description: "Seleziona o crea un workspace attivo prima di creare un progetto.",
+        type: "warning",
+      });
+      return;
+    }
 
     const newProj = createProject({
       name: name.trim(),
@@ -76,276 +379,285 @@ export const NewProjectModal: React.FC = () => {
       description: description.trim(),
       status,
       priority,
-      icon,
-      iconSymbol: icon,
+      icon: effectiveIcon,
+      iconSymbol: effectiveIcon,
       iconBg,
       iconColor,
       coverUrl,
       coverGradient,
       workspaceId: currentWorkspaceId,
-      startDate: startDate ? new Date(startDate).toISOString() : undefined,
-      targetDate: targetDate ? new Date(targetDate).toISOString() : undefined,
+      targetDate: targetDate ? new Date(`${targetDate}T12:00:00`).toISOString() : undefined,
     });
 
     handleClose();
     router.push(`/project/${newProj.slug}`);
   };
 
-  const statuses: ProjectStatus[] = ["Backlog", "Planned", "In Progress", "Completed", "Canceled"];
-  const priorities: Priority[] = ["urgent", "high", "medium", "low", "none"];
+  const handleCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitProject();
+  };
+
+  const statusOptions: SelectOption[] = [
+    { value: "Backlog", label: t.projects.backlog, icon: <StatusIcon status="backlog" /> },
+    { value: "Planned", label: t.projects.planned, icon: <StatusIcon status="todo" /> },
+    { value: "In Progress", label: t.projects.inProgress, icon: <StatusIcon status="in_progress" /> },
+    { value: "Completed", label: t.projects.completed, icon: <StatusIcon status="done" /> },
+    { value: "Canceled", label: t.projects.canceled, icon: <StatusIcon status="canceled" /> },
+  ];
+
+  const priorityOptions: SelectOption[] = [
+    { value: "none", label: isIt ? "Nessuna priorità" : "No priority", icon: <PriorityIcon priority="none" /> },
+    { value: "low", label: t.issues.low, icon: <PriorityIcon priority="low" /> },
+    { value: "medium", label: t.issues.medium, icon: <PriorityIcon priority="medium" /> },
+    { value: "high", label: t.issues.high, icon: <PriorityIcon priority="high" /> },
+    { value: "urgent", label: t.issues.urgent, icon: <PriorityIcon priority="urgent" /> },
+  ];
+
+  const hasCover = Boolean(coverUrl || coverGradient);
 
   return (
     <>
       <div
-        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[4px] flex items-center justify-center p-4 animate-fade-in select-none"
+        className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 animate-fade-in select-none"
         onClick={handleClose}
       >
         <div
-          className="w-full max-w-[720px] bg-zinc-950 border border-white/10 rounded-[16px] shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-slide-up"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-project-modal-title"
+          className="w-full max-w-[640px] bg-[#101013] border border-white/[0.1] squircle-shell shadow-[0_24px_64px_-16px_rgba(0,0,0,0.88)] overflow-hidden flex flex-col max-h-[90vh] t-modal-panel"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Modal Header */}
-          <div className="h-12 px-5 border-b border-white/5 flex items-center justify-between text-xs text-zinc-400 bg-zinc-900/80">
-            <div className="flex items-center gap-2">
-              <div className="w-5 h-5 rounded-[7px] bg-zinc-850 border border-white/10 text-white flex items-center justify-center text-[10px] font-bold">
+          {/* Unified Monochrome Header */}
+          <div className="h-12 px-5 border-b border-white/[0.07] bg-[#101013] flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex items-center justify-center h-5 px-1.5 rounded-[5px] border border-white/[0.1] bg-white/[0.04] font-mono text-[10px] font-medium text-zinc-300 shrink-0">
                 {team.key.substring(0, 3)}
-              </div>
-              <span className="text-zinc-500">{team.key}</span>
-              <span className="text-zinc-600">›</span>
-              <span className="font-semibold text-white">{t.modals.newProjectTitle}</span>
+              </span>
+              <h2
+                id="new-project-modal-title"
+                className="text-[13px] font-medium text-zinc-100 tracking-[-0.01em] truncate"
+              >
+                {t.modals.newProjectTitle}
+              </h2>
             </div>
 
             <button
+              type="button"
               onClick={handleClose}
-              className="p-1 text-zinc-500 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+              aria-label="Chiudi finestra"
+              className="h-8 w-8 inline-flex items-center justify-center squircle-control text-zinc-400 hover:text-white hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 transition-colors duration-150 cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Optional Cover Banner Header */}
-          <div
-            className="w-full h-24 relative overflow-hidden border-b border-white/5 flex items-end p-4 group cursor-pointer"
-            onClick={() => setShowCoverPicker(true)}
+          {/* Form Wrapping Scrollable Body & Unified Footer */}
+          <form
+            onSubmit={handleCreate}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                submitProject();
+              }
+            }}
+            className="flex-1 min-h-0 flex flex-col bg-[#101013]"
           >
-            {coverUrl ? (
-              <img
-                src={coverUrl}
-                alt="Cover"
-                className="absolute inset-0 w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
-              />
-            ) : coverGradient ? (
-              <div className="absolute inset-0 w-full h-full" style={{ background: coverGradient }} />
-            ) : (
-              <div className="absolute inset-0 w-full h-full bg-zinc-900 flex items-center justify-center text-zinc-500 text-xs">
-                {t.modals.noCover}
-              </div>
-            )}
+            <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6 flex flex-col gap-5">
+              {/* Optional Cover Preview (Only shown when explicitly selected) */}
+              {hasCover && (
+                <div className="relative w-full h-28 rounded-[10px] overflow-hidden border border-white/[0.09] shrink-0 group">
+                  {coverUrl ? (
+                    <img
+                      src={resolveClientMediaUrl(coverUrl) || coverUrl}
+                      alt="Copertina progetto"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : coverGradient ? (
+                    <div className="w-full h-full" style={{ background: coverGradient }} />
+                  ) : null}
 
-            <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
+                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowCoverPicker(true)}
+                      className="h-7 px-2.5 rounded-[7px] bg-black/75 hover:bg-black/90 border border-white/15 text-zinc-100 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+                    >
+                      <ImageIcon className="w-3 h-3 text-zinc-300" />
+                      <span>{t.projectDetail.changeCover}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCoverUrl(null);
+                        setCoverGradient(null);
+                      }}
+                      aria-label={isIt ? "Rimuovi copertina" : "Remove cover"}
+                      className="h-7 w-7 rounded-[7px] bg-black/75 hover:bg-black/90 border border-white/15 text-zinc-300 hover:text-white inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              )}
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowCoverPicker(true);
-              }}
-              className="relative z-10 px-3 py-1 rounded-[8px] bg-black/60 hover:bg-black/80 backdrop-blur-md text-white text-[11px] font-medium flex items-center gap-1.5 border border-white/15 transition-all"
-            >
-              <ImageIcon className="w-3 h-3 text-primary" />
-              <span>{t.modals.changeCover}</span>
-            </button>
-          </div>
-
-          {/* Modal Body */}
-          <form onSubmit={handleCreate} className="flex-1 overflow-y-auto p-6 flex flex-col gap-5 text-xs">
-            {/* Project icon and name */}
-            <div className="flex items-start gap-4">
-              {/* Clickable Custom Superquadrato Badge */}
-              <div className="flex flex-col items-center gap-1 group">
-                <ProjectIconBadge
-                  icon={icon || (name ? name.charAt(0).toUpperCase() : "L")}
-                  iconBg={iconBg}
-                  iconColor={iconColor}
-                  name={name || "Project"}
-                  size="lg"
+              {/* Project Icon & Title Identity */}
+              <div className="flex items-start gap-3.5">
+                <button
+                  type="button"
                   onClick={() => setShowIconPicker(true)}
-                  className="cursor-pointer"
-                />
-                <span
-                  className="text-[10px] text-primary font-medium cursor-pointer"
-                  onClick={() => setShowIconPicker(true)}
+                  aria-label={t.modals.customizeIcon}
+                  title={t.modals.customizeIcon}
+                  className="shrink-0 rounded-[16px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35 transition-opacity hover:opacity-90 cursor-pointer"
                 >
-                  Icona ▾
+                  <ProjectIconBadge
+                    icon={effectiveIcon}
+                    iconBg={iconBg}
+                    iconColor={iconColor}
+                    name={name || "Project"}
+                    size="lg"
+                    className="hover:border-white/25"
+                  />
+                </button>
+
+                <div className="flex-1 min-w-0 flex flex-col gap-1.5 pt-0.5">
+                  <label htmlFor="new-project-name" className="sr-only">
+                    {t.modals.projectNamePlaceholder}
+                  </label>
+                  <input
+                    id="new-project-name"
+                    ref={nameInputRef}
+                    type="text"
+                    placeholder={t.modals.projectNamePlaceholder}
+                    value={name}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setName(nextVal);
+                      if (nameError && nextVal.trim()) setNameError(false);
+                      if (!icon || icon.length <= 1) {
+                        setIcon(nextVal.trim() ? nextVal.trim().charAt(0).toUpperCase() : "");
+                      }
+                    }}
+                    className="w-full bg-transparent text-[20px] sm:text-[22px] font-semibold text-white placeholder:text-zinc-500 focus:outline-none tracking-[-0.025em] leading-tight"
+                  />
+
+                  <label htmlFor="new-project-summary" className="sr-only">
+                    {t.modals.projectSummaryPlaceholder}
+                  </label>
+                  <input
+                    id="new-project-summary"
+                    type="text"
+                    placeholder={t.modals.projectSummaryPlaceholder}
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    className="w-full bg-transparent text-[13px] text-zinc-300 placeholder:text-zinc-500 focus:outline-none leading-snug"
+                  />
+
+                  {nameError && (
+                    <p role="alert" className="text-[11px] text-red-400 pt-0.5">
+                      {isIt ? "Inserisci il nome del progetto." : "Enter a project name."}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Properties Toolbar */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-4 border-t border-white/[0.07]">
+                <LinearSelect
+                  options={statusOptions}
+                  value={status}
+                  onChange={(val) => setStatus(val as ProjectStatus)}
+                  size="md"
+                  triggerClassName="w-auto px-2.5 gap-1.5"
+                />
+
+                <LinearSelect
+                  options={priorityOptions}
+                  value={priority}
+                  onChange={(val) => setPriority(val as Priority)}
+                  size="md"
+                  triggerClassName="w-auto px-2.5 gap-1.5"
+                />
+
+                <PortalDateButton
+                  value={targetDate}
+                  onChange={setTargetDate}
+                  placeholder={t.modals.targetDateLabel}
+                  lang={lang}
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setShowIconPicker(true)}
+                  aria-label={t.modals.customizeIcon}
+                  title={t.modals.customizeIcon}
+                  className="h-8 px-2.5 rounded-[8px] bg-[#18191d] hover:bg-[#202227] border border-white/10 hover:border-white/20 text-zinc-200 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 cursor-pointer"
+                >
+                  <Palette className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                  <span>{isIt ? "Icona" : "Icon"}</span>
+                </button>
+
+                {!hasCover && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCoverPicker(true)}
+                    aria-label={t.projectDetail.changeCover}
+                    title={t.projectDetail.changeCover}
+                    className="h-8 px-2.5 rounded-[8px] bg-[#18191d] hover:bg-[#202227] border border-white/10 hover:border-white/20 text-zinc-200 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 cursor-pointer"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                    <span>{isIt ? "Copertina" : "Cover"}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Description Field */}
+              <div>
+                <label htmlFor="new-project-description" className="sr-only">
+                  {t.modals.projectDescriptionPlaceholder}
+                </label>
+                <div className="rounded-[10px] bg-white/[0.025] border border-white/[0.08] focus-within:border-white/25 transition-colors duration-150">
+                  <textarea
+                    id="new-project-description"
+                    rows={4}
+                    placeholder={t.modals.projectDescriptionPlaceholder}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    className="w-full min-h-[112px] bg-transparent p-3.5 text-[13px] leading-relaxed text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Unified Monochrome Footer */}
+            <div className="px-5 py-3.5 border-t border-white/[0.07] bg-[#101013] flex items-center justify-between gap-3 shrink-0">
+              <div className="hidden sm:flex items-center gap-2 text-[11px] text-zinc-500 min-w-0">
+                <span className="truncate max-w-[200px]">{workspace.name || team.name}</span>
+                <span className="inline-flex items-center gap-1 text-zinc-500">
+                  <kbd className="kbd-shortcut">Ctrl</kbd>
+                  <kbd className="kbd-shortcut">↵</kbd>
                 </span>
               </div>
 
-              <div className="flex-1 flex flex-col gap-1.5">
-                <input
-                  type="text"
-                  placeholder={t.modals.projectNamePlaceholder}
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    if (!icon || icon.length <= 1) {
-                      setIcon(e.target.value.charAt(0).toUpperCase());
-                    }
-                  }}
-                  autoFocus
-                  className="w-full bg-transparent text-2xl font-bold text-white placeholder:text-zinc-500 focus:outline-none tracking-tight"
-                />
-                <input
-                  type="text"
-                  placeholder={t.modals.projectSummaryPlaceholder}
-                  value={summary}
-                  onChange={(e) => setSummary(e.target.value)}
-                  className="w-full bg-transparent text-sm text-zinc-400 placeholder:text-zinc-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Property pills row */}
-            <div className="flex flex-wrap items-center gap-2 py-1 text-zinc-400 border-y border-white/5">
-              {/* Status Dropdown */}
-              <div className="relative">
+              <div className="flex items-center justify-end gap-2 ml-auto">
                 <button
                   type="button"
-                  onClick={() => {
-                    setStatusMenuOpen(!statusMenuOpen);
-                    setPriorityMenuOpen(false);
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-zinc-900/80 hover:bg-zinc-800 text-white border border-white/5 transition-colors text-xs font-normal cursor-pointer"
+                  onClick={handleClose}
+                  className="h-9 px-3.5 squircle-control bg-transparent hover:bg-white/[0.06] text-zinc-400 hover:text-white text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 cursor-pointer"
                 >
-                  <StatusIcon status={status} />
-                  <span>{status}</span>
-                  <ChevronDown className="w-3 h-3 text-zinc-500 ml-0.5" />
+                  {t.common.cancel}
                 </button>
-
-                {statusMenuOpen && (
-                  <div className="absolute top-full left-0 mt-1 w-40 bg-zinc-950 border border-white/10 rounded-[14px] shadow-2xl py-1 z-30 flex flex-col">
-                    {statuses.map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => {
-                          setStatus(st);
-                          setStatusMenuOpen(false);
-                        }}
-                        className={cn(
-                          "flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-zinc-900 text-zinc-400 hover:text-white transition-colors cursor-pointer",
-                          status === st && "bg-zinc-900 text-white font-medium"
-                        )}
-                      >
-                        <StatusIcon status={st} />
-                        <span>{st}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Priority Dropdown */}
-              <div className="relative">
                 <button
-                  type="button"
-                  onClick={() => {
-                    setPriorityMenuOpen(!priorityMenuOpen);
-                    setStatusMenuOpen(false);
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-zinc-900/80 hover:bg-zinc-800 text-white border border-white/5 transition-colors text-xs font-normal cursor-pointer"
+                  type="submit"
+                  disabled={!name.trim()}
+                  className="h-9 px-4 squircle-control bg-white hover:bg-zinc-200 disabled:opacity-35 disabled:hover:bg-white disabled:cursor-not-allowed text-[#09090b] text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 cursor-pointer"
                 >
-                  <PriorityIcon priority={priority} />
-                  <span className="capitalize">{priority === "none" ? "No priority" : priority}</span>
-                  <ChevronDown className="w-3 h-3 text-zinc-500 ml-0.5" />
+                  {t.modals.createProjectSubmit}
                 </button>
-
-                {priorityMenuOpen && (
-                  <div className="absolute top-full left-0 mt-1 w-40 bg-zinc-950 border border-white/10 rounded-[14px] shadow-2xl py-1 z-30 flex flex-col">
-                    {priorities.map((pr) => (
-                      <button
-                        key={pr}
-                        type="button"
-                        onClick={() => {
-                          setPriority(pr);
-                          setPriorityMenuOpen(false);
-                        }}
-                        className={cn(
-                          "flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-zinc-900 text-zinc-400 hover:text-white transition-colors cursor-pointer",
-                          priority === pr && "bg-zinc-900 text-white font-medium"
-                        )}
-                      >
-                        <PriorityIcon priority={pr} />
-                        <span className="capitalize">{pr === "none" ? "No priority" : pr}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
-
-              {/* Target Date button */}
-              <button
-                type="button"
-                onClick={() => {
-                  const target = new Date();
-                  target.setDate(target.getDate() + 30);
-                  setTargetDate(target.toISOString().split("T")[0]);
-                }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-zinc-900/80 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-white/5 transition-colors text-xs cursor-pointer"
-              >
-                <Calendar className="w-3.5 h-3.5 text-primary" />
-                <span>{targetDate ? targetDate : t.modals.targetDateLabel}</span>
-              </button>
-
-              {/* Personalize Icon button */}
-              <button
-                type="button"
-                onClick={() => setShowIconPicker(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-zinc-900/80 hover:bg-zinc-800 text-primary border border-white/5 transition-colors text-xs cursor-pointer"
-              >
-                <Palette className="w-3.5 h-3.5" />
-                <span>{t.modals.customizeIcon}</span>
-              </button>
-
-              {/* Cover Image button */}
-              <button
-                type="button"
-                onClick={() => setShowCoverPicker(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-zinc-900/80 hover:bg-zinc-800 text-emerald-400 border border-white/5 transition-colors text-xs cursor-pointer"
-              >
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>{t.modals.changeCover}</span>
-              </button>
-            </div>
-
-            {/* Description text area */}
-            <div className="min-h-[120px]">
-              <textarea
-                placeholder={t.modals.projectDescriptionPlaceholder}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full h-28 bg-zinc-900/40 p-3.5 rounded-[12px] border border-white/5 text-white placeholder:text-zinc-500 resize-none focus:outline-none leading-relaxed text-xs font-normal"
-              />
             </div>
           </form>
-
-          {/* Modal Footer */}
-          <div className="h-14 px-6 border-t border-white/5 bg-zinc-900/80 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={handleClose}
-              className="px-4 py-2 rounded-[10px] bg-transparent hover:bg-zinc-800 text-zinc-400 hover:text-white text-xs font-medium transition-colors cursor-pointer"
-            >
-              {t.common.cancel}
-            </button>
-            <button
-              type="button"
-              onClick={handleCreate}
-              disabled={!name.trim()}
-              className="px-5 py-2 rounded-[10px] bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 text-xs font-semibold transition-all shadow-md cursor-pointer"
-            >
-              {t.modals.createProjectSubmit}
-            </button>
-          </div>
         </div>
       </div>
 
@@ -356,7 +668,7 @@ export const NewProjectModal: React.FC = () => {
         icon={icon}
         iconBg={iconBg}
         iconColor={iconColor}
-        projectName={name || "Nuovo Progetto"}
+        projectName={name || (isIt ? "Nuovo Progetto" : "New Project")}
         onSave={(customization) => {
           setIcon(customization.icon);
           setIconBg(customization.iconBg);

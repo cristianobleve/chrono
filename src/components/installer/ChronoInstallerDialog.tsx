@@ -69,7 +69,7 @@ export const ChronoInstallerDialog: React.FC<ChronoInstallerDialogProps> = ({
     setStep(3);
     setProgress(15);
 
-    let initMsg = "Scaricamento pacchetto Chrono v2.0.0...";
+    let initMsg = "Scaricamento pacchetto Chrono v2.1.0...";
     if (pkg === "win-portable") initMsg = "Preparazione eseguibile portatile Windows...";
     if (pkg === "mac-arm64") initMsg = "Scaricamento immagine disco Apple Silicon (.dmg)...";
     if (pkg === "mac-x64") initMsg = "Scaricamento immagine disco Intel Mac (.dmg)...";
@@ -113,16 +113,16 @@ export const ChronoInstallerDialog: React.FC<ChronoInstallerDialogProps> = ({
       const link = document.createElement("a");
       if (packageType === "win-setup") {
         link.href = "#";
-        link.setAttribute("download", "Chrono_2.0.0_x64-setup.exe");
+        link.setAttribute("download", "Chrono_2.1.0_x64-setup.exe");
       } else if (packageType === "win-portable") {
         link.href = "#";
         link.setAttribute("download", "chrono_desktop.exe");
       } else if (packageType === "mac-arm64") {
         link.href = "#";
-        link.setAttribute("download", "Chrono_2.0.0_aarch64.dmg");
+        link.setAttribute("download", "Chrono_2.1.0_aarch64.dmg");
       } else {
         link.href = "#";
-        link.setAttribute("download", "Chrono_2.0.0_x64.dmg");
+        link.setAttribute("download", "Chrono_2.1.0_x64.dmg");
       }
       link.click();
     }
@@ -143,7 +143,7 @@ export const ChronoInstallerDialog: React.FC<ChronoInstallerDialogProps> = ({
         <div className="flex items-center gap-2.5">
           <ChronoLogo size={16} glow={false} />
           <span className="text-xs font-semibold tracking-tight text-zinc-200">
-            Chrono Setup v2.0.0
+            Chrono Setup v2.1.0
           </span>
         </div>
 
@@ -423,7 +423,7 @@ export const ChronoInstallerDialog: React.FC<ChronoInstallerDialogProps> = ({
 
             <div className="flex flex-col gap-1">
               <h2 className="text-base font-bold text-white tracking-tight">
-                Chrono v2.0.0 è pronto
+                Chrono v2.1.0 è pronto
               </h2>
               <p className="text-xs text-zinc-400 max-w-xs">
                 {packageType === "win-setup"
@@ -441,7 +441,7 @@ export const ChronoInstallerDialog: React.FC<ChronoInstallerDialogProps> = ({
         <div className="flex items-center gap-2 text-zinc-500 text-[11px] max-w-md">
           <Info size={14} className="shrink-0 text-zinc-600" />
           <span className="truncate">
-            Chrono Desktop v2.0.0 è un software indipendente conforme allo standard aperto MCP.
+            Chrono Desktop v2.1.0 è un software indipendente conforme allo standard aperto MCP.
           </span>
         </div>
 

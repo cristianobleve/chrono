@@ -99,7 +99,7 @@ export function TermsContent() {
       <article className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-32 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
         <header className="lg:col-span-5 lg:sticky lg:top-28 lg:self-start flex flex-col gap-6">
           <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-[#71717a]">
-            <span>v2.0.0</span>
+            <span>v2.1.0</span>
             <span>{isIt ? "8 Dicembre 2026" : "December 8, 2026"}</span>
             <span>{isIt ? "Licenza MIT" : "MIT License"}</span>
           </div>

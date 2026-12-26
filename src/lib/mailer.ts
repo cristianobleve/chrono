@@ -81,10 +81,10 @@ function formatRole(role: string): string {
     case "admin":
       return "Admin";
     case "guest":
-      return "Guest";
+      return "Ospite";
     case "member":
     default:
-      return "Member";
+      return "Associato";
   }
 }
 
@@ -125,7 +125,7 @@ function getEmailAttachments(type: "invite" | "recovery" | "welcome"): SendMailO
     });
   }
 
-  // Type specific badge
+  // Type specific badge metadata asset if needed by legacy clients
   const badgeMap: Record<string, string> = {
     invite: "email-rocket.png",
     welcome: "email-sparkles.png",
@@ -147,34 +147,31 @@ function getEmailAttachments(type: "invite" | "recovery" | "welcome"): SendMailO
   return attachments;
 }
 
-function getBaseStyles(): string {
-  return `
-    @import url('https://fonts.cristianobleve.com/TestSöhne-Buch.otf');
-    @import url('https://fonts.cristianobleve.com/TestSöhne-Halbfett.otf');
-    @import url('https://fonts.cristianobleve.com/InterDisplay-Regular.woff2');
-    @import url('https://fonts.cristianobleve.com/InterDisplay-SemiBold.woff2');
+function getBaseStyles(isWebPreview = false): string {
+  const fontPrefix = isWebPreview ? "/fonts" : "https://chrono.cristianobleve.com/fonts";
 
+  return `
     @font-face {
       font-family: 'Söhne';
-      src: url('https://fonts.cristianobleve.com/TestSöhne-Buch.otf') format('opentype');
+      src: url('${fontPrefix}/TestS%C3%B6hne-Buch.otf') format('opentype');
       font-weight: 400;
       font-style: normal;
     }
     @font-face {
       font-family: 'Söhne';
-      src: url('https://fonts.cristianobleve.com/TestSöhne-Halbfett.otf') format('opentype');
+      src: url('${fontPrefix}/TestS%C3%B6hne-Halbfett.otf') format('opentype');
       font-weight: 600;
       font-style: normal;
     }
     @font-face {
       font-family: 'Inter Display';
-      src: url('https://fonts.cristianobleve.com/InterDisplay-Regular.woff2') format('woff2');
+      src: url('${fontPrefix}/InterDisplay-Regular.woff2') format('woff2');
       font-weight: 400;
       font-style: normal;
     }
     @font-face {
       font-family: 'Inter Display';
-      src: url('https://fonts.cristianobleve.com/InterDisplay-SemiBold.woff2') format('woff2');
+      src: url('${fontPrefix}/InterDisplay-SemiBold.woff2') format('woff2');
       font-weight: 600;
       font-style: normal;
     }
@@ -188,8 +185,8 @@ function getBaseStyles(): string {
       margin: 0;
       padding: 0;
       width: 100% !important;
-      background-color: #e5e5e9;
-      color: #202124;
+      background-color: #f4f4f5;
+      color: #18181b;
     }
     table {
       border-spacing: 0;
@@ -208,120 +205,148 @@ function getBaseStyles(): string {
     a {
       color: inherit;
     }
-    .mono {
-      font-family: 'Geist Mono', 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace !important;
-    }
 
     .email-wrapper {
       width: 100%;
-      background-color: #e5e5e9;
-      padding: 46px 20px;
+      background-color: #f4f4f5;
+      padding: 28px 16px;
     }
 
     .email-container {
       width: 100%;
-      max-width: 620px;
+      max-width: 600px;
       margin: 0 auto;
       background-color: #ffffff;
       border-radius: 10px;
       overflow: hidden;
-      border: 1px solid #dcdce2;
+      border: 1px solid #e4e4e7;
     }
 
     .content {
-      padding: 44px 36px 36px 36px;
+      padding: 36px 34px 30px 34px;
     }
 
     .brand {
-      text-align: center;
-      padding-bottom: 26px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid #f4f4f5;
+      margin-bottom: 26px;
     }
 
     .brand-logo {
-      width: 135px;
-      height: 23px;
-      margin: 0 auto;
+      width: 122px;
+      height: 21px;
       display: block;
     }
 
     .title {
       margin: 0;
       font-family: 'Söhne', 'Inter Display', sans-serif;
-      text-align: center;
-      font-size: 23px;
-      line-height: 30px;
+      text-align: left;
+      font-size: 22px;
+      line-height: 28px;
       font-weight: 700;
-      color: #111827;
-      letter-spacing: -0.02em;
+      color: #09090b;
+      letter-spacing: -0.025em;
     }
 
     .subtitle {
-      margin: 8px 0 0;
-      text-align: center;
-      font-size: 14px;
-      line-height: 22px;
-      color: #4b5563;
+      margin: 6px 0 0;
+      text-align: left;
+      font-size: 13px;
+      line-height: 20px;
+      color: #52525b;
     }
 
     .body-copy {
-      padding-top: 28px;
+      padding-top: 22px;
     }
 
     .body-copy p {
-      margin: 0 0 16px;
-      font-size: 15px;
-      line-height: 24px;
-      color: #303640;
+      margin: 0 0 14px;
+      font-size: 14px;
+      line-height: 22px;
+      color: #27272a;
+    }
+
+    .meta-card {
+      width: 100%;
+      background-color: #fafafa;
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
+      margin: 18px 0 24px;
+    }
+
+    .meta-row td {
+      padding: 10px 14px;
+      font-size: 13px;
+      line-height: 18px;
+      border-bottom: 1px solid #e4e4e7;
+    }
+
+    .meta-row-last td {
+      padding: 10px 14px;
+      font-size: 13px;
+      line-height: 18px;
+    }
+
+    .meta-label {
+      color: #71717a;
+      width: 42%;
+    }
+
+    .meta-value {
+      color: #09090b;
+      font-weight: 600;
+      text-align: right;
     }
 
     .verify-button-wrapper {
-      text-align: center;
-      padding: 8px 0 24px;
+      text-align: left;
+      padding: 0 0 22px;
     }
 
     .verify-button {
       display: inline-block;
-      background-color: #2563eb;
+      background-color: #09090b;
       color: #ffffff !important;
       text-decoration: none;
-      font-size: 14px;
-      line-height: 20px;
+      font-size: 13px;
+      line-height: 18px;
       font-weight: 600;
-      padding: 13px 32px;
-      border-radius: 7px;
+      padding: 12px 24px;
+      border-radius: 8px;
       letter-spacing: -0.01em;
     }
 
     .copy-link {
-      text-align: center;
-      padding: 0 20px 28px;
+      text-align: left;
+      padding: 0 0 24px;
     }
 
     .copy-link p {
       margin: 0 0 6px;
-      font-size: 13px;
-      line-height: 20px;
-      color: #4b5563;
+      font-size: 12px;
+      line-height: 18px;
+      color: #71717a;
     }
 
     .verification-url {
       font-size: 12px;
       line-height: 18px;
-      color: #2563eb;
+      color: #18181b;
       word-break: break-all;
     }
 
     .verification-url a {
-      color: #2563eb;
+      color: #18181b;
       text-decoration: underline;
     }
 
     .security-box {
-      background-color: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 6px;
-      padding: 16px 18px;
-      margin-top: 0;
+      background-color: #fafafa;
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
+      padding: 14px 16px;
     }
 
     .security-table {
@@ -329,49 +354,45 @@ function getBaseStyles(): string {
     }
 
     .security-icon {
-      width: 24px;
+      width: 20px;
       vertical-align: top;
       padding-right: 12px;
+      padding-top: 2px;
     }
 
     .security-title {
-      margin: 0 0 4px;
-      font-size: 13px;
-      line-height: 18px;
-      font-weight: 700;
-      color: #111827;
+      margin: 0 0 3px;
+      font-size: 12px;
+      line-height: 17px;
+      font-weight: 600;
+      color: #09090b;
     }
 
     .security-text {
       margin: 0;
       font-size: 12px;
       line-height: 18px;
-      color: #4b5563;
+      color: #52525b;
     }
 
     .divider {
       height: 1px;
-      background-color: #e5e7eb;
-      margin: 32px 0 26px;
+      background-color: #e4e4e7;
+      margin: 26px 0 22px;
     }
-
-    /* Google Docs sharing style footer */
 
     .gmail-section {
       width: 100%;
-      border-top: 0 solid #e5e7eb;
-      margin-top: 0;
-      padding-top: 0;
     }
 
     .gmail-left {
-      width: 78%;
+      width: 80%;
       vertical-align: top;
-      padding-right: 20px;
+      padding-right: 16px;
     }
 
     .gmail-right {
-      width: 22%;
+      width: 20%;
       vertical-align: middle;
       text-align: right;
     }
@@ -380,26 +401,26 @@ function getBaseStyles(): string {
       margin: 0;
       font-size: 11px;
       line-height: 17px;
-      color: #6b7280;
+      color: #71717a;
     }
 
     .chrono-footer-logo {
-      width: 48px;
-      height: 48px;
-      border-radius: 10px;
+      width: 40px;
+      height: 40px;
+      border-radius: 9px;
       margin-left: auto;
       display: inline-block;
     }
 
     @media only screen and (max-width: 600px) {
       .email-wrapper {
-        padding: 20px 10px !important;
+        padding: 16px 8px !important;
       }
       .content {
-        padding: 32px 20px 24px 20px !important;
+        padding: 26px 20px 22px 20px !important;
       }
       .title {
-        font-size: 21px !important;
+        font-size: 20px !important;
       }
       .gmail-left,
       .gmail-right {
@@ -408,7 +429,7 @@ function getBaseStyles(): string {
         padding: 0 !important;
       }
       .gmail-right {
-        padding-top: 18px !important;
+        padding-top: 14px !important;
         text-align: left !important;
       }
       .chrono-footer-logo {
@@ -418,25 +439,25 @@ function getBaseStyles(): string {
   `;
 }
 
-function renderGoogleDocsStyleFooter(userEmail: string, footerLogoSrc: string): string {
+function renderEmailFooter(userEmail: string, footerLogoSrc: string): string {
   const currentYear = new Date().getFullYear();
-  const emailEscaped = escapeHtml(userEmail || "your-email@example.com");
+  const emailEscaped = escapeHtml(userEmail || "utente@dominio.it");
 
   return `
     <table role="presentation" class="gmail-section" width="100%" cellpadding="0" cellspacing="0" border="0">
       <tr>
         <td class="gmail-left">
-          <p class="gmail-address" style="margin:0 0 8px;font-size:11px;line-height:17px;color:#6b7280;">
-            This email was sent to <span style="color:#111827;font-weight:500;">${emailEscaped}</span> because you have an account on Chrono.
-            If you didn't request this, you can safely ignore this email - no changes have been made to your account.
+          <p class="gmail-address" style="margin:0 0 8px;font-size:11px;line-height:17px;color:#71717a;">
+            Messaggio inviato a <span style="color:#09090b;font-weight:500;">${emailEscaped}</span> per il tuo account Chrono.
+            Se non hai richiesto questa operazione, puoi ignorare l'email senza alcuna modifica al profilo.
           </p>
-          <p class="gmail-address" style="margin:0 0 10px;font-size:11px;line-height:17px;color:#6b7280;">
-            &copy; ${currentYear} Chrono, part of <a href="https://cristianobleve.com" target="_blank" style="color:#4b5563;text-decoration:none;font-weight:500;">cristianobleve.com</a>. All rights reserved.
+          <p class="gmail-address" style="margin:0 0 10px;font-size:11px;line-height:17px;color:#71717a;">
+            &copy; ${currentYear} Chrono, <a href="https://cristianobleve.com" target="_blank" style="color:#52525b;text-decoration:none;font-weight:500;">cristianobleve.com</a>
           </p>
           <p style="margin:0;font-size:11px;line-height:17px;">
-            <a href="https://chrono.cristianobleve.com/resources" target="_blank" style="color:#2563eb;text-decoration:underline;margin-right:12px;">Help Center</a>
-            <a href="https://chrono.cristianobleve.com/security" target="_blank" style="color:#2563eb;text-decoration:underline;margin-right:12px;">Privacy Policy</a>
-            <a href="https://chrono.cristianobleve.com/settings/preferences" target="_blank" style="color:#2563eb;text-decoration:underline;">Notification Preferences</a>
+            <a href="https://chrono.cristianobleve.com/resources" target="_blank" style="color:#18181b;text-decoration:underline;margin-right:12px;">Centro assistenza</a>
+            <a href="https://chrono.cristianobleve.com/privacy" target="_blank" style="color:#18181b;text-decoration:underline;margin-right:12px;">Privacy</a>
+            <a href="https://chrono.cristianobleve.com/settings/preferences" target="_blank" style="color:#18181b;text-decoration:underline;">Preferenze notifiche</a>
           </p>
         </td>
         <td class="gmail-right">
@@ -444,9 +465,9 @@ function renderGoogleDocsStyleFooter(userEmail: string, footerLogoSrc: string): 
             src="${escapeHtml(footerLogoSrc)}"
             alt="Chrono"
             class="chrono-footer-logo"
-            width="48"
-            height="48"
-            style="width:48px;height:48px;border-radius:10px;display:inline-block;"
+            width="40"
+            height="40"
+            style="width:40px;height:40px;border-radius:9px;display:inline-block;"
           />
         </td>
       </tr>
@@ -467,188 +488,117 @@ export function renderWorkspaceInviteEmailHtml(
   const roleLabel = formatRole(params.role);
   const inviteUrl = params.inviteUrl;
 
-  const subject = `You're invited to ${params.workspaceName} - as ${roleLabel}`;
-  const preheader = `${params.inviterName} wants you on the team.`;
+  const subject = `Invito a ${params.workspaceName} su Chrono (${roleLabel})`;
+  const preheader = `${params.inviterName} ti ha invitato nel workspace ${params.workspaceName}.`;
 
   const logoSrc = options?.logoUrl || (options?.isWebPreview ? "/chrono-logo-black.png" : "cid:chrono-logo");
   const footerLogoSrc = options?.footerLogoUrl || (options?.isWebPreview ? "/email-footer-logo.png" : "cid:chrono-footer-logo");
   const shieldIconSrc = options?.shieldIconUrl || (options?.isWebPreview ? "/email-shield.png" : "cid:email-shield");
-  const badgeIconSrc = options?.badgeIconUrl || (options?.isWebPreview ? "/email-rocket.png" : "cid:email-badge");
   const currentYear = new Date().getFullYear();
 
   const text = [
-    `Join ${params.workspaceName}`,
+    `Partecipa a ${params.workspaceName}`,
     ``,
-    `${params.inviterName} invited you to join and collaborate in the ${params.workspaceName} workspace as ${roleLabel} - full visibility into projects, issues, and the roadmap.`,
+    `Ciao,`,
+    `${params.inviterName} ti ha invitato a collaborare nel workspace ${params.workspaceName} con ruolo ${roleLabel}. Avrai accesso a progetti, issue e roadmap.`,
     ``,
     `Workspace: ${params.workspaceName}`,
-    `Assigned role: ${roleLabel}`,
-    `Expires in: 7 days`,
+    `Ruolo assegnato: ${roleLabel}`,
+    `Scadenza: 7 giorni`,
     ``,
-    `Accept invitation:`,
+    `Accetta invito:`,
     inviteUrl,
     ``,
-    `This invitation link is intended for ${params.to} and will expire in 7 days. For your security, please do not share this email with anyone.`,
+    `Questo link è destinato a ${params.to} e scade tra 7 giorni. Non condividere questo messaggio.`,
     ``,
-    `This email was sent to ${params.to} because you have an account on Chrono.`,
-    `If you didn't request this, you can safely ignore this email - no changes have been made to your account.`,
-    ``,
-    `© ${currentYear} Chrono, part of cristianobleve.com. All rights reserved.`,
+    `© ${currentYear} Chrono, cristianobleve.com.`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="it">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <title>${escapeHtml(subject)}</title>
-  <!--[if mso]>
-  <noscript>
-    <xml>
-      <o:OfficeDocumentSettings>
-        <o:PixelsPerInch>96</o:PixelsPerInch>
-      </o:OfficeDocumentSettings>
-    </xml>
-  </noscript>
-  <![endif]-->
   <style>
-    ${getBaseStyles()}
+    ${getBaseStyles(Boolean(options?.isWebPreview))}
   </style>
 </head>
 <body>
-  <div style="display:none;font-size:1px;color:#e5e5e9;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">
+  <div style="display:none;font-size:1px;color:#f4f4f5;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">
     ${escapeHtml(preheader)}
   </div>
 
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
     <tr>
       <td class="email-wrapper">
-
-        <table
-          role="presentation"
-          class="email-container"
-          width="100%"
-          cellpadding="0"
-          cellspacing="0"
-          border="0"
-          align="center"
-        >
-          <!-- CONTENT -->
+        <table role="presentation" class="email-container" width="100%" cellpadding="0" cellspacing="0" border="0" align="center">
           <tr>
             <td class="content">
-
-              <!-- BRAND LOGO -->
               <div class="brand">
-                <img
-                  src="${escapeHtml(logoSrc)}"
-                  alt="Chrono"
-                  class="brand-logo"
-                  width="135"
-                  height="23"
-                >
+                <img src="${escapeHtml(logoSrc)}" alt="Chrono" class="brand-logo" width="122" height="21">
               </div>
 
-              <!-- FESTIVE BADGE -->
-              <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:0 auto 16px auto;">
-                <tr>
-                  <td style="background-color:#eff6ff;border:1px solid #dbeafe;border-radius:100px;padding:4px 14px 4px 10px;">
-                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-                      <tr>
-                        <td style="vertical-align:middle;padding-right:6px;line-height:0;">
-                          <img src="${escapeHtml(badgeIconSrc)}" alt="" width="16" height="16" style="display:block;border:0;" />
-                        </td>
-                        <td style="vertical-align:middle;font-size:12px;font-weight:600;color:#2563eb;letter-spacing:0.01em;">
-                          Hooray! You're invited
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
+              <h1 class="title">Partecipa a ${workspaceName}</h1>
+              <p class="subtitle">Invito al workspace condiviso</p>
+
+              <div class="body-copy">
+                <p>Ciao,</p>
+                <p>
+                  ${inviterName} ti ha invitato a collaborare nel workspace ${workspaceName} come <strong style="color:#09090b;">${roleLabel}</strong>, con visibilità su progetti, issue e roadmap.
+                </p>
+              </div>
+
+              <table role="presentation" class="meta-card" cellpadding="0" cellspacing="0" border="0">
+                <tr class="meta-row">
+                  <td class="meta-label">Workspace</td>
+                  <td class="meta-value">${workspaceName}</td>
+                </tr>
+                <tr class="meta-row">
+                  <td class="meta-label">Ruolo assegnato</td>
+                  <td class="meta-value">${roleLabel}</td>
+                </tr>
+                <tr class="meta-row-last">
+                  <td class="meta-label">Validità invito</td>
+                  <td class="meta-value">7 giorni</td>
                 </tr>
               </table>
 
-              <!-- TITLE & SUBTITLE -->
-              <h1 class="title">
-                Join ${workspaceName}
-              </h1>
-
-              <p class="subtitle">
-                Workspace invitation
-              </p>
-
-              <!-- BODY COPY -->
-              <div class="body-copy">
-                <p>
-                  Hello,
-                </p>
-
-                <p>
-                  ${inviterName} invited you to join and collaborate in the ${workspaceName} workspace as <strong style="color:#111827;">${roleLabel}</strong> - full visibility into projects, issues, and the roadmap.
-                </p>
-
-                <p style="margin:0 0 24px;font-size:14px;line-height:22px;color:#4b5563;">
-                  <span style="color:#6b7280;">Workspace:</span> <strong style="color:#111827;">${workspaceName}</strong><br>
-                  <span style="color:#6b7280;">Assigned role:</span> <strong style="color:#111827;">${roleLabel}</strong><br>
-                  <span style="color:#6b7280;">Expires in:</span> <span style="color:#111827;">7 days</span>
-                </p>
-              </div>
-
-              <!-- BUTTON -->
               <div class="verify-button-wrapper">
-                <a
-                  href="${escapeHtml(inviteUrl)}"
-                  target="_blank"
-                  class="verify-button"
-                >
-                  Accept invitation
+                <a href="${escapeHtml(inviteUrl)}" target="_blank" class="verify-button">
+                  Accetta invito
                 </a>
               </div>
 
-              <!-- COPY LINK -->
               <div class="copy-link">
-                <p>
-                  Or copy and paste this link into your browser:
-                </p>
+                <p>Oppure copia questo collegamento nel browser:</p>
                 <div class="verification-url">
                   <a href="${escapeHtml(inviteUrl)}" target="_blank">${escapeHtml(inviteUrl)}</a>
                 </div>
               </div>
 
-              <!-- SECURITY BOX -->
               <div class="security-box">
-                <table
-                  role="presentation"
-                  class="security-table"
-                  cellpadding="0"
-                  cellspacing="0"
-                  border="0"
-                >
+                <table role="presentation" class="security-table" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td class="security-icon">
-                      <img src="${escapeHtml(shieldIconSrc)}" alt="Security" width="20" height="20" style="display:block;border:0;" />
+                      <img src="${escapeHtml(shieldIconSrc)}" alt="Sicurezza" width="18" height="18" style="display:block;border:0;" />
                     </td>
                     <td>
-                      <p class="security-title">
-                        Security Notice
-                      </p>
+                      <p class="security-title">Avviso di sicurezza</p>
                       <p class="security-text">
-                        This invitation link is intended for ${escapeHtml(params.to)} and will expire in 7 days. For your security, please do not share this email with anyone.
+                        Questo link è riservato a ${escapeHtml(params.to)} e scade tra 7 giorni. Non inoltrare questa email ad altre persone.
                       </p>
                     </td>
                   </tr>
                 </table>
               </div>
 
-              <!-- DIVIDER -->
               <div class="divider"></div>
-
-              <!-- FOOTER (GOOGLE DOCS SHARING STYLE) -->
-              ${renderGoogleDocsStyleFooter(params.to, footerLogoSrc)}
-
+              ${renderEmailFooter(params.to, footerLogoSrc)}
             </td>
           </tr>
         </table>
-
       </td>
     </tr>
   </table>
@@ -667,186 +617,112 @@ export function renderPasswordRecoveryEmailHtml(
   html: string;
 } {
   const resetUrl = params.resetUrl;
-  const subject = "Reset your Chrono password";
-  const preheader = "This link expires in 24 hours.";
+  const subject = "Reimposta la password di Chrono";
+  const preheader = "Il collegamento per impostare una nuova password scade tra 24 ore.";
 
   const logoSrc = options?.logoUrl || (options?.isWebPreview ? "/chrono-logo-black.png" : "cid:chrono-logo");
   const footerLogoSrc = options?.footerLogoUrl || (options?.isWebPreview ? "/email-footer-logo.png" : "cid:chrono-footer-logo");
   const shieldIconSrc = options?.shieldIconUrl || (options?.isWebPreview ? "/email-shield.png" : "cid:email-shield");
-  const badgeIconSrc = options?.badgeIconUrl || (options?.isWebPreview ? "/email-key.png" : "cid:email-badge");
   const currentYear = new Date().getFullYear();
 
   const text = [
-    `Let's get you back in`,
+    `Reimposta la password`,
     ``,
-    `We received a request to reset the password for your Chrono account. Click the button below to choose a new one and return to your workspace.`,
+    `Ciao,`,
+    `Abbiamo ricevuto una richiesta per reimpostare la password del tuo account Chrono. Apri il collegamento qui sotto per sceglierne una nuova.`,
     ``,
-    `Request: Password reset`,
-    `Valid for: 24 hours`,
+    `Operazione: Recupero password`,
+    `Validità: 24 ore`,
     ``,
-    `Reset password:`,
+    `Imposta nuova password:`,
     resetUrl,
     ``,
-    `This verification link will expire in 24 hours. For your security, please do not share this email with anyone.`,
+    `Il collegamento scade tra 24 ore. Se non hai richiesto il recupero, puoi ignorare questa email senza alcuna modifica al tuo account.`,
     ``,
-    `This email was sent to ${params.to} because you have an account on Chrono.`,
-    `If you didn't request this, you can safely ignore this email - no changes have been made to your account.`,
-    ``,
-    `© ${currentYear} Chrono, part of cristianobleve.com. All rights reserved.`,
+    `© ${currentYear} Chrono, cristianobleve.com.`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="it">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <title>${escapeHtml(subject)}</title>
-  <!--[if mso]>
-  <noscript>
-    <xml>
-      <o:OfficeDocumentSettings>
-        <o:PixelsPerInch>96</o:PixelsPerInch>
-      </o:OfficeDocumentSettings>
-    </xml>
-  </noscript>
-  <![endif]-->
   <style>
-    ${getBaseStyles()}
+    ${getBaseStyles(Boolean(options?.isWebPreview))}
   </style>
 </head>
 <body>
-  <div style="display:none;font-size:1px;color:#e5e5e9;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">
+  <div style="display:none;font-size:1px;color:#f4f4f5;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">
     ${escapeHtml(preheader)}
   </div>
 
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
     <tr>
       <td class="email-wrapper">
-
-        <table
-          role="presentation"
-          class="email-container"
-          width="100%"
-          cellpadding="0"
-          cellspacing="0"
-          border="0"
-          align="center"
-        >
-          <!-- CONTENT -->
+        <table role="presentation" class="email-container" width="100%" cellpadding="0" cellspacing="0" border="0" align="center">
           <tr>
             <td class="content">
-
-              <!-- BRAND LOGO -->
               <div class="brand">
-                <img
-                  src="${escapeHtml(logoSrc)}"
-                  alt="Chrono"
-                  class="brand-logo"
-                  width="135"
-                  height="23"
-                >
+                <img src="${escapeHtml(logoSrc)}" alt="Chrono" class="brand-logo" width="122" height="21">
               </div>
 
-              <!-- SECURITY BADGE -->
-              <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:0 auto 16px auto;">
-                <tr>
-                  <td style="background-color:#eff6ff;border:1px solid #dbeafe;border-radius:100px;padding:4px 14px 4px 10px;">
-                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-                      <tr>
-                        <td style="vertical-align:middle;padding-right:6px;line-height:0;">
-                          <img src="${escapeHtml(badgeIconSrc)}" alt="" width="16" height="16" style="display:block;border:0;" />
-                        </td>
-                        <td style="vertical-align:middle;font-size:12px;font-weight:600;color:#2563eb;letter-spacing:0.01em;">
-                          Security Verification
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
+              <h1 class="title">Reimposta la tua password</h1>
+              <p class="subtitle">Richiesta di verifica accesso</p>
+
+              <div class="body-copy">
+                <p>Ciao,</p>
+                <p>
+                  Abbiamo ricevuto una richiesta di reimpostazione della password per il tuo account Chrono. Usa il pulsante qui sotto per impostare una nuova chiave di accesso.
+                </p>
+              </div>
+
+              <table role="presentation" class="meta-card" cellpadding="0" cellspacing="0" border="0">
+                <tr class="meta-row">
+                  <td class="meta-label">Operazione</td>
+                  <td class="meta-value">Recupero password</td>
+                </tr>
+                <tr class="meta-row-last">
+                  <td class="meta-label">Scadenza link</td>
+                  <td class="meta-value">24 ore</td>
                 </tr>
               </table>
 
-              <!-- TITLE & SUBTITLE -->
-              <h1 class="title">
-                Let's get you back in
-              </h1>
-
-              <p class="subtitle">
-                Password reset request
-              </p>
-
-              <!-- BODY COPY -->
-              <div class="body-copy">
-                <p>
-                  Hello,
-                </p>
-
-                <p>
-                  We received a request to reset the password for your Chrono account. Click the button below to choose a new one and return to your workspace.
-                </p>
-
-                <p style="margin:0 0 24px;font-size:14px;line-height:22px;color:#4b5563;">
-                  <span style="color:#6b7280;">Request:</span> <strong style="color:#111827;">Password reset</strong><br>
-                  <span style="color:#6b7280;">Valid for:</span> <span style="color:#111827;">24 hours</span>
-                </p>
-              </div>
-
-              <!-- BUTTON -->
               <div class="verify-button-wrapper">
-                <a
-                  href="${escapeHtml(resetUrl)}"
-                  target="_blank"
-                  class="verify-button"
-                >
-                  Reset password
+                <a href="${escapeHtml(resetUrl)}" target="_blank" class="verify-button">
+                  Imposta nuova password
                 </a>
               </div>
 
-              <!-- COPY LINK -->
               <div class="copy-link">
-                <p>
-                  Or copy and paste this link into your browser:
-                </p>
+                <p>Oppure copia questo collegamento nel browser:</p>
                 <div class="verification-url">
                   <a href="${escapeHtml(resetUrl)}" target="_blank">${escapeHtml(resetUrl)}</a>
                 </div>
               </div>
 
-              <!-- SECURITY BOX -->
               <div class="security-box">
-                <table
-                  role="presentation"
-                  class="security-table"
-                  cellpadding="0"
-                  cellspacing="0"
-                  border="0"
-                >
+                <table role="presentation" class="security-table" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td class="security-icon">
-                      <img src="${escapeHtml(shieldIconSrc)}" alt="Security" width="20" height="20" style="display:block;border:0;" />
+                      <img src="${escapeHtml(shieldIconSrc)}" alt="Sicurezza" width="18" height="18" style="display:block;border:0;" />
                     </td>
                     <td>
-                      <p class="security-title">
-                        Security Notice
-                      </p>
+                      <p class="security-title">Avviso di sicurezza</p>
                       <p class="security-text">
-                        This verification link will expire in 24 hours. For your security, please do not share this email with anyone.
+                        Il link di recupero scade tra 24 ore. Non inoltrare questa email ad altre persone.
                       </p>
                     </td>
                   </tr>
                 </table>
               </div>
 
-              <!-- DIVIDER -->
               <div class="divider"></div>
-
-              <!-- FOOTER (GOOGLE DOCS SHARING STYLE) -->
-              ${renderGoogleDocsStyleFooter(params.to, footerLogoSrc)}
-
+              ${renderEmailFooter(params.to, footerLogoSrc)}
             </td>
           </tr>
         </table>
-
       </td>
     </tr>
   </table>
@@ -864,188 +740,112 @@ export function renderWelcomeEmailHtml(
   text: string;
   html: string;
 } {
-  const name = params.name ? escapeHtml(params.name) : "there";
+  const displayName = params.name ? escapeHtml(params.name) : "";
   const siteUrl = params.siteUrl || "https://chrono.cristianobleve.com";
-  const subject = `Welcome aboard, ${params.name || "there"}`;
-  const preheader = "Your workspace is live and ready to go.";
+  const subject = params.name ? `Account Chrono attivo (${params.name})` : "Account Chrono attivo";
+  const preheader = "Il tuo workspace Chrono è pronto.";
 
   const logoSrc = options?.logoUrl || (options?.isWebPreview ? "/chrono-logo-black.png" : "cid:chrono-logo");
   const footerLogoSrc = options?.footerLogoUrl || (options?.isWebPreview ? "/email-footer-logo.png" : "cid:chrono-footer-logo");
   const shieldIconSrc = options?.shieldIconUrl || (options?.isWebPreview ? "/email-shield.png" : "cid:email-shield");
-  const badgeIconSrc = options?.badgeIconUrl || (options?.isWebPreview ? "/email-sparkles.png" : "cid:email-badge");
   const currentYear = new Date().getFullYear();
 
   const text = [
-    `Ready to ship with direction`,
+    `Workspace Chrono attivo`,
     ``,
-    `Hi ${params.name || "there"}, your Chrono account is all set. You now have a unified system to manage projects, resolve issues, and coordinate your roadmap.`,
+    displayName ? `Ciao ${params.name},` : `Ciao,`,
+    `Il tuo account Chrono è configurato. Puoi ora organizzare progetti, gestire issue e seguire la timeline del team.`,
     ``,
-    `Status: Active`,
-    `Capabilities: Projects, Issues, Timeline & AI Agent`,
+    `Stato account: Attivo`,
+    `Moduli: Progetti, Issue, Timeline, Agent`,
     ``,
-    `Launch Chrono Workspace:`,
+    `Apri Chrono:`,
     siteUrl,
     ``,
-    `Your account is protected by standard authentication protocols. If you did not create this account, please contact our support team immediately.`,
-    ``,
-    `This email was sent to ${params.to} because you have an account on Chrono.`,
-    `If you didn't request this, you can safely ignore this email - no changes have been made to your account.`,
-    ``,
-    `© ${currentYear} Chrono, part of cristianobleve.com. All rights reserved.`,
+    `© ${currentYear} Chrono, cristianobleve.com.`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="it">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <title>${escapeHtml(subject)}</title>
-  <!--[if mso]>
-  <noscript>
-    <xml>
-      <o:OfficeDocumentSettings>
-        <o:PixelsPerInch>96</o:PixelsPerInch>
-      </o:OfficeDocumentSettings>
-    </xml>
-  </noscript>
-  <![endif]-->
   <style>
-    ${getBaseStyles()}
+    ${getBaseStyles(Boolean(options?.isWebPreview))}
   </style>
 </head>
 <body>
-  <div style="display:none;font-size:1px;color:#e5e5e9;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">
+  <div style="display:none;font-size:1px;color:#f4f4f5;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">
     ${escapeHtml(preheader)}
   </div>
 
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
     <tr>
       <td class="email-wrapper">
-
-        <table
-          role="presentation"
-          class="email-container"
-          width="100%"
-          cellpadding="0"
-          cellspacing="0"
-          border="0"
-          align="center"
-        >
-          <!-- CONTENT -->
+        <table role="presentation" class="email-container" width="100%" cellpadding="0" cellspacing="0" border="0" align="center">
           <tr>
             <td class="content">
-
-              <!-- BRAND LOGO -->
               <div class="brand">
-                <img
-                  src="${escapeHtml(logoSrc)}"
-                  alt="Chrono"
-                  class="brand-logo"
-                  width="135"
-                  height="23"
-                >
+                <img src="${escapeHtml(logoSrc)}" alt="Chrono" class="brand-logo" width="122" height="21">
               </div>
 
-              <!-- FESTIVE BADGE -->
-              <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:0 auto 16px auto;">
-                <tr>
-                  <td style="background-color:#eff6ff;border:1px solid #dbeafe;border-radius:100px;padding:4px 14px 4px 10px;">
-                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-                      <tr>
-                        <td style="vertical-align:middle;padding-right:6px;line-height:0;">
-                          <img src="${escapeHtml(badgeIconSrc)}" alt="" width="16" height="16" style="display:block;border:0;" />
-                        </td>
-                        <td style="vertical-align:middle;font-size:12px;font-weight:600;color:#2563eb;letter-spacing:0.01em;">
-                          Hooray! You're in
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
+              <h1 class="title">Workspace configurato</h1>
+              <p class="subtitle">Accesso attivo al sistema Chrono</p>
+
+              <div class="body-copy">
+                <p>${displayName ? `Ciao ${displayName},` : "Ciao,"}</p>
+                <p>
+                  Il tuo account Chrono è attivo. Da subito puoi creare progetti, assegnare issue e monitorare le milestone del workspace.
+                </p>
+              </div>
+
+              <table role="presentation" class="meta-card" cellpadding="0" cellspacing="0" border="0">
+                <tr class="meta-row">
+                  <td class="meta-label">Stato account</td>
+                  <td class="meta-value">Attivo</td>
+                </tr>
+                <tr class="meta-row-last">
+                  <td class="meta-label">Moduli inclusi</td>
+                  <td class="meta-value">Progetti, Issue, Timeline, Agent</td>
                 </tr>
               </table>
 
-              <!-- TITLE & SUBTITLE -->
-              <h1 class="title">
-                Ready to ship with direction
-              </h1>
-
-              <p class="subtitle">
-                Welcome to Chrono
-              </p>
-
-              <!-- BODY COPY -->
-              <div class="body-copy">
-                <p>
-                  Hi ${name},
-                </p>
-
-                <p>
-                  Your Chrono account is all set. You now have a unified system to manage projects, resolve issues, and coordinate your roadmap.
-                </p>
-
-                <p style="margin:0 0 24px;font-size:14px;line-height:22px;color:#4b5563;">
-                  <span style="color:#6b7280;">Status:</span> <strong style="color:#111827;">Active</strong><br>
-                  <span style="color:#6b7280;">Capabilities:</span> <strong style="color:#111827;">Projects, Issues, Timeline &amp; AI Agent</strong>
-                </p>
-              </div>
-
-              <!-- BUTTON -->
               <div class="verify-button-wrapper">
-                <a
-                  href="${escapeHtml(siteUrl)}"
-                  target="_blank"
-                  class="verify-button"
-                >
-                  Launch Chrono Workspace
+                <a href="${escapeHtml(siteUrl)}" target="_blank" class="verify-button">
+                  Apri Chrono
                 </a>
               </div>
 
-              <!-- COPY LINK -->
               <div class="copy-link">
-                <p>
-                  Or copy and paste this link into your browser:
-                </p>
+                <p>Oppure apri questo collegamento nel browser:</p>
                 <div class="verification-url">
                   <a href="${escapeHtml(siteUrl)}" target="_blank">${escapeHtml(siteUrl)}</a>
                 </div>
               </div>
 
-              <!-- SECURITY BOX -->
               <div class="security-box">
-                <table
-                  role="presentation"
-                  class="security-table"
-                  cellpadding="0"
-                  cellspacing="0"
-                  border="0"
-                >
+                <table role="presentation" class="security-table" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td class="security-icon">
-                      <img src="${escapeHtml(shieldIconSrc)}" alt="Security" width="20" height="20" style="display:block;border:0;" />
+                      <img src="${escapeHtml(shieldIconSrc)}" alt="Sicurezza" width="18" height="18" style="display:block;border:0;" />
                     </td>
                     <td>
-                      <p class="security-title">
-                        Security Notice
-                      </p>
+                      <p class="security-title">Avviso di sicurezza</p>
                       <p class="security-text">
-                        Your account is protected by standard authentication protocols. If you did not create this account, please contact our support team immediately.
+                        Il tuo profilo utilizza autenticazione protetta. Se non riconosci questa registrazione, contatta il supporto.
                       </p>
                     </td>
                   </tr>
                 </table>
               </div>
 
-              <!-- DIVIDER -->
               <div class="divider"></div>
-
-              <!-- FOOTER (GOOGLE DOCS SHARING STYLE) -->
-              ${renderGoogleDocsStyleFooter(params.to, footerLogoSrc)}
-
+              ${renderEmailFooter(params.to, footerLogoSrc)}
             </td>
           </tr>
         </table>
-
       </td>
     </tr>
   </table>

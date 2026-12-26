@@ -36,6 +36,7 @@ export default function TrashPage() {
   const [activeCategory, setActiveCategory] = useState<TrashCategory | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [confirmEmpty, setConfirmEmpty] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Filter trash for current workspace
   const workspaceTrash = useMemo(() => {
@@ -313,23 +314,48 @@ export default function TrashPage() {
 
                 {/* Actions */}
                 <div className="flex items-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/5">
-                  <button
-                    type="button"
-                    onClick={() => restoreFromTrash(item.id)}
-                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>{t.trash.restore}</span>
-                  </button>
+                  {confirmDeleteId === item.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          permanentDeleteFromTrash(item.id);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-medium transition-colors cursor-pointer"
+                      >
+                        {t.common.confirm}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-300 text-xs transition-colors cursor-pointer"
+                      >
+                        {t.common.cancel}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => restoreFromTrash(item.id)}
+                        className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{t.trash.restore}</span>
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => permanentDeleteFromTrash(item.id)}
-                    className="p-1.5 rounded-lg bg-zinc-950 hover:bg-red-950/40 hover:border-red-800/60 border border-white/10 text-zinc-500 hover:text-red-400 transition-colors cursor-pointer"
-                    title={t.trash.deletePermanently}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(item.id)}
+                        className="p-1.5 rounded-lg bg-zinc-950 hover:bg-red-950/40 hover:border-red-800/60 border border-white/10 text-zinc-500 hover:text-red-400 transition-colors cursor-pointer"
+                        title={t.trash.deletePermanently}
+                        aria-label={t.trash.deletePermanently}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </SpotlightCard>
             ))

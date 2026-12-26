@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { ProjectIconBadge } from "@/components/ui/ProjectIconBadge";
 import {
   CURATED_REICONS,
@@ -18,6 +18,8 @@ import {
   Bolt,
 } from "reicon-react";
 import { cn } from "@/lib/utils";
+import { hasRemoteApiBackend } from "@/lib/cloudConfig";
+import { uploadMediaFile } from "@/lib/storage";
 
 export interface ColorPreset {
   id: string;
@@ -27,14 +29,14 @@ export interface ColorPreset {
 }
 
 export const COLOR_PRESETS: ColorPreset[] = [
-  { id: "crimson", name: "Crimson Red", bg: "#2a0808", color: "#e53e3e" },
+  { id: "mono-dark", name: "Obsidian Mono", bg: "#18181b", color: "#f4f4f5" },
   { id: "white", name: "High Contrast", bg: "#ffffff", color: "#000000" },
+  { id: "slate", name: "Obsidian Slate", bg: "#15171d", color: "#ffffff" },
+  { id: "crimson", name: "Crimson Red", bg: "#2a0808", color: "#e53e3e" },
   { id: "violet", name: "Cyber Violet", bg: "#1e0b2b", color: "#c084fc" },
   { id: "emerald", name: "Emerald Mint", bg: "#062316", color: "#34d399" },
   { id: "cyan", name: "Electric Cyan", bg: "#061e26", color: "#38bdf8" },
   { id: "amber", name: "Solar Amber", bg: "#2b1c06", color: "#fbbf24" },
-  { id: "indigo", name: "Royal Indigo", bg: "#0d102e", color: "#818cf8" },
-  { id: "slate", name: "Obsidian Slate", bg: "#15171d", color: "#ffffff" },
 ];
 
 export const CURATED_REICON_ICONS = CURATED_REICONS.map((i) => ({
@@ -63,8 +65,8 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
   projectName,
   onSave,
 }) => {
-  const [selectedBg, setSelectedBg] = useState(iconBg || "#2a0808");
-  const [selectedColor, setSelectedColor] = useState(iconColor || "#e53e3e");
+  const [selectedBg, setSelectedBg] = useState(iconBg || "#18181b");
+  const [selectedColor, setSelectedColor] = useState(iconColor || "#f4f4f5");
   const [currentSelectedIcon, setCurrentSelectedIcon] = useState(
     icon && !icon.startsWith("http") && !icon.startsWith("/") && !icon.startsWith("data:")
       ? icon
@@ -78,6 +80,33 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
   const [mode, setMode] = useState<"reicon" | "presets" | "image">("reicon");
   const [selectedCategory, setSelectedCategory] = useState<IconCategory>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedBg(iconBg || "#18181b");
+    setSelectedColor(iconColor || "#f4f4f5");
+    if (icon && (icon.startsWith("http") || icon.startsWith("/") || icon.startsWith("data:"))) {
+      setImageUrl(icon);
+    } else {
+      setImageUrl("");
+      setCurrentSelectedIcon(icon || "database");
+    }
+  }, [isOpen, icon, iconBg, iconColor]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handleEsc, true);
+    return () => document.removeEventListener("keydown", handleEsc, true);
+  }, [isOpen, onClose]);
 
   const filteredIcons = useMemo(() => {
     return searchReicons(searchQuery, selectedCategory);
@@ -95,9 +124,24 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
     setImageUrl("");
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (hasRemoteApiBackend()) {
+      setIsUploading(true);
+      try {
+        const uploaded = await uploadMediaFile(file, { kind: "icon" });
+        setImageUrl(uploaded.url);
+        setMode("image");
+        return;
+      } catch {
+        // Fallback to local reader if cloud upload is unavailable
+      } finally {
+        setIsUploading(false);
+      }
+    }
+
     const reader = new FileReader();
     reader.onload = (uploadEvent) => {
       const dataUrl = uploadEvent.target?.result as string;
@@ -124,7 +168,10 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-zinc-950 border border-white/10 rounded-[18px] p-6 flex flex-col gap-5 shadow-2xl animate-slide-up"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Personalizza Icona Progetto"
+        className="w-full max-w-lg bg-[#101013] border border-white/10 squircle-shell p-6 flex flex-col gap-5 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85)] t-modal-panel"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -231,7 +278,7 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
             </div>
 
             {/* Category Filter Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               {ICON_CATEGORIES.map((cat) => (
                 <button
                   key={cat.id}
@@ -261,9 +308,9 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
                     title={item.name}
                     onClick={() => handleSelectReicon(item.id)}
                     className={cn(
-                      "h-11 rounded-[10px] flex flex-col items-center justify-center gap-1 transition-all border cursor-pointer group",
+                      "h-11 rounded-[10px] flex flex-col items-center justify-center gap-1 transition-colors border cursor-pointer group",
                       isSelected
-                        ? "bg-white text-black border-white shadow-md scale-105"
+                        ? "bg-white text-black border-white shadow-sm"
                         : "bg-zinc-900/40 text-zinc-400 hover:text-white hover:bg-zinc-800/80 border-white/5"
                     )}
                   >
@@ -362,12 +409,15 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
               <label className="text-xs font-semibold text-white">Carica Immagine da Computer</label>
               <label className="border-2 border-dashed border-white/10 hover:border-white/20 rounded-[14px] p-5 flex flex-col items-center justify-center gap-2 cursor-pointer bg-zinc-900/40 transition-all">
                 <Upload size={20} className="text-zinc-400" />
-                <span className="text-xs text-white font-medium">Seleziona immagine...</span>
-                <span className="text-[10px] text-zinc-500">PNG, JPG, SVG, WebP</span>
+                <span className="text-xs text-white font-medium">
+                  {isUploading ? "Ottimizzazione icona in corso..." : "Seleziona immagine..."}
+                </span>
+                <span className="text-[10px] text-zinc-500">PNG, JPG, SVG, WebP (conversione automatica)</span>
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handleFileUpload}
+                  disabled={isUploading}
                   className="hidden"
                 />
               </label>

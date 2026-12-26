@@ -1,0 +1,242 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+mod config;
+mod handlers;
+mod logger;
+mod media;
+mod queue;
+mod supabase;
+mod tray;
+mod webui;
+mod win;
+
+use config::ConnectorConfig;
+use handlers::{flush_queue_now, handle_request, AppState};
+use queue::ActivityQueue;
+use serde_json::json;
+use std::env;
+use std::io::Read;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+use supabase::SupabaseClient;
+use tiny_http::{Header, Response, Server, StatusCode};
+use tray::run_tray_app;
+use win::{apply_process_priority, sync_windows_autostart};
+
+fn extract_bearer(headers: &[Header]) -> Option<String> {
+    for h in headers {
+        let key = h.field.as_str().as_str();
+        if key.eq_ignore_ascii_case("x-api-key") {
+            let v = h.value.as_str().trim();
+            if !v.is_empty() {
+                return Some(v.to_string());
+            }
+        }
+        if key.eq_ignore_ascii_case("authorization") {
+            let v = h.value.as_str().trim();
+            if let Some(rest) = v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer ")) {
+                if !rest.trim().is_empty() {
+                    return Some(rest.trim().to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn header_value(headers: &[Header], name: &str) -> Option<String> {
+    headers.iter().find_map(|h| {
+        if h.field.as_str().as_str().eq_ignore_ascii_case(name) {
+            Some(h.value.as_str().trim().to_string())
+        } else {
+            None
+        }
+    })
+}
+
+fn send_control_request(addr: &str, method: &str, path: &str) -> Result<String, String> {
+    let url = format!("http://{}{}", addr, path);
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(2))
+        .timeout_read(Duration::from_secs(10))
+        .build();
+    let resp = match method {
+        "POST" => agent.post(&url).send_string("{}"),
+        _ => agent.get(&url).call(),
+    };
+    match resp {
+        Ok(r) => r.into_string().map_err(|e| format!("Read error: {}", e)),
+        Err(ureq::Error::Status(code, r)) => {
+            Err(format!("HTTP {}: {}", code, r.into_string().unwrap_or_default()))
+        }
+        Err(e) => Err(format!("Connector unreachable at {}: {}", addr, e)),
+    }
+}
+
+fn run_tray_and_server(wait_replace: bool, headless: bool) -> Result<(), String> {
+    let cfg = ConnectorConfig::load()?;
+    // Persist complete normalized schema on startup so users can edit any flag or endpoint immediately
+    let _ = cfg.save();
+
+    apply_process_priority(&cfg.startup_priority);
+    if let Ok(exe) = env::current_exe() {
+        let _ = sync_windows_autostart(cfg.autostart, &exe);
+    }
+
+    let listen_addr = cfg.listen_addr.clone();
+    let queue_path = cfg.queue_file_path.clone();
+    let offline_persist = cfg.offline_queue_enabled;
+
+    if !wait_replace && send_control_request(&listen_addr, "GET", "/health").is_ok() {
+        // Already running quietly in tray
+        return Ok(());
+    }
+
+    let server = {
+        let mut attempts = if wait_replace { 40 } else { 1 };
+        loop {
+            match Server::http(&listen_addr) {
+                Ok(srv) => break srv,
+                Err(err) => {
+                    attempts -= 1;
+                    if attempts == 0 {
+                        return Err(format!("Failed binding {}: {}", listen_addr, err));
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
+            }
+        }
+    };
+
+    let state = Arc::new(AppState {
+        sb: SupabaseClient::new(cfg),
+        queue: ActivityQueue::load_or_new(queue_path, offline_persist),
+        started_at: Instant::now(),
+        requests_served: AtomicU64::new(0),
+        running: AtomicBool::new(true),
+    });
+    state.sb.log("INFO", &format!("chrono-connector started on http://{}", listen_addr));
+
+    // Background coalescing batch flusher
+    let flusher_state = Arc::clone(&state);
+    thread::spawn(move || {
+        while flusher_state.running.load(Ordering::Relaxed) {
+            let live_cfg = flusher_state.sb.get_config();
+            let sleep_secs = live_cfg.flush_interval_secs.max(2);
+            for _ in 0..sleep_secs {
+                if !flusher_state.running.load(Ordering::Relaxed) {
+                    return;
+                }
+                thread::sleep(Duration::from_secs(1));
+            }
+            if live_cfg.auto_flush_enabled && !live_cfg.pause_sync && flusher_state.queue.pending_len() > 0 {
+                let _ = flush_queue_now(&flusher_state, false);
+            }
+        }
+    });
+
+    // Bounded worker pool (4 threads) keeps RAM under ~10 MB while serving local HTTP traffic
+    let server = Arc::new(server);
+    let mut workers = Vec::new();
+    for _ in 0..4 {
+        let srv = Arc::clone(&server);
+        let st = Arc::clone(&state);
+        workers.push(thread::spawn(move || {
+            while st.running.load(Ordering::Relaxed) {
+                let req = match srv.recv_timeout(Duration::from_millis(250)) {
+                    Ok(Some(r)) => r,
+                    Ok(None) => continue,
+                    Err(_) => break,
+                };
+
+                let mut req = req;
+                let method = req.method().as_str().to_ascii_uppercase();
+                let url = req.url().to_string();
+                let headers = req.headers().to_vec();
+                let content_type = header_value(&headers, "content-type").unwrap_or_default();
+                let requested_ws = header_value(&headers, "x-workspace-id");
+                let bearer = extract_bearer(&headers);
+
+                let max_read = (st.sb.get_config().media_max_upload_mb.clamp(1, 50) * 1024 * 1024) + (2 * 1024 * 1024);
+                let mut body_buf = Vec::new();
+                let _ = req
+                    .as_reader()
+                    .take(max_read)
+                    .read_to_end(&mut body_buf);
+
+                let reply = handle_request(
+                    &st,
+                    &method,
+                    &url,
+                    &content_type,
+                    bearer.as_deref(),
+                    requested_ws.as_deref(),
+                    &body_buf,
+                );
+
+                let payload = reply.raw_body.unwrap_or_else(|| {
+                    serde_json::to_string(&reply.body)
+                        .unwrap_or_else(|_| json!({ "error": "serialization error" }).to_string())
+                });
+                let ct_header =
+                    Header::from_bytes(&b"Content-Type"[..], reply.content_type.as_bytes()).unwrap();
+                let resp = Response::from_string(payload)
+                    .with_status_code(StatusCode(reply.status))
+                    .with_header(ct_header);
+                let _ = req.respond(resp);
+            }
+        }));
+    }
+
+    if headless {
+        while state.running.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_millis(250));
+        }
+    } else {
+        if let Err(err) = run_tray_app(Arc::clone(&state)) {
+            state.sb.log("ERROR", &format!("Tray loop failed: {}", err));
+        }
+        state.running.store(false, Ordering::SeqCst);
+    }
+
+    for w in workers {
+        let _ = w.join();
+    }
+    if !state.sb.get_config().pause_sync {
+        let _ = flush_queue_now(&state, true);
+    }
+    state.sb.log("INFO", "chrono-connector stopped cleanly");
+    Ok(())
+}
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let wait_replace = args.iter().any(|a| a == "--replace");
+    let headless = args.iter().any(|a| a == "--headless");
+    let cmd = args
+        .iter()
+        .find(|a| !a.starts_with("--"))
+        .map(String::as_str)
+        .unwrap_or("tray");
+
+    let addr = env::var("CHRONO_CONNECTOR_ADDR")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| ConnectorConfig::load().ok().map(|c| c.listen_addr))
+        .unwrap_or_else(|| "127.0.0.1:4789".to_string());
+
+    let res = match cmd {
+        "tray" | "daemon" | "serve" => run_tray_and_server(wait_replace, headless),
+        "health" | "status" => send_control_request(&addr, "GET", "/connector/stats").map(|_| ()),
+        "flush" => send_control_request(&addr, "POST", "/connector/flush").map(|_| ()),
+        "reload" => send_control_request(&addr, "POST", "/connector/reload").map(|_| ()),
+        "stop" => send_control_request(&addr, "POST", "/connector/shutdown").map(|_| ()),
+        _ => Ok(()),
+    };
+
+    if res.is_err() {
+        std::process::exit(1);
+    }
+}

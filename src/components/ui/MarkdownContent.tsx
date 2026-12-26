@@ -13,6 +13,7 @@ import "prismjs/components/prism-css";
 import "prismjs/components/prism-markup";
 import { Check, Copy, Terminal } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 
 interface MarkdownContentProps {
   content: string;
@@ -115,16 +116,23 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
             <td className="px-3 py-2 text-zinc-400">{children}</td>
           ),
 
-          // Links
+          // Links & Media
           a: ({ href, children }) => (
             <a
-              href={href}
+              href={href ? resolveClientMediaUrl(href) || href : href}
               target="_blank"
               rel="noopener noreferrer"
               className="text-zinc-200 hover:text-white font-medium underline underline-offset-2 transition-colors"
             >
               {children}
             </a>
+          ),
+          img: ({ src, alt }) => (
+            <img
+              src={typeof src === "string" ? resolveClientMediaUrl(src) || src : undefined}
+              alt={alt || ""}
+              className="max-w-full rounded-lg border border-white/10 my-2"
+            />
           ),
 
           // Code blocks & Inline code

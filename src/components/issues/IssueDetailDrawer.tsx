@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import Link from "next/link";
 import {
@@ -19,6 +19,13 @@ import {
   Volume2,
   ExternalLink,
   GitFork,
+  Paperclip,
+  MessageSquare,
+  Link2,
+  Ban,
+  GitPullRequest,
+  Loader2,
+  Image as ImageIcon,
 } from "lucide-react";
 import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
 import { DateTimePicker } from "@/components/ui/DateTimePicker";
@@ -26,9 +33,16 @@ import { StatusIcon } from "@/components/ui/StatusIcon";
 import { PriorityIcon } from "@/components/ui/PriorityIcon";
 import { InternalIdBadge } from "@/components/ui/InternalIdBadge";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
-import { IssueStatus, IssuePriority, IssueRecurrence } from "@/types";
+import {
+  IssueStatus,
+  IssuePriority,
+  IssueRecurrence,
+  IssueAttachment,
+} from "@/types";
 import { CronJobBuilder } from "@/components/issues/CronJobBuilder";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { uploadMediaFile } from "@/lib/storage";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import { cn } from "@/lib/utils";
 import {
   getNotificationPermissionStatus,
@@ -39,6 +53,34 @@ import {
 } from "@/lib/notificationService";
 import { useTranslation } from "@/i18n";
 
+function sanitizeSafeUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/")) return trimmed;
+  if (trimmed.startsWith("data:image/")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return trimmed;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function isImageAttachment(att: IssueAttachment): boolean {
+  if (att.mimeType?.startsWith("image/")) return true;
+  return /\.(webp|avif|png|jpe?g|gif|svg)(\?.*)?$/i.test(att.url || att.name || "");
+}
+
+function formatAttachmentSize(bytes?: number): string | null {
+  if (!bytes || bytes <= 0) return null;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export const IssueDetailDrawer: React.FC = () => {
   const {
@@ -49,9 +91,13 @@ export const IssueDetailDrawer: React.FC = () => {
     accounts,
     currentUser,
     preferences,
+    issueComments,
     updateIssue,
     createIssue,
     deleteIssue,
+    addIssueComment,
+    deleteIssueComment,
+    toggleIssueBlockedBy,
     addToast,
     timelineEvents,
   } = useLinearStore();
@@ -63,6 +109,16 @@ export const IssueDetailDrawer: React.FC = () => {
   const [notifPermission, setNotifPermission] = useState<NotificationPermissionState>("default");
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [showSubtaskInput, setShowSubtaskInput] = useState(false);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [commentAttachments, setCommentAttachments] = useState<IssueAttachment[]>([]);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [uploadingCommentAttachment, setUploadingCommentAttachment] = useState(false);
+  const [showLinkAttachmentInput, setShowLinkAttachmentInput] = useState(false);
+  const [linkAttachmentName, setLinkAttachmentName] = useState("");
+  const [linkAttachmentUrl, setLinkAttachmentUrl] = useState("");
+  const [prUrlDraft, setPrUrlDraft] = useState("");
+  const attachmentFileRef = useRef<HTMLInputElement | null>(null);
+  const commentFileRef = useRef<HTMLInputElement | null>(null);
   const { t } = useTranslation();
 
   const issue = issues.find((i) => i.id === selectedIssueId || i.identifier === selectedIssueId);
@@ -106,7 +162,179 @@ export const IssueDetailDrawer: React.FC = () => {
     return order.map((d) => ({ day: d, label: lbl[d], full: n[d] }));
   }, [isSundayFirst, preferences?.language]);
 
+  useEffect(() => {
+    setPrUrlDraft(issue?.prUrl || "");
+  }, [issue?.id, issue?.prUrl]);
+
+  useEffect(() => {
+    setCommentDraft("");
+    setCommentAttachments([]);
+    setShowLinkAttachmentInput(false);
+    setLinkAttachmentName("");
+    setLinkAttachmentUrl("");
+  }, [issue?.id]);
+
+  const commentsForIssue = useMemo(() => {
+    if (!issue) return [];
+    return (issueComments || [])
+      .filter((c) => c.issueId === issue.id)
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  }, [issueComments, issue]);
+
+  const blockingIssues = useMemo(() => {
+    if (!issue) return [];
+    return issues.filter((other) => (other.blockedByIds || []).includes(issue.id));
+  }, [issues, issue]);
+
+  const blockerOptions: SelectOption[] = useMemo(() => {
+    if (!issue) return [{ value: "none", label: "Seleziona blocker..." }];
+    const existingIds = new Set([issue.id, ...(issue.blockedByIds || [])]);
+    const candidates = issues.filter(
+      (i) =>
+        !existingIds.has(i.id) &&
+        (!issue.workspaceId || !i.workspaceId || i.workspaceId === issue.workspaceId)
+    );
+    return [
+      { value: "none", label: "Aggiungi dipendenza..." },
+      ...candidates.map((cand) => ({
+        value: cand.id,
+        label: `${cand.identifier} - ${cand.title}`,
+        icon: <StatusIcon status={cand.status} />,
+      })),
+    ];
+  }, [issues, issue]);
+
   if (!issue) return null;
+
+  const uploadAttachmentList = async (files: FileList | null): Promise<IssueAttachment[]> => {
+    if (!files || files.length === 0) return [];
+    const uploaded: IssueAttachment[] = [];
+    for (const file of Array.from(files)) {
+      const result = await uploadMediaFile(file, { kind: "attachment" });
+      uploaded.push({
+        id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: result.filename || file.name,
+        url: result.url,
+        mimeType: result.mimeType || file.type,
+        size: result.size || file.size,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    return uploaded;
+  };
+
+  const handleUploadAttachments = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setUploadingAttachment(true);
+    try {
+      const uploaded = await uploadAttachmentList(files);
+      if (uploaded.length > 0) {
+        const nextAttachments = [...(issue.attachments || []), ...uploaded];
+        updateIssue(issue.id, { attachments: nextAttachments });
+        addToast({
+          title: uploaded.length === 1 ? "Allegato caricato" : `${uploaded.length} allegati caricati`,
+          type: "success",
+        });
+      }
+    } catch (err) {
+      addToast({
+        title: "Caricamento allegato non riuscito",
+        description: err instanceof Error ? err.message : "Verifica che il file sia un immagine valida",
+        type: "error",
+      });
+    } finally {
+      setUploadingAttachment(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleAddLinkAttachment = () => {
+    const safeUrl = sanitizeSafeUrl(linkAttachmentUrl);
+    if (!safeUrl) {
+      addToast({
+        title: "URL non valido",
+        description: "Inserisci un collegamento completo che inizia con https:// o http://",
+        type: "warning",
+      });
+      return;
+    }
+    const label = linkAttachmentName.trim() || safeUrl.replace(/^https?:\/\//i, "").slice(0, 48);
+    const nextAttachment: IssueAttachment = {
+      id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: label,
+      url: safeUrl,
+      mimeType: "text/uri-list",
+      createdAt: new Date().toISOString(),
+    };
+    updateIssue(issue.id, {
+      attachments: [...(issue.attachments || []), nextAttachment],
+    });
+    setLinkAttachmentName("");
+    setLinkAttachmentUrl("");
+    setShowLinkAttachmentInput(false);
+    addToast({ title: "Link allegato", type: "success" });
+  };
+
+  const handleRemoveAttachment = (attId: string) => {
+    updateIssue(issue.id, {
+      attachments: (issue.attachments || []).filter((a) => a.id !== attId),
+    });
+  };
+
+  const handleUploadCommentAttachments = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setUploadingCommentAttachment(true);
+    try {
+      const uploaded = await uploadAttachmentList(files);
+      if (uploaded.length > 0) {
+        setCommentAttachments((prev) => [...prev, ...uploaded]);
+      }
+    } catch (err) {
+      addToast({
+        title: "Allegato commento non riuscito",
+        description: err instanceof Error ? err.message : "Formato non supportato",
+        type: "error",
+      });
+    } finally {
+      setUploadingCommentAttachment(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleSubmitComment = () => {
+    const cleanBody = commentDraft.trim();
+    if (!cleanBody && commentAttachments.length === 0) return;
+    const created = addIssueComment(issue.id, cleanBody, commentAttachments);
+    if (created) {
+      setCommentDraft("");
+      setCommentAttachments([]);
+    }
+  };
+
+  const handleSavePrUrl = () => {
+    const trimmed = prUrlDraft.trim();
+    if (!trimmed) {
+      if (issue.prUrl) {
+        updateIssue(issue.id, { prUrl: null });
+      }
+      return;
+    }
+    const safeUrl = sanitizeSafeUrl(trimmed);
+    if (!safeUrl) {
+      addToast({
+        title: "Link PR non valido",
+        description: "Usa un URL completo con prefisso https:// o http://",
+        type: "warning",
+      });
+      setPrUrlDraft(issue.prUrl || "");
+      return;
+    }
+    if (safeUrl !== issue.prUrl) {
+      updateIssue(issue.id, { prUrl: safeUrl });
+    }
+  };
 
   const statusOptions: SelectOption[] = [
     { value: "backlog", label: t.issueDrawer.statusBacklog, icon: <StatusIcon status="backlog" /> },
@@ -199,7 +427,6 @@ export const IssueDetailDrawer: React.FC = () => {
   const handleDelete = () => {
     deleteIssue(issue.id);
     setSelectedIssueId(null);
-    addToast({ title: `Issue ${issue.identifier} eliminata`, type: "info" });
   };
 
   const handleRequestPermission = async () => {
@@ -482,6 +709,357 @@ export const IssueDetailDrawer: React.FC = () => {
               );
             })()}
 
+            {/* Attachments Section */}
+            <div className="flex flex-col gap-3 pt-6 border-t border-white/5">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                <div className="flex items-center gap-2">
+                  <Paperclip className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>Allegati</span>
+                  {(issue.attachments || []).length > 0 && (
+                    <span className="text-[10px] font-mono text-zinc-500">
+                      {(issue.attachments || []).length}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3 normal-case tracking-normal font-medium">
+                  <input
+                    ref={attachmentFileRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleUploadAttachments}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingAttachment}
+                    onClick={() => attachmentFileRef.current?.click()}
+                    className="text-zinc-400 hover:text-white text-xs flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    {uploadingAttachment ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <ImageIcon className="w-3 h-3" />
+                    )}
+                    <span>{uploadingAttachment ? "Caricamento..." : "Carica immagine"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowLinkAttachmentInput((v) => !v)}
+                    className="text-zinc-400 hover:text-white text-xs flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Link2 className="w-3 h-3" />
+                    <span>Aggiungi link</span>
+                  </button>
+                </div>
+              </div>
+
+              {showLinkAttachmentInput && (
+                <div className="p-3 rounded-[8px] bg-white/[0.02] border border-white/10 flex flex-col gap-2">
+                  <input
+                    type="text"
+                    value={linkAttachmentName}
+                    onChange={(e) => setLinkAttachmentName(e.target.value)}
+                    placeholder="Nome documento o risorsa (opzionale)"
+                    className="w-full px-2.5 py-1.5 rounded-[6px] bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-white/30"
+                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="url"
+                      value={linkAttachmentUrl}
+                      onChange={(e) => setLinkAttachmentUrl(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddLinkAttachment();
+                        }
+                      }}
+                      placeholder="https://..."
+                      className="flex-1 px-2.5 py-1.5 rounded-[6px] bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-white/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddLinkAttachment}
+                      className="px-3 py-1.5 rounded-[6px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      Allega
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(issue.attachments || []).length === 0 ? (
+                <p className="text-xs text-zinc-600">
+                  Nessun allegato presente. Carica uno screenshot o collega un documento esterno.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(issue.attachments || []).map((att) => {
+                    const resolvedUrl = resolveClientMediaUrl(att.url) || sanitizeSafeUrl(att.url);
+                    const isImg = isImageAttachment(att);
+                    const sizeLabel = formatAttachmentSize(att.size);
+                    return (
+                      <div
+                        key={att.id}
+                        className="p-2.5 rounded-[8px] bg-white/[0.02] border border-white/10 flex items-center gap-3 group"
+                      >
+                        {isImg && resolvedUrl ? (
+                          <a
+                            href={resolvedUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-12 h-10 rounded-[6px] overflow-hidden border border-white/10 bg-zinc-900 shrink-0 block"
+                          >
+                            <img
+                              src={resolvedUrl}
+                              alt={att.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </a>
+                        ) : (
+                          <div className="w-10 h-10 rounded-[6px] border border-white/10 bg-zinc-900 flex items-center justify-center text-zinc-400 shrink-0">
+                            <Link2 className="w-4 h-4" />
+                          </div>
+                        )}
+
+                        <div className="min-w-0 flex-1 flex flex-col">
+                          {resolvedUrl ? (
+                            <a
+                              href={resolvedUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-medium text-zinc-200 hover:text-white truncate flex items-center gap-1"
+                            >
+                              <span className="truncate">{att.name}</span>
+                              <ExternalLink className="w-3 h-3 text-zinc-500 shrink-0" />
+                            </a>
+                          ) : (
+                            <span className="text-xs font-medium text-zinc-200 truncate">{att.name}</span>
+                          )}
+                          <span className="text-[10px] font-mono text-zinc-500 truncate">
+                            {sizeLabel || "Link esterno"}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAttachment(att.id)}
+                          className="p-1.5 rounded-[6px] text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
+                          title="Rimuovi allegato"
+                          aria-label={`Rimuovi ${att.name}`}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Comments Thread Section */}
+            <div className="flex flex-col gap-3 pt-6 border-t border-white/5">
+              <div className="flex items-center justify-between text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                <div className="flex items-center gap-2">
+                  <MessageSquare className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>Commenti</span>
+                </div>
+                <span className="text-[10px] font-mono text-zinc-500">
+                  {commentsForIssue.length} {commentsForIssue.length === 1 ? "commento" : "commenti"}
+                </span>
+              </div>
+
+              {commentsForIssue.length > 0 && (
+                <div className="space-y-2.5">
+                  {commentsForIssue.map((comment) => {
+                    const authorAcc = accounts.find((a) => a.id === comment.authorId);
+                    const authorDisplay = comment.authorName || authorAcc?.name || "Utente";
+                    return (
+                      <div
+                        key={comment.id}
+                        className="p-3.5 rounded-[8px] bg-white/[0.02] border border-white/10 flex flex-col gap-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <UserAvatar
+                              name={authorDisplay}
+                              avatarUrl={authorAcc?.avatarUrl}
+                              size="xs"
+                              className="w-5 h-5 rounded-[5px] text-[9px]"
+                            />
+                            <span className="text-xs font-semibold text-white truncate">
+                              {authorDisplay}
+                            </span>
+                            {comment.source === "agent" && (
+                              <span className="px-1.5 py-0.5 rounded bg-zinc-800 border border-white/10 text-[9px] font-mono text-zinc-300 uppercase">
+                                Agent
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className="text-[10px] font-mono text-zinc-500"
+                              title={new Date(comment.createdAt).toLocaleString("it-IT")}
+                            >
+                              {new Date(comment.createdAt).toLocaleString("it-IT", {
+                                day: "2-digit",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => deleteIssueComment(comment.id)}
+                              className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                              title="Elimina commento"
+                              aria-label="Elimina commento"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {comment.body && (
+                          <div className="text-xs text-zinc-200 leading-relaxed select-text">
+                            <MarkdownContent content={comment.body} />
+                          </div>
+                        )}
+
+                        {comment.attachments && comment.attachments.length > 0 && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {comment.attachments.map((att) => {
+                              const resolvedUrl = resolveClientMediaUrl(att.url) || sanitizeSafeUrl(att.url);
+                              if (!resolvedUrl) return null;
+                              if (isImageAttachment(att)) {
+                                return (
+                                  <a
+                                    key={att.id}
+                                    href={resolvedUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="block rounded-[6px] overflow-hidden border border-white/10 bg-zinc-900 max-w-[180px]"
+                                  >
+                                    <img
+                                      src={resolvedUrl}
+                                      alt={att.name}
+                                      className="max-h-28 w-auto object-cover"
+                                    />
+                                  </a>
+                                );
+                              }
+                              return (
+                                <a
+                                  key={att.id}
+                                  href={resolvedUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-zinc-900 border border-white/10 text-[11px] text-zinc-300 hover:text-white"
+                                >
+                                  <Link2 className="w-3 h-3" />
+                                  <span className="truncate max-w-[180px]">{att.name}</span>
+                                </a>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Comment Composer */}
+              <div className="p-3 rounded-[8px] bg-white/[0.02] border border-white/10 flex flex-col gap-2.5">
+                <textarea
+                  value={commentDraft}
+                  onChange={(e) => setCommentDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                      e.preventDefault();
+                      handleSubmitComment();
+                    }
+                  }}
+                  placeholder="Scrivi un commento in Markdown..."
+                  rows={3}
+                  className="w-full bg-transparent text-xs text-white placeholder:text-zinc-600 leading-relaxed resize-y focus:outline-none select-text"
+                />
+
+                {commentAttachments.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {commentAttachments.map((att) => {
+                      const resolvedUrl = resolveClientMediaUrl(att.url) || att.url;
+                      return (
+                        <div
+                          key={att.id}
+                          className="inline-flex items-center gap-2 px-2 py-1 rounded-[6px] bg-zinc-900 border border-white/10 text-[11px] text-zinc-300"
+                        >
+                          {isImageAttachment(att) && resolvedUrl && (
+                            <img
+                              src={resolvedUrl}
+                              alt={att.name}
+                              className="w-5 h-5 rounded object-cover"
+                            />
+                          )}
+                          <span className="truncate max-w-[140px]">{att.name}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCommentAttachments((prev) => prev.filter((item) => item.id !== att.id))
+                            }
+                            className="text-zinc-500 hover:text-white cursor-pointer"
+                            aria-label={`Rimuovi ${att.name}`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5">
+                  <div className="flex items-center gap-3">
+                    <input
+                      ref={commentFileRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleUploadCommentAttachments}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingCommentAttachment}
+                      onClick={() => commentFileRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {uploadingCommentAttachment ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Paperclip className="w-3.5 h-3.5" />
+                      )}
+                      <span>{uploadingCommentAttachment ? "Caricamento..." : "Allega immagine"}</span>
+                    </button>
+                    <span className="hidden sm:inline text-[10px] text-zinc-600">
+                      Ctrl+Invio per inviare
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!commentDraft.trim() && commentAttachments.length === 0}
+                    onClick={handleSubmitComment}
+                    className="px-3 py-1.5 rounded-[6px] bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Invia commento
+                  </button>
+                </div>
+              </div>
+            </div>
+
             {/* Timeline / Activity Section */}
             <div className="flex flex-col gap-3 pt-6 border-t border-white/5">
               <div className="flex items-center justify-between text-xs font-semibold text-zinc-400 uppercase tracking-wider">
@@ -689,6 +1267,129 @@ export const IssueDetailDrawer: React.FC = () => {
                 </div>
               );
             })()}
+
+            {/* Git PR / Commit Link */}
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between text-xs text-zinc-400 font-medium">
+                <span className="flex items-center gap-1.5">
+                  <GitPullRequest className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>Link PR / Commit</span>
+                </span>
+                {sanitizeSafeUrl(issue.prUrl) && (
+                  <a
+                    href={sanitizeSafeUrl(issue.prUrl) || "#"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] text-zinc-300 hover:text-white inline-flex items-center gap-1"
+                  >
+                    <span>Apri</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+              <input
+                type="url"
+                value={prUrlDraft}
+                onChange={(e) => setPrUrlDraft(e.target.value)}
+                onBlur={handleSavePrUrl}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleSavePrUrl();
+                  }
+                }}
+                placeholder="https://github.com/..."
+                className="w-full px-2.5 py-1.5 rounded-[6px] bg-zinc-900 border border-white/10 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-white/30 select-text"
+              />
+            </div>
+
+            {/* Separator */}
+            <div className="h-px bg-white/5" />
+
+            {/* Dependencies: Bloccata da / Blocca */}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between text-[10px] uppercase font-semibold text-zinc-400 tracking-wider">
+                <div className="flex items-center gap-1.5">
+                  <Ban className="w-3 h-3 text-zinc-400" />
+                  <span>Dipendenze</span>
+                </div>
+                {(issue.blockedByIds || []).length > 0 && (
+                  <span className="font-mono text-zinc-500">{(issue.blockedByIds || []).length}</span>
+                )}
+              </div>
+
+              {(issue.blockedByIds || []).length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] text-zinc-400">Bloccata da</span>
+                  {(issue.blockedByIds || []).map((blockerId) => {
+                    const blocker = issues.find((i) => i.id === blockerId);
+                    if (!blocker) return null;
+                    const resolvedDone = blocker.status === "done" || blocker.status === "canceled";
+                    return (
+                      <div
+                        key={blocker.id}
+                        className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-[6px] bg-zinc-900 border border-white/10 text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIssueId(blocker.id)}
+                          className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-zinc-200 hover:text-white cursor-pointer"
+                        >
+                          <StatusIcon status={blocker.status} />
+                          <span className="font-mono text-[10px] text-zinc-500 shrink-0">
+                            {blocker.identifier}
+                          </span>
+                          <span className={cn("truncate", resolvedDone && "line-through text-zinc-500")}>
+                            {blocker.title}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleIssueBlockedBy(issue.id, blocker.id)}
+                          className="p-0.5 text-zinc-500 hover:text-white cursor-pointer shrink-0"
+                          title="Rimuovi dipendenza"
+                          aria-label={`Rimuovi ${blocker.identifier}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <LinearSelect
+                options={blockerOptions}
+                value="none"
+                onChange={(val) => {
+                  if (val !== "none") {
+                    toggleIssueBlockedBy(issue.id, val);
+                  }
+                }}
+                fullWidth
+                size="sm"
+              />
+
+              {blockingIssues.length > 0 && (
+                <div className="flex flex-col gap-1.5 pt-1">
+                  <span className="text-[11px] text-zinc-400">Blocca</span>
+                  {blockingIssues.map((blocked) => (
+                    <button
+                      key={blocked.id}
+                      type="button"
+                      onClick={() => setSelectedIssueId(blocked.id)}
+                      className="flex items-center gap-1.5 px-2 py-1 rounded-[6px] bg-zinc-900/60 border border-white/10 hover:border-white/25 text-xs text-zinc-300 text-left cursor-pointer"
+                    >
+                      <StatusIcon status={blocked.status} />
+                      <span className="font-mono text-[10px] text-zinc-500 shrink-0">
+                        {blocked.identifier}
+                      </span>
+                      <span className="truncate flex-1">{blocked.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {/* Separator */}
             <div className="h-px bg-white/5" />

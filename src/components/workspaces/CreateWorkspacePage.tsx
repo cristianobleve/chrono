@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { supabase } from "@/lib/supabase";
+import { performClientSignOut } from "@/lib/authClient";
 import { WorkspaceIcon } from "@/components/workspaces/WorkspaceIcon";
 import {
   WorkspaceIconPicker,
@@ -27,6 +28,8 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
   const [showPicker, setShowPicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const pickerRef = useRef<HTMLDivElement>(null);
 
@@ -45,23 +48,20 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
     };
   }, [showPicker]);
 
-  // Fetch avatar from Supabase session (IdP photo) or fallback to blobatar
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      const idpAvatar =
-        session?.user?.user_metadata?.avatar_url ||
-        session?.user?.user_metadata?.picture ||
-        null;
-      if (idpAvatar) {
-        setAvatarUrl(idpAvatar);
-      } else {
-        const seed = encodeURIComponent(
-          session?.user?.email || session?.user?.id || currentUser.email || "user"
-        );
-        setAvatarUrl(`https://blobatar.dev/${seed}.svg`);
+      if (!session?.user) {
+        setSessionEmail(null);
+        return;
       }
+      setSessionEmail(session.user.email || null);
+      const idpAvatar =
+        session.user.user_metadata?.avatar_url ||
+        session.user.user_metadata?.picture ||
+        null;
+      setAvatarUrl(idpAvatar);
     });
-  }, [currentUser.email]);
+  }, []);
 
   const handleNameChange = (val: string) => {
     setName(val);
@@ -75,10 +75,22 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || isSubmitting) return;
+    if (!name.trim() || isSubmitting) {
+      setFormError("Inserisci un nome valido per il workspace.");
+      return;
+    }
 
+    setFormError(null);
     setIsSubmitting(true);
     try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.user) {
+        window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+        return;
+      }
+
       await createWorkspace(
         {
           name: name.trim(),
@@ -93,10 +105,15 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
       );
       await pullFromSupabase();
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Impossibile salvare il workspace su Supabase.";
+      const rawMsg = err instanceof Error ? err.message : "";
+      const friendlyMsg =
+        rawMsg.includes("row-level security") || rawMsg.includes("42501") || rawMsg.includes("401")
+          ? "Sessione non autorizzata. Effettua di nuovo l'accesso prima di creare il workspace."
+          : rawMsg || "Impossibile creare il workspace in questo momento. Riprova tra poco.";
+      setFormError(friendlyMsg);
       addToast({
         title: "Creazione workspace non riuscita",
-        description: message,
+        description: friendlyMsg,
         type: "error",
       });
     } finally {
@@ -105,24 +122,11 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
   };
 
   const handleLogout = async () => {
-    try {
-      await supabase.auth.signOut();
-    } catch {}
-    useLinearStore.setState({
-      workspaces: [],
-      currentWorkspaceId: "",
-      projects: [],
-      issues: [],
-    });
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.removeItem("chrono_app_store_v8");
-      } catch {}
-    }
-    window.location.assign("/login");
+    await performClientSignOut("/login");
   };
 
-  const userDisplay = currentUser.email || currentUser.name || "user";
+  const userDisplay = sessionEmail || currentUser.email || currentUser.name || "account";
+  const userInitial = userDisplay.charAt(0).toUpperCase();
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-[#08090a] text-white select-none">
@@ -151,7 +155,7 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
 
         {/* Right: avatar + email */}
         <div className="flex items-center gap-2">
-          {avatarUrl && (
+          {avatarUrl ? (
             <img
               src={avatarUrl}
               alt=""
@@ -162,6 +166,10 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
                 (e.target as HTMLImageElement).style.display = "none";
               }}
             />
+          ) : (
+            <span className="w-5 h-5 rounded-full bg-zinc-800 border border-white/10 text-[10px] font-medium text-zinc-200 flex items-center justify-center shrink-0">
+              {userInitial}
+            </span>
           )}
           <span className="font-mono text-zinc-500 text-[11px] max-w-[200px] truncate">
             {userDisplay}
@@ -238,7 +246,7 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
             )}
           >
             <span className="shrink-0 text-zinc-500 text-xs font-mono select-none">
-              chrono.engineering/
+              chrono.cristianobleve.com/
             </span>
             <input
               type="text"
@@ -250,6 +258,11 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
           </div>
 
           {/* Submit button */}
+          {formError && (
+            <p role="alert" className="text-xs text-red-400">
+              {formError}
+            </p>
+          )}
           <button
             type="submit"
             disabled={!name.trim() || isSubmitting}

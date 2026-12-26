@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
+import { uploadMediaFile } from "@/lib/storage";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import { UnsplashPhotoSkeleton } from "@/components/ui/Skeleton";
 
 export interface CoverPreset {
@@ -166,6 +168,8 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
 
   const [photos, setPhotos] = useState<CoverPreset[]>(INITIAL_UNSPLASH_COVERS);
   const [isSearching, setIsSearching] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
@@ -215,6 +219,20 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
     executeUnsplashQuery(chip.query);
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handleEsc, true);
+    return () => document.removeEventListener("keydown", handleEsc, true);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleSelectUnsplash = (url: string) => {
@@ -227,9 +245,28 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
     setSelectedUrl(null);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadNotice(null);
+
+    if (hasRemoteApiBackend()) {
+      setIsUploading(true);
+      try {
+        const uploaded = await uploadMediaFile(file, { kind: "cover" });
+        setSelectedUrl(uploaded.url);
+        setSelectedGradient(null);
+        if (typeof uploaded.savingsPct === "number" && uploaded.savingsPct > 0) {
+          setUploadNotice(`Ottimizzata in WebP (-${uploaded.savingsPct}%)`);
+        }
+        return;
+      } catch (err: any) {
+        setUploadNotice(err?.message || "Upload cloud fallito, uso anteprima locale");
+      } finally {
+        setIsUploading(false);
+      }
+    }
+
     const reader = new FileReader();
     reader.onload = (uploadEvent) => {
       const rawDataUrl = uploadEvent.target?.result as string;
@@ -257,7 +294,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
         const ctx = canvas.getContext("2d");
         if (ctx) {
           ctx.drawImage(img, 0, 0, width, height);
-          const compressed = canvas.toDataURL("image/jpeg", 0.85);
+          const compressed = canvas.toDataURL("image/webp", 0.85);
           setSelectedUrl(compressed);
           setSelectedGradient(null);
         } else {
@@ -301,7 +338,10 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl bg-zinc-950 border border-white/10 rounded-[18px] p-6 flex flex-col gap-5 shadow-2xl animate-slide-up max-h-[90vh] overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Immagine di Copertina Progetto"
+        className="w-full max-w-3xl bg-[#101013] border border-white/10 squircle-shell p-6 flex flex-col gap-5 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85)] t-modal-panel max-h-[90vh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -332,7 +372,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
         <div className="w-full h-32 rounded-[14px] overflow-hidden border border-white/10 relative flex items-end p-4 shadow-inner">
           {selectedUrl ? (
             <img
-              src={selectedUrl}
+              src={resolveClientMediaUrl(selectedUrl) || selectedUrl}
               alt="Cover preview"
               className="absolute inset-0 w-full h-full object-cover"
             />
@@ -541,13 +581,22 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-semibold text-white">Carica Immagine da Computer</label>
                 <label className="border-2 border-dashed border-white/10 hover:border-white/20 rounded-[14px] p-6 flex flex-col items-center justify-center gap-2 cursor-pointer bg-zinc-900/40 transition-all">
-                  <Upload className="w-5 h-5 text-zinc-400" />
-                  <span className="text-xs text-white font-medium">Seleziona file immagine...</span>
-                  <span className="text-[10px] text-zinc-500">Supporta PNG, JPG, WebP, SVG</span>
+                  {isUploading ? (
+                    <Loader2 className="w-5 h-5 text-white animate-spin" />
+                  ) : (
+                    <Upload className="w-5 h-5 text-zinc-400" />
+                  )}
+                  <span className="text-xs text-white font-medium">
+                    {isUploading ? "Compressione e caricamento in corso..." : "Seleziona file immagine..."}
+                  </span>
+                  <span className="text-[10px] text-zinc-500">
+                    {uploadNotice || "Supporta PNG, JPG, WebP, SVG (conversione WebP automatica)"}
+                  </span>
                   <input
                     type="file"
                     accept="image/*"
                     onChange={handleFileUpload}
+                    disabled={isUploading}
                     className="hidden"
                   />
                 </label>

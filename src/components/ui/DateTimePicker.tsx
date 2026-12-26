@@ -67,7 +67,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
     ? mode === "date"
       ? new Date(`${value}T12:00:00`).toLocaleDateString("it-IT", { day: "2-digit", month: "short", year: "numeric" })
       : value
-    : placeholder || (mode === "date" ? "Seleziona data" : "Seleziona orario");
+    : placeholder || (mode === "date" ? "Data" : "Ora");
 
   const chooseDate = (date: Date) => {
     onChange(toDateKey(date));

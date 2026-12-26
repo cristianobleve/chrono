@@ -335,14 +335,14 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
 
                   <div className="rounded-[6px] bg-[#0d0d11] px-4 py-3 flex items-center justify-between gap-3">
                     <code className="text-xs font-mono text-[#a1a1aa] whitespace-nowrap overflow-x-auto select-all">
-                      Get-FileHash .\Chrono_2.0.0_x64-setup.exe -Algorithm SHA256
+                      {`Get-FileHash .\\Chrono_${RELEASE_VERSION}_x64-setup.exe -Algorithm SHA256`}
                     </code>
                     <button
                       type="button"
                       onClick={() =>
                         void copyText(
                           "ps-hash",
-                          "Get-FileHash .\\Chrono_2.0.0_x64-setup.exe -Algorithm SHA256"
+                          `Get-FileHash .\\Chrono_${RELEASE_VERSION}_x64-setup.exe -Algorithm SHA256`
                         )
                       }
                       className="min-h-[36px] px-3 rounded-[4px] bg-[#16161b] hover:bg-[#1f1f26] text-xs font-medium text-[#fafafa] inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors duration-150"

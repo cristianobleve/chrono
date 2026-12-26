@@ -220,7 +220,7 @@ export function HomeLanding() {
           <dl className="grid grid-cols-2 lg:grid-cols-4 gap-6 p-6 bg-[#0d0d11] rounded-[6px] text-xs">
             <div className="flex flex-col gap-1">
               <dt className="text-[#71717a]">{isIt ? "Versione" : "Version"}</dt>
-              <dd className="font-mono tabular-nums text-[#fafafa]">2.0.0</dd>
+              <dd className="font-mono tabular-nums text-[#fafafa]">2.1.0</dd>
             </div>
             <div className="flex flex-col gap-1">
               <dt className="text-[#71717a]">{isIt ? "Piattaforme" : "Platforms"}</dt>
@@ -463,7 +463,7 @@ export function HomeLanding() {
               className="inline-flex min-h-[44px] items-center gap-2 rounded-[4px] border border-[#222227] hover:border-[#52525b] px-5 text-sm font-medium text-[#fafafa] transition-colors duration-150"
             >
               <Download className="w-4 h-4 text-[#a1a1aa]" />
-              <span>{isIt ? "Scarica Desktop v2.0.0" : "Download Desktop v2.0.0"}</span>
+              <span>{isIt ? "Scarica Desktop v2.1.0" : "Download Desktop v2.1.0"}</span>
             </Link>
           </div>
         </div>

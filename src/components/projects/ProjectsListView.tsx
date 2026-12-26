@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { useHydrated } from "@/lib/userUtils";
 import { ProjectCardSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { useTranslation } from "@/i18n";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 
 export const ProjectsListView: React.FC = () => {
   const {
@@ -520,7 +521,7 @@ export const ProjectsListView: React.FC = () => {
                       <div className="h-36 w-full relative overflow-hidden bg-[#101013] shrink-0">
                         {proj.coverUrl ? (
                           <img
-                            src={proj.coverUrl}
+                            src={resolveClientMediaUrl(proj.coverUrl) || proj.coverUrl}
                             alt={proj.name}
                             className="w-full h-full object-cover"
                           />

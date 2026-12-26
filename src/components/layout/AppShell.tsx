@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { ChronoNavbar } from "@/components/layout/ChronoNavbar";
 import { ChronoFooter } from "@/components/layout/ChronoFooter";
-import { SettingsSidebar } from "@/components/settings/SettingsSidebar";
+import { SettingsSidebar, SettingsMobileNav } from "@/components/settings/SettingsSidebar";
 import { CommandMenu } from "@/components/command-menu/CommandMenu";
 import { NewProjectModal } from "@/components/projects/NewProjectModal";
 import { NewIssueModal } from "@/components/issues/NewIssueModal";
@@ -42,8 +42,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const router = useRouter();
   const lastKeyRef = useRef<string | null>(null);
   const keyTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const settingsScrollRef = useRef<HTMLDivElement | null>(null);
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const isSettings = pathname?.startsWith("/settings");
+  useEffect(() => {
+    settingsScrollRef.current?.scrollTo({ top: 0 });
+    mainScrollRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
+
+  const isSettings = pathname?.startsWith("/settings") || pathname === "/email-preview";
   const isAgent = pathname?.startsWith("/agent");
   const isImport = pathname === "/projects/import" || pathname?.startsWith("/projects/import");
   const isLogin = pathname === "/login" || pathname === "/signup" || pathname === "/reset-password" || pathname?.startsWith("/invite/");
@@ -219,16 +226,26 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </main>
       ) : isSettings ? (
         <div className="flex-1 flex min-h-0 w-full overflow-hidden bg-[#09090b]">
-          <aside className="w-64 border-r border-white/5 bg-[#09090b] shrink-0 overflow-y-auto hidden md:flex flex-col pt-20 md:pt-24">
+          <aside className="w-64 border-r border-white/10 bg-[#09090b] shrink-0 overflow-y-auto hidden md:flex flex-col pt-20 md:pt-24">
             <SettingsSidebar />
           </aside>
-          <div className="flex-1 flex flex-col min-h-0 overflow-y-auto scroll-stable bg-[#09090b] pt-20 md:pt-[5.25rem]">
+          <div
+            ref={settingsScrollRef}
+            className="flex-1 flex flex-col min-h-0 overflow-y-auto scroll-stable bg-[#09090b] pt-20 md:pt-[5.25rem]"
+          >
+            <SettingsMobileNav />
             <main className="flex-1 flex flex-col w-full">{children}</main>
             <ChronoFooter />
           </div>
         </div>
       ) : (
-        <div className={cn("flex-1 flex flex-col min-h-0 overflow-y-auto scroll-stable overflow-x-hidden bg-[#09090b]", !isFullBleed && "pt-20 md:pt-[5.25rem]")}>
+        <div
+          ref={mainScrollRef}
+          className={cn(
+            "flex-1 flex flex-col min-h-0 overflow-y-auto scroll-stable overflow-x-hidden bg-[#09090b]",
+            !isFullBleed && "pt-20 md:pt-[5.25rem]"
+          )}
+        >
           <main className="flex-1 flex flex-col w-full">{children}</main>
           <ChronoFooter />
         </div>

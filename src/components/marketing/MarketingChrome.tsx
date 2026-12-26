@@ -86,7 +86,7 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
           <div className="flex items-center gap-3 shrink-0">
             <Link
               href="/login"
-              className="hidden sm:inline-flex min-h-[44px] px-3 items-center text-[13px] font-medium text-[#a1a1aa] hover:text-[#fafafa] transition-colors duration-150"
+              className="hidden md:inline-flex min-h-[44px] px-3 items-center text-[13px] font-medium text-[#a1a1aa] hover:text-[#fafafa] transition-colors duration-150"
             >
               {t.nav.login}
             </Link>
