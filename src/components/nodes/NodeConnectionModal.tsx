@@ -1,0 +1,278 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { CheckCircle2, AlertCircle, Loader2, X, Plug } from "lucide-react";
+import { apiFetch } from "@/lib/cloudConfig";
+import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
+import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
+import type { NodeConnection } from "@/types";
+
+export interface NodeConnectionModalProps {
+  isOpen: boolean;
+  plugin: NodePluginCatalogEntry | null;
+  workspaceId: string;
+  onClose: () => void;
+  onSaved: (connection: NodeConnection) => void;
+}
+
+export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
+  isOpen,
+  plugin,
+  workspaceId,
+  onClose,
+  onSaved,
+}) => {
+  const [name, setName] = useState("");
+  const [credentials, setCredentials] = useState<Record<string, string>>({});
+  const [config, setConfig] = useState<Record<string, string>>({});
+  const [testing, setTesting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !plugin) return;
+    setName(plugin.name);
+    const initialCreds: Record<string, string> = {};
+    for (const f of plugin.credentialFields) {
+      initialCreds[f.name] = "";
+    }
+    const initialCfg: Record<string, string> = {};
+    for (const f of plugin.configFields) {
+      initialCfg[f.name] = f.defaultValue !== undefined ? String(f.defaultValue) : "";
+    }
+    setCredentials(initialCreds);
+    setConfig(initialCfg);
+    setTestResult(null);
+    setErrorMsg(null);
+  }, [isOpen, plugin]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || !plugin) return null;
+
+  const handleTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    setErrorMsg(null);
+    try {
+      const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+      const res = await apiFetch("/api/nodes/connections/test", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          workspaceId,
+          provider: plugin.id,
+          config,
+          credentials,
+        }),
+      });
+      const data = await res.json();
+      setTestResult({
+        ok: Boolean(data.ok),
+        message: data.message || (data.ok ? "Verifica completata" : "Verifica fallita"),
+      });
+    } catch {
+      setTestResult({ ok: false, message: "Impossibile contattare il server per il test." });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+      const res = await apiFetch("/api/nodes/connections", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          workspaceId,
+          provider: plugin.id,
+          name: name.trim(),
+          config,
+          credentials,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Salvataggio connessione non riuscito.");
+        return;
+      }
+      onSaved(data.connection);
+      onClose();
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Errore di rete durante il salvataggio.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="node-conn-modal-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg rounded-[12px] bg-[#101014] border border-white/15 shadow-2xl overflow-hidden t-modal-panel"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-[8px] bg-[#18191d] border border-white/10 flex items-center justify-center text-white shrink-0">
+              <Plug className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 id="node-conn-modal-title" className="text-sm font-semibold text-white truncate">
+                Collega {plugin.name}
+              </h2>
+              <p className="text-[11px] text-zinc-400 truncate">{plugin.description}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Chiudi finestra"
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-[8px] text-zinc-400 hover:text-white hover:bg-white/5 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="p-5 flex flex-col gap-4 max-h-[75vh] overflow-y-auto">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="conn-name" className="text-xs font-medium text-zinc-300">
+              Nome connessione
+            </label>
+            <input
+              id="conn-name"
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="h-9 px-3 rounded-[8px] bg-[#141519] border border-white/10 focus:border-white/30 text-xs text-white focus:outline-none"
+            />
+          </div>
+
+          {plugin.credentialFields.map((field) => {
+            const inputId = `cred-${field.name}`;
+            return (
+              <div key={field.name} className="flex flex-col gap-1.5">
+                <label htmlFor={inputId} className="text-xs font-medium text-zinc-300">
+                  {field.label}
+                  {field.required && <span className="text-zinc-500 ml-1">*</span>}
+                </label>
+                <input
+                  id={inputId}
+                  type={field.type === "password" ? "password" : "text"}
+                  required={field.required}
+                  value={credentials[field.name] || ""}
+                  onChange={(e) =>
+                    setCredentials((prev) => ({ ...prev, [field.name]: e.target.value }))
+                  }
+                  placeholder={field.placeholder}
+                  className="h-9 px-3 rounded-[8px] bg-[#141519] border border-white/10 focus:border-white/30 text-xs font-mono text-white focus:outline-none"
+                />
+                {field.helpText && (
+                  <span className="text-[11px] text-zinc-500">{field.helpText}</span>
+                )}
+              </div>
+            );
+          })}
+
+          {plugin.configFields.map((field) => {
+            const inputId = `cfg-${field.name}`;
+            return (
+              <div key={field.name} className="flex flex-col gap-1.5">
+                <label htmlFor={inputId} className="text-xs font-medium text-zinc-300">
+                  {field.label}
+                  {field.required && <span className="text-zinc-500 ml-1">*</span>}
+                </label>
+                <input
+                  id={inputId}
+                  type={field.type === "number" ? "number" : "text"}
+                  required={field.required}
+                  value={config[field.name] || ""}
+                  onChange={(e) =>
+                    setConfig((prev) => ({ ...prev, [field.name]: e.target.value }))
+                  }
+                  placeholder={field.placeholder}
+                  className="h-9 px-3 rounded-[8px] bg-[#141519] border border-white/10 focus:border-white/30 text-xs font-mono text-white focus:outline-none"
+                />
+                {field.helpText && (
+                  <span className="text-[11px] text-zinc-500">{field.helpText}</span>
+                )}
+              </div>
+            );
+          })}
+
+          {testResult && (
+            <div
+              className={`p-3 rounded-[8px] border text-xs flex items-center gap-2 ${
+                testResult.ok
+                  ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-300"
+                  : "bg-rose-500/10 border-rose-500/25 text-rose-300"
+              }`}
+            >
+              {testResult.ok ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{testResult.message}</span>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="p-3 rounded-[8px] bg-rose-500/10 border border-rose-500/25 text-xs text-rose-300 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleTest}
+              disabled={testing || saving}
+              className="min-h-[38px] px-3.5 rounded-[8px] bg-[#18191d] hover:bg-[#22242a] border border-white/10 text-xs font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {testing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{testing ? "Verifica..." : "Verifica connessione"}</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[38px] px-3.5 rounded-[8px] text-xs text-zinc-400 hover:text-white cursor-pointer"
+              >
+                Annulla
+              </button>
+              <button
+                type="submit"
+                disabled={saving || !name.trim()}
+                className="min-h-[38px] px-4 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-40"
+              >
+                {saving ? "Salvataggio..." : "Salva connessione"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

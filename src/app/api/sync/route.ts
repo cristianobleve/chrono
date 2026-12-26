@@ -1,6 +1,12 @@
 import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import {
+  normalizeAccountMediaFields,
+  normalizeProjectMediaFields,
+  normalizeStoredMediaUrl,
+} from "@/lib/mediaUrl";
+import { dispatchChronoNodeEvent } from "@/lib/nodes/engine";
 
 const supabaseUrl =
   process.env.SUPABASE_URL ||
@@ -94,14 +100,14 @@ export async function POST(req: Request) {
             payload.team_id && payload.team_id !== "team-1"
               ? payload.team_id
               : `team-${projectWsId}`;
-          const projectRow = {
+          const projectRow = normalizeProjectMediaFields({
             ...payload,
             identifier: payload.identifier || `PRJ-${Math.floor(Math.random() * 9000 + 1000)}`,
             internal_id: payload.internal_id || `prj_${payload.id || Date.now()}`,
             workspace_id: projectWsId,
             team_id: projectTeamId,
             updated_at: new Date().toISOString(),
-          };
+          });
         const { error } = await supabaseServer.from("projects").upsert(projectRow);
         if (error) {
           console.error("[API Sync] upsert_project error:", error);
@@ -160,19 +166,51 @@ export async function POST(req: Request) {
             payload.team_id && payload.team_id !== "team-1"
               ? payload.team_id
               : `team-${issueWsId}`;
+          const normalizedIssueAttachments = Array.isArray(payload.attachments)
+            ? payload.attachments.map((att: any) => ({
+                ...att,
+                url: att?.url ? normalizeStoredMediaUrl(att.url) || att.url : att?.url,
+              }))
+            : undefined;
           const issueRow = {
             ...payload,
+            ...(normalizedIssueAttachments !== undefined ? { attachments: normalizedIssueAttachments } : {}),
             identifier: payload.identifier || `ISS-${Math.floor(Math.random() * 9000 + 1000)}`,
             internal_id: payload.internal_id || `iss_${payload.id || Date.now()}`,
             workspace_id: issueWsId,
             team_id: issueTeamId,
             updated_at: new Date().toISOString(),
           };
+          const { data: existingIssue } = await supabaseServer
+            .from("issues")
+            .select("id, status")
+            .eq("id", issueRow.id)
+            .maybeSingle();
+
         const { error } = await supabaseServer.from("issues").upsert(issueRow);
         if (error) {
           console.error("[API Sync] upsert_issue error:", error);
           return NextResponse.json({ error: error.message }, { status: 500 });
         }
+
+        const eventName = existingIssue ? "issue.updated" : "issue.created";
+        void dispatchChronoNodeEvent({
+          workspaceId: issueWsId,
+          accountId: auth.accountId,
+          event: eventName,
+          projectId: issueRow.project_id || null,
+          payload: { issue: issueRow, previousStatus: existingIssue?.status || null },
+        });
+        if (issueRow.status === "done" && existingIssue?.status !== "done") {
+          void dispatchChronoNodeEvent({
+            workspaceId: issueWsId,
+            accountId: auth.accountId,
+            event: "issue.completed",
+            projectId: issueRow.project_id || null,
+            payload: { issue: issueRow },
+          });
+        }
+
         return NextResponse.json({ success: true });
       }
 
@@ -436,7 +474,8 @@ export async function POST(req: Request) {
         if (payload.twitter !== undefined) accountRow.twitter = payload.twitter;
         if (payload.website !== undefined) accountRow.website = payload.website;
 
-        const { error } = await supabaseServer.from("accounts").upsert(accountRow);
+        const normalizedAccountRow = normalizeAccountMediaFields(accountRow);
+        const { error } = await supabaseServer.from("accounts").upsert(normalizedAccountRow);
         if (error) {
           // If columns do not exist yet on remote Supabase instance, fall back to core schema
           if (error.message?.includes("column") || (error as any).code === "42703") {
@@ -445,8 +484,8 @@ export async function POST(req: Request) {
               name: payload.name,
               username: payload.username,
               email: payload.email,
-              avatar_url: accountRow.avatar_url,
-              role: accountRow.role,
+              avatar_url: normalizedAccountRow.avatar_url,
+              role: payload.role || "member",
             };
             const fallbackRes = await supabaseServer.from("accounts").upsert(fallbackRow);
             if (fallbackRes.error) {
@@ -461,19 +500,91 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: true });
       }
 
-      // 9. ACTIVITY LOG
+      // 9. ACTIVITY LOG & PROJECT UPDATES
       case "log_activity": {
         const { error } = await supabaseServer
           .from("activity_logs")
           .insert({
+            workspace_id: payload.workspace_id || workspaceId || null,
             action: payload.action,
             details: payload.details || payload.description || null,
             project_id: payload.project_id || null,
             issue_id: payload.issue_id || null,
-            user_id: payload.user_id || null,
+            user_id: payload.user_id || auth.accountId || null,
+            entity_type: payload.entity_type || null,
+            entity_id: payload.entity_id || null,
+            source: payload.source || "user",
           });
         if (error) {
           console.warn("[API Sync] log_activity notice:", error.message);
+        }
+        return NextResponse.json({ success: true });
+      }
+
+      case "upsert_project_update": {
+        const updateRow = {
+          id: payload.id,
+          workspace_id: payload.workspace_id || workspaceId,
+          project_id: payload.project_id,
+          author_id: payload.author_id || auth.accountId,
+          status: payload.status || "on_track",
+          body: payload.body,
+          source: payload.source || "user",
+          metadata: payload.metadata || {},
+          created_at: payload.created_at || new Date().toISOString(),
+        };
+        const { error } = await supabaseServer.from("project_updates").upsert(updateRow);
+        if (error) {
+          console.error("[API Sync] upsert_project_update error:", error);
+          return NextResponse.json({ error: error.message }, { status: 500 });
+        }
+        void dispatchChronoNodeEvent({
+          workspaceId: updateRow.workspace_id,
+          accountId: auth.accountId,
+          event: "project.update_posted",
+          projectId: updateRow.project_id || null,
+          payload: {
+            project: { id: updateRow.project_id },
+            update: updateRow,
+          },
+          idempotencyKey: `project.update:${updateRow.id}`,
+        });
+        return NextResponse.json({ success: true });
+      }
+
+      case "upsert_issue_comment": {
+        const rawAttachments = Array.isArray(payload.attachments) ? payload.attachments : [];
+        const commentRow = {
+          id: payload.id,
+          workspace_id: payload.workspace_id || workspaceId,
+          issue_id: payload.issue_id,
+          author_id: payload.author_id || auth.accountId,
+          author_name: payload.author_name || "Collaboratore",
+          body: payload.body || "",
+          attachments: rawAttachments.map((att: any) => ({
+            ...att,
+            url: att?.url ? normalizeStoredMediaUrl(att.url) || att.url : att?.url,
+          })),
+          source: payload.source || "user",
+          created_at: payload.created_at || new Date().toISOString(),
+          updated_at: payload.updated_at || new Date().toISOString(),
+        };
+        const { error } = await supabaseServer.from("issue_comments").upsert(commentRow);
+        if (error) {
+          console.error("[API Sync] upsert_issue_comment error:", error);
+          return NextResponse.json({ error: error.message }, { status: 500 });
+        }
+        return NextResponse.json({ success: true });
+      }
+
+      case "delete_issue_comment": {
+        const { error } = await supabaseServer
+          .from("issue_comments")
+          .delete()
+          .eq("id", payload.id);
+        if (error) {
+          console.error("[API Sync] delete_issue_comment error:", error);
+          return NextResponse.json({ error: error.message }, { status: 500 });
         }
         return NextResponse.json({ success: true });
       }
@@ -682,6 +793,8 @@ export async function POST(req: Request) {
             pomodoroSessions: [],
             accounts: [],
             projectLinks: [],
+            projectUpdates: [],
+            activityLogs: [],
           });
         }
 
@@ -705,7 +818,7 @@ export async function POST(req: Request) {
             .order("created_at", { ascending: true }),
           supabaseServer
             .from("projects")
-            .select("id, identifier, internal_id, workspace_id, team_id, folder_id, name, slug, summary, description, status, priority, lead_id, start_date, target_date, icon, icon_bg, icon_color, icon_symbol, icon_custom_emoji, icon_shape, cover_url, cover_gradient, parent_project_id, related_project_ids, category, created_at, updated_at")
+            .select("id, identifier, internal_id, workspace_id, team_id, folder_id, name, slug, summary, description, status, priority, lead_id, start_date, target_date, icon, icon_bg, icon_color, icon_symbol, icon_custom_emoji, icon_shape, cover_url, cover_gradient, parent_project_id, related_project_ids, category, external_ref, repo_url, created_at, updated_at")
             .in("workspace_id", effectiveWsIds)
             .order("created_at", { ascending: false }),
           supabaseServer
@@ -744,7 +857,7 @@ export async function POST(req: Request) {
           const to = from + PAGE_SIZE - 1;
           const { data: issueBatch, error: issueErr } = await supabaseServer
             .from("issues")
-            .select("id, identifier, internal_id, workspace_id, team_id, project_id, milestone_id, parent_issue_id, assignee_id, creator_id, title, description, status, priority, due_date, due_time, reminder_date, reminder_time, recurrence, recurrence_days, recurrence_interval, eisenhower_quadrant, labels, tags, estimate, sort_order, completed_at, created_at, updated_at")
+            .select("id, identifier, internal_id, workspace_id, team_id, project_id, milestone_id, parent_issue_id, assignee_id, creator_id, title, description, status, priority, due_date, due_time, reminder_date, reminder_time, recurrence, recurrence_days, recurrence_interval, eisenhower_quadrant, labels, tags, estimate, sort_order, blocked_by_ids, attachments, pr_url, external_ref, completed_at, created_at, updated_at")
             .in("workspace_id", effectiveWsIds)
             .order("created_at", { ascending: false })
             .range(from, to);
@@ -754,13 +867,20 @@ export async function POST(req: Request) {
         }
 
         const projectIds = (projects || []).map((project) => project.id);
-        const [{ data: milestones }, { data: projectLinks }, { data: memberAccounts }] = await Promise.all([
+        const [{ data: milestones }, { data: projectLinks }, { data: projectUpdates }, { data: activityLogs }, { data: issueComments }, { data: memberAccounts }] = await Promise.all([
           projectIds.length > 0
             ? supabaseServer.from("project_milestones").select("id, project_id, name, target_date, completed, sort_order").in("project_id", projectIds).order("sort_order", { ascending: true }).order("target_date", { ascending: true })
             : Promise.resolve({ data: [] }),
           projectIds.length > 0
             ? supabaseServer.from("project_links").select("id, project_id, title, url, category").in("project_id", projectIds)
             : Promise.resolve({ data: [] }),
+          projectIds.length > 0
+            ? supabaseServer.from("project_updates").select("id, workspace_id, project_id, author_id, status, body, source, metadata, created_at").in("project_id", projectIds).order("created_at", { ascending: false }).limit(200)
+            : Promise.resolve({ data: [] }),
+          projectIds.length > 0
+            ? supabaseServer.from("activity_logs").select("id, workspace_id, project_id, issue_id, user_id, entity_type, entity_id, action, details, source, created_at").in("project_id", projectIds).order("created_at", { ascending: false }).limit(250)
+            : Promise.resolve({ data: [] }),
+          supabaseServer.from("issue_comments").select("id, workspace_id, issue_id, author_id, author_name, body, attachments, source, created_at, updated_at").in("workspace_id", effectiveWsIds).order("created_at", { ascending: true }).limit(500),
           supabaseServer.from("workspace_members").select("account_id").in("workspace_id", effectiveWsIds),
         ]);
 
@@ -777,16 +897,35 @@ export async function POST(req: Request) {
         return NextResponse.json({
           success: true,
           workspaces: enrichedWorkspaces,
-          projects: projects || [],
+          projects: (projects || []).map((p) => normalizeProjectMediaFields(p)),
           milestones: milestones || [],
-          issues: issues || [],
+          issues: (issues || []).map((iss: any) => ({
+            ...iss,
+            attachments: Array.isArray(iss.attachments)
+              ? iss.attachments.map((att: any) => ({
+                  ...att,
+                  url: att?.url ? normalizeStoredMediaUrl(att.url) || att.url : att?.url,
+                }))
+              : [],
+          })),
+          issueComments: (issueComments || []).map((c: any) => ({
+            ...c,
+            attachments: Array.isArray(c.attachments)
+              ? c.attachments.map((att: any) => ({
+                  ...att,
+                  url: att?.url ? normalizeStoredMediaUrl(att.url) || att.url : att?.url,
+                }))
+              : [],
+          })),
           habits: habits || [],
           tags: tags || [],
           folders: folders || [],
           issueLists: issueLists || [],
           pomodoroSessions: pomodoroSessions || [],
-          accounts: accounts || [],
+          accounts: (accounts || []).map((a) => normalizeAccountMediaFields(a)),
           projectLinks: projectLinks || [],
+          projectUpdates: projectUpdates || [],
+          activityLogs: activityLogs || [],
         });
       }
 
@@ -871,6 +1010,7 @@ async function resolveWorkspaceId(action: string, payload: any): Promise<string 
     return lookupWorkspaceId("projects", id);
   }
   if (["upsert_issue", "delete_issue"].includes(action)) return lookupWorkspaceId("issues", id);
+  if (action === "upsert_project_update") return payload?.workspace_id || lookupWorkspaceId("projects", payload?.project_id);
   if (["upsert_habit", "delete_habit"].includes(action)) return lookupWorkspaceId("habits", id);
   if (["upsert_tag", "delete_tag"].includes(action)) return lookupWorkspaceId("tags", id);
   if (["upsert_folder", "delete_folder"].includes(action)) return lookupWorkspaceId("project_folders", id);

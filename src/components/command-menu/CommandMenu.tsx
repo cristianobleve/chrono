@@ -19,6 +19,7 @@ import {
   Trash2,
   Clock,
   Image as ImageIcon,
+  Workflow,
 } from "lucide-react";
 import { StatusIcon } from "@/components/ui/StatusIcon";
 import { PriorityIcon } from "@/components/ui/PriorityIcon";
@@ -174,6 +175,17 @@ export const CommandMenu: React.FC = () => {
               >
                 <Clock className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Vai a Cronoprogramma & Audit Storico</span>
+              </Command.Item>
+
+              <Command.Item
+                onSelect={() => {
+                  handleClose();
+                  router.push("/settings/nodes");
+                }}
+                className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer transition-colors"
+              >
+                <Workflow className="w-3.5 h-3.5 text-zinc-400" />
+                <span>Vai a Nodes e Plugin</span>
               </Command.Item>
 
               <Command.Item

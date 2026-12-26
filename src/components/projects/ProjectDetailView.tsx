@@ -28,11 +28,13 @@ import { ProjectIconBadge } from "@/components/ui/ProjectIconBadge";
 import { ProjectIconPicker } from "@/components/projects/ProjectIconPicker";
 import { ProjectCoverPicker } from "@/components/projects/ProjectCoverPicker";
 import { ProjectSettingsModal, getLinkIcon } from "@/components/projects/ProjectSettingsModal";
+import { ProjectCostsSection } from "@/components/projects/ProjectCostsSection";
 import { InternalIdBadge } from "@/components/ui/InternalIdBadge";
 import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { cn, formatDate, formatFriendlyDate, sortMilestones } from "@/lib/utils";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "@/i18n";
@@ -89,11 +91,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
   const statusOptions: SelectOption[] = [
-    { value: "Planned", label: `${t.projects.planned} (To Do)`, icon: <StatusIcon status="todo" />, toneClassName: "text-zinc-200" },
+    { value: "Planned", label: "Pianificato", icon: <StatusIcon status="todo" />, toneClassName: "text-zinc-200" },
     { value: "In Progress", label: t.projects.inProgress, icon: <StatusIcon status="in_progress" />, toneClassName: "text-amber-300" },
-    { value: "Completed", label: `${t.projects.completed} (Done)`, icon: <StatusIcon status="done" />, toneClassName: "text-emerald-300" },
+    { value: "Completed", label: "Completato", icon: <StatusIcon status="done" />, toneClassName: "text-emerald-300" },
     { value: "Backlog", label: t.projects.backlog, icon: <StatusIcon status="backlog" />, toneClassName: "text-sky-300" },
-    { value: "Canceled", label: t.projects.canceled, icon: <StatusIcon status="canceled" />, toneClassName: "text-red-300" },
+    { value: "Canceled", label: "Annullato", icon: <StatusIcon status="canceled" />, toneClassName: "text-red-300" },
   ];
 
   const parentProject = projects.find((p) => p.id === project?.parentProjectId);
@@ -291,7 +293,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
       labels: ["Feature", team.name],
     });
     setQuickIssueTitle("");
-    addToast({ title: "Nuova issue collegata al progetto", type: "success" });
+  };
+
+  const handleSubmitUpdate = () => {
+    if (!updateBody.trim()) return;
+    addProjectUpdate(project.id, updateBody.trim(), updateStatus);
+    setUpdateBody("");
+    setShowUpdateModal(false);
+    addToast({ title: "Aggiornamento pubblicato", type: "success" });
   };
 
   const handleSaveCustomIcon = (customization: { icon: string; iconBg: string; iconColor: string }) => {
@@ -317,9 +326,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
       <div className="w-full h-64 md:h-80 lg:h-96 relative overflow-hidden group bg-[#09090b] shrink-0">
         {hasCoverImage ? (
           <img
-            src={project.coverUrl!}
+            src={resolveClientMediaUrl(project.coverUrl) || project.coverUrl!}
             alt="Project Cover"
-            className="w-full h-full object-cover group-hover:scale-101 transition-transform duration-500"
+            className="w-full h-full object-cover"
           />
         ) : hasCoverGradient ? (
           <div className="w-full h-full" style={{ background: project.coverGradient! }} />
@@ -407,8 +416,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
               </div>
 
               <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
-                <span className="font-mono text-zinc-400 truncate max-w-[360px] text-[11px]">
-                  {project.slug}.{team.key.toLowerCase()}.chrono.engineering
+                <span className="font-mono text-zinc-500 truncate max-w-[320px] text-[11px]">
+                  /{project.slug}
                 </span>
                 {project.lead && (
                   <div className="flex items-center gap-1.5 text-[11px] text-zinc-300">
@@ -489,8 +498,16 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
             </div>
           </div>
 
-          {/* Quick Actions Right: Settings & Cronoprogramma Timeline */}
+          {/* Quick Actions Right: Roadmap, Cronoprogramma & Settings */}
           <div className="flex items-center gap-2 self-start md:self-center shrink-0">
+            <Link
+              href={`/timeline?view=roadmap&project=${project.id}`}
+              className="h-8 px-3 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-zinc-200 hover:text-white text-xs font-medium transition-colors flex items-center gap-1.5"
+            >
+              <Calendar className="w-3.5 h-3.5 text-zinc-400" />
+              <span>Roadmap</span>
+            </Link>
+
             <button
               type="button"
               onClick={() => setTimelineDrawerOpen(true)}
@@ -523,13 +540,24 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
               </span>
             </div>
 
-            <Link
-              href="/issues"
-              className="h-7 px-2.5 rounded-[6px] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/10 text-xs font-medium transition-colors inline-flex items-center gap-1.5 self-start sm:self-auto"
-            >
-              <Kanban className="w-3.5 h-3.5 text-zinc-400" />
-              <span>{t.projectDetail.kanbanBoard}</span>
-            </Link>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddMilestone(!showAddMilestone)}
+                className="h-7 px-2.5 rounded-[7px] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/10 text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <Add className="w-3.5 h-3.5" />
+                <span>{t.projectDetail.newMilestone}</span>
+              </button>
+
+              <Link
+                href="/issues"
+                className="h-7 px-2.5 rounded-[7px] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/10 text-xs font-medium transition-colors inline-flex items-center gap-1.5 self-start sm:self-auto"
+              >
+                <Kanban className="w-3.5 h-3.5 text-zinc-400" />
+                <span>{t.projectDetail.kanbanBoard}</span>
+              </Link>
+            </div>
           </div>
 
           {/* Stepper Breadcrumb Track: Sleek horizontal scroll */}
@@ -547,7 +575,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                     type="button"
                     onClick={() => setSelectedMilestoneId(ms.id)}
                     className={cn(
-                      "flex items-center gap-2 px-2.5 py-1.5 rounded-[6px] text-xs font-medium shrink-0 transition-all cursor-pointer border text-left",
+                      "flex items-center gap-2 px-3 py-1.5 rounded-[8px] text-xs font-medium shrink-0 transition-all cursor-pointer border text-left",
                       isCurrent
                         ? "bg-white/[0.1] border-white/20 text-white shadow-sm"
                         : "bg-white/[0.02] border-white/5 text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.05]"
@@ -565,7 +593,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                     >
                       {ms.completed ? <Check className="w-2.5 h-2.5 stroke-[3]" /> : idx + 1}
                     </span>
-                    <span className="truncate max-w-[180px]">{ms.name}</span>
+                    <span className="truncate max-w-[320px]">{ms.name}</span>
                     {ms.targetDate && (
                       <span className="text-[10px] text-zinc-400 font-mono tabular-nums shrink-0 ml-1">
                         {formatFriendlyDate(ms.targetDate, { twoDigitDay: true })}
@@ -644,46 +672,43 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
             </div>
 
             {/* Project Progress & Metrics Card */}
-            <div className="rounded-[8px] bg-zinc-900/50 border border-white/10 p-5 flex flex-col gap-3.5">
+            <div className="rounded-[10px] bg-zinc-900/50 border border-white/10 p-5 flex flex-col gap-3.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-white">{t.projectDetail.overallProgress}</span>
-                <span className="font-mono text-white font-bold text-sm">
+                <span className="font-mono text-white font-bold text-sm tabular-nums">
                   {overallPct}%
                 </span>
               </div>
 
-              {/* Dual Split Track: [Milestones (Emerald)] [Issues (White/Blue)] */}
-              <div className="w-full flex items-center gap-2">
-                <div
-                  className="h-1.5 flex-1 rounded-full bg-zinc-800 overflow-hidden"
-                  title={`Milestone completate: ${doneMilestones.length}/${totalMilestones} (${milestonesPct}%)`}
-                >
-                  <div
-                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-                    style={{ width: `${milestonesPct}%` }}
-                  />
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span>Milestone</span>
+                    <span className="font-mono tabular-nums text-zinc-300">
+                      {doneMilestones.length}/{totalMilestones} ({milestonesPct}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                      style={{ width: `${milestonesPct}%` }}
+                    />
+                  </div>
                 </div>
 
-                <div
-                  className="h-1.5 flex-1 rounded-full bg-zinc-800 overflow-hidden"
-                  title={`Issue completate: ${doneIssues.length}/${totalIssues} (${issuesPct}%)`}
-                >
-                  <div
-                    className="h-full bg-white rounded-full transition-all duration-500"
-                    style={{ width: `${issuesPct}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Legend & Breakdown */}
-              <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-                  <span>{doneMilestones.length}/{totalMilestones} Milestone ({milestonesPct}%)</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-white inline-block" />
-                  <span>{doneIssues.length}/{totalIssues} Issue ({issuesPct}%)</span>
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span>Issue</span>
+                    <span className="font-mono tabular-nums text-zinc-300">
+                      {doneIssues.length}/{totalIssues} ({issuesPct}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+                    <div
+                      className="h-full bg-white rounded-full transition-all duration-500"
+                      style={{ width: `${issuesPct}%` }}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -834,25 +859,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
 
           {/* Right Column: Milestones Roadmap Checklist & Quick Task Creator */}
           <div className="lg:col-span-7 flex flex-col gap-5">
-            {/* Header with Add Milestone */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
-                  {t.projectDetail.roadmapMilestones}
-                </span>
-                <span className="px-2 py-0.5 text-[10px] font-mono rounded-[4px] bg-white/[0.04] text-zinc-300 border border-white/10">
-                  {doneMilestones.length}/{totalMilestones} {t.projectDetail.completed}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddMilestone(!showAddMilestone)}
-                className="h-7 px-2.5 rounded-[6px] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/10 text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <Add className="w-3.5 h-3.5" />
-                <span>{t.projectDetail.newMilestone}</span>
-              </button>
-            </div>
 
             {/* Add Milestone Inline Box */}
             {showAddMilestone && (
@@ -1121,10 +1127,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                   type="button"
                   onClick={handleAddQuickIssue}
                   disabled={!quickIssueTitle.trim()}
-                  className="h-8 px-3 rounded-[6px] bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 font-semibold text-xs transition-all shadow-sm shrink-0 flex items-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-[6px] bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 font-semibold text-xs transition-colors shadow-sm shrink-0 flex items-center gap-1.5 cursor-pointer"
                 >
                   <span>{t.projectDetail.createTask}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -1139,10 +1144,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
             </h3>
             <Link
               href="/issues"
-              className="text-xs text-zinc-300 hover:text-white font-medium flex items-center gap-1 transition-colors"
+              className="text-xs text-zinc-300 hover:text-white font-medium transition-colors"
             >
               <span>{t.projectDetail.seeAllKanban}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
@@ -1186,6 +1190,111 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
             )}
           </div>
         </div>
+        {/* 6. Project Updates & Activity Changelog */}
+        <div className="flex flex-col gap-3 pt-4 border-t border-white/5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold text-zinc-400 tracking-tight uppercase">
+              Aggiornamenti di Progetto ({project.updates?.length || 0})
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowUpdateModal(!showUpdateModal)}
+              className="h-7 px-2.5 rounded-[6px] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/10 text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <Add className="w-3.5 h-3.5" />
+              <span>Nuovo aggiornamento</span>
+            </button>
+          </div>
+
+          {showUpdateModal && (
+            <div className="rounded-[8px] bg-[#0c0d0e] border border-white/10 p-4 flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                {(["on_track", "at_risk", "off_track"] as const).map((health) => (
+                  <button
+                    key={health}
+                    type="button"
+                    onClick={() => setUpdateStatus(health)}
+                    className={cn(
+                      "px-2.5 py-1 rounded-[6px] text-[11px] font-medium border cursor-pointer transition-colors",
+                      updateStatus === health
+                        ? "bg-white text-zinc-950 border-white"
+                        : "bg-white/[0.04] text-zinc-400 border-white/10 hover:text-white"
+                    )}
+                  >
+                    {health === "on_track" ? "On track" : health === "at_risk" ? "At risk" : "Off track"}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={3}
+                value={updateBody}
+                onChange={(e) => setUpdateBody(e.target.value)}
+                placeholder="Descrivi i progressi o le modifiche effettuate..."
+                className="w-full px-3 py-2 rounded-[6px] bg-white/[0.04] border border-white/10 text-white text-xs focus:outline-none focus:border-white/30"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUpdateModal(false)}
+                  className="px-3 py-1 rounded-[6px] text-xs text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  {t.common.cancel}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSubmitUpdate}
+                  disabled={!updateBody.trim()}
+                  className="px-3.5 py-1 rounded-[6px] bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 font-semibold text-xs cursor-pointer"
+                >
+                  {t.common.save}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="rounded-[8px] bg-zinc-900/50 border border-white/10 overflow-hidden divide-y divide-white/5">
+            {!project.updates || project.updates.length === 0 ? (
+              <div className="p-6 text-center text-xs text-zinc-500">
+                Nessun aggiornamento registrato per questo progetto.
+              </div>
+            ) : (
+              project.updates.map((upd) => (
+                <div key={upd.id} className="p-4 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          "px-2 py-0.5 rounded-[4px] border font-mono uppercase text-[10px]",
+                          upd.status === "on_track"
+                            ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-300"
+                            : upd.status === "at_risk"
+                            ? "bg-amber-500/10 border-amber-500/25 text-amber-300"
+                            : "bg-rose-500/10 border-rose-500/25 text-rose-300"
+                        )}
+                      >
+                        {upd.status.replace("_", " ")}
+                      </span>
+                      {upd.source && upd.source !== "user" && (
+                        <span className="px-1.5 py-0.5 rounded-[4px] bg-white/[0.06] border border-white/10 text-zinc-300 font-mono text-[10px] uppercase">
+                          {upd.source}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-zinc-500 font-mono tabular-nums">
+                      {formatFriendlyDate(upd.createdAt)}
+                    </span>
+                  </div>
+                  <div className="text-xs text-zinc-200 leading-relaxed">
+                    <MarkdownContent content={upd.body} />
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* 7. Costi, Materiali & DDT / Fatture in Cloud */}
+        <ProjectCostsSection project={project} />
       </div>
 
       {/* Icon Picker Modal */}

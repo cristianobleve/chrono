@@ -17,11 +17,13 @@ const publicPaths = [
   "/reset-password",
   "/auth/callback",
   "/invite",
-  "/email-preview",
   "/api/email-preview",
   "/api/workspace/invites",
   "/api/auth/reset-password",
+  "/api/auth/logout",
   "/api/public-config",
+  "/api/nodes/webhooks",
+  "/media",
 ];
 
 function isPublicRequest(request: NextRequest) {
@@ -33,6 +35,7 @@ function isPublicRequest(request: NextRequest) {
 function isStaticAsset(pathname: string) {
   return (
     pathname.startsWith("/_next/") ||
+    pathname.startsWith("/media/") ||
     pathname.startsWith("/fonts/") ||
     pathname.startsWith("/video/") ||
     pathname.startsWith("/assets/") ||
@@ -141,6 +144,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|fonts|video|assets|[^?]*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?|ttf|otf)).*)",
+    "/((?!_next/static|_next/image|media/|favicon.ico|fonts|video|assets|[^?]*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?|ttf|otf)).*)",
   ],
 };

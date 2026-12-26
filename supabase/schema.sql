@@ -150,6 +150,8 @@ CREATE TABLE IF NOT EXISTS projects (
     parent_project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
     related_project_ids JSONB DEFAULT '[]'::jsonb,
     category TEXT,
+    external_ref TEXT,
+    repo_url TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
     UNIQUE(workspace_id, slug)
@@ -215,6 +217,7 @@ CREATE TABLE IF NOT EXISTS issues (
     tags JSONB DEFAULT '[]'::jsonb,
     estimate INT,
     sort_order FLOAT DEFAULT 0,
+    external_ref TEXT,
     completed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -283,4 +286,144 @@ CREATE INDEX IF NOT EXISTS idx_tags_workspace ON tags(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_project_milestones_project_sort ON project_milestones(project_id, sort_order, target_date);
 CREATE INDEX IF NOT EXISTS idx_project_links_project ON project_links(project_id);
 CREATE INDEX IF NOT EXISTS idx_workspace_members_ws ON workspace_members(workspace_id);
+-- 14. WORKSPACE API KEYS
+CREATE TABLE IF NOT EXISTS api_keys (
+    id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    key_prefix TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    scopes JSONB NOT NULL DEFAULT '["read","write","upload"]'::jsonb,
+    last_used_at TIMESTAMPTZ,
+    revoked_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 15. PROJECT UPDATES
+CREATE TABLE IF NOT EXISTS project_updates (
+    id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    author_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'on_track',
+    body TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'user',
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 16. ACTIVITY LOGS
+CREATE TABLE IF NOT EXISTS activity_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+    project_id TEXT,
+    issue_id TEXT,
+    user_id TEXT,
+    entity_type TEXT,
+    entity_id TEXT,
+    action TEXT NOT NULL,
+    details TEXT,
+    source TEXT DEFAULT 'user',
+    metadata JSONB DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_workspace_members_acc ON workspace_members(account_id);
+CREATE INDEX IF NOT EXISTS idx_api_keys_workspace ON api_keys(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_project_updates_project_created ON project_updates(project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_activity_logs_project_created ON activity_logs(project_id, created_at DESC);
+
+-- 17. NODE CONNECTIONS & ENCRYPTED SECRETS
+CREATE TABLE IF NOT EXISTS node_connections (
+    id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    auth_type TEXT NOT NULL DEFAULT 'api_key',
+    config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    has_credentials BOOLEAN NOT NULL DEFAULT FALSE,
+    credential_hint TEXT,
+    created_by TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+    last_tested_at TIMESTAMPTZ,
+    last_error TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS node_connection_secrets (
+    connection_id TEXT PRIMARY KEY REFERENCES node_connections(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    credentials_encrypted TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 18. WORKFLOW NODES & EXECUTION LOGS
+CREATE TABLE IF NOT EXISTS nodes (
+    id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    description TEXT,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    trigger_provider TEXT NOT NULL,
+    trigger_event TEXT NOT NULL,
+    trigger_connection_id TEXT REFERENCES node_connections(id) ON DELETE SET NULL,
+    trigger_config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    inbound_token_hash TEXT,
+    steps JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_by TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+    last_run_at TIMESTAMPTZ,
+    run_count INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS node_runs (
+    id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    node_id TEXT REFERENCES nodes(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'running',
+    trigger_event TEXT NOT NULL,
+    idempotency_key TEXT,
+    input_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    output_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    error_message TEXT,
+    duration_ms INT,
+    executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 19. COST ENTRIES (DDT / FATTURE IN CLOUD)
+CREATE TABLE IF NOT EXISTS cost_entries (
+    id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    issue_id TEXT REFERENCES issues(id) ON DELETE SET NULL,
+    created_by TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+    entry_type TEXT NOT NULL DEFAULT 'cost',
+    description TEXT NOT NULL,
+    quantity NUMERIC(12,3) NOT NULL DEFAULT 1,
+    unit TEXT NOT NULL DEFAULT 'pz',
+    unit_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+    vat_rate NUMERIC(5,2) NOT NULL DEFAULT 22,
+    currency TEXT NOT NULL DEFAULT 'EUR',
+    counterparty_name TEXT,
+    counterparty_vat TEXT,
+    document_ref TEXT,
+    attachment_url TEXT,
+    external_doc_provider TEXT,
+    external_doc_id TEXT,
+    external_doc_url TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'draft',
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    entry_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_node_connections_workspace ON node_connections(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_nodes_workspace ON nodes(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_node_runs_workspace_exec ON node_runs(workspace_id, executed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cost_entries_project ON cost_entries(project_id, entry_date DESC);

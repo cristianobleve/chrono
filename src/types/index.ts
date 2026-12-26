@@ -126,6 +126,8 @@ export interface ProjectUpdate {
   projectId: string;
   authorId: string;
   author?: User;
+  source?: string;
+  metadata?: Record<string, unknown>;
   createdAt: string;
 }
 
@@ -136,6 +138,7 @@ export interface ActivityLog {
   entityType?: string;
   entityId?: string;
   projectId?: string;
+  source?: string;
   user?: User;
   details?: string | null;
   createdAt: string;
@@ -175,6 +178,8 @@ export interface Project {
   relatedProjectIds?: string[];
   folderId?: string | null;
   category?: string | null;
+  externalRef?: string | null;
+  repoUrl?: string | null;
   createdAt: string;
   updatedAt: string;
   issuesCount?: {
@@ -229,6 +234,28 @@ export interface PomodoroSession {
   workspaceId?: string;
 }
 
+export interface IssueAttachment {
+  id: string;
+  name: string;
+  url: string;
+  mimeType?: string;
+  size?: number;
+  createdAt?: string;
+}
+
+export interface IssueComment {
+  id: string;
+  issueId: string;
+  workspaceId?: string;
+  authorId: string;
+  authorName?: string;
+  body: string;
+  attachments?: IssueAttachment[];
+  source?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface Issue {
   id: string;
   identifier: string; // e.g. "CHR-1"
@@ -263,6 +290,10 @@ export interface Issue {
   tags?: string[];
   estimate?: number | null;
   sortOrder?: number | null;
+  blockedByIds?: string[];
+  attachments?: IssueAttachment[];
+  prUrl?: string | null;
+  externalRef?: string | null;
   completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -438,4 +469,103 @@ export interface TimelineEvent {
   description: string;
   diff?: TimelineDiffItem[];
   metadata?: Record<string, any>;
+}
+
+export type NodeProviderId =
+  | "chrono"
+  | "discord"
+  | "gmail"
+  | "telegram"
+  | "fatture_in_cloud"
+  | "ddt_pdf"
+  | "webhook"
+  | "github"
+  | "google_drive"
+  | "google_sheets"
+  | "ai_parser";
+
+export interface NodeConnection {
+  id: string;
+  workspaceId: string;
+  provider: NodeProviderId;
+  name: string;
+  status: "active" | "paused" | "error";
+  authType: "oauth2" | "api_key" | "bot_token" | "webhook" | "none";
+  config: Record<string, string | number | boolean | null>;
+  hasCredentials: boolean;
+  credentialHint?: string | null;
+  lastTestedAt?: string | null;
+  lastError?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NodeStepConfig {
+  id: string;
+  provider: NodeProviderId;
+  action: string;
+  connectionId?: string | null;
+  params: Record<string, string | number | boolean | null>;
+}
+
+export interface NodeWorkflow {
+  id: string;
+  workspaceId: string;
+  projectId?: string | null;
+  name: string;
+  description?: string | null;
+  enabled: boolean;
+  triggerProvider: NodeProviderId;
+  triggerEvent: string;
+  triggerConnectionId?: string | null;
+  triggerConfig: Record<string, string | number | boolean | null>;
+  hasInboundWebhook?: boolean;
+  steps: NodeStepConfig[];
+  lastRunAt?: string | null;
+  runCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NodeRun {
+  id: string;
+  workspaceId: string;
+  nodeId: string;
+  status: "pending" | "running" | "success" | "failed" | "skipped";
+  triggerEvent: string;
+  idempotencyKey?: string | null;
+  inputPayload: Record<string, unknown>;
+  outputPayload: Record<string, unknown>;
+  errorMessage?: string | null;
+  durationMs?: number | null;
+  executedAt: string;
+}
+
+export type CostEntryType = "cost" | "material" | "labor" | "revenue";
+
+export interface CostEntry {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  issueId?: string | null;
+  createdBy?: string | null;
+  entryType: CostEntryType;
+  description: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  vatRate: number;
+  currency: string;
+  counterpartyName?: string | null;
+  counterpartyVat?: string | null;
+  documentRef?: string | null;
+  attachmentUrl?: string | null;
+  externalDocProvider?: string | null;
+  externalDocId?: string | null;
+  externalDocUrl?: string | null;
+  syncStatus: "draft" | "synced" | "error";
+  metadata?: Record<string, unknown>;
+  entryDate: string;
+  createdAt: string;
+  updatedAt: string;
 }
