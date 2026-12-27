@@ -21,13 +21,48 @@ import {
   IssueAttachment,
 } from "@/types";
 
+function mapWorkspaceRow(w: any, roleOverride?: Workspace["role"]): Workspace {
+  const rawIcon = typeof w?.icon === "string" ? w.icon.trim() : "";
+  const isUrlIcon =
+    rawIcon.startsWith("http://") ||
+    rawIcon.startsWith("https://") ||
+    rawIcon.startsWith("/") ||
+    rawIcon.startsWith("data:image/");
+  const normalizedLogo = isUrlIcon ? normalizeStoredMediaUrl(rawIcon) : null;
+  return {
+    id: w.id,
+    identifier: w.identifier,
+    internalId: w.internal_id,
+    name: w.name,
+    slug: w.slug,
+    icon: normalizedLogo || rawIcon || "chrono",
+    logoUrl: normalizedLogo,
+    iconBg: w.icon_bg || "#121419",
+    iconColor: w.icon_color || "#71717a",
+    plan: w.plan || "Pro",
+    role: roleOverride || (w.role as Workspace["role"]) || "member",
+    createdAt: w.created_at,
+    updatedAt: w.updated_at,
+  };
+}
+
 function mapProjectsCollection(params: {
   projects: any[];
   milestones: any[];
   projectLinks: any[];
+  projectClients?: any[];
+  projectMembers?: any[];
   projectUpdates?: any[];
   activityLogs?: any[];
 }): Project[] {
+  const clientIdsByProject: Record<string, string[]> = {};
+  for (const association of params.projectClients || []) {
+    if (!clientIdsByProject[association.project_id]) {
+      clientIdsByProject[association.project_id] = [];
+    }
+    clientIdsByProject[association.project_id].push(String(association.client_id));
+  }
+
   const milestonesByProject: Record<string, Milestone[]> = {};
   for (const m of params.milestones || []) {
     const ms: Milestone = {
@@ -47,6 +82,15 @@ function mapProjectsCollection(params: {
     const link = { id: l.id, title: l.title, url: l.url, category: l.category };
     if (!linksByProject[l.project_id]) linksByProject[l.project_id] = [];
     linksByProject[l.project_id].push(link);
+  }
+
+  const membersByProject: Record<string, Project["projectMembers"]> = {};
+  for (const member of params.projectMembers || []) {
+    if (!membersByProject[member.project_id]) membersByProject[member.project_id] = [];
+    membersByProject[member.project_id]!.push({
+      accountId: member.account_id,
+      role: member.role || "member",
+    });
   }
 
   const updatesByProject: Record<string, ProjectUpdate[]> = {};
@@ -96,6 +140,7 @@ function mapProjectsCollection(params: {
     status: p.status || "Planned",
     priority: p.priority || "medium",
     leadId: p.lead_id,
+    projectMembers: membersByProject[p.id] || [],
     startDate: p.start_date,
     targetDate: p.target_date,
     icon: (p.icon ? normalizeStoredMediaUrl(p.icon) : null) || p.icon || "P",
@@ -112,6 +157,11 @@ function mapProjectsCollection(params: {
     category: p.category || null,
     externalRef: p.external_ref || null,
     repoUrl: p.repo_url || null,
+    clientId: p.client_id ? String(p.client_id) : null,
+    clientIds: Array.isArray(p.client_ids)
+      ? p.client_ids.map((id: string) => String(id))
+      : clientIdsByProject[p.id] ||
+        (p.client_id ? [String(p.client_id)] : []),
     milestones: sortMilestones(milestonesByProject[p.id] || []),
     links: linksByProject[p.id] || [],
     updates: updatesByProject[p.id] || [],
@@ -187,6 +237,9 @@ export const supabaseSync = {
       category: p.category || null,
       ...(p.externalRef !== undefined ? { external_ref: p.externalRef } : {}),
       ...(p.repoUrl !== undefined ? { repo_url: p.repoUrl } : {}),
+      ...(p.clientIds !== undefined || p.clientId !== undefined
+        ? { client_id: p.clientIds?.[0] ?? p.clientId ?? null }
+        : {}),
       updated_at: new Date().toISOString(),
     };
   },
@@ -336,13 +389,16 @@ export const supabaseSync = {
    * Format Workspace to Supabase snake_case columns
    */
   formatWorkspaceRow(w: Workspace) {
+    const persistedIcon = w.logoUrl
+      ? normalizeStoredMediaUrl(w.logoUrl)
+      : w.icon || "chrono";
     return {
       id: w.id,
       identifier: w.identifier || "WS-1",
       internal_id: w.internalId || `wrk_${w.id}`,
       name: w.name,
       slug: w.slug,
-      icon: w.icon || "chrono",
+      icon: persistedIcon,
       icon_bg: w.iconBg || "#121419",
       icon_color: w.iconColor || "#5e6ad2",
       plan: w.plan || "Pro",
@@ -391,6 +447,17 @@ export const supabaseSync = {
     const row = this.formatProjectRow(project);
     const apiRes = await this.callApiSync("sync_project_bundle", {
       project: row,
+      ...(project.clientIds !== undefined
+        ? { projectClients: project.clientIds }
+        : {}),
+      ...(project.projectMembers !== undefined
+        ? {
+            projectMembers: project.projectMembers.map((member) => ({
+              account_id: member.accountId,
+              role: member.role,
+            })),
+          }
+        : {}),
       milestones: (project.milestones || []).map((milestone) =>
         this.formatMilestoneRow(milestone, project.id),
       ),
@@ -406,6 +473,80 @@ export const supabaseSync = {
         const { error } = await supabase.from("projects").upsert(row);
         if (error) {
           console.warn("Supabase syncProject notice:", error.message || error.details || error);
+        }
+        if (project.projectMembers !== undefined) {
+          const memberRows = project.projectMembers.map((member) => ({
+            project_id: project.id,
+            account_id: member.accountId,
+            role: member.role,
+          }));
+          if (memberRows.length > 0) {
+            const { error: memberUpsertError } = await supabase
+              .from("project_members")
+              .upsert(memberRows, { onConflict: "project_id,account_id" });
+            if (memberUpsertError) {
+              console.warn("Supabase syncProject members notice:", memberUpsertError.message);
+            }
+          }
+          let memberDeleteQuery = supabase
+            .from("project_members")
+            .delete()
+            .eq("project_id", project.id);
+          const memberIds = memberRows.map((member) => member.account_id);
+          if (memberIds.length > 0) {
+            memberDeleteQuery = memberDeleteQuery.not("account_id", "in", `(${memberIds.join(",")})`);
+          }
+          const { error: memberDeleteError } = await memberDeleteQuery;
+          if (memberDeleteError) {
+            console.warn("Supabase syncProject member removal notice:", memberDeleteError.message);
+          }
+        }
+        if (project.clientIds !== undefined) {
+          let canReconcileClients = true;
+          const clientRows = project.clientIds.map((clientId) => ({
+            project_id: project.id,
+            client_id: clientId,
+            workspace_id: project.workspaceId || row.workspace_id,
+          }));
+          if (clientRows.length > 0) {
+            const { error: clientUpsertError } = await supabase
+              .from("project_clients")
+              .upsert(clientRows, { onConflict: "project_id,client_id" });
+            if (clientUpsertError) {
+              console.warn("Supabase syncProject clients notice:", clientUpsertError.message);
+              canReconcileClients = false;
+            }
+          }
+          if (canReconcileClients) {
+            const { data: existingClients, error: existingClientsError } = await supabase
+              .from("project_clients")
+              .select("client_id")
+              .eq("project_id", project.id);
+            if (existingClientsError) {
+              console.warn(
+                "Supabase syncProject client lookup notice:",
+                existingClientsError.message
+              );
+            } else {
+              const selectedIds = new Set(project.clientIds);
+              const staleIds = (existingClients || [])
+                .map((client) => client.client_id)
+                .filter((clientId) => !selectedIds.has(clientId));
+              if (staleIds.length > 0) {
+                const { error: clientDeleteError } = await supabase
+                  .from("project_clients")
+                  .delete()
+                  .eq("project_id", project.id)
+                  .in("client_id", staleIds);
+                if (clientDeleteError) {
+                  console.warn(
+                    "Supabase syncProject client removal notice:",
+                    clientDeleteError.message
+                  );
+                }
+              }
+            }
+          }
         }
       } catch (err: any) {
         console.warn("Supabase syncProject failed:", err?.message || err);
@@ -745,6 +886,12 @@ export const supabaseSync = {
     if (account.github !== undefined) row.github = account.github;
     if (account.twitter !== undefined) row.twitter = account.twitter;
     if (account.website !== undefined) row.website = account.website;
+    if (account.timezone !== undefined) row.timezone = account.timezone;
+    if (account.availabilityStatus !== undefined) {
+      row.availability_status = account.availabilityStatus;
+    }
+    if (account.statusText !== undefined) row.status_text = account.statusText;
+    if (account.lastSeenAt !== undefined) row.last_seen_at = account.lastSeenAt;
 
     const apiRes = await this.callApiSync("upsert_account", row);
     if (apiRes && apiRes.success) return;
@@ -866,6 +1013,7 @@ export const supabaseSync = {
         projects: apiRes.projects || [],
         milestones: apiRes.milestones || [],
         projectLinks: apiRes.projectLinks || [],
+        projectMembers: apiRes.projectMembers || [],
         projectUpdates: apiRes.projectUpdates || [],
         activityLogs: apiRes.activityLogs || [],
       });
@@ -930,20 +1078,9 @@ export const supabaseSync = {
         updatedAt: c.updated_at,
       }));
 
-      const mappedWorkspaces: Workspace[] = (apiRes.workspaces || []).map((w: any) => ({
-        id: w.id,
-        identifier: w.identifier,
-        internalId: w.internal_id,
-        name: w.name,
-        slug: w.slug,
-        icon: w.icon || "chrono",
-        iconBg: w.icon_bg || "#121419",
-        iconColor: w.icon_color || "#71717a",
-        plan: w.plan || "Pro",
-        role: (w.role as Workspace["role"]) || "member",
-        createdAt: w.created_at,
-        updatedAt: w.updated_at,
-      }));
+      const mappedWorkspaces: Workspace[] = (apiRes.workspaces || []).map((w: any) =>
+        mapWorkspaceRow(w)
+      );
 
       const mappedHabits: Habit[] = (apiRes.habits || []).map((h: any) => ({
         id: h.id,
@@ -1005,16 +1142,34 @@ export const supabaseSync = {
         internalId: a.internal_id || a.internalId,
         name: a.name,
         username: a.username,
-        email: a.email,
+        email: a.email || "",
         avatarUrl: normalizeStoredMediaUrl(a.avatar_url ?? a.avatarUrl),
         coverUrl: normalizeStoredMediaUrl(a.cover_url ?? a.coverUrl),
-        role: a.role || "member",
+        coverGradient: a.cover_gradient ?? a.coverGradient ?? null,
+        role: a.workspaceRole || a.workspace_role || a.role || "member",
+        department: a.department ?? null,
+        title: a.title ?? null,
+        bio: a.bio ?? null,
+        location: a.location ?? null,
+        timezone: a.timezone ?? null,
+        phone: a.phone ?? null,
+        github: a.github ?? null,
+        twitter: a.twitter ?? null,
+        website: a.website ?? null,
+        availabilityStatus: a.availability_status ?? a.availabilityStatus ?? "online",
+        statusText: a.status_text ?? a.statusText ?? null,
+        lastSeenAt: a.last_seen_at ?? a.lastSeenAt ?? null,
         workspaces: a.workspaces || [],
         activeWorkspaceId: a.active_workspace_id || a.activeWorkspaceId,
         createdAt: a.created_at || a.createdAt || new Date().toISOString(),
       }));
 
       return {
+        scopedWorkspaceIds: Array.isArray(apiRes.scopedWorkspaceIds)
+          ? (apiRes.scopedWorkspaceIds as string[])
+          : workspaceId
+            ? [workspaceId]
+            : mappedWorkspaces.map((w) => w.id),
         workspaces: mappedWorkspaces,
         projects: mappedProjects,
         issues: mappedIssues,
@@ -1076,6 +1231,7 @@ export const supabaseSync = {
       const [
         { data: workspaces },
         { data: projects },
+        { data: projectMembers },
         { data: milestones },
         { data: issues },
         { data: habits },
@@ -1085,12 +1241,14 @@ export const supabaseSync = {
         { data: pomodoroSessions },
         { data: accounts },
         { data: projectLinks },
+        { data: projectClients },
         { data: projectUpdates },
         { data: activityLogs },
         { data: issueComments },
       ] = await Promise.all([
-        supabase.from("workspaces").select("*").in("id", targetWsIds),
+        supabase.from("workspaces").select("*").in("id", userWsIds),
         supabase.from("projects").select("*").in("workspace_id", targetWsIds),
+        supabase.from("project_members").select("*"),
         supabase.from("project_milestones").select("*").order("sort_order", { ascending: true }).order("target_date", { ascending: true }),
         supabase.from("issues").select("*").in("workspace_id", targetWsIds),
         supabase.from("habits").select("*").in("workspace_id", targetWsIds),
@@ -1100,6 +1258,7 @@ export const supabaseSync = {
         supabase.from("pomodoro_sessions").select("*").in("workspace_id", targetWsIds).order("completed_at", { ascending: false }).limit(200),
         supabase.from("accounts").select("*"),
         supabase.from("project_links").select("*"),
+        supabase.from("project_clients").select("project_id, client_id").in("workspace_id", targetWsIds),
         supabase.from("project_updates").select("*").in("workspace_id", targetWsIds).order("created_at", { ascending: false }).limit(200),
         supabase.from("activity_logs").select("*").in("workspace_id", targetWsIds).order("created_at", { ascending: false }).limit(250),
         supabase.from("issue_comments").select("*").in("workspace_id", targetWsIds).order("created_at", { ascending: true }).limit(500),
@@ -1109,6 +1268,8 @@ export const supabaseSync = {
         projects: projects || [],
         milestones: milestones || [],
         projectLinks: projectLinks || [],
+        projectClients: projectClients || [],
+        projectMembers: projectMembers || [],
         projectUpdates: projectUpdates || [],
         activityLogs: activityLogs || [],
       });
@@ -1173,20 +1334,9 @@ export const supabaseSync = {
         updatedAt: c.updated_at,
       }));
 
-      const mappedWorkspaces: Workspace[] = (workspaces || []).map((w: any) => ({
-        id: w.id,
-        identifier: w.identifier,
-        internalId: w.internal_id,
-        name: w.name,
-        slug: w.slug,
-        icon: w.icon || "chrono",
-        iconBg: w.icon_bg || "#121419",
-        iconColor: w.icon_color || "#71717a",
-        plan: w.plan || "Pro",
-        role: roleByWsId.get(w.id) || "member",
-        createdAt: w.created_at,
-        updatedAt: w.updated_at,
-      }));
+      const mappedWorkspaces: Workspace[] = (workspaces || []).map((w: any) =>
+        mapWorkspaceRow(w, roleByWsId.get(w.id) || "member")
+      );
 
       const mappedHabits: Habit[] = (habits || []).map((h: any) => ({
         id: h.id,
@@ -1279,11 +1429,20 @@ export const supabaseSync = {
           github: a.github !== undefined ? a.github : (localAcc?.github || null),
           twitter: a.twitter !== undefined ? a.twitter : (localAcc?.twitter || null),
           website: a.website !== undefined ? a.website : (localAcc?.website || null),
+          availabilityStatus:
+            a.availability_status !== undefined
+              ? a.availability_status
+              : (localAcc?.availabilityStatus || "online"),
+          statusText:
+            a.status_text !== undefined ? a.status_text : (localAcc?.statusText || null),
+          lastSeenAt:
+            a.last_seen_at !== undefined ? a.last_seen_at : (localAcc?.lastSeenAt || null),
           createdAt: a.created_at || a.createdAt || localAcc?.createdAt || new Date().toISOString(),
         };
       });
 
       return {
+        scopedWorkspaceIds: targetWsIds,
         workspaces: mappedWorkspaces,
         projects: mappedProjects,
         issues: mappedIssues,
@@ -1319,6 +1478,13 @@ export const supabaseSync = {
     try {
       const wsRows = data.workspaces.map((w) => this.formatWorkspaceRow(w));
       const projRows = data.projects.map((p) => this.formatProjectRow(p, data.workspaceId));
+      const projectClientRows = data.projects.flatMap((project) =>
+        (project.clientIds ?? (project.clientId ? [project.clientId] : [])).map((clientId) => ({
+          project_id: project.id,
+          client_id: clientId,
+          workspace_id: project.workspaceId || data.workspaceId,
+        }))
+      );
       const issueRows = data.issues.map((i) => this.formatIssueRow(i, data.workspaceId));
       const habitRows = (data.habits || []).map((h) => this.formatHabitRow(h, data.workspaceId));
       const tagRows = (data.tags || []).map((t) => this.formatTagRow(t, data.workspaceId));
@@ -1336,6 +1502,7 @@ export const supabaseSync = {
       const apiRes = await this.callApiSync("bulk_sync", {
         workspaces: wsRows,
         projects: projRows,
+        projectClients: projectClientRows,
         milestones: milestoneRows,
         issues: issueRows,
         habits: habitRows,
@@ -1353,6 +1520,14 @@ export const supabaseSync = {
       if (wsRows.length > 0) await supabase.from("workspaces").upsert(wsRows);
       if (folderRows.length > 0) await supabase.from("project_folders").upsert(folderRows);
       if (projRows.length > 0) await supabase.from("projects").upsert(projRows);
+      if (projectClientRows.length > 0) {
+        const { error: projectClientsError } = await supabase
+          .from("project_clients")
+          .upsert(projectClientRows, { onConflict: "project_id,client_id" });
+        if (projectClientsError) {
+          return { success: false, error: projectClientsError.message };
+        }
+      }
       if (milestoneRows.length > 0) await supabase.from("project_milestones").upsert(milestoneRows);
       if (issueRows.length > 0) await supabase.from("issues").upsert(issueRows);
       if (habitRows.length > 0) await supabase.from("habits").upsert(habitRows);

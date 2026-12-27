@@ -35,10 +35,55 @@ export async function POST(req: NextRequest, context: RouteContext) {
     const plugin = getNodePlugin(node.triggerProvider);
     const triggerDef = plugin?.triggers.find((t) => t.id === node.triggerEvent);
 
+    const streamMode =
+      req.nextUrl.searchParams.get("stream") === "1" || body?.stream === true;
+
     const payload =
       body?.payload && typeof body.payload === "object"
         ? body.payload
         : triggerDef?.samplePayload || { manualTest: true };
+
+    if (streamMode) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const pushEvent = (ev: unknown) => {
+            try {
+              controller.enqueue(encoder.encode(`${JSON.stringify(ev)}\n`));
+            } catch {
+              // Ignore enqueue after client disconnect
+            }
+          };
+          try {
+            await executeNodeWorkflow({
+              node,
+              accountId: auth.accountId,
+              inputPayload: payload,
+              onProgress: pushEvent,
+            });
+          } catch (err: any) {
+            pushEvent({
+              type: "error",
+              error: err?.message || "Esecuzione fallita",
+            });
+          } finally {
+            try {
+              controller.close();
+            } catch {
+              // Stream already closed
+            }
+          }
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/x-ndjson; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+        },
+      });
+    }
 
     const run = await executeNodeWorkflow({
       node,

@@ -1,0 +1,2083 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import "./tokens.css";
+import { LogIn, Menu, PenSquare, RefreshCw, ShieldCheck } from "lucide-react";
+import type {
+  ClientRecord,
+  IssueStatus,
+  NodeConnection,
+  NodeProviderId,
+  ToastMessage,
+} from "@/types";
+import { supabase } from "@/lib/supabase";
+import { useLinearStore } from "@/store/useLinearStore";
+import {
+  DEMO_USERS,
+  INITIAL_DEMO_CLIENTS,
+  INITIAL_DEMO_CONNECTIONS,
+  INITIAL_DEMO_COSTS,
+  INITIAL_DEMO_ISSUES,
+  INITIAL_DEMO_NODES,
+  INITIAL_DEMO_PLUGINS,
+  INITIAL_DEMO_PROJECTS,
+  INITIAL_DEMO_RUNS,
+  type DemoCostRow,
+  type DemoIssue,
+  type DemoNodeItem,
+  type DemoProject,
+} from "./demoData";
+import {
+  DemoSidebar,
+  type DemoRouteId,
+  type ProjectDetailTab,
+  type SidebarToolLink,
+} from "./DemoSidebar";
+import { DemoProjectsView } from "./DemoProjectsView";
+import { DemoIssuesView } from "./DemoIssuesView";
+import { DemoProjectDetailView } from "./DemoProjectDetailView";
+import { DemoNodesView } from "./DemoNodesView";
+import { DemoCostsView } from "./DemoCostsView";
+import { DemoClientsView } from "./DemoClientsView";
+import { DemoClientDetailView } from "./DemoClientDetailView";
+import { DemoInboxView } from "./DemoInboxView";
+import { DemoSettingsView, type SettingsSectionId } from "./DemoSettingsView";
+import { DemoProfileView } from "./DemoProfileView";
+import type { DemoUser } from "./demoData";
+import type { AccountRole } from "@/types";
+import {
+  DemoCommandMenu,
+  DemoNewIssueModal,
+  DemoPluginConnectionModal,
+} from "./DemoModals";
+import {
+  CompactDropdown,
+  KbdHint,
+  SkeletonCardGrid,
+  getInitials,
+} from "./SaaSPrimitives";
+
+const DemoWorkflowBuilderView = dynamic(
+  () => import("./DemoWorkflowBuilderView").then((m) => m.DemoWorkflowBuilderView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full overflow-y-auto chrono-rework-scroll px-5 md:px-7 pt-4 pb-10">
+        <div className="w-full max-w-[1160px]">
+          <SkeletonCardGrid count={3} />
+        </div>
+      </div>
+    ),
+  }
+);
+
+const DemoClientModal = dynamic(
+  () => import("./DemoClientModal").then((m) => m.DemoClientModal),
+  { ssr: false }
+);
+
+const DemoIssueDrawer = dynamic(
+  () => import("./DemoIssueDrawer").then((m) => m.DemoIssueDrawer),
+  { ssr: false }
+);
+import { WorkspaceIcon } from "@/components/workspaces/WorkspaceIcon";
+import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
+import { useLiveWorkspaceData, type LiveInboxItem } from "./useLiveWorkspaceData";
+import { cn } from "@/lib/utils";
+
+const INITIAL_DEMO_INBOX: LiveInboxItem[] = [
+  {
+    id: "in-1",
+    actor: "Cristiano Bleve",
+    verb: "ha completato",
+    object: "CHR-28 e attivato il Node Discord #rilasci",
+    timeLabel: "14m",
+    read: false,
+    provider: "discord",
+    targetRoute: "issues",
+  },
+  {
+    id: "in-2",
+    actor: "Gmail Fornitore",
+    verb: "ha generato",
+    object: "2 righe costi su Impianto Sede Nord pronte per bozza DDT",
+    timeLabel: "3h",
+    read: false,
+    provider: "gmail",
+    targetRoute: "costs",
+  },
+  {
+    id: "in-3",
+    actor: "Chrono Core",
+    verb: "segnala",
+    object: "chiave dedicata NODES_ENCRYPTION_KEY v2 attiva",
+    timeLabel: "Oggi",
+    read: true,
+    provider: "chrono",
+    targetRoute: "nodes",
+  },
+];
+
+const APP_TOOL_LINKS: SidebarToolLink[] = [
+  { label: "Timeline", href: "/timeline", iconKey: "timeline" },
+  { label: "Calendario", href: "/calendar", iconKey: "calendar" },
+  { label: "Matrice Eisenhower", href: "/eisenhower", iconKey: "eisenhower" },
+  { label: "Habit Tracker", href: "/habits", iconKey: "habits" },
+  { label: "Pomodoro", href: "/pomodoro", iconKey: "pomodoro" },
+  { label: "Cestino", href: "/trash", iconKey: "trash" },
+];
+
+export interface DemoWorkspaceShellProps {
+  mode?: "standalone" | "app";
+  initialRoute?: DemoRouteId;
+  initialProjectSlug?: string;
+  initialIssuesScope?: "mine" | "all";
+  initialSettingsSection?: SettingsSectionId;
+  initialProfileHandle?: string;
+  initialClientId?: string;
+  initialNodeBuilderId?: string;
+  externalToolChildren?: React.ReactNode;
+  externalToolTitle?: string;
+  externalToolHref?: string;
+}
+
+export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
+  mode = "standalone",
+  initialRoute = "projects",
+  initialProjectSlug,
+  initialIssuesScope = "all",
+  initialSettingsSection = "general",
+  initialProfileHandle,
+  initialClientId,
+  initialNodeBuilderId,
+  externalToolChildren,
+  externalToolTitle,
+  externalToolHref,
+}) => {
+  const router = useRouter();
+  const isAppMode = mode === "app";
+  const addToast = useLinearStore((state) => state.addToast);
+
+  const live = useLiveWorkspaceData(true);
+  const [offlinePreview, setOfflinePreview] = useState(false);
+
+  // Offline demo fallback states (only active if user explicitly chooses offline preview when logged out)
+  const [demoProjects, setDemoProjects] = useState<DemoProject[]>(INITIAL_DEMO_PROJECTS);
+  const [demoClients, setDemoClients] = useState<ClientRecord[]>(INITIAL_DEMO_CLIENTS);
+  const [demoIssues, setDemoIssues] = useState<DemoIssue[]>(INITIAL_DEMO_ISSUES);
+  const [demoCosts, setDemoCosts] = useState<DemoCostRow[]>(INITIAL_DEMO_COSTS);
+  const [quickClientModalOpen, setQuickClientModalOpen] = useState(false);
+  const [demoNodes, setDemoNodes] = useState<DemoNodeItem[]>(INITIAL_DEMO_NODES);
+  const [demoConnections, setDemoConnections] =
+    useState<NodeConnection[]>(INITIAL_DEMO_CONNECTIONS);
+  const [demoPlugins] = useState(INITIAL_DEMO_PLUGINS);
+  const [demoRuns, setDemoRuns] = useState(INITIAL_DEMO_RUNS);
+  const [demoRunningNodeIds, setDemoRunningNodeIds] = useState<string[]>([]);
+  const [demoInbox, setDemoInbox] = useState<LiveInboxItem[]>(INITIAL_DEMO_INBOX);
+  const [demoUsers, setDemoUsers] = useState<DemoUser[]>(DEMO_USERS);
+  const [profileHandle, setProfileHandle] = useState<string>(initialProfileHandle || "me");
+
+  useEffect(() => {
+    if (initialProfileHandle) setProfileHandle(initialProfileHandle);
+  }, [initialProfileHandle]);
+
+  // Navigation state
+  const [route, setRoute] = useState<DemoRouteId>(initialRoute);
+  const [activeProjectId, setActiveProjectId] = useState<string>(initialProjectSlug || "");
+  const [activeDetailTab, setActiveDetailTab] = useState<ProjectDetailTab>("overview");
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>(initialSettingsSection);
+  const [selectedClientId, setSelectedClientId] = useState<string | null>(initialClientId || null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const prevWorkspaceIdRef = useRef<string>(live.activeWorkspaceId);
+
+  // Modal / Drawer states
+  const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
+  const [newIssueOpen, setNewIssueOpen] = useState(false);
+  const [editingBuilderNodeId, setEditingBuilderNodeId] = useState<string | null>(
+    initialNodeBuilderId || null
+  );
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [connectionModalState, setConnectionModalState] = useState<{
+    provider: NodeProviderId;
+    connection?: NodeConnection | null;
+    cloneFrom?: NodeConnection | null;
+  } | null>(null);
+
+  // Inline Login State for unauthenticated /demo access
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  const usingLiveBackend = isAppMode || (live.isAuthenticated && !offlinePreview);
+
+  useEffect(() => {
+    setRoute(initialRoute);
+  }, [initialRoute]);
+
+  useEffect(() => {
+    setSettingsSection(initialSettingsSection);
+  }, [initialSettingsSection]);
+
+  useEffect(() => {
+    setSelectedClientId(initialClientId || null);
+  }, [initialClientId]);
+
+  useEffect(() => {
+    setEditingBuilderNodeId(initialNodeBuilderId || null);
+  }, [initialNodeBuilderId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (!isAppMode && params.get("offline") === "1") {
+      setOfflinePreview(true);
+    }
+    const tabParam = params.get("tab");
+    if (
+      tabParam === "overview" ||
+      tabParam === "issues" ||
+      tabParam === "milestones" ||
+      tabParam === "costs" ||
+      tabParam === "nodes"
+    ) {
+      setActiveDetailTab(tabParam);
+    } else if (initialRoute === "project_detail") {
+      setActiveDetailTab("overview");
+    }
+  }, [initialRoute, initialProjectSlug]);
+
+  const effectiveConnections = usingLiveBackend ? live.rawConnections : demoConnections;
+
+  const computedDemoPlugins = useMemo(() => {
+    const byProvider = new Map<NodeProviderId, NodeConnection[]>();
+    for (const conn of demoConnections) {
+      const arr = byProvider.get(conn.provider) || [];
+      arr.push(conn);
+      byProvider.set(conn.provider, arr);
+    }
+    return demoPlugins.map((pl) => {
+      const instances = byProvider.get(pl.provider) || [];
+      const primary = instances.find((c) => c.status === "active") || instances[0];
+      return {
+        ...pl,
+        connectionId: primary?.id,
+        connected: pl.native || Boolean(primary && primary.status === "active"),
+        hint:
+          instances.length > 1
+            ? `${instances.length} configurazioni`
+            : primary?.credentialHint || (primary ? primary.name : undefined),
+        status: primary?.status,
+        customLogoUrl:
+          typeof primary?.config?.customLogoUrl === "string" &&
+          primary.config.customLogoUrl.trim()
+            ? primary.config.customLogoUrl.trim()
+            : pl.customLogoUrl || null,
+        instances,
+        connectionsCount: instances.length,
+      };
+    });
+  }, [demoPlugins, demoConnections]);
+
+  const computedDemoNodes = useMemo(() => {
+    const connMap = new Map(demoConnections.map((c) => [c.id, c]));
+    return demoNodes.map((n) => {
+      const trigConn = n.triggerConnectionId ? connMap.get(n.triggerConnectionId) : undefined;
+      const trigLogo =
+        typeof trigConn?.config?.customLogoUrl === "string" &&
+        trigConn.config.customLogoUrl.trim()
+          ? trigConn.config.customLogoUrl.trim()
+          : n.triggerCustomLogoUrl || null;
+      return {
+        ...n,
+        triggerConnectionName: trigConn?.name || n.triggerConnectionName || null,
+        triggerCustomLogoUrl: trigLogo,
+        steps: n.steps.map((st) => {
+          const stConn = st.connectionId ? connMap.get(st.connectionId) : undefined;
+          const stLogo =
+            typeof stConn?.config?.customLogoUrl === "string" &&
+            stConn.config.customLogoUrl.trim()
+              ? stConn.config.customLogoUrl.trim()
+              : st.customLogoUrl || null;
+          return {
+            ...st,
+            connectionName: stConn?.name || st.connectionName || null,
+            customLogoUrl: stLogo,
+          };
+        }),
+      };
+    });
+  }, [demoNodes, demoConnections]);
+
+  const effectiveRunningNodeIds = usingLiveBackend
+    ? live.runningNodeIds
+    : demoRunningNodeIds;
+
+  const projects = usingLiveBackend ? live.projects : demoProjects;
+  const effectiveClients = usingLiveBackend ? live.clients : demoClients;
+  const issues = usingLiveBackend ? live.issues : demoIssues;
+  const costs = usingLiveBackend ? live.costs : demoCosts;
+  const nodes = usingLiveBackend ? live.nodes : computedDemoNodes;
+  const plugins = usingLiveBackend ? live.plugins : computedDemoPlugins;
+  const runs = usingLiveBackend ? live.runs : demoRuns;
+  const users = usingLiveBackend ? live.users : demoUsers;
+  const inboxItems = usingLiveBackend ? live.inboxItems : demoInbox;
+
+  const handleSaveClient = async (
+    payload: Omit<ClientRecord, "id" | "workspaceId" | "createdAt" | "updatedAt"> & {
+      id?: string;
+    }
+  ): Promise<boolean> => {
+    if (usingLiveBackend) {
+      await live.clientActions.saveClient(payload);
+      notify(payload.id ? `Scheda "${payload.name}" aggiornata.` : `Cliente "${payload.name}" creato.`);
+      return true;
+    }
+    const now = new Date().toISOString();
+    if (payload.id) {
+      const targetId = payload.id;
+      setDemoClients((prev) =>
+        prev.map((c) =>
+          c.id === targetId
+            ? {
+                ...c,
+                ...payload,
+                id: targetId,
+                updatedAt: now,
+              }
+            : c
+        )
+      );
+      setDemoCosts((prev) =>
+        prev.map((row) =>
+          row.clientId === targetId
+            ? {
+                ...row,
+                counterparty: payload.name,
+                counterpartyVat: payload.vatNumber || payload.taxCode || row.counterpartyVat,
+              }
+            : row
+        )
+      );
+      notify(`Scheda "${payload.name}" aggiornata.`);
+      return true;
+    }
+    const created: ClientRecord = {
+      ...payload,
+      id: `cli-${Date.now()}`,
+      workspaceId: "ws-demo",
+      createdAt: now,
+      updatedAt: now,
+    };
+    setDemoClients((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+    notify(`Cliente "${created.name}" creato.`);
+    return true;
+  };
+
+  const handleDeleteClient = async (clientId: string) => {
+    if (usingLiveBackend) {
+      await live.clientActions.deleteClient(clientId);
+      notify("Cliente rimosso.");
+      return;
+    }
+    setDemoClients((prev) =>
+      prev
+        .filter((c) => c.id !== clientId)
+        .map((c) => (c.companyClientId === clientId ? { ...c, companyClientId: null } : c))
+    );
+    setDemoProjects((prev) =>
+      prev.map((p) => ({
+        ...p,
+        clientIds: (p.clientIds || (p.clientId ? [p.clientId] : [])).filter(
+          (id) => id !== clientId
+        ),
+        clientId:
+          p.clientId === clientId
+            ? (p.clientIds || []).find((id) => id !== clientId) || null
+            : p.clientId,
+      }))
+    );
+    setDemoCosts((prev) =>
+      prev.map((c) => (c.clientId === clientId ? { ...c, clientId: null } : c))
+    );
+    notify("Cliente rimosso.");
+  };
+
+  const handleImportFicClients = async () => {
+    if (usingLiveBackend) {
+      try {
+        const res = await live.clientActions.importFattureInCloud();
+        notify(`Importati ${res.importedCount} nuovi clienti e aggiornati ${res.updatedCount}.`);
+      } catch (err: unknown) {
+        notify(
+          err instanceof Error ? err.message : "Errore importazione Fatture in Cloud.",
+          "error"
+        );
+      }
+      return;
+    }
+    notify("Importazione Fatture in Cloud disponibile con backend Supabase attivo.");
+  };
+
+  // Match slug/id for /project/[id] or ensure valid activeProjectId
+  useEffect(() => {
+    if (initialProjectSlug && projects.length > 0) {
+      const found = projects.find(
+        (p) =>
+          p.slug === initialProjectSlug ||
+          p.id === initialProjectSlug ||
+          p.identifier.toLowerCase() === initialProjectSlug.toLowerCase()
+      );
+      if (found) {
+        setActiveProjectId(found.id);
+        return;
+      }
+    }
+    if (!activeProjectId || !projects.some((p) => p.id === activeProjectId)) {
+      if (projects[0]?.id) setActiveProjectId(projects[0].id);
+    }
+  }, [initialProjectSlug, projects, activeProjectId]);
+
+  useEffect(() => {
+    if (!usingLiveBackend) return;
+    if (prevWorkspaceIdRef.current && prevWorkspaceIdRef.current !== live.activeWorkspaceId) {
+      setSelectedIssueId(null);
+      if (route === "project_detail" && !isAppMode) {
+        setRoute("projects");
+      }
+    }
+    prevWorkspaceIdRef.current = live.activeWorkspaceId;
+  }, [usingLiveBackend, live.activeWorkspaceId, route, isAppMode]);
+
+  const notify = (
+    msg: string,
+    type: NonNullable<ToastMessage["type"]> = "success"
+  ) => addToast({ title: msg, type });
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        setCmdOpen(false);
+        setNewIssueOpen(false);
+        setSelectedIssueId(null);
+        setConnectionModalState(null);
+        setMobileMenuOpen(false);
+        return;
+      }
+
+      if (inInput) return;
+
+      if (e.key.toLowerCase() === "c" && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        setNewIssueOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const currentProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) || projects[0] || null,
+    [projects, activeProjectId]
+  );
+
+  const selectedIssue = useMemo(
+    () => issues.find((i) => i.id === selectedIssueId) || null,
+    [issues, selectedIssueId]
+  );
+
+  const openIssuesCount = issues.filter(
+    (i) => i.status !== "done" && i.status !== "canceled"
+  ).length;
+  const unreadInboxCount = inboxItems.filter((i) => !i.read).length;
+
+  const activeOperator = useMemo(() => {
+    if (!usingLiveBackend) return demoUsers[0];
+    return {
+      id: live.currentUser.id || "op",
+      name: live.currentUser.name || live.currentUser.email || "Operatore",
+      handle: live.currentUser.username || "operatore",
+      initials: getInitials(live.currentUser.name || live.currentUser.email, "OP"),
+      role: live.currentUser.role || "Member",
+      avatarUrl: live.currentUser.avatarUrl || live.currentUser.avatar || null,
+      email: live.currentUser.email,
+    };
+  }, [usingLiveBackend, live.currentUser, demoUsers]);
+
+  const viewerRoleInWorkspace: AccountRole = usingLiveBackend
+    ? ((live.workspace?.role || live.currentUser.role || "member") as AccountRole)
+    : "owner";
+
+  const openProfile = (handle: string) => {
+    const clean = (handle || "me").replace(/^@+/, "");
+    setProfileHandle(clean);
+    setSelectedIssueId(null);
+    if (isAppMode) {
+      router.push(`/u/@${encodeURIComponent(clean)}`);
+      return;
+    }
+    setRoute("profile");
+    setMobileMenuOpen(false);
+  };
+
+  const handleSaveProfile = (accountId: string, patch: Partial<DemoUser>) => {
+    if (usingLiveBackend) {
+      const accPatch: Record<string, unknown> = {};
+      const keys: Array<keyof DemoUser> = [
+        "name",
+        "title",
+        "department",
+        "bio",
+        "location",
+        "timezone",
+        "phone",
+        "github",
+        "twitter",
+        "website",
+        "avatarUrl",
+        "coverUrl",
+        "coverGradient",
+        "availabilityStatus",
+        "statusText",
+      ];
+      for (const k of keys) {
+        if (patch[k] !== undefined) accPatch[k] = patch[k];
+      }
+      if (patch.roleLevel !== undefined) accPatch.role = patch.roleLevel;
+      live.storeActions.updateAccount(accountId, accPatch);
+      return true;
+    }
+    setDemoUsers((prev) =>
+      prev.map((u) =>
+        u.id === accountId
+          ? {
+              ...u,
+              ...patch,
+              initials: patch.name
+                ? getInitials(patch.name, u.initials)
+                : u.initials,
+            }
+          : u
+      )
+    );
+    return true;
+  };
+
+  const handleNavigate = (
+    nextRoute: DemoRouteId,
+    projectId?: string,
+    detailTab?: ProjectDetailTab
+  ) => {
+    if (projectId) setActiveProjectId(projectId);
+    if (detailTab) setActiveDetailTab(detailTab);
+
+    if (isAppMode) {
+      if (nextRoute === "inbox") {
+        router.push("/inbox");
+        return;
+      }
+      if (nextRoute === "issues") {
+        router.push(initialIssuesScope === "mine" ? "/my-issues" : "/issues");
+        return;
+      }
+      if (nextRoute === "projects") {
+        router.push("/projects");
+        return;
+      }
+      if (nextRoute === "costs") {
+        router.push("/costs");
+        return;
+      }
+      if (nextRoute === "clients") {
+        router.push("/clients");
+        return;
+      }
+      if (nextRoute === "nodes") {
+        router.push("/nodes");
+        return;
+      }
+      if (nextRoute === "node_builder") {
+        router.push(
+          editingBuilderNodeId && editingBuilderNodeId !== "new"
+            ? `/nodes/${encodeURIComponent(editingBuilderNodeId)}`
+            : "/nodes/new"
+        );
+        return;
+      }
+      if (nextRoute === "settings") {
+        router.push(`/settings/${settingsSection}`);
+        return;
+      }
+      if (nextRoute === "project_detail") {
+        const targetProj = projects.find((p) => p.id === (projectId || activeProjectId));
+        const slugOrId = targetProj?.slug || targetProj?.id || projectId || "default";
+        const tabSuffix = detailTab ? `?tab=${detailTab}` : "";
+        router.push(`/project/${slugOrId}${tabSuffix}`);
+        return;
+      }
+    }
+
+    setRoute(nextRoute);
+  };
+
+  const handleSettingsSectionChange = (section: SettingsSectionId) => {
+    setSettingsSection(section);
+    if (isAppMode) {
+      router.push(`/settings/${section}`);
+    }
+  };
+
+  const handleDemoInlineLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loginEmail.trim() || !loginPassword) return;
+    setLoginBusy(true);
+    setLoginError(null);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
+      if (error) {
+        setLoginError(error.message);
+        return;
+      }
+      setOfflinePreview(false);
+      await live.reloadAll();
+      notify("Accesso effettuato. Workspace reale collegato.");
+    } catch {
+      setLoginError("Impossibile completare l'accesso.");
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleDemoOAuth = async (provider: "google" | "github" | "discord") => {
+    setLoginBusy(true);
+    setLoginError(null);
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=/demo` },
+    });
+    if (error) {
+      setLoginError(error.message);
+      setLoginBusy(false);
+      return;
+    }
+    if (data.url) {
+      window.location.assign(data.url);
+    }
+  };
+
+  const connectPluginMeta = useMemo(() => {
+    if (!connectionModalState) return null;
+    const fromLive = live.catalog.find((p) => p.id === connectionModalState.provider);
+    if (fromLive) return fromLive;
+    const pl = plugins.find((p) => p.provider === connectionModalState.provider);
+    return {
+      id: connectionModalState.provider,
+      name: pl?.name || connectionModalState.provider,
+      category: "automation",
+      description: pl?.detail || "Configura credenziali, identificativo e logo dello strumento.",
+      authType: connectionModalState.provider === "custom_tool" ? "webhook" : "api_key",
+      credentialFields:
+        connectionModalState.provider === "custom_tool"
+          ? [
+              {
+                name: "apiKeyHeader",
+                label: "Valore Header Authorization / X-API-Key",
+                type: "password",
+                placeholder: "Bearer ... o secret",
+              },
+              {
+                name: "hmacSecret",
+                label: "Secret Firma HMAC SHA-256 (opzionale)",
+                type: "password",
+                placeholder: "whsec_...",
+              },
+            ]
+          : [
+              {
+                name: "apiKey",
+                label: "API Key / Webhook Secret",
+                type: "password",
+                placeholder: "Inserisci chiave o URL",
+              },
+            ],
+      configFields:
+        connectionModalState.provider === "custom_tool"
+          ? [
+              { name: "customLogoUrl", label: "Logo tool personalizzato", type: "url" },
+              {
+                name: "baseUrl",
+                label: "Endpoint base REST API",
+                type: "url",
+                placeholder: "https://api.tuosistema.it/v1",
+              },
+              {
+                name: "authHeaderName",
+                label: "Nome header auth",
+                type: "text",
+                defaultValue: "Authorization",
+              },
+            ]
+          : [],
+      triggers: [],
+      actions: [],
+    } as import("@/lib/nodes/types").NodePluginCatalogEntry;
+  }, [connectionModalState, live.catalog, plugins]);
+
+  const connectProviderConnections = useMemo<NodeConnection[]>(
+    () =>
+      connectionModalState
+        ? effectiveConnections.filter((c) => c.provider === connectionModalState.provider)
+        : [],
+    [connectionModalState, effectiveConnections]
+  );
+
+  const openNewNodeBuilder = () => {
+    setEditingBuilderNodeId("new");
+    if (isAppMode) {
+      router.push("/nodes/new");
+      return;
+    }
+    setRoute("node_builder");
+  };
+
+  const openEditNodeBuilder = (node: DemoNodeItem) => {
+    setEditingBuilderNodeId(node.id);
+    if (isAppMode) {
+      router.push(`/nodes/${encodeURIComponent(node.id)}`);
+      return;
+    }
+    setRoute("node_builder");
+  };
+
+  const handleTestRunNode = async (nid: string): Promise<void> => {
+    if (usingLiveBackend) {
+      const run = await live.nodeActions.testRunNode(nid);
+      if (run) {
+        notify(
+          run.status === "success"
+            ? "Sequenza completata."
+            : run.errorMessage || "Esecuzione completata con errori.",
+          run.status === "success" ? "success" : "error"
+        );
+      }
+      return;
+    }
+    const target = demoNodes.find((n) => n.id === nid);
+    if (!target) return;
+    if (demoRunningNodeIds.includes(nid)) return;
+
+    setDemoRunningNodeIds((prev) => [...prev, nid]);
+    const runId = `run-${Date.now()}`;
+    const stepDur = Math.max(
+      180,
+      Math.round((target.avgDurationMs || 420) / Math.max(1, target.steps.length))
+    );
+
+    const initialSpans = [
+      {
+        id: `${runId}-sp-0`,
+        provider: target.triggerProvider,
+        operation: `${target.triggerProvider}.${target.triggerEvent}`,
+        startMs: 0,
+        durationMs: 18,
+        status: "success" as const,
+        detail: "Trigger avviato manualmente",
+        logs: [`[+0ms] Trigger ${target.triggerProvider}.${target.triggerEvent}`],
+      },
+      ...target.steps.map((s, idx) => ({
+        id: `${runId}-sp-${idx + 1}`,
+        provider: s.provider,
+        operation: `${s.provider}.${s.action}`,
+        startMs: 18 + idx * stepDur,
+        durationMs: 0,
+        status: (idx === 0 ? "running" : "pending") as "running" | "pending",
+        detail: idx === 0 ? `Esecuzione ${s.label}...` : "In attesa nella sequenza",
+        logs: idx === 0 ? [`[+18ms] Avvio step ${idx + 1}: ${s.provider}.${s.action}`] : [],
+      })),
+    ];
+
+    setDemoRuns((prev) => [
+      {
+        id: runId,
+        nodeId: nid,
+        nodeName: target.name,
+        providers: [target.triggerProvider, ...target.steps.map((s) => s.provider)],
+        trigger: `${target.triggerProvider}.${target.triggerEvent}`,
+        status: "running",
+        durationMs: 18,
+        executedAt: "In corso",
+        summary: "Sequenza in esecuzione...",
+        spans: initialSpans,
+      },
+      ...prev,
+    ]);
+
+    const totalSteps = target.steps.length;
+    if (totalSteps === 0) {
+      setDemoRunningNodeIds((prev) => prev.filter((id) => id !== nid));
+      return;
+    }
+
+    target.steps.forEach((_, idx) => {
+      setTimeout(() => {
+        const elapsedMs = 18 + (idx + 1) * stepDur;
+        const isLast = idx === totalSteps - 1;
+        setDemoRuns((prev) =>
+          prev.map((run) => {
+            if (run.id !== runId) return run;
+            const nextSpans = run.spans.map((sp, spIdx) => {
+              const stepPos = spIdx - 1;
+              if (stepPos === idx) {
+                return {
+                  ...sp,
+                  status: "success" as const,
+                  durationMs: stepDur,
+                  detail: `${target.steps[idx].label} completato (HTTP 200)`,
+                  logs: [
+                    ...(sp.logs || []),
+                    `[+${elapsedMs}ms] Completato in ${stepDur}ms (HTTP 200)`,
+                  ],
+                  output: { ok: true, step: idx + 1 },
+                };
+              }
+              if (stepPos === idx + 1) {
+                return {
+                  ...sp,
+                  status: "running" as const,
+                  detail: `Esecuzione ${target.steps[idx + 1].label}...`,
+                  logs: [
+                    `[+${elapsedMs}ms] Avvio step ${idx + 2}: ${target.steps[idx + 1].provider}.${target.steps[idx + 1].action}`,
+                  ],
+                };
+              }
+              return sp;
+            });
+            return {
+              ...run,
+              status: isLast ? "success" : "running",
+              durationMs: elapsedMs,
+              executedAt: isLast ? "Adesso" : "In corso",
+              summary: isLast
+                ? "Test manuale completato."
+                : `Step ${idx + 2}/${totalSteps} in esecuzione...`,
+              spans: nextSpans,
+            };
+          })
+        );
+
+        if (isLast) {
+          setDemoNodes((prev) =>
+            prev.map((n) =>
+              n.id === nid ? { ...n, runCount: n.runCount + 1, lastRun: "Adesso" } : n
+            )
+          );
+          setDemoRunningNodeIds((prev) => prev.filter((id) => id !== nid));
+          notify(`Traccia registrata: ${target.name} (${elapsedMs}ms)`);
+        }
+      }, (idx + 1) * 520);
+    });
+  };
+
+  const builderInitialNode = useMemo(() => {
+    if (!editingBuilderNodeId || editingBuilderNodeId === "new") return null;
+    return nodes.find((n) => n.id === editingBuilderNodeId) || null;
+  }, [editingBuilderNodeId, nodes]);
+
+  const breadcrumbText = (() => {
+    if (externalToolTitle) return externalToolTitle;
+    if (route === "projects") return "Progetti";
+    if (route === "issues") return initialIssuesScope === "mine" ? "Le mie Issue" : "Issue";
+    if (route === "nodes") return "Nodes e Plugin";
+    if (route === "node_builder") {
+      return editingBuilderNodeId && editingBuilderNodeId !== "new"
+        ? builderInitialNode?.name || "Modifica flusso"
+        : "Nuovo flusso";
+    }
+    if (route === "costs") return "Costi e DDT";
+    if (route === "clients") return "Clienti";
+    if (route === "inbox") return "Inbox";
+    if (route === "settings") return "Impostazioni";
+    if (route === "profile") return "Profilo";
+    if (route === "project_detail" && currentProject) return currentProject.name;
+    return "Workspace";
+  })();
+
+  const showHeaderNewIssue =
+    !externalToolHref &&
+    (route === "projects" ||
+      route === "project_detail" ||
+      route === "issues" ||
+      route === "inbox");
+
+  const workspaceOptions = useMemo(
+    () =>
+      live.workspaces.map((ws) => ({
+        value: ws.id,
+        label: ws.name,
+        icon: (
+          <WorkspaceIcon
+            icon={ws.icon}
+            iconBg={ws.iconBg}
+            iconColor={ws.iconColor}
+            logoUrl={ws.logoUrl}
+            name={ws.name}
+            size="xs"
+          />
+        ),
+      })),
+    [live.workspaces]
+  );
+
+  // When on standalone /demo without session and without offlinePreview opt-in -> crisp auth gate
+  const awaitingStandaloneAuth = !isAppMode && !live.authChecked && !offlinePreview;
+  const showAuthGate = !isAppMode && live.authChecked && !live.isAuthenticated && !offlinePreview;
+
+  return (
+    <div className="chrono-rework-shell h-screen w-screen overflow-hidden flex text-[var(--rw-text-primary)]">
+      {!showAuthGate && !awaitingStandaloneAuth && (
+        <DemoSidebar
+          activeRoute={
+            externalToolHref
+              ? "projects"
+              : route === "node_builder"
+                ? "nodes"
+                : route
+          }
+          activeProjectId={currentProject?.id || activeProjectId}
+          activeDetailTab={activeDetailTab}
+          projects={projects}
+          openIssueCount={openIssuesCount}
+          nodeCount={nodes.length}
+          clientCount={effectiveClients.length}
+          inboxCount={unreadInboxCount}
+          workspaceName={
+            usingLiveBackend
+              ? live.workspace?.name || "Workspace"
+              : "Anteprima locale"
+          }
+          activeWorkspace={usingLiveBackend ? live.workspace : null}
+          activeOperator={activeOperator}
+          toolLinks={isAppMode ? APP_TOOL_LINKS : undefined}
+          activeToolHref={externalToolHref || null}
+          onNavigateToolHref={isAppMode ? (href) => router.push(href) : undefined}
+          onNavigate={handleNavigate}
+          onOpenCommand={() => setCmdOpen(true)}
+          onOpenNewIssue={() => setNewIssueOpen(true)}
+          onOpenProfile={() => openProfile(activeOperator.handle || "me")}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Right Raised Workbench Sheet inside Dark Shell Frame */}
+      <div className="flex-1 min-w-0 h-full lg:py-2.5 lg:pr-2.5 flex">
+        <main className="flex-1 min-w-0 h-full flex flex-col bg-[var(--rw-bg-canvas)] rw-workbench-sheet overflow-hidden">
+          {awaitingStandaloneAuth ? (
+            <div className="flex-1 flex items-center justify-center text-[12.5px] text-[#9ea4b0]">
+              Verifica sessione workspace...
+            </div>
+          ) : showAuthGate ? (
+            <div className="flex-1 overflow-y-auto chrono-rework-scroll p-6 md:p-12 flex items-center justify-center">
+              <div className="w-full max-w-[440px] rw-squircle-card p-6 sm:p-7 flex flex-col gap-5">
+                <div className="flex items-center gap-3">
+                  <span className="w-9 h-9 rw-squircle-badge bg-[#191b22] border border-[#2d303b] flex items-center justify-center shrink-0">
+                    <img src="/chrono-icon.svg" alt="" className="w-4 h-4" />
+                  </span>
+                  <div className="flex flex-col">
+                    <h1 className="rw-font-display text-[17px] font-semibold text-[#f1f3f5]">
+                      Collega il workspace reale
+                    </h1>
+                    <span className="text-[12px] text-[#9ea4b0]">
+                      Accedi per caricare progetti, issue, costi e Nodes da Supabase.
+                    </span>
+                  </div>
+                </div>
+
+                {loginError && (
+                  <div className="rw-squircle-control px-3 py-2 border border-rose-500/35 bg-rose-500/10 text-[12px] text-rose-300">
+                    {loginError}
+                  </div>
+                )}
+
+                <form onSubmit={handleDemoInlineLogin} className="flex flex-col gap-3">
+                  <label className="flex flex-col gap-1 text-[12px]">
+                    <span className="text-[#9ea4b0]">Email</span>
+                    <input
+                      type="email"
+                      required
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="nome@azienda.it"
+                      className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1 text-[12px]">
+                    <span className="text-[#9ea4b0]">Password</span>
+                    <input
+                      type="password"
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="Password account Chrono"
+                      className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                    />
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={loginBusy}
+                    className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer mt-1"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>{loginBusy ? "Accesso in corso..." : "Accedi ai dati reali"}</span>
+                  </button>
+                </form>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(["google", "github", "discord"] as const).map((prov) => (
+                    <button
+                      key={prov}
+                      type="button"
+                      disabled={loginBusy}
+                      onClick={() => void handleDemoOAuth(prov)}
+                      className="h-[30px] rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[12px] text-[#d4d8e0] capitalize cursor-pointer"
+                    >
+                      {prov}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="pt-2 flex items-center justify-between gap-3 text-[11.5px] text-[#6c727f]">
+                  <span>Vuoi solo valutare il layout UI senza credenziali?</span>
+                  <button
+                    type="button"
+                    onClick={() => setOfflinePreview(true)}
+                    className="text-[#d4d8e0] hover:text-white underline underline-offset-4 cursor-pointer shrink-0"
+                  >
+                    Anteprima offline
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Unified 44px Header (Zero horizontal divider bar) */}
+              <header className="h-[44px] px-4 md:px-6 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(true)}
+                    aria-label="Apri navigazione"
+                    className="lg:hidden w-8 h-8 rw-squircle-control border border-[#262932] flex items-center justify-center text-[#9ea4b0] hover:text-white cursor-pointer"
+                  >
+                    <Menu className="w-4 h-4" />
+                  </button>
+
+                  <div className="flex items-center gap-2 text-[12px] text-[#6c727f] min-w-0">
+                    {usingLiveBackend && workspaceOptions.length > 1 ? (
+                      <div className="hidden sm:block">
+                        <CompactDropdown
+                          options={workspaceOptions}
+                          value={live.activeWorkspaceId}
+                          onChange={(wsId) => void live.storeActions.switchWorkspace(wsId, router)}
+                          triggerClassName="min-h-[1.625rem] px-2 border-transparent bg-transparent hover:bg-[#1c1e25] text-[#d4d8e0]"
+                        />
+                      </div>
+                    ) : (
+                      <span className="hidden sm:inline-flex items-center gap-1.5 text-[#d4d8e0]">
+                        {usingLiveBackend && live.workspace && (
+                          <WorkspaceIcon
+                            icon={live.workspace.icon}
+                            iconBg={live.workspace.iconBg}
+                            iconColor={live.workspace.iconColor}
+                            logoUrl={live.workspace.logoUrl}
+                            name={live.workspace.name}
+                            size="xs"
+                          />
+                        )}
+                        <span>
+                          {usingLiveBackend ? live.workspace?.name || "Workspace" : "Anteprima locale"}
+                        </span>
+                      </span>
+                    )}
+                    <span className="hidden sm:inline">/</span>
+                    {!externalToolHref && route === "project_detail" && currentProject && (
+                      <ProjectSquircleBadge
+                        iconKey={currentProject.iconKey}
+                        icon={currentProject.icon}
+                        iconBg={currentProject.iconBg}
+                        iconColor={currentProject.iconColor}
+                        size="xs"
+                      />
+                    )}
+                    <span className="text-[#f1f3f5] font-medium truncate">{breadcrumbText}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {offlinePreview && !live.isAuthenticated && (
+                    <button
+                      type="button"
+                      onClick={() => setOfflinePreview(false)}
+                      className="h-[26px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[11px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <LogIn className="w-3 h-3" />
+                      <span>Accedi dati reali</span>
+                    </button>
+                  )}
+
+                  {usingLiveBackend && (
+                    <button
+                      type="button"
+                      onClick={() => void live.reloadAll()}
+                      title={`Stato sync: ${live.supabaseStatus}`}
+                      className="hidden sm:inline-flex h-[26px] px-2 rw-squircle-control text-[11px] text-[#9ea4b0] hover:text-white hover:bg-[#1c1e25] items-center gap-1.5 cursor-pointer"
+                    >
+                      <ShieldCheck
+                        className={cn(
+                          "w-3.5 h-3.5",
+                          live.supabaseStatus === "connected" ? "text-emerald-400" : "text-[#9ea4b0]"
+                        )}
+                      />
+                      <RefreshCw
+                        className={cn(
+                          "w-3 h-3",
+                          (live.loadingRemoteExtras || live.revalidatingExtras) && "animate-spin"
+                        )}
+                      />
+                    </button>
+                  )}
+
+                  {showHeaderNewIssue && (
+                    <button
+                      type="button"
+                      onClick={() => setNewIssueOpen(true)}
+                      className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#262932] text-[12px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <PenSquare className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Nuova issue</span>
+                      <KbdHint className="hidden sm:inline-flex">C</KbdHint>
+                    </button>
+                  )}
+                </div>
+              </header>
+
+              {/* Active Workspace Canvas */}
+              <div className="flex-1 min-h-0 overflow-hidden">
+                {externalToolChildren ? (
+                  <div className="rw-utility-page h-full overflow-y-auto chrono-rework-scroll px-4 md:px-6 pb-10">
+                    {externalToolChildren}
+                  </div>
+                ) : route === "projects" ? (
+                  <DemoProjectsView
+                    projects={projects}
+                    issues={issues}
+                    users={users}
+                    clients={effectiveClients}
+                    activeOperatorId={activeOperator.id}
+                    supabaseMedia={usingLiveBackend ? live.supabaseMedia : []}
+                    onOpenProject={(pid) => handleNavigate("project_detail", pid, "overview")}
+                    onRequestNewClient={() => setQuickClientModalOpen(true)}
+                    onCreateProject={(proj) => {
+                      if (usingLiveBackend) {
+                        const created = live.storeActions.createProject({
+                          name: proj.name,
+                          summary: proj.summary,
+                          description: proj.description || "",
+                          status: proj.status,
+                          priority: proj.priority,
+                          leadId: proj.leadId || activeOperator.id,
+                          clientId: proj.clientId ?? null,
+                          clientIds: proj.clientIds ?? (proj.clientId ? [proj.clientId] : []),
+                          coverUrl: proj.coverUrl,
+                          coverGradient: proj.coverGradient ?? null,
+                          icon: proj.icon ?? undefined,
+                          iconBg: proj.iconBg ?? undefined,
+                          iconColor: proj.iconColor ?? undefined,
+                          targetDate: proj.targetDate && proj.targetDate !== "-" ? proj.targetDate : null,
+                          repoUrl: proj.repoUrl,
+                          links: proj.links,
+                        });
+                        setActiveProjectId(created.id);
+                        notify(`Progetto "${proj.name}" salvato.`);
+                        return;
+                      }
+                      setDemoProjects((prev) => [proj, ...prev]);
+                      setActiveProjectId(proj.id);
+                      notify(`Creato progetto ${proj.identifier}`);
+                    }}
+                  />
+                ) : route === "issues" ? (
+                  <DemoIssuesView
+                    issues={issues}
+                    projects={projects}
+                    users={users}
+                    currentUserId={activeOperator.id}
+                    defaultScope={initialIssuesScope}
+                    onSelectIssue={setSelectedIssueId}
+                    onUpdateIssue={(id, patch) => {
+                      if (usingLiveBackend) {
+                        if (patch.status && Object.keys(patch).length === 1) {
+                          live.storeActions.moveIssueToStatus(id, patch.status);
+                          return;
+                        }
+                        const mappedAssignee =
+                          patch.assigneeId !== undefined
+                            ? users.find((u) => u.id === patch.assigneeId)
+                            : undefined;
+                        live.storeActions.updateIssue(id, {
+                          ...patch,
+                          ...(patch.assigneeId !== undefined
+                            ? {
+                                assignee: mappedAssignee
+                                  ? {
+                                      id: mappedAssignee.id,
+                                      name: mappedAssignee.name,
+                                      username: mappedAssignee.handle,
+                                      email: mappedAssignee.email || "",
+                                      avatarUrl: mappedAssignee.avatarUrl || undefined,
+                                    }
+                                  : null,
+                              }
+                            : {}),
+                        });
+                        return;
+                      }
+                      setDemoIssues((prev) =>
+                        prev.map((i) => (i.id === id ? { ...i, ...patch } : i))
+                      );
+                    }}
+                    onQuickCreateIssue={(iss) => {
+                      if (usingLiveBackend) {
+                        const created = live.storeActions.createIssue({
+                          title: iss.title,
+                          description: iss.description,
+                          status: iss.status,
+                          priority: iss.priority,
+                          projectId: iss.projectId,
+                          assigneeId: iss.assigneeId,
+                          labels: iss.label ? [iss.label] : [],
+                        });
+                        notify(`Issue ${created.identifier} salvata.`);
+                        return;
+                      }
+                      setDemoIssues((prev) => [iss, ...prev]);
+                      notify(`Issue ${iss.identifier} aggiunta.`);
+                    }}
+                    onOpenNewIssue={() => setNewIssueOpen(true)}
+                  />
+                ) : route === "project_detail" && currentProject ? (
+                  <DemoProjectDetailView
+                    project={currentProject}
+                    allProjects={projects}
+                    clients={effectiveClients}
+                    supabaseMedia={usingLiveBackend ? live.supabaseMedia : []}
+                    activeTab={activeDetailTab}
+                    onChangeTab={setActiveDetailTab}
+                    issues={issues}
+                    costs={costs}
+                    nodes={nodes}
+                    users={users}
+                    onOpenProject={(pid) => handleNavigate("project_detail", pid, activeDetailTab)}
+                    onRequestNewClient={() => setQuickClientModalOpen(true)}
+                    onUpdateProject={(patch) => {
+                      if (usingLiveBackend) {
+                        const nextLeadId = patch.leadId ?? currentProject.leadId;
+                        const memberUpdateRequested =
+                          patch.memberIds !== undefined ||
+                          patch.projectMembers !== undefined ||
+                          patch.leadId !== undefined;
+                        const memberRows = memberUpdateRequested
+                          ? Array.from(
+                              new Set([
+                                ...(patch.memberIds ??
+                                  (patch.projectMembers ?? currentProject.projectMembers ?? []).map(
+                                    (member) => member.accountId
+                                  )),
+                                ...(currentProject.leadId ? [currentProject.leadId] : []),
+                                ...(nextLeadId ? [nextLeadId] : []),
+                              ])
+                            ).map((accountId) => {
+                              const oldRole =
+                                (patch.projectMembers ?? currentProject.projectMembers ?? []).find(
+                                  (member) => member.accountId === accountId
+                                )?.role;
+                              return {
+                                accountId,
+                                role:
+                                  accountId === nextLeadId
+                                    ? "lead"
+                                    : accountId === currentProject.leadId && oldRole === "lead"
+                                      ? "member"
+                                      : oldRole || "member",
+                              };
+                            })
+                          : undefined;
+                        live.storeActions.updateProject(currentProject.id, {
+                          ...patch,
+                          icon: patch.icon ?? undefined,
+                          iconBg: patch.iconBg ?? undefined,
+                          iconColor: patch.iconColor ?? undefined,
+                          ...(memberRows ? { projectMembers: memberRows } : {}),
+                          members: patch.memberIds
+                            ? users
+                                .filter((u) => patch.memberIds!.includes(u.id))
+                                .map((u) => ({
+                                  id: u.id,
+                                  name: u.name,
+                                  username: u.handle,
+                                  email: u.email || "",
+                                  avatarUrl: u.avatarUrl || undefined,
+                                }))
+                            : undefined,
+                        });
+                        notify("Progetto aggiornato.");
+                        return;
+                      }
+                      setDemoProjects((prev) =>
+                        prev.map((p) => (p.id === currentProject.id ? { ...p, ...patch } : p))
+                      );
+                    }}
+                    onAddProjectUpdate={(body, status) => {
+                      if (usingLiveBackend) {
+                        live.storeActions.addProjectUpdate(currentProject.id, body, status);
+                        return;
+                      }
+                      setDemoProjects((prev) =>
+                        prev.map((p) =>
+                          p.id === currentProject.id
+                            ? {
+                                ...p,
+                                updates: [
+                                  {
+                                    id: `upd-${Date.now()}`,
+                                    body,
+                                    status,
+                                    projectId: currentProject.id,
+                                    authorId: activeOperator.id,
+                                    source: "user",
+                                    createdAt: new Date().toISOString(),
+                                  },
+                                  ...(p.updates || []),
+                                ],
+                              }
+                            : p
+                        )
+                      );
+                    }}
+                    onToggleMilestone={(msId) => {
+                      if (usingLiveBackend) {
+                        live.storeActions.toggleMilestone(currentProject.id, msId);
+                        return;
+                      }
+                      setDemoProjects((prev) =>
+                        prev.map((p) =>
+                          p.id === currentProject.id
+                            ? {
+                                ...p,
+                                milestones: p.milestones.map((m) =>
+                                  m.id === msId ? { ...m, completed: !m.completed } : m
+                                ),
+                              }
+                            : p
+                        )
+                      );
+                    }}
+                    onAddMilestone={(msName, targetDate) => {
+                      if (usingLiveBackend) {
+                        live.storeActions.addMilestone(currentProject.id, {
+                          name: msName,
+                          targetDate,
+                          completed: false,
+                        });
+                        notify("Milestone aggiunta.");
+                        return;
+                      }
+                      setDemoProjects((prev) =>
+                        prev.map((p) =>
+                          p.id === currentProject.id
+                            ? {
+                                ...p,
+                                milestones: [
+                                  ...p.milestones,
+                                  {
+                                    id: `ms-${Date.now()}`,
+                                    name: msName,
+                                    targetDate: targetDate || "-",
+                                    completed: false,
+                                  },
+                                ],
+                              }
+                            : p
+                        )
+                      );
+                    }}
+                    onOpenIssue={setSelectedIssueId}
+                    onCreateCost={async (newCost) => {
+                      if (usingLiveBackend) {
+                        try {
+                          await live.costActions.createCost(newCost);
+                          notify("Voce registrata su Supabase.");
+                        } catch (err: unknown) {
+                          notify(
+                            err instanceof Error ? err.message : "Errore registrazione costo.",
+                            "error"
+                          );
+                        }
+                        return;
+                      }
+                      setDemoCosts((prev) => [
+                        {
+                          ...newCost,
+                          id: `cost-${Date.now()}`,
+                          docStatus: "draft",
+                          date: "2026-12-26",
+                        },
+                        ...prev,
+                      ]);
+                      notify("Voce registrata.");
+                    }}
+                    onDeleteCost={async (costId) => {
+                      if (usingLiveBackend) {
+                        await live.costActions.deleteCost(costId);
+                        notify("Voce eliminata.");
+                        return;
+                      }
+                      setDemoCosts((prev) => prev.filter((c) => c.id !== costId));
+                    }}
+                    onExportFattureInCloud={async (ids) => {
+                      if (usingLiveBackend) {
+                        const res = await live.costActions.exportDdt({
+                          projectId: currentProject.id,
+                          costIds: ids,
+                          mode: "fatture_in_cloud",
+                          clientId:
+                            currentProject.clientIds?.[0] ||
+                            currentProject.clientId ||
+                            null,
+                        });
+                        notify(res.message, res.ok ? "success" : "error");
+                        return;
+                      }
+                      setDemoCosts((prev) =>
+                        prev.map((c) =>
+                          ids.includes(c.id)
+                            ? { ...c, docStatus: "synced", docNumber: "FIC-BOZZA-412" }
+                            : c
+                        )
+                      );
+                      notify("Bozza DDT inviata a Fatture in Cloud.");
+                    }}
+                    onExportDdtPdf={async (ids) => {
+                      if (usingLiveBackend) {
+                        const res = await live.costActions.exportDdt({
+                          projectId: currentProject.id,
+                          costIds: ids,
+                          mode: "internal_pdf",
+                          clientId:
+                            currentProject.clientIds?.[0] ||
+                            currentProject.clientId ||
+                            null,
+                        });
+                        notify(res.message, res.ok ? "success" : "error");
+                        return;
+                      }
+                      notify("Bozza DDT generata.");
+                    }}
+                    onNotify={notify}
+                    onNavigateNodes={() => handleNavigate("nodes")}
+                  />
+                ) : route === "costs" ? (
+                  <DemoCostsView
+                    costs={costs}
+                    projects={projects}
+                    clients={effectiveClients}
+                    onOpenProject={(pid) => handleNavigate("project_detail", pid, "costs")}
+                    onRequestNewClient={() => setQuickClientModalOpen(true)}
+                    onCreateCost={async (newCost) => {
+                      if (usingLiveBackend) {
+                        try {
+                          await live.costActions.createCost(newCost);
+                          notify("Voce registrata.");
+                        } catch (err: unknown) {
+                          notify(
+                            err instanceof Error ? err.message : "Errore registrazione.",
+                            "error"
+                          );
+                        }
+                        return;
+                      }
+                      setDemoCosts((prev) => [
+                        {
+                          ...newCost,
+                          id: `cost-${Date.now()}`,
+                          docStatus: "draft",
+                          date: "2026-12-26",
+                        },
+                        ...prev,
+                      ]);
+                      notify("Voce registrata.");
+                    }}
+                    onDeleteCost={async (costId) => {
+                      if (usingLiveBackend) {
+                        await live.costActions.deleteCost(costId);
+                        notify("Voce eliminata.");
+                        return;
+                      }
+                      setDemoCosts((prev) => prev.filter((c) => c.id !== costId));
+                    }}
+                    onExportFattureInCloud={async (projectId, ids) => {
+                      if (usingLiveBackend) {
+                        const linkedProj = projects.find((p) => p.id === projectId);
+                        const linkedCost = costs.find((c) => ids.includes(c.id) && c.clientId);
+                        const res = await live.costActions.exportDdt({
+                          projectId,
+                          costIds: ids,
+                          mode: "fatture_in_cloud",
+                          clientId:
+                            linkedCost?.clientId ||
+                            linkedProj?.clientIds?.[0] ||
+                            linkedProj?.clientId ||
+                            null,
+                        });
+                        notify(res.message, res.ok ? "success" : "error");
+                        return;
+                      }
+                      setDemoCosts((prev) =>
+                        prev.map((c) =>
+                          ids.includes(c.id)
+                            ? { ...c, docStatus: "synced", docNumber: "FIC-BOZZA-412" }
+                            : c
+                        )
+                      );
+                      notify("Bozza DDT inviata.");
+                    }}
+                    onExportDdtPdf={async (projectId, ids) => {
+                      if (usingLiveBackend) {
+                        const linkedProj = projects.find((p) => p.id === projectId);
+                        const linkedCost = costs.find((c) => ids.includes(c.id) && c.clientId);
+                        const res = await live.costActions.exportDdt({
+                          projectId,
+                          costIds: ids,
+                          mode: "internal_pdf",
+                          clientId:
+                            linkedCost?.clientId ||
+                            linkedProj?.clientIds?.[0] ||
+                            linkedProj?.clientId ||
+                            null,
+                        });
+                        notify(res.message, res.ok ? "success" : "error");
+                        return;
+                      }
+                      notify("Bozza DDT generata.");
+                    }}
+                  />
+                ) : route === "clients" ? (
+                  <DemoClientsView
+                    clients={effectiveClients}
+                    projects={projects}
+                    costs={costs}
+                    supabaseMedia={usingLiveBackend ? live.supabaseMedia : []}
+                    isLiveBackend={usingLiveBackend}
+                    activeWorkspaceId={usingLiveBackend ? live.activeWorkspaceId : "ws-demo"}
+                    missingTable={usingLiveBackend ? live.clientsMissingTable : false}
+                    onSaveClient={handleSaveClient}
+                    onDeleteClient={handleDeleteClient}
+                    onImportFattureInCloud={handleImportFicClients}
+                    onOpenProject={(pid) => handleNavigate("project_detail", pid, "overview")}
+                    selectedClientId={isAppMode ? initialClientId || null : selectedClientId}
+                    onOpenClient={(clientId) => {
+                      if (isAppMode) {
+                        router.push(
+                          clientId
+                            ? `/clients/${encodeURIComponent(clientId)}`
+                            : "/clients"
+                        );
+                        return;
+                      }
+                      setSelectedClientId(clientId);
+                    }}
+                  />
+                ) : route === "nodes" ? (
+                  usingLiveBackend && live.loadingRemoteExtras && nodes.length === 0 ? (
+                    <div className="h-full overflow-y-auto chrono-rework-scroll px-5 md:px-7 pt-2 pb-10">
+                      <div className="w-full max-w-[1260px] flex flex-col gap-5">
+                        <span className="rw-font-display text-[17px] font-semibold text-[#f1f3f5]">
+                          Nodes e Plugin
+                        </span>
+                        <SkeletonCardGrid count={6} />
+                      </div>
+                    </div>
+                  ) : (
+                    <DemoNodesView
+                      nodes={nodes}
+                      plugins={plugins}
+                      connections={effectiveConnections}
+                      runs={runs}
+                      projects={projects}
+                      catalog={live.catalog}
+                      dedicatedKeyConfigured={usingLiveBackend ? live.dedicatedKeyConfigured : null}
+                      busyRunNodeId={effectiveRunningNodeIds[0] || null}
+                      runningNodeIds={effectiveRunningNodeIds}
+                      createdInboundInfo={usingLiveBackend ? live.createdInboundInfo : null}
+                      onDismissInboundInfo={live.dismissInboundInfo}
+                      onOpenNewNode={openNewNodeBuilder}
+                      onEditNode={openEditNodeBuilder}
+                      onToggleNode={(nid) => {
+                        if (usingLiveBackend) {
+                          void live.nodeActions.toggleNode(nid);
+                          return;
+                        }
+                        setDemoNodes((prev) =>
+                          prev.map((n) => (n.id === nid ? { ...n, enabled: !n.enabled } : n))
+                        );
+                      }}
+                      onDeleteNode={(nid) => {
+                        if (usingLiveBackend) {
+                          void live.nodeActions.deleteNode(nid).then(() => notify("Node rimosso."));
+                          return;
+                        }
+                        setDemoNodes((prev) => prev.filter((n) => n.id !== nid));
+                        notify("Node rimosso.");
+                      }}
+                      onTestRunNode={(nid) => {
+                        void handleTestRunNode(nid);
+                      }}
+                      onConnectPlugin={(pid) => {
+                        setConnectionModalState({ provider: pid as NodeProviderId });
+                      }}
+                      onAddPluginConnection={(pid) => {
+                        setConnectionModalState({ provider: pid });
+                      }}
+                      onImportWorkflows={async (importedWorkflows) => {
+                        if (!usingLiveBackend) {
+                          setDemoNodes((prev) => [...importedWorkflows, ...prev]);
+                          return;
+                        }
+
+                        let importedCount = 0;
+                        try {
+                          for (const workflow of importedWorkflows) {
+                            const created = await live.nodeActions.createNode(workflow);
+                            if (!created) {
+                              throw new Error(`Il workflow "${workflow.name}" non è stato salvato.`);
+                            }
+                            importedCount += 1;
+                          }
+                        } catch (error) {
+                          const reason =
+                            error instanceof Error ? error.message : "Errore durante il salvataggio.";
+                          throw new Error(
+                            importedCount > 0
+                              ? `Importazione parziale: ${importedCount} di ${importedWorkflows.length} workflow salvati. ${reason}`
+                              : reason
+                          );
+                        }
+                      }}
+                      onConfigureConnection={(conn) => {
+                        setConnectionModalState({ provider: conn.provider, connection: conn });
+                      }}
+                      onDuplicateConnection={(conn) => {
+                        setConnectionModalState({ provider: conn.provider, cloneFrom: conn });
+                      }}
+                      onDeleteConnection={async (connId) => {
+                        if (usingLiveBackend) {
+                          await live.nodeActions.deleteConnection(connId);
+                        } else {
+                          setDemoConnections((prev) => prev.filter((c) => c.id !== connId));
+                        }
+                        notify("Configurazione rimossa.");
+                      }}
+                    />
+                  )
+                ) : route === "node_builder" ? (
+                  usingLiveBackend &&
+                  editingBuilderNodeId &&
+                  editingBuilderNodeId !== "new" &&
+                  live.loadingRemoteExtras &&
+                  !builderInitialNode ? (
+                    <div className="h-full overflow-y-auto chrono-rework-scroll px-5 md:px-7 pt-4 pb-10">
+                      <div className="w-full max-w-[1160px]">
+                        <SkeletonCardGrid count={3} />
+                      </div>
+                    </div>
+                  ) : (
+                    <DemoWorkflowBuilderView
+                      mode={
+                        editingBuilderNodeId && editingBuilderNodeId !== "new" ? "edit" : "create"
+                      }
+                      initialNode={builderInitialNode}
+                      projects={projects}
+                      connections={effectiveConnections}
+                      catalog={live.catalog}
+                      onBack={() => handleNavigate("nodes")}
+                      onSave={async (draft, isNew) => {
+                        if (usingLiveBackend) {
+                          if (isNew) {
+                            const ok = await live.nodeActions.createNode(draft);
+                            if (!ok) {
+                              throw new Error("Creazione Node non riuscita.");
+                            }
+                            notify(`Node "${draft.name}" salvato.`);
+                          } else {
+                            const ok = await live.nodeActions.updateNode(draft);
+                            if (!ok) {
+                              throw new Error("Aggiornamento Node non riuscito.");
+                            }
+                            notify(`Node "${draft.name}" aggiornato.`);
+                          }
+                          handleNavigate("nodes");
+                          return;
+                        }
+                        if (isNew) {
+                          setDemoNodes((prev) => [draft, ...prev]);
+                          notify(`Node "${draft.name}" attivato.`);
+                        } else {
+                          setDemoNodes((prev) =>
+                            prev.map((n) => (n.id === draft.id ? draft : n))
+                          );
+                          notify(`Node "${draft.name}" aggiornato.`);
+                        }
+                        handleNavigate("nodes");
+                      }}
+                      onTestRun={handleTestRunNode}
+                      onOpenAddConnection={(provider) => {
+                        setConnectionModalState({ provider });
+                      }}
+                      onNotify={(msg, tone) =>
+                        notify(
+                          msg,
+                          tone === "error" ? "error" : tone === "info" ? "info" : "success"
+                        )
+                      }
+                    />
+                  )
+                ) : route === "inbox" ? (
+                  <DemoInboxView
+                    items={inboxItems}
+                    onMarkAllRead={
+                      usingLiveBackend
+                        ? () => void live.inboxActions.markNotificationsRead()
+                        : () =>
+                            setDemoInbox((prev) => prev.map((it) => ({ ...it, read: true })))
+                    }
+                    onSelectItem={(item) => {
+                      if (usingLiveBackend) {
+                        void live.inboxActions.markNotificationsRead(item.id);
+                      } else {
+                        setDemoInbox((prev) =>
+                          prev.map((it) => (it.id === item.id ? { ...it, read: true } : it))
+                        );
+                      }
+                      if (isAppMode && item.href) {
+                        router.push(item.href);
+                        return;
+                      }
+                      handleNavigate(item.targetRoute, item.projectId);
+                    }}
+                  />
+                ) : route === "profile" ? (
+                  <DemoProfileView
+                    targetHandle={profileHandle}
+                    users={users}
+                    activeOperator={activeOperator}
+                    viewerRoleInWorkspace={viewerRoleInWorkspace}
+                    workspaceName={
+                      usingLiveBackend ? live.workspace?.name || "Workspace" : "Anteprima locale"
+                    }
+                    workspaceId={usingLiveBackend ? live.activeWorkspaceId : undefined}
+                    isLiveBackend={usingLiveBackend}
+                    projects={projects}
+                    issues={issues}
+                    supabaseMedia={usingLiveBackend ? live.supabaseMedia : []}
+                    timelineEvents={usingLiveBackend ? live.timelineEvents : []}
+                    onOpenProject={(pid) => handleNavigate("project_detail", pid, "overview")}
+                    onOpenIssue={setSelectedIssueId}
+                    onOpenNewIssue={() => setNewIssueOpen(true)}
+                    onNavigateProfile={openProfile}
+                    onBackToProjects={() => handleNavigate("projects")}
+                    onSaveProfile={handleSaveProfile}
+                    onRemoveMember={(accountId) => {
+                      if (usingLiveBackend) {
+                        void live.reloadAll();
+                      } else {
+                        setDemoUsers((prev) => prev.filter((u) => u.id !== accountId));
+                      }
+                      notify("Membro rimosso dal workspace.");
+                      openProfile(activeOperator.handle || "me");
+                    }}
+                    onNotify={notify}
+                  />
+                ) : route === "settings" ? (
+                  <DemoSettingsView
+                    activeSection={settingsSection}
+                    onChangeSection={handleSettingsSectionChange}
+                    onNotify={notify}
+                    isLiveBackend={usingLiveBackend}
+                    supabaseMedia={usingLiveBackend ? live.supabaseMedia : []}
+                    preloadedSmtp={usingLiveBackend ? live.preloadedSmtp : null}
+                    preloadedMembers={usingLiveBackend ? live.preloadedMembers : null}
+                    preloadedApiKeys={usingLiveBackend ? live.preloadedApiKeys : null}
+                    preloadedDbLatencyMs={usingLiveBackend ? live.preloadedDbLatencyMs : null}
+                    preloadedEnrichmentHints={usingLiveBackend ? live.preloadedEnrichmentHints : null}
+                  />
+                ) : (
+                  <div className="p-8 text-[13px] text-[#6c727f]">
+                    Seleziona un progetto dalla sidebar o crea il primo progetto per iniziare.
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </main>
+      </div>
+
+      {selectedIssue && (
+        <DemoIssueDrawer
+          issue={selectedIssue}
+          projects={projects}
+          users={users}
+          onClose={() => setSelectedIssueId(null)}
+          onUpdate={(id, patch) => {
+            if (usingLiveBackend) {
+              const mappedAssignee =
+                patch.assigneeId !== undefined
+                  ? users.find((u) => u.id === patch.assigneeId)
+                  : undefined;
+              live.storeActions.updateIssue(id, {
+                ...patch,
+                ...(patch.assigneeId !== undefined
+                  ? {
+                      assignee: mappedAssignee
+                        ? {
+                            id: mappedAssignee.id,
+                            name: mappedAssignee.name,
+                            username: mappedAssignee.handle,
+                            email: mappedAssignee.email || "",
+                            avatarUrl: mappedAssignee.avatarUrl || undefined,
+                          }
+                        : null,
+                    }
+                  : {}),
+              });
+              return;
+            }
+            setDemoIssues((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+          }}
+          onAddComment={(id, body) => {
+            if (usingLiveBackend) {
+              live.storeActions.addIssueComment(id, body);
+              return;
+            }
+            setDemoIssues((prev) =>
+              prev.map((i) =>
+                i.id === id
+                  ? {
+                      ...i,
+                      comments: [
+                        ...i.comments,
+                        {
+                          id: `c-${Date.now()}`,
+                          authorName: activeOperator.name,
+                          body,
+                          createdAt: "Adesso",
+                        },
+                      ],
+                    }
+                  : i
+              )
+            );
+          }}
+        />
+      )}
+
+      <DemoNewIssueModal
+        open={newIssueOpen}
+        projects={projects}
+        users={users}
+        onClose={() => setNewIssueOpen(false)}
+        onCreate={(iss) => {
+          if (usingLiveBackend) {
+            const created = live.storeActions.createIssue({
+              title: iss.title,
+              description: iss.description,
+              status: iss.status as IssueStatus,
+              priority: iss.priority,
+              projectId: iss.projectId,
+              assigneeId: iss.assigneeId,
+              labels: iss.label ? [iss.label] : [],
+            });
+            notify(`Issue ${created.identifier} creata.`);
+            return;
+          }
+          setDemoIssues((prev) => [iss, ...prev]);
+          notify(`Issue ${iss.identifier} creata.`);
+        }}
+      />
+
+      <DemoPluginConnectionModal
+        open={Boolean(connectionModalState)}
+        pluginMeta={connectPluginMeta}
+        existingConnection={connectionModalState?.connection || null}
+        cloneFromConnection={connectionModalState?.cloneFrom || null}
+        existingConnectionsForProvider={connectProviderConnections}
+        supabaseMedia={usingLiveBackend ? live.supabaseMedia : []}
+        onClose={() => setConnectionModalState(null)}
+        onTest={async (payload) => {
+          if (usingLiveBackend) {
+            return live.nodeActions.testConnection(payload);
+          }
+          const hasSecretInput = Object.values(payload.credentials).some(
+            (v) => typeof v === "string" && v.trim().length > 0
+          );
+          const hasStored = Boolean(payload.existingConnectionId || payload.cloneFromConnectionId);
+          return {
+            ok: hasSecretInput || hasStored || payload.provider === "custom_tool",
+            message:
+              hasSecretInput || hasStored || payload.provider === "custom_tool"
+                ? "Configurazione verificata in anteprima locale."
+                : "Inserisci almeno una credenziale prima di testare.",
+          };
+        }}
+        onSave={async (payload) => {
+          try {
+            if (usingLiveBackend) {
+              const ok = await live.nodeActions.saveConnection(payload);
+              if (ok) notify(`Configurazione "${payload.name}" salvata.`);
+              return ok;
+            }
+            const now = new Date().toISOString();
+            const isUpdate = Boolean(payload.existingConnectionId);
+            const cloneSource = payload.cloneFromConnectionId
+              ? demoConnections.find((c) => c.id === payload.cloneFromConnectionId)
+              : undefined;
+            const firstCred = Object.values(payload.credentials).find(
+              (v) => typeof v === "string" && v.trim().length > 0
+            );
+            const nextHint = firstCred
+              ? firstCred.length > 6
+                ? `...${firstCred.slice(-4)}`
+                : "configurato"
+              : payload.config.identifier || cloneSource?.credentialHint || undefined;
+
+            if (isUpdate && payload.existingConnectionId) {
+              setDemoConnections((prev) =>
+                prev.map((c) =>
+                  c.id === payload.existingConnectionId
+                    ? {
+                        ...c,
+                        name: payload.name,
+                        config: { ...c.config, ...payload.config },
+                        hasCredentials: c.hasCredentials || Boolean(firstCred),
+                        credentialHint: firstCred
+                          ? nextHint
+                          : payload.config.identifier || c.credentialHint,
+                        updatedAt: now,
+                      }
+                    : c
+                )
+              );
+            } else {
+              const created: NodeConnection = {
+                id: `dconn-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+                workspaceId: "demo-ws",
+                provider: payload.provider,
+                name: payload.name,
+                status: "active",
+                authType:
+                  payload.provider === "custom_tool" || payload.provider === "webhook"
+                    ? "webhook"
+                    : "api_key",
+                config: payload.config,
+                hasCredentials: Boolean(firstCred || cloneSource?.hasCredentials),
+                credentialHint: nextHint || null,
+                createdAt: now,
+                updatedAt: now,
+              };
+              setDemoConnections((prev) => [created, ...prev]);
+            }
+            notify(`Configurazione "${payload.name}" salvata.`);
+            return true;
+          } catch (err: unknown) {
+            notify(
+              err instanceof Error ? err.message : "Errore salvataggio configurazione.",
+              "error"
+            );
+            return false;
+          }
+        }}
+        onDisconnect={async (connId) => {
+          if (usingLiveBackend) {
+            await live.nodeActions.deleteConnection(connId);
+          } else {
+            setDemoConnections((prev) => prev.filter((c) => c.id !== connId));
+          }
+          notify("Configurazione rimossa.");
+        }}
+      />
+
+      <DemoCommandMenu
+        open={cmdOpen}
+        projects={projects}
+        onClose={() => setCmdOpen(false)}
+        onSelectProject={(pid) => handleNavigate("project_detail", pid, "overview")}
+        onAction={(act) => {
+          if (
+            act === "projects" ||
+            act === "issues" ||
+            act === "nodes" ||
+            act === "costs" ||
+            act === "clients" ||
+            act === "settings"
+          ) {
+            handleNavigate(act as DemoRouteId);
+          } else if (act === "new_issue") {
+            setNewIssueOpen(true);
+          } else if (act === "new_node") {
+            openNewNodeBuilder();
+          }
+        }}
+      />
+
+      {quickClientModalOpen && (
+        <DemoClientModal
+          open={quickClientModalOpen}
+          client={null}
+          allClients={effectiveClients}
+          projects={projects}
+          costs={costs}
+          supabaseMedia={usingLiveBackend ? live.supabaseMedia : []}
+          isLiveBackend={usingLiveBackend}
+          activeWorkspaceId={usingLiveBackend ? live.activeWorkspaceId : "ws-demo"}
+          onClose={() => setQuickClientModalOpen(false)}
+          onSave={handleSaveClient}
+          onDelete={handleDeleteClient}
+          onOpenProject={(pid) => {
+            setQuickClientModalOpen(false);
+            handleNavigate("project_detail", pid, "overview");
+          }}
+        />
+      )}
+
+    </div>
+  );
+};

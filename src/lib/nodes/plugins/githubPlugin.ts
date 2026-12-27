@@ -58,6 +58,16 @@ export const githubPlugin: NodePluginDefinition = {
         },
       },
     },
+    {
+      id: "github.release_published",
+      label: "Nuova Release pubblicata su GitHub",
+      description: "Scatta alla pubblicazione di un tag release su GitHub.",
+      inboundWebhook: true,
+      samplePayload: {
+        action: "published",
+        release: { tag_name: "v2.4.0", name: "Chrono Nodes Suite" },
+      },
+    },
   ],
   actions: [
     {
@@ -112,6 +122,16 @@ export const githubPlugin: NodePluginDefinition = {
           required: true,
           placeholder: "Aggiornamento Chrono: {{issue.status}}",
         },
+      ],
+    },
+    {
+      id: "dispatch_repository_event",
+      label: "Attiva GitHub Actions (repository_dispatch)",
+      description: "Scatena un workflow CI/CD su GitHub Actions inviando event_type custom.",
+      requiresConnection: true,
+      paramFields: [
+        { name: "repo", label: "Repository (owner/repo)", type: "text" },
+        { name: "eventType", label: "event_type workflow", type: "text", required: true, defaultValue: "chrono-deploy" },
       ],
     },
   ],
@@ -189,6 +209,24 @@ export const githubPlugin: NodePluginDefinition = {
         return { ok: false, error: `Errore GitHub (HTTP ${res.status}): ${res.text.slice(0, 200)}` };
       }
       return { ok: true, output: { commentId: res.data?.id, url: res.data?.html_url } };
+    }
+
+    if (actionId === "dispatch_repository_event") {
+      const eventType = readTemplateParam(params, "eventType", ctx, "chrono-deploy") || "chrono-deploy";
+      const res = await fetchJsonWithTimeout(`https://api.github.com/repos/${repo}/dispatches`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          "User-Agent": "Chrono-Nodes",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ event_type: eventType, client_payload: ctx.payload }),
+      });
+      if (!res.ok) {
+        return { ok: false, error: `Errore GitHub Dispatch (HTTP ${res.status}): ${res.text.slice(0, 200)}` };
+      }
+      return { ok: true, output: { dispatched: true, repo, eventType } };
     }
 
     return { ok: false, error: `Azione GitHub non supportata: ${actionId}` };

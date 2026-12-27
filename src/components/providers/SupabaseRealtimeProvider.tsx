@@ -109,7 +109,6 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
               icon: "chrono",
               iconBg: "#121419",
               iconColor: "#5e6ad2",
-              plan: "Free",
               createdAt: "",
               updatedAt: "",
             },
@@ -234,7 +233,9 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
               type: "info",
             });
           }
+          scheduleRealtimePull();
         } else if (eventType === "UPDATE") {
+          scheduleRealtimePull();
           useLinearStore.setState({
             projects: store.projects.map((p) => {
               if (p.id === row.id) {

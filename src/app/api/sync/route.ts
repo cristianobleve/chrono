@@ -108,7 +108,11 @@ export async function POST(req: Request) {
             team_id: projectTeamId,
             updated_at: new Date().toISOString(),
           });
-        const { error } = await supabaseServer.from("projects").upsert(projectRow);
+        let { error } = await supabaseServer.from("projects").upsert(projectRow);
+        if (error && (error.code === "42703" || error.code === "PGRST204" || error.message?.includes("client_id"))) {
+          const { client_id: _omitted, ...fallbackRow } = projectRow;
+          ({ error } = await supabaseServer.from("projects").upsert(fallbackRow));
+        }
         if (error) {
           console.error("[API Sync] upsert_project error:", error);
           return NextResponse.json({ error: error.message }, { status: 500 });
@@ -473,6 +477,26 @@ export async function POST(req: Request) {
         if (payload.github !== undefined) accountRow.github = payload.github;
         if (payload.twitter !== undefined) accountRow.twitter = payload.twitter;
         if (payload.website !== undefined) accountRow.website = payload.website;
+        if (payload.timezone !== undefined) accountRow.timezone = payload.timezone;
+        if (
+          payload.availability_status !== undefined ||
+          payload.availabilityStatus !== undefined
+        ) {
+          accountRow.availability_status =
+            payload.availability_status !== undefined
+              ? payload.availability_status
+              : payload.availabilityStatus;
+        }
+        if (payload.status_text !== undefined || payload.statusText !== undefined) {
+          accountRow.status_text =
+            payload.status_text !== undefined ? payload.status_text : payload.statusText;
+        }
+        if (payload.last_seen_at !== undefined || payload.lastSeenAt !== undefined) {
+          accountRow.last_seen_at =
+            payload.last_seen_at !== undefined
+              ? payload.last_seen_at
+              : payload.lastSeenAt;
+        }
 
         const normalizedAccountRow = normalizeAccountMediaFields(accountRow);
         const { error } = await supabaseServer.from("accounts").upsert(normalizedAccountRow);
@@ -591,7 +615,7 @@ export async function POST(req: Request) {
 
       // 9. BULK SYNC (Push All)
       case "bulk_sync": {
-        const { workspaces, projects, milestones, issues, habits, tags, folders, issueLists, pomodoroSessions } = payload;
+        const { workspaces, projects, projectClients, milestones, issues, habits, tags, folders, issueLists, pomodoroSessions } = payload;
         const results: Record<string, any> = {};
 
         // Order matters for FK constraints:
@@ -616,6 +640,17 @@ export async function POST(req: Request) {
             .from("projects")
             .upsert(projects);
           results.projects = prjErr ? prjErr.message : "ok";
+        }
+
+        if (projectClients && projectClients.length > 0) {
+          const { error: projectClientsError } = await supabaseServer
+            .from("project_clients")
+            .upsert(projectClients, { onConflict: "project_id,client_id" });
+          if (projectClientsError) {
+            console.error("[API Sync] bulk_sync project clients error:", projectClientsError);
+            return NextResponse.json({ error: projectClientsError.message }, { status: 500 });
+          }
+          results.projectClients = "ok";
         }
 
         if (milestones && milestones.length > 0) {
@@ -687,17 +722,219 @@ export async function POST(req: Request) {
 
       // 10. PROJECT BUNDLE - project, milestones and links in one request
       case "sync_project_bundle": {
-        const { project, milestones = [], links = [] } = payload || {};
+        const { project, milestones = [], links = [], projectMembers, projectClients } = payload || {};
         if (!project?.id) {
           return NextResponse.json({ error: "Missing project" }, { status: 400 });
         }
 
-        const { error: projectError } = await supabaseServer
+        const { data: existingProject, error: existingProjectError } = await supabaseServer
+          .from("projects")
+          .select("workspace_id")
+          .eq("id", project.id)
+          .maybeSingle();
+        if (existingProjectError) {
+          return NextResponse.json({ error: existingProjectError.message }, { status: 500 });
+        }
+        if (existingProject && existingProject.workspace_id !== project.workspace_id) {
+          return NextResponse.json({ error: "Project workspace cannot be changed" }, { status: 403 });
+        }
+
+        let projectClientRows: Array<{ project_id: string; client_id: string; workspace_id: string }> | null = null;
+        if (Array.isArray(projectClients)) {
+          if (
+            projectClients.some(
+              (clientId: unknown) =>
+                typeof clientId !== "string" || !clientId.trim() || clientId !== clientId.trim()
+            )
+          ) {
+            return NextResponse.json({ error: "Invalid project client" }, { status: 400 });
+          }
+          const clientIds = [...new Set(projectClients as string[])];
+          if (clientIds.length !== projectClients.length) {
+            return NextResponse.json({ error: "Duplicate project client" }, { status: 400 });
+          }
+          const { data: workspaceClients, error: workspaceClientsError } =
+            clientIds.length > 0
+              ? await supabaseServer
+                  .from("clients")
+                  .select("id")
+                  .eq("workspace_id", project.workspace_id)
+                  .in("id", clientIds)
+              : { data: [], error: null };
+          if (workspaceClientsError) {
+            return NextResponse.json({ error: workspaceClientsError.message }, { status: 500 });
+          }
+          if ((workspaceClients || []).length !== clientIds.length) {
+            return NextResponse.json(
+              { error: "Project clients must belong to the project workspace" },
+              { status: 400 }
+            );
+          }
+          projectClientRows = clientIds.map((clientId) => ({
+            project_id: project.id,
+            client_id: clientId,
+            workspace_id: project.workspace_id,
+          }));
+        }
+
+        let projectMemberRows: Array<{ account_id: string; role: string }> | null = null;
+        if (Array.isArray(projectMembers)) {
+          const projectMemberRoles = new Set(["lead", "member", "viewer"]);
+          if (
+            projectMembers.some(
+              (member: any) =>
+                typeof member?.account_id !== "string" ||
+                !member.account_id.trim() ||
+                member.account_id !== member.account_id.trim() ||
+                (member.role !== undefined && !projectMemberRoles.has(member.role))
+            )
+          ) {
+            return NextResponse.json({ error: "Invalid project member or role" }, { status: 400 });
+          }
+          const accountIds = [...new Set(projectMembers.map((member: any) => member.account_id))];
+          if (accountIds.length !== projectMembers.length) {
+            return NextResponse.json({ error: "Duplicate project member" }, { status: 400 });
+          }
+          if (
+            projectMembers.some(
+              (member: any) =>
+                member.role === "lead" && member.account_id !== project.lead_id
+            )
+          ) {
+            return NextResponse.json(
+              { error: "Only the project lead can have the lead role" },
+              { status: 400 }
+            );
+          }
+
+          const memberRowsByAccount = new Map<string, { account_id: string; role: string }>(
+            projectMembers.map((member: any) => [
+              member.account_id,
+              { account_id: member.account_id, role: member.role || "member" },
+            ])
+          );
+          if (project.lead_id) {
+            memberRowsByAccount.set(project.lead_id, {
+              account_id: project.lead_id,
+              role: "lead",
+            });
+          }
+          projectMemberRows = [...memberRowsByAccount.values()];
+          const memberAccountIds = projectMemberRows.map((member) => member.account_id);
+          const { data: workspaceMembers, error: workspaceMembersError } =
+            memberAccountIds.length > 0
+              ? await supabaseServer
+                  .from("workspace_members")
+                  .select("account_id")
+                  .eq("workspace_id", project.workspace_id)
+                  .in("account_id", memberAccountIds)
+              : { data: [], error: null };
+          if (workspaceMembersError) {
+            return NextResponse.json({ error: workspaceMembersError.message }, { status: 500 });
+          }
+          if ((workspaceMembers || []).length !== memberAccountIds.length) {
+            return NextResponse.json(
+              { error: "Project members must belong to the project workspace" },
+              { status: 400 }
+            );
+          }
+        }
+
+        let { error: projectError } = await supabaseServer
           .from("projects")
           .upsert(project);
+        if (
+          projectError &&
+          (projectError.code === "42703" ||
+            projectError.code === "PGRST204" ||
+            projectError.message?.includes("client_id"))
+        ) {
+          const { client_id: _omitted, ...fallbackProject } = project;
+          ({ error: projectError } = await supabaseServer
+            .from("projects")
+            .upsert(fallbackProject));
+        }
         if (projectError) {
           console.error("[API Sync] sync_project_bundle project error:", projectError);
           return NextResponse.json({ error: projectError.message }, { status: 500 });
+        }
+
+        if (projectClientRows) {
+          if (projectClientRows.length > 0) {
+            const { error: clientsUpsertError } = await supabaseServer
+              .from("project_clients")
+              .upsert(projectClientRows, { onConflict: "project_id,client_id" });
+            if (clientsUpsertError) {
+              console.error("[API Sync] sync_project_bundle clients error:", clientsUpsertError);
+              return NextResponse.json({ error: clientsUpsertError.message }, { status: 500 });
+            }
+          }
+          const { data: existingProjectClients, error: existingClientsError } =
+            await supabaseServer
+              .from("project_clients")
+              .select("client_id")
+              .eq("project_id", project.id);
+          if (existingClientsError) {
+            return NextResponse.json({ error: existingClientsError.message }, { status: 500 });
+          }
+          const selectedClientIds = projectClientRows.map((client) => client.client_id);
+          const staleClientIds = (existingProjectClients || [])
+            .map((client) => client.client_id)
+            .filter((clientId) => !selectedClientIds.includes(clientId));
+          if (staleClientIds.length > 0) {
+            const { error: clientsDeleteError } = await supabaseServer
+              .from("project_clients")
+              .delete()
+              .eq("project_id", project.id)
+              .in("client_id", staleClientIds);
+            if (clientsDeleteError) {
+              console.error("[API Sync] sync_project_bundle client removal error:", clientsDeleteError);
+              return NextResponse.json({ error: clientsDeleteError.message }, { status: 500 });
+            }
+          }
+        }
+
+        if (projectMemberRows) {
+          const memberAccountIds = projectMemberRows.map((member) => member.account_id);
+          if (projectMemberRows.length > 0) {
+            const { error: membersUpsertError } = await supabaseServer
+              .from("project_members")
+              .upsert(
+                projectMemberRows.map((member) => ({
+                  project_id: project.id,
+                  account_id: member.account_id,
+                  role: member.role,
+                })),
+                { onConflict: "project_id,account_id" }
+              );
+            if (membersUpsertError) {
+              console.error("[API Sync] sync_project_bundle members error:", membersUpsertError);
+              return NextResponse.json({ error: membersUpsertError.message }, { status: 500 });
+            }
+          }
+
+          const { data: existingProjectMembers, error: existingMembersError } =
+            await supabaseServer
+              .from("project_members")
+              .select("account_id")
+              .eq("project_id", project.id);
+          if (existingMembersError) {
+            return NextResponse.json({ error: existingMembersError.message }, { status: 500 });
+          }
+          const staleMemberIds = (existingProjectMembers || [])
+            .map((member) => member.account_id)
+            .filter((accountId) => !memberAccountIds.includes(accountId));
+          if (staleMemberIds.length > 0) {
+            const { error: membersDeleteError } = await supabaseServer
+              .from("project_members")
+              .delete()
+              .eq("project_id", project.id)
+              .in("account_id", staleMemberIds);
+            if (membersDeleteError) {
+              console.error("[API Sync] sync_project_bundle member removal error:", membersDeleteError);
+              return NextResponse.json({ error: membersDeleteError.message }, { status: 500 });
+            }
+          }
         }
 
         const milestonePromise = milestones.length > 0
@@ -784,6 +1021,7 @@ export async function POST(req: Request) {
             success: true,
             workspaces: [],
             projects: [],
+            projectClients: [],
             milestones: [],
             issues: [],
             habits: [],
@@ -793,6 +1031,7 @@ export async function POST(req: Request) {
             pomodoroSessions: [],
             accounts: [],
             projectLinks: [],
+            projectMembers: [],
             projectUpdates: [],
             activityLogs: [],
           });
@@ -818,7 +1057,7 @@ export async function POST(req: Request) {
             .order("created_at", { ascending: true }),
           supabaseServer
             .from("projects")
-            .select("id, identifier, internal_id, workspace_id, team_id, folder_id, name, slug, summary, description, status, priority, lead_id, start_date, target_date, icon, icon_bg, icon_color, icon_symbol, icon_custom_emoji, icon_shape, cover_url, cover_gradient, parent_project_id, related_project_ids, category, external_ref, repo_url, created_at, updated_at")
+            .select("id, identifier, internal_id, workspace_id, team_id, folder_id, name, slug, summary, description, status, priority, lead_id, start_date, target_date, icon, icon_bg, icon_color, icon_symbol, icon_custom_emoji, icon_shape, cover_url, cover_gradient, parent_project_id, related_project_ids, category, external_ref, repo_url, client_id, created_at, updated_at")
             .in("workspace_id", effectiveWsIds)
             .order("created_at", { ascending: false }),
           supabaseServer
@@ -867,7 +1106,7 @@ export async function POST(req: Request) {
         }
 
         const projectIds = (projects || []).map((project) => project.id);
-        const [{ data: milestones }, { data: projectLinks }, { data: projectUpdates }, { data: activityLogs }, { data: issueComments }, { data: memberAccounts }] = await Promise.all([
+        const [{ data: milestones }, { data: projectLinks }, { data: projectMembers, error: projectMembersError }, { data: projectUpdates }, { data: activityLogs }, { data: issueComments }, { data: memberAccounts }, { data: projectClients, error: projectClientsError }] = await Promise.all([
           projectIds.length > 0
             ? supabaseServer.from("project_milestones").select("id, project_id, name, target_date, completed, sort_order").in("project_id", projectIds).order("sort_order", { ascending: true }).order("target_date", { ascending: true })
             : Promise.resolve({ data: [] }),
@@ -875,19 +1114,93 @@ export async function POST(req: Request) {
             ? supabaseServer.from("project_links").select("id, project_id, title, url, category").in("project_id", projectIds)
             : Promise.resolve({ data: [] }),
           projectIds.length > 0
+            ? supabaseServer.from("project_members").select("project_id, account_id, role").in("project_id", projectIds)
+            : Promise.resolve({ data: [], error: null }),
+          projectIds.length > 0
             ? supabaseServer.from("project_updates").select("id, workspace_id, project_id, author_id, status, body, source, metadata, created_at").in("project_id", projectIds).order("created_at", { ascending: false }).limit(200)
             : Promise.resolve({ data: [] }),
           projectIds.length > 0
             ? supabaseServer.from("activity_logs").select("id, workspace_id, project_id, issue_id, user_id, entity_type, entity_id, action, details, source, created_at").in("project_id", projectIds).order("created_at", { ascending: false }).limit(250)
             : Promise.resolve({ data: [] }),
           supabaseServer.from("issue_comments").select("id, workspace_id, issue_id, author_id, author_name, body, attachments, source, created_at, updated_at").in("workspace_id", effectiveWsIds).order("created_at", { ascending: true }).limit(500),
-          supabaseServer.from("workspace_members").select("account_id").in("workspace_id", effectiveWsIds),
+          supabaseServer.from("workspace_members").select("workspace_id, account_id, role").in("workspace_id", effectiveWsIds),
+          projectIds.length > 0
+            ? supabaseServer.from("project_clients").select("project_id, client_id, workspace_id").in("project_id", projectIds)
+            : Promise.resolve({ data: [], error: null }),
         ]);
+        if (
+          projectMembersError &&
+          projectMembersError.code !== "42P01" &&
+          projectMembersError.code !== "PGRST205"
+        ) {
+          return NextResponse.json({ error: projectMembersError.message }, { status: 500 });
+        }
+        if (projectMembersError) {
+          console.warn("[API Sync] project_members migration is not applied yet");
+        }
+        if (
+          projectClientsError &&
+          projectClientsError.code !== "42P01" &&
+          projectClientsError.code !== "PGRST205"
+        ) {
+          return NextResponse.json({ error: projectClientsError.message }, { status: 500 });
+        }
+        if (projectClientsError) {
+          console.warn("[API Sync] project_clients migration is not applied yet");
+        }
 
+        const targetActiveWsId =
+          (workspaceFilter && effectiveWsIds.includes(workspaceFilter) && workspaceFilter) ||
+          effectiveWsIds[0];
+        const targetViewerRole = roleByWsId.get(targetActiveWsId) || auth.role || "member";
         const accountIds = [...new Set((memberAccounts || []).map((m: any) => m.account_id))];
+        const accountRoleMap = new Map<string, string>();
+        for (const m of memberAccounts || []) {
+          if (m.workspace_id === targetActiveWsId || !accountRoleMap.has(m.account_id)) {
+            accountRoleMap.set(m.account_id, m.role || "member");
+          }
+        }
         const { data: accounts } = accountIds.length > 0
           ? await supabaseServer.from("accounts").select("*").in("id", accountIds)
           : { data: [] };
+
+        const viewerIsAdmin = canManageAccounts(targetViewerRole);
+        const sanitizedAccounts = (accounts || []).map((a: any) => {
+          const normalized = normalizeAccountMediaFields(a);
+          const wsRole = accountRoleMap.get(a.id) || normalized.role || "member";
+          const isSelfAcc = a.id === auth.accountId;
+          if (!viewerIsAdmin && !isSelfAcc) {
+            return {
+              id: normalized.id,
+              identifier: normalized.identifier,
+              name: normalized.name,
+              username: normalized.username,
+              email: "",
+              avatar_url: normalized.avatar_url,
+              cover_url: normalized.cover_url,
+              cover_gradient: normalized.cover_gradient,
+              role: wsRole,
+              workspaceRole: wsRole,
+              department: normalized.department || null,
+              title: normalized.title || null,
+              bio: normalized.bio || null,
+              location: normalized.location || null,
+              timezone: normalized.timezone || null,
+              github: normalized.github || null,
+              twitter: normalized.twitter || null,
+              website: normalized.website || null,
+              availability_status: normalized.availability_status || "online",
+              status_text: normalized.status_text || null,
+              last_seen_at: normalized.last_seen_at || null,
+              created_at: normalized.created_at,
+            };
+          }
+          return {
+            ...normalized,
+            role: wsRole,
+            workspaceRole: wsRole,
+          };
+        });
 
         const enrichedWorkspaces = (workspaces || []).map((ws) => ({
           ...ws,
@@ -896,8 +1209,23 @@ export async function POST(req: Request) {
 
         return NextResponse.json({
           success: true,
+          scopedWorkspaceIds: effectiveWsIds,
           workspaces: enrichedWorkspaces,
-          projects: (projects || []).map((p) => normalizeProjectMediaFields(p)),
+          projects: (projects || []).map((project) =>
+            normalizeProjectMediaFields({
+              ...project,
+              client_ids: (() => {
+                const linkedClientIds = (projectClients || [])
+                .filter((row: any) => row.project_id === project.id)
+                .map((row: any) => row.client_id);
+                return linkedClientIds.length > 0
+                  ? linkedClientIds
+                  : project.client_id
+                    ? [project.client_id]
+                    : [];
+              })(),
+            })
+          ),
           milestones: milestones || [],
           issues: (issues || []).map((iss: any) => ({
             ...iss,
@@ -922,8 +1250,9 @@ export async function POST(req: Request) {
           folders: folders || [],
           issueLists: issueLists || [],
           pomodoroSessions: pomodoroSessions || [],
-          accounts: (accounts || []).map((a) => normalizeAccountMediaFields(a)),
+          accounts: sanitizedAccounts,
           projectLinks: projectLinks || [],
+          projectMembers: projectMembers || [],
           projectUpdates: projectUpdates || [],
           activityLogs: activityLogs || [],
         });

@@ -4,6 +4,7 @@ export type IssueStatus = "backlog" | "todo" | "in_progress" | "done" | "cancele
 export type ProjectStatus = "Planned" | "In Progress" | "Completed" | "Backlog" | "Paused" | "Canceled";
 
 export type AccountRole = "owner" | "admin" | "member" | "guest";
+export type UserAvailabilityStatus = "online" | "away" | "busy" | "offline";
 
 export interface Account {
   id: string;
@@ -14,6 +15,9 @@ export interface Account {
   email: string;
   avatarUrl?: string | null;
   role: AccountRole;
+  availabilityStatus?: UserAvailabilityStatus | null;
+  statusText?: string | null;
+  lastSeenAt?: string | null;
   workspaces?: string[]; // IDs of workspaces accessible
   activeWorkspaceId?: string;
   createdAt: string;
@@ -42,7 +46,7 @@ export interface Workspace {
   logoUrl?: string | null;
   fiscalYearStart?: string;
   region?: string;
-  plan?: "Free" | "Pro" | "Enterprise";
+  plan?: string;
   role?: AccountRole;
   createdAt: string;
   updatedAt: string;
@@ -69,6 +73,9 @@ export interface User {
   username: string;
   role?: string;
   avatar?: string | null;
+  availabilityStatus?: UserAvailabilityStatus | null;
+  statusText?: string | null;
+  lastSeenAt?: string | null;
   coverUrl?: string | null;
   coverGradient?: string | null;
   department?: string | null;
@@ -171,6 +178,7 @@ export interface Project {
   coverUrl?: string | null;
   coverGradient?: string | null;
   members?: User[];
+  projectMembers?: ProjectMember[];
   teamId?: string;
   workspaceId?: string;
   links?: ProjectLink[];
@@ -180,6 +188,8 @@ export interface Project {
   category?: string | null;
   externalRef?: string | null;
   repoUrl?: string | null;
+  clientId?: string | null;
+  clientIds?: string[];
   createdAt: string;
   updatedAt: string;
   issuesCount?: {
@@ -189,6 +199,13 @@ export interface Project {
     todo: number;
     backlog: number;
   };
+}
+
+export type ProjectMemberRole = "lead" | "member" | "viewer";
+
+export interface ProjectMember {
+  accountId: string;
+  role: ProjectMemberRole;
 }
 
 export type IssueRecurrence = "none" | "daily" | "weekly" | "monthly" | "custom";
@@ -475,13 +492,27 @@ export type NodeProviderId =
   | "chrono"
   | "discord"
   | "gmail"
+  | "smtp"
   | "telegram"
+  | "slack"
+  | "whatsapp"
   | "fatture_in_cloud"
+  | "aruba_sdi"
+  | "stripe"
   | "ddt_pdf"
   | "webhook"
+  | "custom_tool"
   | "github"
+  | "gitlab"
+  | "linear"
+  | "notion"
+  | "vercel"
+  | "supabase"
+  | "cloudflare"
   | "google_drive"
   | "google_sheets"
+  | "extpackets_pdf"
+  | "extpackets_media"
   | "ai_parser";
 
 export interface NodeConnection {
@@ -548,6 +579,7 @@ export interface CostEntry {
   workspaceId: string;
   projectId: string;
   issueId?: string | null;
+  clientId?: string | null;
   createdBy?: string | null;
   entryType: CostEntryType;
   description: string;
@@ -566,6 +598,56 @@ export interface CostEntry {
   syncStatus: "draft" | "synced" | "error";
   metadata?: Record<string, unknown>;
   entryDate: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ClientType = "company" | "individual";
+export type ClientStatus = "active" | "prospect" | "archived";
+
+export interface ClientContactPerson {
+  id: string;
+  name: string;
+  firstName?: string;
+  lastName?: string;
+  role?: string;
+  email?: string;
+  phone?: string;
+  isPrimary?: boolean;
+}
+
+export interface ClientRecord {
+  id: string;
+  workspaceId: string;
+  clientType: ClientType;
+  status: ClientStatus;
+  name: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  legalForm?: string | null;
+  companyClientId?: string | null;
+  companyRole?: string | null;
+  vatNumber?: string | null;
+  taxCode?: string | null;
+  sdiCode?: string | null;
+  pec?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  domain?: string | null;
+  addressStreet?: string | null;
+  addressZip?: string | null;
+  addressCity?: string | null;
+  addressProvince?: string | null;
+  addressCountry: string;
+  atecoCode?: string | null;
+  logoUrl?: string | null;
+  notes?: string | null;
+  contacts: ClientContactPerson[];
+  externalProvider?: string | null;
+  externalId?: string | null;
+  enrichmentMeta?: Record<string, unknown>;
+  createdBy?: string | null;
   createdAt: string;
   updatedAt: string;
 }

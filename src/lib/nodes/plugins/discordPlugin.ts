@@ -53,6 +53,17 @@ export const discordPlugin: NodePluginDefinition = {
         externalId: "discord:msg:987654",
       },
     },
+    {
+      id: "discord.thread_created",
+      label: "Nuovo thread o ticket forum Discord",
+      description: "Scatta quando viene aperto un thread di supporto o segnalazione bug su Discord.",
+      inboundWebhook: true,
+      samplePayload: {
+        threadId: "thr_9981",
+        title: "Errore esportazione PDF su Chrome",
+        author: "dev_team",
+      },
+    },
   ],
   actions: [
     {
@@ -95,6 +106,16 @@ export const discordPlugin: NodePluginDefinition = {
           required: true,
           placeholder: "Aggiornamento da Chrono: {{project.name}}",
         },
+      ],
+    },
+    {
+      id: "send_release_changelog",
+      label: "Pubblica scheda Rilascio / Changelog su Discord",
+      description: "Invia un embed strutturato per deploy Vercel/GitHub o completamento milestone.",
+      requiresConnection: true,
+      paramFields: [
+        { name: "version", label: "Versione / Milestone", type: "text", required: true, placeholder: "v2.4.0" },
+        { name: "notes", label: "Note di rilascio", type: "textarea", required: true, placeholder: "{{update.body}}" },
       ],
     },
   ],
@@ -204,6 +225,28 @@ export const discordPlugin: NodePluginDefinition = {
       }
 
       return { ok: true, output: { messageId: res.data?.id, channelId } };
+    }
+
+    if (actionId === "send_release_changelog") {
+      const webhookUrl = (creds.webhookUrl || "").trim();
+      if (!webhookUrl) {
+        return { ok: false, error: "Webhook URL mancante per inviare il changelog Discord" };
+      }
+      const safeUrl = assertSafeOutboundUrl(webhookUrl);
+      const version = readTemplateParam(params, "version", ctx) || "Rilascio";
+      const notes = readTemplateParam(params, "notes", ctx) || "Aggiornamento completato.";
+      const res = await fetchJsonWithTimeout(safeUrl.toString(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: String(cfg.username || "Chrono Releases"),
+          embeds: [{ title: `Rilascio ${version}`, description: notes, color: 0xf1f3f5 }],
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, error: `Errore Discord Changelog (HTTP ${res.status})` };
+      }
+      return { ok: true, output: { delivered: true, version } };
     }
 
     return { ok: false, error: `Azione Discord non supportata: ${actionId}` };

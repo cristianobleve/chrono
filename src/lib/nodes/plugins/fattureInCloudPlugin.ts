@@ -38,7 +38,15 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
       defaultValue: 0,
     },
   ],
-  triggers: [],
+  triggers: [
+    {
+      id: "fic.document_synced",
+      label: "Documento contabile emesso su Fatture in Cloud",
+      description: "Scatta quando un webhook Fatture in Cloud notifica creazione o pagamento documento.",
+      inboundWebhook: true,
+      samplePayload: { documentId: "448120", type: "delivery_note", number: "DDT-18", totalGross: 340.5 },
+    },
+  ],
   actions: [
     {
       id: "create_delivery_note_draft",
@@ -85,6 +93,15 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
         },
       ],
     },
+    {
+      id: "list_company_clients",
+      label: "Elenca anagrafica clienti Fatture in Cloud",
+      description: "Recupera i clienti attivi su Fatture in Cloud per associare commesse e P.IVA.",
+      requiresConnection: true,
+      paramFields: [
+        { name: "query", label: "Filtro nome o P.IVA (opzionale)", type: "text" },
+      ],
+    },
   ],
   async testConnection({ credentials }) {
     const token = (credentials.accessToken || "").trim();
@@ -114,14 +131,27 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
     };
   },
   async executeAction(actionId, params, ctx) {
-    if (actionId !== "create_delivery_note_draft") {
-      return { ok: false, error: `Azione Fatture in Cloud non supportata: ${actionId}` };
-    }
-
     const token = (ctx.connection?.credentials?.accessToken || "").trim();
     const companyId = String(ctx.connection?.config?.companyId || "").trim();
     if (!token || !companyId) {
       return { ok: false, error: "Token o Company ID mancante nella connessione Fatture in Cloud" };
+    }
+
+    if (actionId === "list_company_clients") {
+      const q = readTemplateParam(params, "query", ctx);
+      const url = `${FIC_API_BASE}/c/${encodeURIComponent(companyId)}/entities/clients${q ? `?q=${encodeURIComponent(q)}` : ""}`;
+      const res = await fetchJsonWithTimeout(url, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      });
+      if (!res.ok) {
+        return { ok: false, error: `Errore clienti Fatture in Cloud (HTTP ${res.status})` };
+      }
+      return { ok: true, output: { clients: res.data?.data || [] } };
+    }
+
+    if (actionId !== "create_delivery_note_draft") {
+      return { ok: false, error: `Azione Fatture in Cloud non supportata: ${actionId}` };
     }
 
     const projectRef = readTemplateParam(params, "projectId", ctx);

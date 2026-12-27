@@ -33,6 +33,7 @@ import { InternalIdBadge } from "@/components/ui/InternalIdBadge";
 import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { CompletionRing } from "@/components/rework/SaaSPrimitives";
 import { cn, formatDate, formatFriendlyDate, sortMilestones } from "@/lib/utils";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import Link from "next/link";
@@ -176,7 +177,25 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
 
   // Collaborators & project lead / owner logic
   const projectLead: User = project.lead || currentUser;
-  const explicitMembers: User[] = project.members || [];
+  const explicitMembersById = new Map(
+    (project.members || []).map((member) => [member.id, member])
+  );
+  for (const projectMember of project.projectMembers || []) {
+    if (explicitMembersById.has(projectMember.accountId)) continue;
+    const account = accounts.find((item) => item.id === projectMember.accountId);
+    if (!account) continue;
+    explicitMembersById.set(projectMember.accountId, {
+      id: account.id,
+      identifier: account.identifier,
+      internalId: account.internalId,
+      name: account.name,
+      username: account.username,
+      email: account.email,
+      role: account.role,
+      avatarUrl: account.avatarUrl,
+    });
+  }
+  const explicitMembers = [...explicitMembersById.values()];
 
   // Issue assignees in this project who aren't the lead
   const issueAssigneeIds = new Set(
@@ -230,7 +249,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
   );
 
   const handleAddCollaborator = (account: Account) => {
-    const currentMembers = project.members || [];
+    const currentMembers = explicitMembers;
     if (!currentMembers.some((m) => m.id === account.id)) {
       const newMember: User = {
         id: account.id,
@@ -250,7 +269,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
   };
 
   const handleRemoveCollaborator = (memberId: string) => {
-    const currentMembers = project.members || [];
+    const currentMembers = explicitMembers;
     updateProject(project.id, {
       members: currentMembers.filter((m) => m.id !== memberId),
     });
@@ -675,8 +694,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
             <div className="rounded-[10px] bg-zinc-900/50 border border-white/10 p-5 flex flex-col gap-3.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-white">{t.projectDetail.overallProgress}</span>
-                <span className="font-mono text-white font-bold text-sm tabular-nums">
-                  {overallPct}%
+                <span className="inline-flex items-center gap-2 font-mono text-white font-bold text-sm tabular-nums">
+                  <CompletionRing percent={overallPct} size={16} strokeWidth={2.2} />
+                  <span>{overallPct}%</span>
                 </span>
               </div>
 
@@ -684,8 +704,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between text-[11px] text-zinc-400">
                     <span>Milestone</span>
-                    <span className="font-mono tabular-nums text-zinc-300">
-                      {doneMilestones.length}/{totalMilestones} ({milestonesPct}%)
+                    <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-zinc-300">
+                      <CompletionRing percent={milestonesPct} size={13} strokeWidth={2} />
+                      <span>
+                        {doneMilestones.length}/{totalMilestones} ({milestonesPct}%)
+                      </span>
                     </span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
@@ -699,8 +722,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between text-[11px] text-zinc-400">
                     <span>Issue</span>
-                    <span className="font-mono tabular-nums text-zinc-300">
-                      {doneIssues.length}/{totalIssues} ({issuesPct}%)
+                    <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-zinc-300">
+                      <CompletionRing percent={issuesPct} size={13} strokeWidth={2} />
+                      <span>
+                        {doneIssues.length}/{totalIssues} ({issuesPct}%)
+                      </span>
                     </span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">

@@ -12,6 +12,16 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   gif: "image/gif",
   svg: "image/svg+xml",
   ico: "image/x-icon",
+  pdf: "application/pdf",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  csv: "text/csv; charset=utf-8",
+  json: "application/json; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
 };
 
 function resolveFallbackContentType(pathValue: string): string {

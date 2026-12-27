@@ -80,7 +80,6 @@ export const PreferencesView: React.FC = () => {
     { value: "projects", label: t.projects.title },
     { value: "all_issues", label: t.issues.title },
     { value: "my_issues", label: t.nav.myIssues },
-    { value: "agent", label: "Chrono Agent" },
   ];
 
   const firstDayOptions: SelectOption[] = [
@@ -136,9 +135,9 @@ export const PreferencesView: React.FC = () => {
             </div>
             <LinearSelect
               options={homeViewOptions}
-              value={preferences.defaultHomeView}
+              value={preferences.defaultHomeView === "agent" ? "projects" : preferences.defaultHomeView}
               onChange={(val) => {
-                updatePreferences({ defaultHomeView: val as "agent" | "projects" | "all_issues" | "my_issues" });
+                updatePreferences({ defaultHomeView: val as "projects" | "all_issues" | "my_issues" });
                 addToast({ title: t.preferences.defaultHomeView, type: "info" });
               }}
               align="right"

@@ -46,6 +46,7 @@ export const NodesSettingsView: React.FC = () => {
   const [runs, setRuns] = useState<NodeRun[]>([]);
   const [loading, setLoading] = useState(false);
   const [missingTable, setMissingTable] = useState(false);
+  const [dedicatedKeyConfigured, setDedicatedKeyConfigured] = useState<boolean | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [connectPlugin, setConnectPlugin] = useState<NodePluginCatalogEntry | null>(null);
@@ -83,7 +84,12 @@ export const NodesSettingsView: React.FC = () => {
         runsRes.json().catch(() => ({})),
       ]);
 
-      if (catRes.ok) setCatalog(catData.plugins || []);
+      if (catRes.ok) {
+        setCatalog(catData.plugins || []);
+        if (typeof catData.dedicatedEncryptionKeyConfigured === "boolean") {
+          setDedicatedKeyConfigured(catData.dedicatedEncryptionKeyConfigured);
+        }
+      }
       if (connRes.ok) setConnections(connData.connections || []);
       if (nodesRes.ok) setNodes(nodesData.nodes || []);
       if (runsRes.ok) setRuns(runsData.runs || []);
@@ -297,6 +303,18 @@ export const NodesSettingsView: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {dedicatedKeyConfigured === false && (
+        <div className="p-4 rounded-[12px] bg-[#101014] border border-white/10 text-xs text-zinc-300 flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-zinc-400" />
+          <div className="flex flex-col gap-1">
+            <span className="font-semibold text-white">Chiave di cifratura dedicata non impostata</span>
+            <span className="text-zinc-400">
+              Le credenziali stanno usando il fallback su <code className="font-mono text-zinc-300">SUPABASE_SECRET_KEY</code>. Imposta <code className="font-mono text-zinc-300">NODES_ENCRYPTION_KEY</code> nelle variabili ambiente di Vercel e in <code className="font-mono text-zinc-300">.env.local</code> per isolare i segreti dei plugin.
+            </span>
+          </div>
+        </div>
+      )}
 
       {missingTable && (
         <div className="p-4 rounded-[12px] bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 flex items-start gap-2.5">

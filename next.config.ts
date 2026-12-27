@@ -8,6 +8,14 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: isDesktop ? true : undefined,
   },
+  webpack: (config, { webpack }) => {
+    config.plugins.push(
+      new webpack.IgnorePlugin({
+        resourceRegExp: /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/pdf\.js\//,
+      })
+    );
+    return config;
+  },
   ...(isDesktop
     ? {}
     : {

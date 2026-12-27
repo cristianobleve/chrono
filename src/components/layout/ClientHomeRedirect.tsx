@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLinearStore } from "@/store/useLinearStore";
 
 const VIEW_TO_PATH: Record<string, string> = {
-  agent: "/agent",
+  agent: "/projects",
   projects: "/projects",
   all_issues: "/issues",
   my_issues: "/my-issues",
@@ -19,7 +19,7 @@ export function ClientHomeRedirect() {
   const defaultHomeView = useLinearStore((state) => state.preferences.defaultHomeView);
 
   useEffect(() => {
-    let target = VIEW_TO_PATH[defaultHomeView] || "/agent";
+    let target = VIEW_TO_PATH[defaultHomeView] || "/projects";
     try {
       if (typeof window !== "undefined") {
         const stored = localStorage.getItem("chrono_app_store_v8") || localStorage.getItem("chrono_app_store_v7");
@@ -28,7 +28,8 @@ export function ClientHomeRedirect() {
           const pref = parsed?.state?.preferences?.defaultHomeView;
           if (pref && VIEW_TO_PATH[pref]) {
             target = VIEW_TO_PATH[pref];
-            document.cookie = `chrono_default_home=${pref}; path=/; max-age=31536000; SameSite=Lax`;
+            const safePref = pref === "agent" ? "projects" : pref;
+            document.cookie = `chrono_default_home=${safePref}; path=/; max-age=31536000; SameSite=Lax`;
           }
         }
       }

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, DM_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
@@ -12,8 +12,9 @@ const geist = Geist({
   display: "swap",
 });
 
-const geistMono = Geist_Mono({
+const dmMono = DM_Mono({
   subsets: ["latin"],
+  weight: ["400", "500"],
   variable: "--font-mono",
   display: "swap",
 });
@@ -64,7 +65,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`dark h-full ${geist.variable} ${geistMono.variable} ${interDisplay.variable}`}>
+    <html lang="en" className={`dark h-full ${geist.variable} ${dmMono.variable} ${interDisplay.variable}`}>
       <body className="chrono-app bg-[#09090b] text-ink h-full w-full overflow-x-hidden antialiased font-sans">
         <SupabaseRealtimeProvider>
           <NotificationSchedulerProvider>

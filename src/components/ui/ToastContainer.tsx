@@ -12,8 +12,16 @@ export const ToastContainer: React.FC = () => {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full">
+    <div className="fixed bottom-5 left-1/2 z-50 flex w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 flex-col items-center gap-2 pointer-events-none">
       {toasts.map((toast) => {
+        const tone =
+          toast.type === "success"
+            ? "border-emerald-500/35"
+            : toast.type === "error"
+              ? "border-rose-500/35"
+              : toast.type === "warning"
+                ? "border-amber-500/35"
+                : "border-[#323642]";
         const getIcon = () => {
           switch (toast.type) {
             case "success":
@@ -30,7 +38,13 @@ export const ToastContainer: React.FC = () => {
         return (
           <div
             key={toast.id}
-            className="pointer-events-auto flex items-center justify-between gap-3 p-3 bg-surface-1 border border-hairline-strong rounded-md shadow-toast animate-slide-up text-xs"
+            role={toast.type === "error" ? "alert" : "status"}
+            aria-live={toast.type === "error" ? "assertive" : "polite"}
+            aria-atomic="true"
+            className={cn(
+              "pointer-events-auto flex w-full items-center justify-between gap-3 rounded-full border bg-[#17191f]/95 px-4 py-2.5 text-xs shadow-2xl backdrop-blur-md animate-slide-up",
+              tone
+            )}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               {getIcon()}
@@ -53,6 +67,8 @@ export const ToastContainer: React.FC = () => {
               )}
               <button
                 onClick={() => removeToast(toast.id)}
+                type="button"
+                aria-label="Chiudi notifica"
                 className="text-ink-tertiary hover:text-ink transition-colors p-0.5 rounded"
               >
                 <X className="w-3.5 h-3.5" />

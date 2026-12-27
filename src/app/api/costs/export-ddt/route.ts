@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/apiAuth";
 import { findProjectInWorkspace, recordActivityLog } from "@/lib/chronoApiService";
+import { formatClientFullAddress, getWorkspaceClientById } from "@/lib/clientService";
 import {
   buildDdtDocumentPayload,
   listCostEntries,
@@ -64,6 +65,29 @@ export async function POST(req: NextRequest) {
     const mode =
       body?.mode === "fatture_in_cloud" ? "fatture_in_cloud" : "internal_pdf";
 
+    const resolvedClientId =
+      (typeof body?.clientId === "string" ? body.clientId.trim() : "") ||
+      targetEntries.find((e) => e.clientId)?.clientId ||
+      (typeof (project as any).client_id === "string" ? String((project as any).client_id) : "") ||
+      "";
+    const linkedClient = resolvedClientId
+      ? await getWorkspaceClientById(auth.workspaceId, resolvedClientId)
+      : null;
+
+    const effectiveRecipientName =
+      (typeof body?.recipientName === "string" && body.recipientName.trim()) ||
+      linkedClient?.name ||
+      undefined;
+    const effectiveRecipientVat =
+      (typeof body?.recipientVat === "string" && body.recipientVat.trim()) ||
+      linkedClient?.vatNumber ||
+      linkedClient?.taxCode ||
+      undefined;
+    const effectiveRecipientAddress =
+      (typeof body?.recipientAddress === "string" && body.recipientAddress.trim()) ||
+      formatClientFullAddress(linkedClient) ||
+      undefined;
+
     const supabase = getSupabaseAdmin();
     const { data: ws } = await supabase
       .from("workspaces")
@@ -110,8 +134,8 @@ export async function POST(req: NextRequest) {
         "create_delivery_note_draft",
         {
           projectId: project.id,
-          recipientName: body?.recipientName || "",
-          recipientVat: body?.recipientVat || "",
+          recipientName: effectiveRecipientName || "",
+          recipientVat: effectiveRecipientVat || "",
           documentType: body?.documentType === "invoice" ? "invoice" : "delivery_note",
           notes: body?.notes || "",
         },
@@ -165,9 +189,9 @@ export async function POST(req: NextRequest) {
       workspaceName: ws?.name || "Chrono Workspace",
       project,
       entries: targetEntries,
-      recipientName: body?.recipientName,
-      recipientVat: body?.recipientVat,
-      recipientAddress: body?.recipientAddress,
+      recipientName: effectiveRecipientName,
+      recipientVat: effectiveRecipientVat,
+      recipientAddress: effectiveRecipientAddress,
       transportReason: body?.transportReason,
       notes: body?.notes,
     });

@@ -31,17 +31,35 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     if (body?.vatRate !== undefined) updates.vat_rate = Number(body.vatRate);
     if (body?.counterpartyName !== undefined) updates.counterparty_name = body.counterpartyName;
     if (body?.counterpartyVat !== undefined) updates.counterparty_vat = body.counterpartyVat;
+    if (body?.clientId !== undefined) updates.client_id = body.clientId || null;
     if (body?.documentRef !== undefined) updates.document_ref = body.documentRef;
     if (body?.entryDate !== undefined) updates.entry_date = body.entryDate;
 
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("cost_entries")
       .update(updates)
       .eq("id", decodeURIComponent(costId))
       .eq("workspace_id", auth.workspaceId)
       .select()
       .maybeSingle();
+
+    if (
+      error &&
+      updates.client_id !== undefined &&
+      String(error.message || "").includes("client_id")
+    ) {
+      const { client_id: _omitted, ...fallbackUpdates } = updates;
+      const retry = await supabase
+        .from("cost_entries")
+        .update(fallbackUpdates)
+        .eq("id", decodeURIComponent(costId))
+        .eq("workspace_id", auth.workspaceId)
+        .select()
+        .maybeSingle();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     if (!data) return NextResponse.json({ error: "Voce di costo non trovata" }, { status: 404 });

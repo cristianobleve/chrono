@@ -1,5 +1,38 @@
 import type { NodePluginDefinition } from "@/lib/nodes/types";
 import { fetchJsonWithTimeout, readTemplateParam } from "@/lib/nodes/plugins/shared";
+import { markdownToTelegramHtml } from "@/lib/nodes/plugins/richText";
+
+const TELEGRAM_PARSE_MODE_FIELD = {
+  name: "parseMode",
+  label: "Formato testo",
+  type: "select" as const,
+  defaultValue: "plain",
+  options: [
+    { value: "plain", label: "Testo semplice" },
+    { value: "markdown", label: "Markdown (convertito in HTML)" },
+    { value: "HTML", label: "HTML Telegram diretto" },
+    { value: "MarkdownV2", label: "MarkdownV2" },
+  ],
+};
+
+function formatTelegramText(
+  rawText: string,
+  parseMode: string
+): { text: string; parseMode?: "HTML" | "MarkdownV2" } {
+  if (parseMode === "markdown") {
+    return {
+      text: markdownToTelegramHtml(rawText),
+      parseMode: "HTML",
+    };
+  }
+  if (parseMode === "HTML" || parseMode === "MarkdownV2") {
+    return {
+      text: rawText,
+      parseMode,
+    };
+  }
+  return { text: rawText };
+}
 
 export const telegramPlugin: NodePluginDefinition = {
   id: "telegram",
@@ -38,6 +71,15 @@ export const telegramPlugin: NodePluginDefinition = {
         },
       },
     },
+    {
+      id: "telegram.callback_query",
+      label: "Conferma bottone inline Telegram",
+      description: "Scatta quando un operatore preme un pulsante di approvazione su bot Telegram.",
+      inboundWebhook: true,
+      samplePayload: {
+        callback_query: { id: "cb_1", data: "approve_ddt:PRJ-321", from: { username: "responsabile" } },
+      },
+    },
   ],
   actions: [
     {
@@ -52,6 +94,7 @@ export const telegramPlugin: NodePluginDefinition = {
           type: "text",
           placeholder: "-100123456789",
         },
+        TELEGRAM_PARSE_MODE_FIELD,
         {
           name: "text",
           label: "Testo messaggio",
@@ -59,6 +102,18 @@ export const telegramPlugin: NodePluginDefinition = {
           required: true,
           placeholder: "{{issue.identifier}}: {{issue.title}} ({{issue.status}})",
         },
+      ],
+    },
+    {
+      id: "send_document_or_link",
+      label: "Invia file o PDF su Telegram Bot",
+      description: "Inoltra un URL documento pubblico (DDT PDF, report o video) su una chat Telegram.",
+      requiresConnection: true,
+      paramFields: [
+        { name: "chatId", label: "Chat ID (vuoto = predefinito)", type: "text" },
+        TELEGRAM_PARSE_MODE_FIELD,
+        { name: "documentUrl", label: "URL documento o PDF", type: "url", required: true },
+        { name: "caption", label: "Didascalia", type: "textarea", placeholder: "Documento {{project.name}}" },
       ],
     },
   ],
@@ -79,10 +134,6 @@ export const telegramPlugin: NodePluginDefinition = {
     };
   },
   async executeAction(actionId, params, ctx) {
-    if (actionId !== "send_message") {
-      return { ok: false, error: `Azione Telegram non supportata: ${actionId}` };
-    }
-
     const token = (ctx.connection?.credentials?.botToken || "").trim();
     if (!token) return { ok: false, error: "Bot Token mancante nella connessione Telegram" };
 
@@ -91,13 +142,44 @@ export const telegramPlugin: NodePluginDefinition = {
       String(ctx.connection?.config?.defaultChatId || "").trim();
     if (!chatId) return { ok: false, error: "Chat ID Telegram mancante" };
 
-    const text = readTemplateParam(params, "text", ctx) || "Notifica da Chrono";
+    const parseModeRaw = readTemplateParam(params, "parseMode", ctx, "plain");
+
+    if (actionId === "send_document_or_link") {
+      const documentUrl = readTemplateParam(params, "documentUrl", ctx);
+      const rawCaption = readTemplateParam(params, "caption", ctx);
+      if (!documentUrl) return { ok: false, error: "URL documento Telegram mancante" };
+      const formattedCap = rawCaption
+        ? formatTelegramText(rawCaption, parseModeRaw)
+        : null;
+      const res = await fetchJsonWithTimeout(`https://api.telegram.org/bot${token}/sendDocument`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          document: documentUrl,
+          caption: formattedCap ? formattedCap.text.slice(0, 1024) : undefined,
+          ...(formattedCap?.parseMode ? { parse_mode: formattedCap.parseMode } : {}),
+        }),
+      });
+      if (!res.ok || !res.data?.ok) {
+        return { ok: false, error: `Errore Telegram sendDocument (HTTP ${res.status}): ${res.text.slice(0, 200)}` };
+      }
+      return { ok: true, output: { messageId: res.data?.result?.message_id, chatId } };
+    }
+
+    if (actionId !== "send_message") {
+      return { ok: false, error: `Azione Telegram non supportata: ${actionId}` };
+    }
+
+    const rawText = readTemplateParam(params, "text", ctx) || "Notifica da Chrono";
+    const formattedMsg = formatTelegramText(rawText, parseModeRaw);
     const res = await fetchJsonWithTimeout(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: chatId,
-        text: text.slice(0, 4000),
+        text: formattedMsg.text.slice(0, 4096),
+        ...(formattedMsg.parseMode ? { parse_mode: formattedMsg.parseMode } : {}),
       }),
     });
 

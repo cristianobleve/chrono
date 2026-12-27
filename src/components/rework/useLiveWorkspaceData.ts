@@ -1,0 +1,1744 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { useLinearStore } from "@/store/useLinearStore";
+import { supabase } from "@/lib/supabase";
+import { apiFetch, getCloudConfig, hasRemoteApiBackend } from "@/lib/cloudConfig";
+import { supabaseSync } from "@/lib/supabaseSync";
+import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
+import type { StoredMediaAssetItem } from "@/app/api/v1/media/route";
+import type { NodePluginCatalogEntry, NodePluginCategory } from "@/lib/nodes/types";
+import type {
+  ClientRecord,
+  CostEntry,
+  NodeConnection,
+  NodeProviderId,
+  NodeRun,
+  NodeWorkflow,
+} from "@/types";
+import type {
+  DemoCostRow,
+  DemoIssue,
+  DemoNodeItem,
+  DemoNodeRunItem,
+  DemoPluginConnection,
+  DemoProject,
+  DemoRunSpan,
+  DemoRunSpanStatus,
+  DemoUser,
+} from "./demoData";
+import type { DemoRouteId } from "./DemoSidebar";
+import { getInitials, resolveProjectCover } from "./SaaSPrimitives";
+import { inferProjectIconKey } from "./ProjectSquircleBadge";
+
+export interface LiveInboxItem {
+  id: string;
+  actor: string;
+  verb: string;
+  object: string;
+  timeLabel: string;
+  read: boolean;
+  provider: NodeProviderId;
+  targetRoute: DemoRouteId;
+  projectId?: string;
+  href?: string | null;
+}
+
+const CATEGORY_IT: Record<NodePluginCategory, DemoPluginConnection["category"]> = {
+  communication: "Comunicazione",
+  email: "Email",
+  finance: "Costi e Fisco",
+  dev: "Sviluppo",
+  storage: "Storage",
+  automation: "Automazione",
+};
+
+function formatRelativeTime(iso?: string | null): string {
+  if (!iso) return "Mai";
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return iso;
+  const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (diffSec < 60) return "Adesso";
+  const diffMin = Math.round(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHrs = Math.round(diffMin / 60);
+  if (diffHrs < 24) return `${diffHrs}h`;
+  return new Date(ts).toLocaleDateString("it-IT", { day: "2-digit", month: "short" });
+}
+
+export interface PreloadedSmtpState {
+  encryptionKeyConfigured: boolean | null;
+  envFallbackConfigured: boolean;
+  smtp: {
+    configured: boolean;
+    hasCredentials: boolean;
+    credentialHint: string | null;
+    lastTestedAt: string | null;
+    lastError: string | null;
+    config: {
+      smtpHost?: string;
+      smtpPort?: number;
+      encryption?: "starttls" | "tls" | "none";
+      fromEmail?: string;
+      fromName?: string;
+      rejectUnauthorized?: boolean;
+    };
+  } | null;
+}
+
+export interface PreloadedMembersState {
+  members: Array<{
+    id: string;
+    account_id: string;
+    role: "owner" | "admin" | "member" | "guest";
+    account: {
+      id: string;
+      name: string;
+      email: string;
+      username?: string;
+      avatar_url?: string | null;
+    } | null;
+  }>;
+  invitations: Array<{
+    id: string;
+    email: string;
+    role: "admin" | "member" | "guest";
+    status: "pending" | "accepted" | "revoked" | "expired";
+    created_at: string;
+  }>;
+  error: string | null;
+}
+
+export interface PreloadedApiKeyRow {
+  id: string;
+  name: string;
+  key_prefix: string;
+  scopes: string[];
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export type LiveNotificationRow = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  href?: string | null;
+  read_at?: string | null;
+  created_at: string;
+  metadata?: Record<string, unknown>;
+};
+
+export interface WorkspaceExtrasSnapshot {
+  rawClients: ClientRecord[];
+  clientsMissingTable: boolean;
+  rawCosts: CostEntry[];
+  rawConnections: NodeConnection[];
+  rawNodes: NodeWorkflow[];
+  rawRuns: NodeRun[];
+  rawNotifications: LiveNotificationRow[];
+  supabaseMedia: StoredMediaAssetItem[];
+  preloadedSmtp: PreloadedSmtpState | null;
+  preloadedMembers: PreloadedMembersState | null;
+  preloadedApiKeys: PreloadedApiKeyRow[] | null;
+  preloadedDbLatencyMs: number | null;
+  preloadedEnrichmentHints: Record<string, string> | null;
+  updatedAt: number;
+}
+
+const workspaceExtrasCache = new Map<string, WorkspaceExtrasSnapshot>();
+let cachedCatalogSnapshot: NodePluginCatalogEntry[] = [];
+let cachedDedicatedKeyConfigured: boolean | null = null;
+let cachedSessionUserId: string | null = null;
+
+function createEmptyExtrasSnapshot(): WorkspaceExtrasSnapshot {
+  return {
+    rawClients: [],
+    clientsMissingTable: false,
+    rawCosts: [],
+    rawConnections: [],
+    rawNodes: [],
+    rawRuns: [],
+    rawNotifications: [],
+    supabaseMedia: [],
+    preloadedSmtp: null,
+    preloadedMembers: null,
+    preloadedApiKeys: null,
+    preloadedDbLatencyMs: null,
+    preloadedEnrichmentHints: null,
+    updatedAt: 0,
+  };
+}
+
+function patchWorkspaceCache(
+  wsId: string,
+  updater: (prev: WorkspaceExtrasSnapshot) => Partial<WorkspaceExtrasSnapshot>
+) {
+  if (!wsId) return;
+  const base = workspaceExtrasCache.get(wsId) || createEmptyExtrasSnapshot();
+  workspaceExtrasCache.set(wsId, {
+    ...base,
+    ...updater(base),
+    updatedAt: Date.now(),
+  });
+}
+
+export function useLiveWorkspaceData(enabled: boolean) {
+  const store = useLinearStore();
+  const initialWsId = enabled ? store.currentWorkspaceId || store.workspace?.id || "" : "";
+  const initialCached = initialWsId ? workspaceExtrasCache.get(initialWsId) : undefined;
+
+  const [session, setSession] = useState<Session | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  const [catalog, setCatalog] = useState<NodePluginCatalogEntry[]>(() => cachedCatalogSnapshot);
+  const catalogLoadedRef = useRef(cachedCatalogSnapshot.length > 0);
+  const [supabaseMedia, setSupabaseMedia] = useState<StoredMediaAssetItem[]>(
+    () => initialCached?.supabaseMedia || []
+  );
+  const [dedicatedKeyConfigured, setDedicatedKeyConfigured] = useState<boolean | null>(
+    () => cachedDedicatedKeyConfigured
+  );
+  const [preloadedSmtp, setPreloadedSmtp] = useState<PreloadedSmtpState | null>(
+    () => initialCached?.preloadedSmtp || null
+  );
+  const [preloadedMembers, setPreloadedMembers] = useState<PreloadedMembersState | null>(
+    () => initialCached?.preloadedMembers || null
+  );
+  const [preloadedApiKeys, setPreloadedApiKeys] = useState<PreloadedApiKeyRow[] | null>(
+    () => initialCached?.preloadedApiKeys || null
+  );
+  const [preloadedDbLatencyMs, setPreloadedDbLatencyMs] = useState<number | null>(
+    () => initialCached?.preloadedDbLatencyMs ?? null
+  );
+  const [preloadedEnrichmentHints, setPreloadedEnrichmentHints] = useState<Record<string, string> | null>(
+    () => initialCached?.preloadedEnrichmentHints || null
+  );
+  const [rawClients, setRawClients] = useState<ClientRecord[]>(
+    () => initialCached?.rawClients || []
+  );
+  const [clientsMissingTable, setClientsMissingTable] = useState(
+    () => initialCached?.clientsMissingTable || false
+  );
+  const [rawCosts, setRawCosts] = useState<CostEntry[]>(() => initialCached?.rawCosts || []);
+  const [rawConnections, setRawConnections] = useState<NodeConnection[]>(
+    () => initialCached?.rawConnections || []
+  );
+  const [rawNodes, setRawNodes] = useState<NodeWorkflow[]>(() => initialCached?.rawNodes || []);
+  const [rawRuns, setRawRuns] = useState<NodeRun[]>(() => initialCached?.rawRuns || []);
+  const [rawNotifications, setRawNotifications] = useState<LiveNotificationRow[]>(
+    () => initialCached?.rawNotifications || []
+  );
+  const [loadingRemoteExtras, setLoadingRemoteExtras] = useState(false);
+  const [revalidatingExtras, setRevalidatingExtras] = useState(false);
+  const pulledWsSetRef = useRef<Set<string>>(new Set());
+  const prevExtrasWsRef = useRef<string>(initialCached ? initialWsId : "");
+  const latestExtrasReqRef = useRef(0);
+  const [runningNodeIds, setRunningNodeIds] = useState<string[]>([]);
+  const busyRunNodeId = runningNodeIds[0] || null;
+  const [createdInboundInfo, setCreatedInboundInfo] = useState<{
+    nodeId: string;
+    nodeName: string;
+    webhookUrl: string;
+    token: string;
+  } | null>(null);
+
+  const syncCacheOnAuthChange = useCallback((nextSession: Session | null) => {
+    const nextUid = nextSession?.user?.id || null;
+    if (!nextUid) {
+      if (cachedSessionUserId !== null) {
+        workspaceExtrasCache.clear();
+        cachedDedicatedKeyConfigured = null;
+        cachedSessionUserId = null;
+      }
+      return;
+    }
+    if (cachedSessionUserId && cachedSessionUserId !== nextUid) {
+      workspaceExtrasCache.clear();
+      cachedDedicatedKeyConfigured = null;
+    }
+    cachedSessionUserId = nextUid;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      syncCacheOnAuthChange(data.session || null);
+      setSession(data.session || null);
+      setAuthChecked(true);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      syncCacheOnAuthChange(nextSession || null);
+      setSession(nextSession || null);
+      setAuthChecked(true);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [syncCacheOnAuthChange]);
+
+  const isAuthenticated = Boolean(session?.user);
+  const activeWorkspaceId = store.currentWorkspaceId || store.workspace?.id || "";
+
+  useEffect(() => {
+    if (!enabled || !isAuthenticated) return;
+    const pullKey = activeWorkspaceId || "__default__";
+    const needsWsPull =
+      store.workspaces.length === 0 ||
+      !pulledWsSetRef.current.has(pullKey);
+
+    if (needsWsPull) {
+      pulledWsSetRef.current.add(pullKey);
+      void store.pullFromSupabase(true);
+    }
+  }, [enabled, isAuthenticated, activeWorkspaceId, store.workspaces.length]);
+
+  // Eager cold-start load of full plugin catalog (auth or preview)
+  useEffect(() => {
+    if (!enabled || catalogLoadedRef.current || !hasRemoteApiBackend()) return;
+    let active = true;
+    void apiFetch("/api/nodes/catalog")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data || !Array.isArray(data.plugins)) return;
+        cachedCatalogSnapshot = data.plugins;
+        catalogLoadedRef.current = true;
+        setCatalog(data.plugins);
+        if (data.dedicatedEncryptionKeyConfigured === true) {
+          cachedDedicatedKeyConfigured = true;
+          setDedicatedKeyConfigured(true);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, [enabled]);
+
+  const applyExtrasSnapshot = useCallback((snap: WorkspaceExtrasSnapshot) => {
+    setRawClients(snap.rawClients);
+    setClientsMissingTable(snap.clientsMissingTable);
+    setRawCosts(snap.rawCosts);
+    setRawConnections(snap.rawConnections);
+    setRawNodes(snap.rawNodes);
+    setRawRuns(snap.rawRuns);
+    setRawNotifications(snap.rawNotifications);
+    setSupabaseMedia(snap.supabaseMedia);
+    setPreloadedSmtp(snap.preloadedSmtp);
+    setPreloadedMembers(snap.preloadedMembers);
+    setPreloadedApiKeys(snap.preloadedApiKeys);
+    setPreloadedDbLatencyMs(snap.preloadedDbLatencyMs);
+    setPreloadedEnrichmentHints(snap.preloadedEnrichmentHints);
+  }, []);
+
+  const resetExtrasState = useCallback(() => {
+    setRawClients([]);
+    setClientsMissingTable(false);
+    setRawCosts([]);
+    setRawConnections([]);
+    setRawNodes([]);
+    setRawRuns([]);
+    setSupabaseMedia([]);
+    setPreloadedSmtp(null);
+    setPreloadedMembers(null);
+    setPreloadedApiKeys(null);
+    setPreloadedDbLatencyMs(null);
+    setPreloadedEnrichmentHints(null);
+  }, []);
+
+  const loadRemoteExtras = useCallback(
+    async (opts?: { forceSpinner?: boolean }) => {
+      if (!enabled || !isAuthenticated || !activeWorkspaceId || !hasRemoteApiBackend()) return;
+      const targetWsId = activeWorkspaceId;
+      const reqId = ++latestExtrasReqRef.current;
+      const cached = workspaceExtrasCache.get(targetWsId);
+      const hasCached = Boolean(cached);
+
+      if (prevExtrasWsRef.current !== targetWsId) {
+        prevExtrasWsRef.current = targetWsId;
+        if (cached) {
+          applyExtrasSnapshot(cached);
+        } else {
+          resetExtrasState();
+        }
+      }
+
+      if (!hasCached || opts?.forceSpinner) {
+        setLoadingRemoteExtras(true);
+      } else {
+        setLoadingRemoteExtras(false);
+      }
+      setRevalidatingExtras(true);
+
+      try {
+        const headers = await buildClientAuthHeaders();
+        if (reqId !== latestExtrasReqRef.current) return;
+
+        const wsParam = `workspaceId=${encodeURIComponent(targetWsId)}`;
+        const needsCatalog = !catalogLoadedRef.current || cachedDedicatedKeyConfigured === null;
+        const workingSnapshot: WorkspaceExtrasSnapshot = cached
+          ? { ...cached }
+          : createEmptyExtrasSnapshot();
+
+        const commitSlice = (patch: Partial<WorkspaceExtrasSnapshot>, applyUi: () => void) => {
+          Object.assign(workingSnapshot, patch, { updatedAt: Date.now() });
+          workspaceExtrasCache.set(targetWsId, { ...workingSnapshot });
+          if (reqId === latestExtrasReqRef.current) {
+            applyUi();
+          }
+        };
+
+        const coreTasks: Array<Promise<void>> = [
+          (async () => {
+            const res = await apiFetch(`/api/clients?${wsParam}`, { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && Array.isArray(data.clients)) {
+              const missing = Boolean(data.missingTable);
+              commitSlice({ rawClients: data.clients, clientsMissingTable: missing }, () => {
+                setRawClients(data.clients);
+                setClientsMissingTable(missing);
+              });
+            }
+          })(),
+          (async () => {
+            const res = await apiFetch(`/api/costs?${wsParam}`, { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && Array.isArray(data.entries)) {
+              commitSlice({ rawCosts: data.entries }, () => setRawCosts(data.entries));
+            }
+          })(),
+          ...(needsCatalog
+            ? [
+                (async () => {
+                  const res = await apiFetch("/api/nodes/catalog", { headers });
+                  const data = await res.json().catch(() => ({}));
+                  if (res.ok && Array.isArray(data.plugins)) {
+                    cachedCatalogSnapshot = data.plugins;
+                    catalogLoadedRef.current = true;
+                    if (typeof data.dedicatedEncryptionKeyConfigured === "boolean") {
+                      cachedDedicatedKeyConfigured = data.dedicatedEncryptionKeyConfigured;
+                    }
+                    if (reqId === latestExtrasReqRef.current) {
+                      setCatalog(data.plugins);
+                      if (typeof data.dedicatedEncryptionKeyConfigured === "boolean") {
+                        setDedicatedKeyConfigured(data.dedicatedEncryptionKeyConfigured);
+                      }
+                    }
+                  }
+                })(),
+              ]
+            : []),
+          (async () => {
+            const res = await apiFetch(`/api/nodes/connections?${wsParam}`, { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && Array.isArray(data.connections)) {
+              commitSlice({ rawConnections: data.connections }, () =>
+                setRawConnections(data.connections)
+              );
+            }
+          })(),
+          (async () => {
+            const res = await apiFetch(`/api/nodes?${wsParam}`, { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && Array.isArray(data.nodes)) {
+              commitSlice({ rawNodes: data.nodes }, () => setRawNodes(data.nodes));
+            }
+          })(),
+          (async () => {
+            const res = await apiFetch(`/api/nodes/runs?${wsParam}&limit=40`, { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && Array.isArray(data.runs)) {
+              commitSlice({ rawRuns: data.runs }, () => setRawRuns(data.runs));
+            }
+          })(),
+        ];
+
+        const secondaryTasks: Array<Promise<void>> = [
+          (async () => {
+            const res = await apiFetch(`/api/clients/settings?${wsParam}`, { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.hints) {
+              commitSlice({ preloadedEnrichmentHints: data.hints }, () =>
+                setPreloadedEnrichmentHints(data.hints)
+              );
+            }
+          })(),
+          (async () => {
+            const res = await apiFetch("/api/notifications?limit=25", { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && Array.isArray(data.notifications)) {
+              commitSlice({ rawNotifications: data.notifications }, () =>
+                setRawNotifications(data.notifications)
+              );
+            }
+          })(),
+          (async () => {
+            const res = await apiFetch(`/api/v1/media?${wsParam}`, { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && Array.isArray(data.assets)) {
+              commitSlice({ supabaseMedia: data.assets }, () => setSupabaseMedia(data.assets));
+            }
+          })(),
+          (async () => {
+            const res = await apiFetch(`/api/workspace/smtp?${wsParam}`, { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+              const smtpState: PreloadedSmtpState = {
+                encryptionKeyConfigured:
+                  typeof data.encryptionKeyConfigured === "boolean"
+                    ? data.encryptionKeyConfigured
+                    : null,
+                envFallbackConfigured: Boolean(data.envFallbackConfigured),
+                smtp: data.smtp || null,
+              };
+              commitSlice({ preloadedSmtp: smtpState }, () => setPreloadedSmtp(smtpState));
+            }
+          })(),
+          (async () => {
+            const res = await apiFetch(
+              `/api/workspace/invites?workspace_id=${encodeURIComponent(targetWsId)}`,
+              { headers }
+            );
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+              const membersState: PreloadedMembersState = {
+                members: Array.isArray(data.members) ? data.members : [],
+                invitations: Array.isArray(data.invitations) ? data.invitations : [],
+                error: null,
+              };
+              commitSlice({ preloadedMembers: membersState }, () =>
+                setPreloadedMembers(membersState)
+              );
+            } else if (data?.error) {
+              const membersState: PreloadedMembersState = {
+                members: [],
+                invitations: [],
+                error: String(data.error),
+              };
+              commitSlice({ preloadedMembers: membersState }, () =>
+                setPreloadedMembers(membersState)
+              );
+            }
+          })(),
+          (async () => {
+            const res = await apiFetch(`/api/keys?${wsParam}`, { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && Array.isArray(data.keys)) {
+              commitSlice({ preloadedApiKeys: data.keys }, () => setPreloadedApiKeys(data.keys));
+            }
+          })(),
+          (async () => {
+            if (getCloudConfig().mode !== "cloud") return;
+            const dbProbe = await supabaseSync.checkConnection().catch(() => null);
+            if (dbProbe && dbProbe.connected) {
+              commitSlice({ preloadedDbLatencyMs: dbProbe.latencyMs }, () =>
+                setPreloadedDbLatencyMs(dbProbe.latencyMs)
+              );
+            }
+          })(),
+        ];
+
+        const coreSettlement = Promise.allSettled(coreTasks);
+        const secondarySettlement = Promise.allSettled(secondaryTasks);
+
+        await coreSettlement;
+        if (reqId === latestExtrasReqRef.current) {
+          setLoadingRemoteExtras(false);
+        }
+
+        await secondarySettlement;
+        workspaceExtrasCache.set(targetWsId, { ...workingSnapshot, updatedAt: Date.now() });
+      } finally {
+        if (reqId === latestExtrasReqRef.current) {
+          setLoadingRemoteExtras(false);
+          setRevalidatingExtras(false);
+        }
+      }
+    },
+    [enabled, isAuthenticated, activeWorkspaceId, applyExtrasSnapshot, resetExtrasState]
+  );
+
+  useEffect(() => {
+    void loadRemoteExtras();
+  }, [loadRemoteExtras]);
+
+  const users = useMemo<DemoUser[]>(() => {
+    const map = new Map<string, DemoUser>();
+    for (const acc of store.accounts) {
+      map.set(acc.id, {
+        id: acc.id,
+        name: acc.name || acc.email || "Utente",
+        handle: acc.username || acc.email?.split("@")[0] || "user",
+        initials: getInitials(acc.name || acc.email),
+        role: acc.title || acc.role || "Membro",
+        roleLevel: acc.role || "member",
+        avatarUrl: acc.avatarUrl || null,
+        email: acc.email,
+        department: acc.department || null,
+        title: acc.title || null,
+        bio: acc.bio || null,
+        location: acc.location || null,
+        timezone: acc.timezone || null,
+        phone: acc.phone || null,
+        github: acc.github || null,
+        twitter: acc.twitter || null,
+        website: acc.website || null,
+        coverUrl: acc.coverUrl || null,
+        coverGradient: acc.coverGradient || null,
+        availabilityStatus: acc.availabilityStatus || "online",
+        statusText: acc.statusText || null,
+        lastSeenAt: acc.lastSeenAt || null,
+      });
+    }
+    if (store.currentUser?.id && !map.has(store.currentUser.id)) {
+      map.set(store.currentUser.id, {
+        id: store.currentUser.id,
+        name: store.currentUser.name || store.currentUser.email || "Operatore",
+        handle: store.currentUser.username || "operatore",
+        initials: getInitials(store.currentUser.name || store.currentUser.email),
+        role: store.currentUser.title || store.currentUser.role || "Owner",
+        roleLevel: (store.currentUser.role as any) || "owner",
+        avatarUrl: store.currentUser.avatarUrl || store.currentUser.avatar || null,
+        email: store.currentUser.email,
+        department: store.currentUser.department || null,
+        title: store.currentUser.title || null,
+        bio: store.currentUser.bio || null,
+        location: store.currentUser.location || null,
+        timezone: store.currentUser.timezone || null,
+        phone: store.currentUser.phone || null,
+        github: store.currentUser.github || null,
+        twitter: store.currentUser.twitter || null,
+        website: store.currentUser.website || null,
+        coverUrl: store.currentUser.coverUrl || null,
+        coverGradient: store.currentUser.coverGradient || null,
+        availabilityStatus: store.currentUser.availabilityStatus || "online",
+        statusText: store.currentUser.statusText || null,
+        lastSeenAt: store.currentUser.lastSeenAt || null,
+      });
+    }
+    return Array.from(map.values());
+  }, [store.accounts, store.currentUser]);
+
+  const projects = useMemo<DemoProject[]>(() => {
+    const wsProjects = store.projects.filter(
+      (p) => !activeWorkspaceId || !p.workspaceId || p.workspaceId === activeWorkspaceId
+    );
+    return wsProjects.map((p) => {
+      const normalizedCover = p.coverUrl ? resolveClientMediaUrl(p.coverUrl) || p.coverUrl : "";
+      return {
+        id: p.id,
+        identifier: p.identifier || p.slug.toUpperCase().slice(0, 6),
+        slug: p.slug,
+        name: p.name,
+        summary: p.summary || "Nessuna descrizione di progetto.",
+        description: p.description || "",
+        coverUrl: normalizedCover || (!p.coverGradient ? resolveProjectCover(null, p.id) : ""),
+        coverGradient: p.coverGradient || null,
+        iconKey: inferProjectIconKey(p.name, p.slug, p.icon),
+        icon: p.icon || null,
+        iconBg: p.iconBg || null,
+        iconColor: p.iconColor || null,
+        status: p.status,
+        priority: p.priority,
+        leadId: p.leadId || "",
+        projectMembers: p.projectMembers || [],
+        memberIds: Array.from(
+          new Set([
+            ...(p.leadId ? [p.leadId] : []),
+            ...(p.projectMembers || []).map((member) => member.accountId),
+          ])
+        ),
+        startDate: p.startDate ? p.startDate.slice(0, 10) : null,
+        targetDate: p.targetDate ? p.targetDate.slice(0, 10) : "-",
+        repoUrl: p.repoUrl || p.links?.find((l) => l.category === "github")?.url,
+        links: p.links || [],
+        updates: p.updates || [],
+        parentProjectId: p.parentProjectId || null,
+        relatedProjectIds: p.relatedProjectIds || [],
+        clientId: p.clientId || null,
+        clientIds: p.clientIds || (p.clientId ? [p.clientId] : []),
+        milestones: (p.milestones || []).map((m) => ({
+          id: m.id,
+          name: m.name,
+          targetDate: m.targetDate ? m.targetDate.slice(0, 10) : "-",
+          completed: Boolean(m.completed),
+        })),
+      };
+    });
+  }, [store.projects, activeWorkspaceId, users]);
+
+  const commentsByIssue = useMemo(() => {
+    const map = new Map<string, DemoIssue["comments"]>();
+    for (const c of store.issueComments || []) {
+      const list = map.get(c.issueId) || [];
+      list.push({
+        id: c.id,
+        authorName: c.authorName || "Utente",
+        body: c.body,
+        createdAt: formatRelativeTime(c.createdAt),
+      });
+      map.set(c.issueId, list);
+    }
+    return map;
+  }, [store.issueComments]);
+
+  const issues = useMemo<DemoIssue[]>(() => {
+    const wsIssues = store.issues.filter(
+      (i) => !activeWorkspaceId || !i.workspaceId || i.workspaceId === activeWorkspaceId
+    );
+    return wsIssues.map((i) => ({
+      id: i.id,
+      identifier: i.identifier,
+      title: i.title,
+      description: i.description || "",
+      status: i.status,
+      priority: i.priority,
+      projectId: i.projectId || null,
+      assigneeId: i.assigneeId || null,
+      label: i.labels?.[0] || "Core",
+      dueDate: i.dueDate ? i.dueDate.slice(0, 10) : null,
+      attachments: Array.isArray(i.attachments) ? i.attachments : [],
+      comments: commentsByIssue.get(i.id) || [],
+    }));
+  }, [store.issues, activeWorkspaceId, commentsByIssue]);
+
+  const costs = useMemo<DemoCostRow[]>(() => {
+    const clientById = new Map(rawClients.map((cl) => [cl.id, cl]));
+    return rawCosts.map((c) => {
+      const linked = c.clientId ? clientById.get(c.clientId) : undefined;
+      return {
+        id: c.id,
+        projectId: c.projectId,
+        type: c.entryType,
+        description: c.description,
+        quantity: c.quantity,
+        unit: c.unit,
+        unitPrice: c.unitPrice,
+        vatRate: c.vatRate,
+        clientId: c.clientId || null,
+        counterparty: linked?.name || c.counterpartyName || "Cliente",
+        counterpartyVat: linked?.vatNumber || linked?.taxCode || c.counterpartyVat,
+        docStatus: c.syncStatus === "synced" ? "synced" : "draft",
+        docNumber: c.externalDocId || c.documentRef || undefined,
+        externalDocUrl: c.externalDocUrl || null,
+        date: c.entryDate,
+      };
+    });
+  }, [rawCosts, rawClients]);
+
+  const plugins = useMemo<DemoPluginConnection[]>(() => {
+    const byProvider = new Map<NodeProviderId, NodeConnection[]>();
+    for (const conn of rawConnections) {
+      const existing = byProvider.get(conn.provider) || [];
+      existing.push(conn);
+      byProvider.set(conn.provider, existing);
+    }
+
+    return catalog.map((pl) => {
+      const conns = byProvider.get(pl.id) || [];
+      const activeConn = conns.find((c) => c.status === "active") || conns[0];
+      const native = pl.id === "chrono" || pl.id === "ddt_pdf" || pl.id === "ai_parser";
+
+      return {
+        id: pl.id,
+        connectionId: activeConn?.id,
+        provider: pl.id,
+        name: pl.name,
+        category: CATEGORY_IT[pl.category] || "Automazione",
+        connected: native || Boolean(activeConn && activeConn.status === "active"),
+        hint:
+          conns.length > 1
+            ? `${conns.length} configurazioni`
+            : activeConn?.credentialHint || (activeConn ? activeConn.name : undefined),
+        status: activeConn?.status,
+        lastTestedAt: activeConn?.lastTestedAt || null,
+        lastError: activeConn?.lastError || null,
+        customLogoUrl:
+          typeof activeConn?.config?.customLogoUrl === "string" && activeConn.config.customLogoUrl.trim()
+            ? activeConn.config.customLogoUrl.trim()
+            : null,
+        detail: pl.description,
+        triggersCount: pl.triggers.length,
+        actionsCount: pl.actions.length,
+        instances: conns,
+        connectionsCount: conns.length,
+      };
+    });
+  }, [catalog, rawConnections]);
+
+  const nodes = useMemo<DemoNodeItem[]>(() => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const connById = new Map(rawConnections.map((c) => [c.id, c]));
+    const activeConnByProvider = new Map<NodeProviderId, NodeConnection>();
+    for (const c of rawConnections) {
+      if (!activeConnByProvider.has(c.provider) || c.status === "active") {
+        activeConnByProvider.set(c.provider, c);
+      }
+    }
+
+    const resolveCustomLogo = (provider: NodeProviderId, connId?: string | null) => {
+      const targetConn = connId
+        ? connById.get(connId)
+        : activeConnByProvider.get(provider);
+      const rawUrl = targetConn?.config?.customLogoUrl;
+      return typeof rawUrl === "string" && rawUrl.trim() ? rawUrl.trim() : null;
+    };
+
+    return rawNodes.map((n) => {
+      const trigPlugin = catalog.find((p) => p.id === n.triggerProvider);
+      const trigDef = trigPlugin?.triggers.find((t) => t.id === n.triggerEvent);
+      const trigConn = n.triggerConnectionId ? connById.get(n.triggerConnectionId) : undefined;
+      const cfgCustomLogo =
+        typeof n.triggerConfig?.customLogoUrl === "string" && n.triggerConfig.customLogoUrl.trim()
+          ? n.triggerConfig.customLogoUrl.trim()
+          : null;
+      return {
+        id: n.id,
+        name: n.name,
+        description: n.description || null,
+        enabled: n.enabled,
+        projectId: n.projectId || null,
+        triggerProvider: n.triggerProvider,
+        triggerEvent: n.triggerEvent,
+        triggerLabel: trigDef?.label || n.triggerEvent,
+        triggerConnectionId: n.triggerConnectionId || null,
+        triggerConnectionName: trigConn?.name || null,
+        triggerCustomLogoUrl:
+          cfgCustomLogo || resolveCustomLogo(n.triggerProvider, n.triggerConnectionId),
+        steps: (n.steps || []).map((st, idx) => {
+          const stepConn = st.connectionId ? connById.get(st.connectionId) : undefined;
+          return {
+            id: st.id || `st-${idx}`,
+            provider: st.provider,
+            action: st.action,
+            label:
+              catalog.find((p) => p.id === st.provider)?.actions.find((a) => a.id === st.action)?.label ||
+              st.action,
+            connectionId: st.connectionId || null,
+            connectionName: stepConn?.name || null,
+            customLogoUrl: resolveCustomLogo(st.provider, st.connectionId),
+            params: st.params || {},
+          };
+        }),
+        runCount: n.runCount || 0,
+        avgDurationMs: 120,
+        lastRun: formatRelativeTime(n.lastRunAt),
+        inboundUrl: n.hasInboundWebhook ? `${origin}/api/nodes/webhooks/${n.id}` : undefined,
+      };
+    });
+  }, [rawNodes, catalog, rawConnections]);
+
+  const hasActiveRuns = useMemo(
+    () => rawRuns.some((r) => r.status === "running" || r.status === "pending"),
+    [rawRuns]
+  );
+
+  useEffect(() => {
+    if (!enabled || !isAuthenticated || !activeWorkspaceId || !hasActiveRuns || runningNodeIds.length > 0) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const headers = await buildClientAuthHeaders();
+        const res = await apiFetch(
+          `/api/nodes/runs?workspaceId=${encodeURIComponent(activeWorkspaceId)}&limit=40`,
+          { headers }
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json().catch(() => null);
+        if (data && Array.isArray(data.runs) && !cancelled) {
+          setRawRuns(data.runs as NodeRun[]);
+          patchWorkspaceCache(activeWorkspaceId, () => ({
+            rawRuns: data.runs as NodeRun[],
+          }));
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+    }, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [enabled, isAuthenticated, activeWorkspaceId, hasActiveRuns, runningNodeIds.length]);
+
+  const runs = useMemo<DemoNodeRunItem[]>(() => {
+    const nodeMap = new Map(rawNodes.map((n) => [n.id, n]));
+    const normalizeStatus = (val: unknown): DemoRunSpanStatus => {
+      if (val === "running" || val === "pending" || val === "failed" || val === "skipped") {
+        return val;
+      }
+      return "success";
+    };
+
+    return rawRuns.map((r) => {
+      const parentNode = nodeMap.get(r.nodeId);
+      const output = (r.outputPayload || {}) as { _spans?: unknown };
+      const rawSpans = Array.isArray(output._spans) ? output._spans : [];
+      const parsedSpans: DemoRunSpan[] =
+        rawSpans.length > 0
+          ? rawSpans.map((sp: any, idx: number) => ({
+              id: String(sp.id || `${r.id}-sp-${idx}`),
+              provider: (sp.provider || "chrono") as NodeProviderId,
+              operation: String(sp.operation || r.triggerEvent),
+              startMs: Number(sp.startMs ?? 0),
+              durationMs: Math.max(0, Number(sp.durationMs ?? 0)),
+              status: normalizeStatus(sp.status),
+              detail: String(sp.detail || "Completato"),
+              logs: Array.isArray(sp.logs) ? sp.logs.map(String) : undefined,
+              error: typeof sp.error === "string" ? sp.error : null,
+              output: sp.output,
+            }))
+          : [
+              {
+                id: `${r.id}-root`,
+                provider: parentNode?.triggerProvider || "chrono",
+                operation: r.triggerEvent,
+                startMs: 0,
+                durationMs: Math.max(1, r.durationMs || 45),
+                status: normalizeStatus(r.status),
+                detail: r.errorMessage || "Esecuzione registrata",
+                error: r.errorMessage || null,
+              },
+            ];
+
+      const providers = Array.from(new Set(parsedSpans.map((sp) => sp.provider)));
+      const runStatus = normalizeStatus(r.status);
+      return {
+        id: r.id,
+        nodeId: r.nodeId,
+        nodeName: parentNode?.name || r.triggerEvent,
+        providers: providers.length > 0 ? providers : ["chrono"],
+        trigger: `${parentNode?.triggerProvider || "chrono"}.${r.triggerEvent}`,
+        status: runStatus,
+        durationMs: Math.max(
+          0,
+          typeof r.durationMs === "number"
+            ? r.durationMs
+            : parsedSpans.reduce((s, sp) => s + sp.durationMs, 0)
+        ),
+        executedAt:
+          runStatus === "running" || runStatus === "pending"
+            ? "In corso"
+            : formatRelativeTime(r.executedAt),
+        summary:
+          r.errorMessage ||
+          (runStatus === "running" || runStatus === "pending"
+            ? "Sequenza in esecuzione..."
+            : "Esecuzione completata"),
+        spans: parsedSpans,
+      };
+    });
+  }, [rawRuns, rawNodes]);
+
+  const inboxItems = useMemo<LiveInboxItem[]>(() => {
+    if (rawNotifications.length > 0) {
+      return rawNotifications.map((n) => ({
+        id: n.id,
+        actor: n.title || "Notifica",
+        verb: "",
+        object: n.body || "",
+        timeLabel: formatRelativeTime(n.created_at),
+        read: Boolean(n.read_at),
+        provider: n.type?.includes("discord")
+          ? "discord"
+          : n.type?.includes("gmail")
+            ? "gmail"
+            : "chrono",
+        targetRoute: n.href?.includes("settings") ? "settings" : "projects",
+        href: n.href || null,
+      }));
+    }
+
+    const acts: LiveInboxItem[] = [];
+    for (const proj of store.projects) {
+      for (const act of proj.activities || []) {
+        acts.push({
+          id: act.id,
+          actor: users.find((u) => u.id === act.userId)?.name || "Sistema",
+          verb: act.action,
+          object: act.details || proj.name,
+          timeLabel: formatRelativeTime(act.createdAt),
+          read: true,
+          provider: "chrono",
+          targetRoute: "project_detail",
+          projectId: proj.id,
+        });
+      }
+    }
+    return acts.slice(0, 20);
+  }, [rawNotifications, store.projects, users]);
+
+  // Actions
+  const saveClient = async (
+    payload: Omit<ClientRecord, "id" | "workspaceId" | "createdAt" | "updatedAt"> & {
+      id?: string;
+    }
+  ) => {
+    if (!activeWorkspaceId) return false;
+    const isUpdate = Boolean(payload.id);
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch(
+      isUpdate ? `/api/clients/${encodeURIComponent(payload.id!)}` : "/api/clients",
+      {
+        method: isUpdate ? "PATCH" : "POST",
+        headers,
+        body: JSON.stringify({
+          workspaceId: activeWorkspaceId,
+          ...payload,
+        }),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || "Salvataggio scheda cliente non riuscito.");
+    }
+    if (data.client) {
+      const saved = data.client as ClientRecord;
+      setClientsMissingTable(false);
+      setRawClients((prev) => {
+        const next = isUpdate
+          ? prev.map((c) => (c.id === saved.id ? saved : c))
+          : [...prev, saved];
+        return next.sort((a, b) => a.name.localeCompare(b.name));
+      });
+      patchWorkspaceCache(activeWorkspaceId, (prev) => {
+        const nextClients = isUpdate
+          ? prev.rawClients.map((c) => (c.id === saved.id ? saved : c))
+          : [...prev.rawClients, saved];
+        return {
+          clientsMissingTable: false,
+          rawClients: nextClients.sort((a, b) => a.name.localeCompare(b.name)),
+          ...(isUpdate
+            ? {
+                rawCosts: prev.rawCosts.map((entry) =>
+                  entry.clientId === saved.id
+                    ? {
+                        ...entry,
+                        counterpartyName: saved.name,
+                        counterpartyVat: saved.vatNumber || saved.taxCode || entry.counterpartyVat,
+                      }
+                    : entry
+                ),
+              }
+            : {}),
+        };
+      });
+      if (isUpdate) {
+        setRawCosts((prev) =>
+          prev.map((entry) =>
+            entry.clientId === saved.id
+              ? {
+                  ...entry,
+                  counterpartyName: saved.name,
+                  counterpartyVat: saved.vatNumber || saved.taxCode || entry.counterpartyVat,
+                }
+              : entry
+          )
+        );
+      }
+    }
+    return true;
+  };
+
+  const deleteClient = async (clientId: string) => {
+    if (!activeWorkspaceId) return;
+    const headers = await buildClientAuthHeaders();
+    const res = await apiFetch(
+      `/api/clients/${encodeURIComponent(clientId)}?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+      { method: "DELETE", headers }
+    );
+    if (res.ok) {
+      setRawClients((prev) => prev.filter((c) => c.id !== clientId));
+      setRawCosts((prev) =>
+        prev.map((c) => (c.clientId === clientId ? { ...c, clientId: null } : c))
+      );
+      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+        rawClients: prev.rawClients.filter((c) => c.id !== clientId),
+        rawCosts: prev.rawCosts.map((c) => (c.clientId === clientId ? { ...c, clientId: null } : c)),
+      }));
+    }
+  };
+
+  const importClientsFromFattureInCloud = async () => {
+    if (!activeWorkspaceId) {
+      return { importedCount: 0, updatedCount: 0, totalFetched: 0 };
+    }
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch("/api/clients/import-fic", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ workspaceId: activeWorkspaceId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || "Importazione da Fatture in Cloud non riuscita.");
+    }
+    await loadRemoteExtras();
+    return {
+      importedCount: Number(data.importedCount || 0),
+      updatedCount: Number(data.updatedCount || 0),
+      totalFetched: Number(data.totalFetched || 0),
+    };
+  };
+
+  const createCost = async (input: Omit<DemoCostRow, "id" | "docStatus" | "date">) => {
+    if (!activeWorkspaceId) return;
+    const linkedClient = input.clientId
+      ? rawClients.find((c) => c.id === input.clientId)
+      : undefined;
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch("/api/costs", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        workspaceId: activeWorkspaceId,
+        projectId: input.projectId,
+        clientId: input.clientId || null,
+        entryType: input.type,
+        description: input.description,
+        quantity: input.quantity,
+        unit: input.unit,
+        unitPrice: input.unitPrice,
+        vatRate: input.vatRate,
+        counterpartyName: linkedClient?.name || input.counterparty,
+        counterpartyVat:
+          linkedClient?.vatNumber || linkedClient?.taxCode || input.counterpartyVat || null,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || "Salvataggio costo non riuscito.");
+    }
+    if (data.entry) {
+      setRawCosts((prev) => [data.entry, ...prev]);
+      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+        rawCosts: [data.entry, ...prev.rawCosts],
+      }));
+    }
+  };
+
+  const deleteCost = async (costId: string) => {
+    if (!activeWorkspaceId) return;
+    const headers = await buildClientAuthHeaders();
+    const res = await apiFetch(
+      `/api/costs/${encodeURIComponent(costId)}?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+      { method: "DELETE", headers }
+    );
+    if (res.ok) {
+      setRawCosts((prev) => prev.filter((c) => c.id !== costId));
+      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+        rawCosts: prev.rawCosts.filter((c) => c.id !== costId),
+      }));
+    }
+  };
+
+  const exportDdt = async (params: {
+    projectId: string;
+    costIds: string[];
+    mode: "internal_pdf" | "fatture_in_cloud";
+    clientId?: string | null;
+  }) => {
+    if (!activeWorkspaceId) return { ok: false, message: "Workspace non attivo" };
+    const linked = params.clientId
+      ? rawClients.find((c) => c.id === params.clientId)
+      : undefined;
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch("/api/costs/export-ddt", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        workspaceId: activeWorkspaceId,
+        projectId: params.projectId,
+        costIds: params.costIds,
+        mode: params.mode,
+        ...(params.clientId ? { clientId: params.clientId } : {}),
+        ...(linked
+          ? {
+              recipientName: linked.name,
+              recipientVat: linked.vatNumber || linked.taxCode || undefined,
+            }
+          : {}),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, message: data.error || "Esportazione DDT non riuscita." };
+    }
+    await loadRemoteExtras();
+    return {
+      ok: true,
+      message:
+        params.mode === "fatture_in_cloud"
+          ? "Bozza DDT inviata a Fatture in Cloud."
+          : `Documento ${data.ddt?.documentNumber || "DDT"} pronto per PdfVisualizer.`,
+    };
+  };
+
+  const createNode = async (draft: DemoNodeItem) => {
+    if (!activeWorkspaceId) return false;
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch("/api/nodes", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        workspaceId: activeWorkspaceId,
+        projectId: draft.projectId,
+        name: draft.name,
+        description: draft.description || null,
+        enabled: draft.enabled,
+        triggerProvider: draft.triggerProvider,
+        triggerEvent: draft.triggerEvent,
+        triggerConnectionId: draft.triggerConnectionId || null,
+        steps: draft.steps.map((s) => ({
+          id: s.id,
+          provider: s.provider,
+          action: s.action,
+          connectionId: s.connectionId || null,
+          params: s.params || {},
+        })),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || "Creazione Node non riuscita.");
+    }
+    if (data.node) {
+      setRawNodes((prev) => [data.node, ...prev]);
+      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+        rawNodes: [data.node, ...prev.rawNodes],
+      }));
+      if (data.inboundToken && typeof window !== "undefined") {
+        setCreatedInboundInfo({
+          nodeId: data.node.id,
+          nodeName: data.node.name,
+          webhookUrl: `${window.location.origin}/api/nodes/webhooks/${data.node.id}`,
+          token: data.inboundToken,
+        });
+      }
+    }
+    return true;
+  };
+
+  const updateNode = async (draft: DemoNodeItem) => {
+    if (!activeWorkspaceId) return false;
+    const prevSnapshot = rawNodes;
+    setRawNodes((prev) =>
+      prev.map((n) =>
+        n.id === draft.id
+          ? {
+              ...n,
+              name: draft.name,
+              enabled: draft.enabled,
+              projectId: draft.projectId,
+              triggerProvider: draft.triggerProvider,
+              triggerEvent: draft.triggerEvent,
+              triggerConnectionId: draft.triggerConnectionId || null,
+              steps: draft.steps.map((s) => ({
+                id: s.id,
+                provider: s.provider,
+                action: s.action,
+                connectionId: s.connectionId || null,
+                params: s.params || {},
+              })),
+            }
+          : n
+      )
+    );
+
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch("/api/nodes", {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        workspaceId: activeWorkspaceId,
+        id: draft.id,
+        name: draft.name,
+        enabled: draft.enabled,
+        projectId: draft.projectId,
+        triggerProvider: draft.triggerProvider,
+        triggerEvent: draft.triggerEvent,
+        triggerConnectionId: draft.triggerConnectionId || null,
+        steps: draft.steps.map((s) => ({
+          id: s.id,
+          provider: s.provider,
+          action: s.action,
+          connectionId: s.connectionId || null,
+          params: s.params || {},
+        })),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setRawNodes(prevSnapshot);
+      throw new Error(data.error || "Aggiornamento Node non riuscito.");
+    }
+    if (data.node) {
+      setRawNodes((prev) => prev.map((n) => (n.id === draft.id ? data.node : n)));
+      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+        rawNodes: prev.rawNodes.map((n) => (n.id === draft.id ? data.node : n)),
+      }));
+    }
+    return true;
+  };
+
+  const toggleNode = async (nodeId: string) => {
+    const target = rawNodes.find((n) => n.id === nodeId);
+    if (!target || !activeWorkspaceId) return;
+    const nextEnabled = !target.enabled;
+    setRawNodes((prev) =>
+      prev.map((n) => (n.id === nodeId ? { ...n, enabled: nextEnabled } : n))
+    );
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch("/api/nodes", {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        workspaceId: activeWorkspaceId,
+        id: nodeId,
+        enabled: nextEnabled,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.node) {
+      setRawNodes((prev) => prev.map((n) => (n.id === nodeId ? data.node : n)));
+      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+        rawNodes: prev.rawNodes.map((n) => (n.id === nodeId ? data.node : n)),
+      }));
+    } else if (!res.ok) {
+      setRawNodes((prev) =>
+        prev.map((n) => (n.id === nodeId ? { ...n, enabled: target.enabled } : n))
+      );
+    }
+  };
+
+  const deleteNode = async (nodeId: string) => {
+    if (!activeWorkspaceId) return;
+    const prevSnapshot = rawNodes;
+    setRawNodes((prev) => prev.filter((n) => n.id !== nodeId));
+    const headers = await buildClientAuthHeaders();
+    const res = await apiFetch(
+      `/api/nodes?id=${encodeURIComponent(nodeId)}&workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+      { method: "DELETE", headers }
+    );
+    if (!res.ok) {
+      setRawNodes(prevSnapshot);
+    } else {
+      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+        rawNodes: prev.rawNodes.filter((n) => n.id !== nodeId),
+      }));
+    }
+  };
+
+  const testRunNode = async (nodeId: string) => {
+    if (!activeWorkspaceId) return null;
+    setRunningNodeIds((prev) => (prev.includes(nodeId) ? prev : [...prev, nodeId]));
+
+    const targetNode = rawNodes.find((n) => n.id === nodeId);
+    const tempRunId = `temp-run-${nodeId}-${Date.now()}`;
+    const startedIso = new Date().toISOString();
+    let activeRunId = tempRunId;
+    let finalRun: NodeRun | null = null;
+
+    if (targetNode) {
+      const optimisticSpans = [
+        {
+          id: `${tempRunId}-trigger`,
+          provider: targetNode.triggerProvider,
+          operation: `${targetNode.triggerProvider}.${targetNode.triggerEvent}`,
+          startMs: 0,
+          durationMs: 2,
+          status: "success",
+          detail: "Avvio esecuzione manuale...",
+          logs: ["[+0ms] Invio richiesta al runner"],
+        },
+        ...(targetNode.steps || []).map((st, idx) => ({
+          id: `${tempRunId}-s${idx + 1}`,
+          provider: st.provider,
+          operation: `${st.provider}.${st.action}`,
+          startMs: 0,
+          durationMs: 0,
+          status: idx === 0 ? "running" : "pending",
+          detail: idx === 0 ? "Inizializzazione step..." : "In attesa nella sequenza",
+          logs: [] as string[],
+        })),
+      ];
+      const optimisticRun: NodeRun = {
+        id: tempRunId,
+        workspaceId: activeWorkspaceId,
+        nodeId,
+        status: "running",
+        triggerEvent: targetNode.triggerEvent,
+        idempotencyKey: null,
+        inputPayload: {},
+        outputPayload: { _spans: optimisticSpans },
+        errorMessage: null,
+        durationMs: 0,
+        executedAt: startedIso,
+      };
+      setRawRuns((prev) => [optimisticRun, ...prev]);
+    }
+
+    try {
+      const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+      const res = await apiFetch(`/api/nodes/${encodeURIComponent(nodeId)}/run?stream=1`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ workspaceId: activeWorkspaceId, stream: true }),
+      });
+
+      const contentType = res.headers.get("content-type") || "";
+      if (res.ok && res.body && contentType.includes("application/x-ndjson")) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        const handleEvent = (ev: any) => {
+          if (!ev || typeof ev !== "object") return;
+          if (ev.type === "run:started" && ev.run) {
+            const incoming = ev.run as NodeRun;
+            activeRunId = incoming.id;
+            setRawRuns((prev) => [
+              incoming,
+              ...prev.filter((r) => r.id !== tempRunId && r.id !== incoming.id),
+            ]);
+          } else if (
+            (ev.type === "step:running" || ev.type === "step:finished") &&
+            ev.runId &&
+            Array.isArray(ev.spans)
+          ) {
+            setRawRuns((prev) =>
+              prev.map((r) =>
+                r.id === ev.runId
+                  ? {
+                      ...r,
+                      outputPayload: {
+                        ...(r.outputPayload || {}),
+                        _spans: ev.spans,
+                      },
+                    }
+                  : r
+              )
+            );
+          } else if (ev.type === "run:finished" && ev.run) {
+            const finished = ev.run as NodeRun;
+            finalRun = finished;
+            activeRunId = finished.id;
+            setRawRuns((prev) => {
+              const filtered = prev.filter((r) => r.id !== tempRunId && r.id !== finished.id);
+              return [finished, ...filtered];
+            });
+            setRawNodes((prev) =>
+              prev.map((n) =>
+                n.id === nodeId
+                  ? { ...n, runCount: (n.runCount || 0) + 1, lastRunAt: finished.executedAt }
+                  : n
+              )
+            );
+            patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+              rawRuns: [
+                finished,
+                ...prev.rawRuns.filter((r) => r.id !== tempRunId && r.id !== finished.id),
+              ],
+              rawNodes: prev.rawNodes.map((n) =>
+                n.id === nodeId
+                  ? { ...n, runCount: (n.runCount || 0) + 1, lastRunAt: finished.executedAt }
+                  : n
+              ),
+            }));
+          } else if (ev.type === "error") {
+            setRawRuns((prev) =>
+              prev.map((r) =>
+                r.id === activeRunId
+                  ? {
+                      ...r,
+                      status: "failed",
+                      errorMessage: String(ev.error || "Esecuzione fallita"),
+                    }
+                  : r
+              )
+            );
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            try {
+              handleEvent(JSON.parse(trimmed));
+            } catch {
+              // Ignore malformed partial line
+            }
+          }
+        }
+        if (buffer.trim()) {
+          try {
+            handleEvent(JSON.parse(buffer.trim()));
+          } catch {
+            // Ignore trailing incomplete chunk
+          }
+        }
+        return finalRun;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (data.run) {
+        finalRun = data.run as NodeRun;
+        setRawRuns((prev) => [
+          finalRun!,
+          ...prev.filter((r) => r.id !== tempRunId && r.id !== finalRun!.id),
+        ]);
+        setRawNodes((prev) =>
+          prev.map((n) =>
+            n.id === nodeId
+              ? { ...n, runCount: (n.runCount || 0) + 1, lastRunAt: data.run.executedAt }
+              : n
+          )
+        );
+        patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+          rawRuns: [
+            finalRun!,
+            ...prev.rawRuns.filter((r) => r.id !== tempRunId && r.id !== finalRun!.id),
+          ],
+          rawNodes: prev.rawNodes.map((n) =>
+            n.id === nodeId
+              ? { ...n, runCount: (n.runCount || 0) + 1, lastRunAt: data.run.executedAt }
+              : n
+          ),
+        }));
+      } else {
+        setRawRuns((prev) =>
+          prev.map((r) =>
+            r.id === tempRunId
+              ? {
+                  ...r,
+                  status: "failed",
+                  errorMessage: data.error || "Esecuzione manuale fallita",
+                }
+              : r
+          )
+        );
+      }
+      return finalRun;
+    } finally {
+      setRunningNodeIds((prev) => prev.filter((id) => id !== nodeId));
+    }
+  };
+
+  const testConnection = async (payload: {
+    provider: NodeProviderId;
+    existingConnectionId?: string;
+    cloneFromConnectionId?: string;
+    config: Record<string, string>;
+    credentials: Record<string, string>;
+  }) => {
+    if (!activeWorkspaceId) return { ok: false, message: "Workspace non selezionato." };
+    const existingConnId = payload.existingConnectionId || payload.cloneFromConnectionId;
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch("/api/nodes/connections/test", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        workspaceId: activeWorkspaceId,
+        existingConnectionId: existingConnId,
+        provider: payload.provider,
+        config: payload.config,
+        credentials: payload.credentials,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: Boolean(data.ok),
+      message: data.message || (data.ok ? "Connessione verificata." : "Verifica fallita."),
+    };
+  };
+
+  const saveConnection = async (payload: {
+    existingConnectionId?: string | null;
+    cloneFromConnectionId?: string | null;
+    provider: NodeProviderId;
+    name: string;
+    config: Record<string, string>;
+    credentials: Record<string, string>;
+  }) => {
+    if (!activeWorkspaceId) return false;
+    const isUpdate = Boolean(payload.existingConnectionId);
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch("/api/nodes/connections", {
+      method: isUpdate ? "PATCH" : "POST",
+      headers,
+      body: JSON.stringify(
+        isUpdate
+          ? {
+              id: payload.existingConnectionId,
+              workspaceId: activeWorkspaceId,
+              provider: payload.provider,
+              name: payload.name,
+              config: payload.config,
+              credentials: payload.credentials,
+            }
+          : {
+              workspaceId: activeWorkspaceId,
+              provider: payload.provider,
+              name: payload.name,
+              config: payload.config,
+              credentials: payload.credentials,
+              ...(payload.cloneFromConnectionId
+                ? { cloneFromConnectionId: payload.cloneFromConnectionId }
+                : {}),
+            }
+      ),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || "Salvataggio connessione non riuscito.");
+    }
+    if (data.connection) {
+      setRawConnections((prev) =>
+        isUpdate
+          ? prev.map((c) => (c.id === payload.existingConnectionId ? data.connection : c))
+          : [data.connection, ...prev]
+      );
+      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+        rawConnections: isUpdate
+          ? prev.rawConnections.map((c) =>
+              c.id === payload.existingConnectionId ? data.connection : c
+            )
+          : [data.connection, ...prev.rawConnections],
+      }));
+    }
+    return true;
+  };
+
+  const deleteConnection = async (connectionId: string) => {
+    if (!activeWorkspaceId) return;
+    const headers = await buildClientAuthHeaders();
+    const res = await apiFetch(
+      `/api/nodes/connections?id=${encodeURIComponent(connectionId)}&workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+      { method: "DELETE", headers }
+    );
+    if (res.ok) {
+      setRawConnections((prev) => prev.filter((c) => c.id !== connectionId));
+      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+        rawConnections: prev.rawConnections.filter((c) => c.id !== connectionId),
+      }));
+    }
+  };
+
+  const markNotificationsRead = async (id?: string) => {
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch("/api/notifications", {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify(id ? { id } : { all: true }),
+    });
+    if (res.ok) {
+      const now = new Date().toISOString();
+      setRawNotifications((prev) =>
+        prev.map((n) => (!id || n.id === id ? { ...n, read_at: n.read_at || now } : n))
+      );
+      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+        rawNotifications: prev.rawNotifications.map((n) =>
+          !id || n.id === id ? { ...n, read_at: n.read_at || now } : n
+        ),
+      }));
+    }
+  };
+
+  return {
+    session,
+    authChecked,
+    isAuthenticated,
+    loadingRemoteExtras,
+    loadingExtras: loadingRemoteExtras,
+    revalidatingExtras,
+    workspace: store.workspace,
+    workspaces: store.workspaces,
+    activeWorkspaceId,
+    currentUser: store.currentUser,
+    supabaseStatus: store.supabaseStatus,
+    catalog,
+    supabaseMedia,
+    dedicatedKeyConfigured,
+    preloadedSmtp,
+    preloadedMembers,
+    preloadedApiKeys,
+    preloadedDbLatencyMs,
+    preloadedEnrichmentHints,
+    rawConnections,
+    clients: rawClients,
+    clientsMissingTable,
+    busyRunNodeId,
+    runningNodeIds,
+    createdInboundInfo,
+    dismissInboundInfo: () => setCreatedInboundInfo(null),
+    users,
+    projects,
+    issues,
+    costs,
+    nodes,
+    plugins,
+    runs,
+    inboxItems,
+    timelineEvents: store.timelineEvents,
+    reloadAll: async () => {
+      if (activeWorkspaceId) pulledWsSetRef.current.add(activeWorkspaceId);
+      await Promise.all([
+        store.pullFromSupabase(true),
+        loadRemoteExtras({ forceSpinner: true }),
+      ]);
+    },
+    storeActions: {
+      switchWorkspace: store.switchWorkspace,
+      createProject: store.createProject,
+      updateProject: store.updateProject,
+      addMilestone: store.addMilestone,
+      toggleMilestone: store.toggleMilestone,
+      addProjectUpdate: store.addProjectUpdate,
+      createIssue: store.createIssue,
+      updateIssue: store.updateIssue,
+      moveIssueToStatus: store.moveIssueToStatus,
+      addIssueComment: store.addIssueComment,
+      updateAccount: store.updateAccount,
+      updateCurrentUser: store.updateCurrentUser,
+      deleteAccount: store.deleteAccount,
+    },
+    costActions: {
+      createCost,
+      deleteCost,
+      exportDdt,
+    },
+    clientActions: {
+      saveClient,
+      deleteClient,
+      importFattureInCloud: importClientsFromFattureInCloud,
+    },
+    nodeActions: {
+      createNode,
+      updateNode,
+      toggleNode,
+      deleteNode,
+      testRunNode,
+      testConnection,
+      saveConnection,
+      deleteConnection,
+    },
+    inboxActions: {
+      markNotificationsRead,
+    },
+  };
+}

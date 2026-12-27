@@ -62,6 +62,15 @@ export const aiParserPlugin: NodePluginDefinition = {
         },
       ],
     },
+    {
+      id: "summarize_thread_or_issue",
+      label: "Genera riassunto esecutivo per report o Discord",
+      description: "Sintetizza un aggiornamento lungo in 3 punti chiari pronti per notifiche.",
+      requiresConnection: false,
+      paramFields: [
+        { name: "sourceText", label: "Contenuto sorgente", type: "textarea", required: true, placeholder: "{{text}}" },
+      ],
+    },
   ],
   async testConnection({ credentials }) {
     const key =
@@ -82,7 +91,7 @@ export const aiParserPlugin: NodePluginDefinition = {
     return { ok: true, message: "Connessione Gemini AI Parser verificata." };
   },
   async executeAction(actionId, params, ctx) {
-    if (actionId !== "extract_structured_work") {
+    if (actionId !== "extract_structured_work" && actionId !== "summarize_thread_or_issue") {
       return { ok: false, error: `Azione AI Parser non supportata: ${actionId}` };
     }
 
@@ -103,6 +112,23 @@ export const aiParserPlugin: NodePluginDefinition = {
     }
 
     const model = String(ctx.connection?.config?.model || "gemini-2.5-flash").trim();
+
+    if (actionId === "summarize_thread_or_issue") {
+      const prompt = `Riassumi in massimo 3 righe dirette e operative questo aggiornamento:\n\n${sourceText}`;
+      const summaryRes = await fetchJsonWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }] }),
+        }
+      );
+      if (!summaryRes.ok) {
+        return { ok: false, error: `Errore Gemini Summarize (HTTP ${summaryRes.status})` };
+      }
+      const summaryText = summaryRes.data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      return { ok: true, output: { summary: summaryText.trim() } };
+    }
     const instruction = `Estrai dal testo seguente un oggetto JSON rigoroso con queste chiavi opzionali:
 {
   "intent": "issue_update" | "project_update" | "cost_entry" | "mixed",

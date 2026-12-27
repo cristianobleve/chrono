@@ -16,6 +16,7 @@ export function readTemplateParam(
     payload: ctx.payload,
     steps: ctx.stepOutputs,
     trigger: {
+      ...ctx.payload,
       provider: ctx.triggerProvider,
       event: ctx.triggerEvent,
     },

@@ -1,6 +1,6 @@
 {
   "name": "chrono",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "Issue tracking and project management for software teams",
   "license": "MIT",
   "repository": {
@@ -8,7 +8,7 @@
     "url": "https://github.com/cristianobleve/chrono.git"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
     "build": "next build",
     "build:desktop": "node scripts/build-desktop.mjs",
     "start": "next start",
@@ -23,6 +23,12 @@
     "desktop:build:mac": "tauri build --bundles dmg,app"
   },
   "dependencies": {
+    "@cristianobleve/audio": "^1.0.4",
+    "@cristianobleve/lightbox": "^1.0.4",
+    "@cristianobleve/pdfcompiler": "^1.0.5",
+    "@cristianobleve/pdfvisualizer": "^1.0.4",
+    "@cristianobleve/player": "^1.0.24",
+    "@cristianobleve/uploader": "^1.0.4",
     "@lobehub/icons": "^5.16.0",
     "@modelcontextprotocol/sdk": "^1.30.1",
     "@radix-ui/react-dialog": "^1.1.6",
@@ -50,6 +56,7 @@
     "motion": "^12.4.7",
     "next": "^15.2.0",
     "nodemailer": "^10.0.10",
+    "pdf-lib": "^1.17.1",
     "prismjs": "^1.30.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

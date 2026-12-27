@@ -157,7 +157,94 @@ CREATE TABLE IF NOT EXISTS projects (
     UNIQUE(workspace_id, slug)
 );
 
--- 7. PROJECT MILESTONES
+-- 7. CLIENT DIRECTORY AND PROJECT CLIENT LINKS
+CREATE TABLE IF NOT EXISTS clients (
+    id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    client_type TEXT NOT NULL DEFAULT 'company',
+    status TEXT NOT NULL DEFAULT 'active',
+    name TEXT NOT NULL,
+    first_name TEXT,
+    last_name TEXT,
+    legal_form TEXT,
+    company_client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+    company_role TEXT,
+    vat_number TEXT,
+    tax_code TEXT,
+    sdi_code TEXT,
+    pec TEXT,
+    email TEXT,
+    phone TEXT,
+    website TEXT,
+    domain TEXT,
+    address_street TEXT,
+    address_zip TEXT,
+    address_city TEXT,
+    address_province TEXT,
+    address_country TEXT NOT NULL DEFAULT 'IT',
+    ateco_code TEXT,
+    logo_url TEXT,
+    notes TEXT,
+    contacts JSONB NOT NULL DEFAULT '[]'::jsonb,
+    external_provider TEXT,
+    external_id TEXT,
+    enrichment_meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_by TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (id, workspace_id)
+);
+CREATE INDEX IF NOT EXISTS idx_clients_workspace_name
+    ON clients(workspace_id, name);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_id_workspace
+    ON clients(id, workspace_id);
+
+ALTER TABLE projects
+    ADD COLUMN IF NOT EXISTS client_id TEXT REFERENCES clients(id) ON DELETE SET NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_id_workspace
+    ON projects(id, workspace_id);
+CREATE INDEX IF NOT EXISTS idx_projects_client
+    ON projects(client_id)
+    WHERE client_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS project_clients (
+    project_id TEXT NOT NULL,
+    client_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (project_id, client_id),
+    FOREIGN KEY (project_id, workspace_id)
+        REFERENCES projects(id, workspace_id) ON DELETE CASCADE,
+    FOREIGN KEY (client_id, workspace_id)
+        REFERENCES clients(id, workspace_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_clients_client
+    ON project_clients(workspace_id, client_id);
+
+INSERT INTO project_clients (project_id, client_id, workspace_id)
+SELECT p.id, p.client_id, p.workspace_id
+FROM projects p
+JOIN clients c
+  ON c.id = p.client_id
+ AND c.workspace_id = p.workspace_id
+WHERE p.client_id IS NOT NULL
+ON CONFLICT (project_id, client_id) DO NOTHING;
+
+-- 7. PROJECT MEMBERS
+CREATE TABLE IF NOT EXISTS project_members (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('lead', 'member', 'viewer')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (project_id, account_id)
+);
+CREATE INDEX IF NOT EXISTS idx_project_members_account
+    ON project_members(account_id, project_id);
+
+-- 8. PROJECT MILESTONES
 CREATE TABLE IF NOT EXISTS project_milestones (
     id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
     project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
@@ -169,7 +256,7 @@ CREATE TABLE IF NOT EXISTS project_milestones (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 8. PROJECT LINKS
+-- 9. PROJECT LINKS
 CREATE TABLE IF NOT EXISTS project_links (
     id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
     project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,

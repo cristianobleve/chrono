@@ -30,6 +30,12 @@ export const webhookPlugin: NodePluginDefinition = {
       type: "url",
       placeholder: "https://hook.eu2.make.com/...",
     },
+    {
+      name: "customLogoUrl",
+      label: "Logo personalizzato (URL o Supabase media)",
+      type: "url",
+      placeholder: "https://chrono.cristianobleve.com/media/...",
+    },
   ],
   triggers: [
     {
@@ -43,6 +49,17 @@ export const webhookPlugin: NodePluginDefinition = {
         title: "Richiesta dal sito web",
         text: "Richiesto preventivo per fornitura 8 sensori",
         externalId: "web:form:1001",
+      },
+    },
+    {
+      id: "inbound.health_ping",
+      label: "Heartbeat / Monitoraggio uptime esterno",
+      description: "Scatta quando un monitor esterno invia uno stato UP/DOWN o latenza al webhook.",
+      inboundWebhook: true,
+      samplePayload: {
+        service: "api.cristianobleve.com",
+        status: "degraded",
+        latencyMs: 920,
       },
     },
   ],
@@ -80,6 +97,15 @@ export const webhookPlugin: NodePluginDefinition = {
         },
       ],
     },
+    {
+      id: "poll_json_endpoint",
+      label: "Leggi dati JSON da API GET esterna",
+      description: "Scarica un feed JSON da una API REST e rende i dati disponibili negli step successivi.",
+      requiresConnection: false,
+      paramFields: [
+        { name: "url", label: "URL GET API", type: "url", required: true, placeholder: "https://api.esempio.it/status" },
+      ],
+    },
   ],
   async testConnection({ config }) {
     const baseUrl = String(config.baseUrl || "").trim();
@@ -90,6 +116,21 @@ export const webhookPlugin: NodePluginDefinition = {
     return { ok: true, message: `Endpoint valido: ${parsed.origin}${parsed.pathname}` };
   },
   async executeAction(actionId, params, ctx) {
+    if (actionId === "poll_json_endpoint") {
+      const target =
+        readTemplateParam(params, "url", ctx) ||
+        String(ctx.connection?.config?.baseUrl || "").trim();
+      if (!target) return { ok: false, error: "URL API mancante" };
+      const safe = assertSafeOutboundUrl(target);
+      const bearer = (ctx.connection?.credentials?.bearerToken || "").trim();
+      const res = await fetchJsonWithTimeout(safe.toString(), {
+        method: "GET",
+        headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+      });
+      if (!res.ok) return { ok: false, error: `Errore GET API (HTTP ${res.status})` };
+      return { ok: true, output: { status: res.status, data: res.data ?? res.text.slice(0, 600) } };
+    }
+
     if (actionId !== "http_request") {
       return { ok: false, error: `Azione Webhook non supportata: ${actionId}` };
     }

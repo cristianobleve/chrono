@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   Bolt,
   Rocket,
@@ -74,18 +74,32 @@ export const WorkspaceIcon: React.FC<WorkspaceIconProps> = ({
   };
 
   const currentSize = sizeMap[size] || sizeMap.md;
-  const normalizedIcon = (icon || "").toLowerCase().trim();
+  const rawIcon = (icon || "").trim();
+  const normalizedIcon = rawIcon.toLowerCase();
+  const isImageIcon =
+    rawIcon.startsWith("http://") ||
+    rawIcon.startsWith("https://") ||
+    rawIcon.startsWith("/") ||
+    rawIcon.startsWith("data:image/");
 
-  // Match predefined icon component
+  const mediaCandidate = logoUrl || (isImageIcon ? rawIcon : null);
+  const resolvedMediaUrl = mediaCandidate ? resolveClientMediaUrl(mediaCandidate) || mediaCandidate : null;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedMediaUrl]);
+
   const iconEntry = WORKSPACE_ICON_LIST.find((i) => i.id === normalizedIcon);
 
   let iconContent: React.ReactNode = null;
 
-  if (logoUrl) {
+  if (resolvedMediaUrl && !imgFailed) {
     iconContent = (
       <img
-        src={resolveClientMediaUrl(logoUrl) || logoUrl}
-        alt={name || "Workspace Logo"}
+        src={resolvedMediaUrl}
+        alt={name || "Logo workspace"}
+        onError={() => setImgFailed(true)}
         className="w-full h-full object-cover rounded-[inherit]"
       />
     );
@@ -97,11 +111,9 @@ export const WorkspaceIcon: React.FC<WorkspaceIconProps> = ({
   } else if (getReicon(normalizedIcon)) {
     const ReiconComp = getReicon(normalizedIcon)!;
     iconContent = <ReiconComp size={currentSize.iconSize} color="currentColor" className="shrink-0" />;
-  } else if (icon && icon.length <= 2) {
-    // Single letter initial or emoji
-    iconContent = <span className={currentSize.text}>{icon}</span>;
+  } else if (rawIcon && rawIcon.length <= 2) {
+    iconContent = <span className={currentSize.text}>{rawIcon}</span>;
   } else {
-    // Fallback to initial of name or 'C'
     const fallbackChar = name ? name.charAt(0).toUpperCase() : "C";
     iconContent = <span className={currentSize.text}>{fallbackChar}</span>;
   }
@@ -110,12 +122,12 @@ export const WorkspaceIcon: React.FC<WorkspaceIconProps> = ({
     <div
       className={cn(
         currentSize.box,
-        "border border-white/10 flex items-center justify-center shrink-0 shadow-sm select-none transition-all",
+        "border border-white/15 flex items-center justify-center shrink-0 shadow-sm select-none overflow-hidden transition-colors",
         className
       )}
       style={{
         backgroundColor: iconBg || "#121419",
-        color: iconColor || "#5e6ad2",
+        color: iconColor || "#e4e4e7",
       }}
     >
       {iconContent}

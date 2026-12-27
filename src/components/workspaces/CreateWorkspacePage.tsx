@@ -99,7 +99,6 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
           iconBg,
           iconColor,
           logoUrl,
-          plan: "Free",
         },
         false
       );

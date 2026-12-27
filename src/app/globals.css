@@ -117,7 +117,7 @@
   --font-aeonik: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-heading: var(--font-inter-display), "Inter Display", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-sans: "Gordita", "Archiv Grotesk", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-dm-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-dm-mono: var(--font-mono), "DM Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --canvas: #09090b;
   --surface-1: #101013;
   --surface-2: #16161a;
@@ -521,6 +521,8 @@ textarea,
   --ease-in-out: ease-in-out;
   --ease-out: ease-out;
   --ease-linear: linear;
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --ease-bounce-strong: cubic-bezier(0.34, 3.85, 0.64, 1);
 
   --distance-micro: 4px;
   --distance-small: 6px;
@@ -625,6 +627,154 @@ textarea,
   .t-menu-dropdown,
   .t-modal-panel {
     transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   Anchor Positioning Tab Underline (Plane Style), Tab Swap & Skeletons
+   ========================================================================== */
+
+.rw-plane-tablist {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: inline proximity;
+  scroll-padding-inline: 1rem;
+  padding-block: 4px;
+  margin-block: -4px;
+  padding-inline: 4px;
+  margin-inline: -4px;
+}
+
+.rw-plane-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.rw-plane-tablist [role="tab"] {
+  position: relative;
+  flex: none;
+  min-block-size: 2rem;
+  scroll-snap-align: start;
+}
+
+@media (pointer: coarse) {
+  .rw-plane-tablist [role="tab"] {
+    min-block-size: 2.75rem;
+  }
+}
+
+.rw-plane-tablist [role="tab"][aria-selected="true"] {
+  anchor-name: var(--rw-tab-anchor, --active-tab);
+}
+
+.rw-plane-tablist::before {
+  content: "";
+  position: absolute;
+  position-anchor: var(--rw-tab-anchor, --active-tab);
+  inset-block-start: calc(anchor(self-end) - 2px);
+  inset-inline-start: anchor(self-start);
+  inset-inline-end: anchor(self-end);
+  block-size: 2px;
+  border-radius: 9999px;
+  background: #f1f3f5;
+  pointer-events: none;
+}
+
+.rw-plane-tablist:not(:has([role="tab"][aria-selected="true"]))::before {
+  content: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rw-plane-tablist::before {
+    transition: inset var(--duration-fast) var(--ease-smooth-out);
+  }
+}
+
+@media (forced-colors: active) {
+  .rw-plane-tablist::before {
+    background: CanvasText;
+  }
+}
+
+@supports not (position-anchor: --active-tab) {
+  .rw-plane-tablist::before {
+    content: none;
+  }
+
+  .rw-plane-tablist [role="tab"] {
+    border-block-end: 2px solid transparent;
+  }
+
+  .rw-plane-tablist [role="tab"][aria-selected="true"] {
+    border-block-end: 2px solid #f1f3f5;
+  }
+}
+
+@media (forced-colors: active) {
+  @supports not (position-anchor: --active-tab) {
+    .rw-plane-tablist [role="tab"][aria-selected="true"] {
+      border-block-end-color: CanvasText;
+    }
+  }
+}
+
+@keyframes rw-tab-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--distance-micro, 4px));
+    filter: blur(var(--blur-small, 2px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.rw-tab-panel-anim {
+  animation: rw-tab-panel-in var(--duration-fast) var(--ease-smooth-out) both;
+}
+
+@keyframes t-skel-surface-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.t-skel-surface {
+  background-color: #181a21;
+  background-image: linear-gradient(
+    90deg,
+    #181a21 0%,
+    #1e212b 50%,
+    #181a21 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: t-skel-surface-shimmer 1800ms var(--ease-linear) infinite;
+}
+
+@media (forced-colors: active) {
+  .t-skel-surface {
+    outline: 1px solid GrayText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rw-tab-panel-anim {
+    animation: none !important;
+  }
+
+  .t-skel-surface {
+    background-image: none;
     animation: none !important;
   }
 }

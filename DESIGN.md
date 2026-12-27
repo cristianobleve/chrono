@@ -4,9 +4,9 @@
 Chrono adopts a Swiss-editorial, typographic-first design system built on structural clarity, asymmetric proportion, and monochromatic restraint. Every marketing surface rejects decorative SaaS card grids, fake UI mockups, and ambient gradients in favor of monumental typography, rigid 1px structural hairlines, and generous negative space.
 
 ## 2. Typography & Scale
-- **Display Voice:** `Inter Display` (self-hosted in `public/fonts/InterDisplay-*.woff2`, mapped to `var(--font-heading)`).
+- **Display Voice:** `Inter Display` (self-hosted in `public/fonts/InterDisplay-*.woff2`, mapped to `var(--font-heading)`), paired with `Stack Sans Text` / `Stack Sans Headline` / `Stack Sans Notch` in the workspace shell.
 - **Body Voice:** `Geist` (mapped to `var(--font-sans)`).
-- **Technical Data:** `Geist Mono` (mapped to `var(--font-mono)`), reserved strictly for identifiers, keyboard shortcuts, CLI commands, and tabular metrics.
+- **Technical Data:** `DM Mono` (mapped to `var(--font-mono)`), reserved strictly for identifiers, keyboard shortcuts, CLI commands, ports/hosts, and tabular metrics.
 
 ### Scale
 - **Hero Display (`h1`):** `clamp(3.25rem, 7.5vw, 7rem)`, `font-weight: 700`, `letter-spacing: -0.04em`, `line-height: 0.95`.

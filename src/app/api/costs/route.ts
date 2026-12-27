@@ -81,6 +81,7 @@ export async function POST(req: NextRequest) {
     const entry = await createCostEntryRecord(auth, {
       projectId: project.id,
       issueId: typeof body?.issueId === "string" ? body.issueId.trim() || null : null,
+      clientId: typeof body?.clientId === "string" ? body.clientId.trim() || null : null,
       entryType: body?.entryType,
       description,
       quantity: Number(body?.quantity ?? 1),

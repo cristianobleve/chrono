@@ -1,31 +1,30 @@
-import nodemailer from "nodemailer";
 import type { NodePluginDefinition } from "@/lib/nodes/types";
 import { fetchJsonWithTimeout, readTemplateParam } from "@/lib/nodes/plugins/shared";
+import {
+  encodeBase64UrlEmail,
+  renderRichEmailPayload,
+} from "@/lib/nodes/plugins/richText";
+import {
+  createSmtpTransporter,
+  formatFromIdentity,
+  normalizeRejectUnauthorized,
+  normalizeSmtpEncryption,
+  normalizeSmtpPort,
+  sanitizeHeaderText,
+  verifySmtpConnection,
+} from "@/lib/smtpTransport";
 
-function encodeBase64UrlEmail(params: {
-  from?: string;
-  to: string;
-  subject: string;
-  body: string;
-}): string {
-  const headers = [
-    params.from ? `From: ${params.from}` : null,
-    `To: ${params.to}`,
-    `Subject: =?UTF-8?B?${Buffer.from(params.subject, "utf8").toString("base64")}?=`,
-    "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
-    "",
-    params.body,
-  ]
-    .filter((line) => line !== null)
-    .join("\r\n");
-
-  return Buffer.from(headers, "utf8")
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-}
+const EMAIL_FORMAT_FIELD = {
+  name: "format",
+  label: "Formato email",
+  type: "select" as const,
+  defaultValue: "plain",
+  options: [
+    { value: "plain", label: "Testo semplice" },
+    { value: "markdown", label: "Markdown (Email HTML)" },
+    { value: "html", label: "HTML personalizzato" },
+  ],
+};
 
 export const gmailPlugin: NodePluginDefinition = {
   id: "gmail",
@@ -68,10 +67,33 @@ export const gmailPlugin: NodePluginDefinition = {
       defaultValue: 465,
     },
     {
+      name: "encryption",
+      label: "Crittografia",
+      type: "select",
+      defaultValue: "tls",
+      options: [
+        { value: "tls", label: "TLS / SSL implicito (465)" },
+        { value: "starttls", label: "STARTTLS (587)" },
+        { value: "none", label: "Nessuna / opportunistica" },
+      ],
+    },
+    {
       name: "fromEmail",
       label: "Indirizzo mittente",
       type: "text",
-      placeholder: "Chrono Ops <ops@azienda.it>",
+      placeholder: "ops@azienda.it",
+    },
+    {
+      name: "fromName",
+      label: "Nome mittente",
+      type: "text",
+      placeholder: "Chrono Ops",
+    },
+    {
+      name: "rejectUnauthorized",
+      label: "Verifica certificato TLS",
+      type: "boolean",
+      defaultValue: true,
     },
   ],
   triggers: [
@@ -109,6 +131,7 @@ export const gmailPlugin: NodePluginDefinition = {
           required: true,
           placeholder: "[{{project.identifier}}] Aggiornamento stato lavoro",
         },
+        EMAIL_FORMAT_FIELD,
         {
           name: "body",
           label: "Testo email",
@@ -116,6 +139,24 @@ export const gmailPlugin: NodePluginDefinition = {
           required: true,
           placeholder: "Salve, aggiorniamo lo stato di {{issue.title}} a {{issue.status}}.",
         },
+        {
+          name: "replyTo",
+          label: "Reply-To (opzionale)",
+          type: "text",
+          placeholder: "risposte@azienda.it",
+        },
+      ],
+    },
+    {
+      id: "send_ddt_notification_email",
+      label: "Invia notifica consegna DDT al cliente via Gmail",
+      description: "Precompila automaticamente oggetto e riepilogo DDT inviandolo via Gmail/SMTP.",
+      requiresConnection: true,
+      paramFields: [
+        { name: "to", label: "Email cliente o cantiere", type: "text", required: true, placeholder: "amministrazione@cliente.it" },
+        { name: "documentNumber", label: "Numero DDT", type: "text", placeholder: "{{documentNumber}}" },
+        { name: "recipientName", label: "Ragione sociale", type: "text", placeholder: "{{project.name}}" },
+        EMAIL_FORMAT_FIELD,
       ],
     },
   ],
@@ -139,45 +180,66 @@ export const gmailPlugin: NodePluginDefinition = {
       };
     }
 
-    const smtpUser = (credentials.smtpUser || "").trim();
+    const smtpUser = sanitizeHeaderText(credentials.smtpUser || "", 200);
     const smtpPass = (credentials.smtpPass || "").trim();
-    const smtpHost = String(config.smtpHost || "smtp.gmail.com").trim();
-    const smtpPort = Number(config.smtpPort || 465);
+    const smtpHost = sanitizeHeaderText(config.smtpHost || "smtp.gmail.com", 253);
+    const rawPort = Number(config.smtpPort || 465);
+    const encryption = normalizeSmtpEncryption(config.encryption, rawPort);
+    const smtpPort = normalizeSmtpPort(rawPort, encryption);
 
     if (!smtpUser || !smtpPass) {
       return {
         ok: false,
-        message: "Inserisci un OAuth Token Gmail oppure credenziali SMTP (utente + App Password).",
+        message: "Inserisci un OAuth Token Gmail oppure credenziali SMTP (utente + password).",
       };
     }
 
-    const transporter = nodemailer.createTransport({
+    return verifySmtpConnection({
       host: smtpHost,
       port: smtpPort,
-      secure: smtpPort === 465,
-      auth: { user: smtpUser, pass: smtpPass },
+      encryption,
+      user: smtpUser,
+      pass: smtpPass,
+      fromEmail: sanitizeHeaderText(config.fromEmail, 180),
+      fromName: sanitizeHeaderText(config.fromName, 100),
+      rejectUnauthorized: normalizeRejectUnauthorized(config.rejectUnauthorized),
     });
-
-    await transporter.verify();
-    return { ok: true, message: `Connessione SMTP verificata su ${smtpHost}:${smtpPort}` };
   },
   async executeAction(actionId, params, ctx) {
-    if (actionId !== "send_email") {
+    if (actionId !== "send_email" && actionId !== "send_ddt_notification_email") {
       return { ok: false, error: `Azione Gmail/Email non supportata: ${actionId}` };
     }
 
     const to = readTemplateParam(params, "to", ctx);
-    const subject = readTemplateParam(params, "subject", ctx) || "Aggiornamento da Chrono";
-    const body = readTemplateParam(params, "body", ctx) || "";
+    const subject =
+      actionId === "send_ddt_notification_email"
+        ? `DDT ${readTemplateParam(params, "documentNumber", ctx, "Chrono")} - Riepilogo consegna`
+        : readTemplateParam(params, "subject", ctx) || "Aggiornamento da Chrono";
+    const rawBody =
+      actionId === "send_ddt_notification_email"
+        ? `Gentile ${readTemplateParam(params, "recipientName", ctx, "Cliente")},\ninviamo conferma di emissione documento **${readTemplateParam(params, "documentNumber", ctx, "DDT")}**.`
+        : readTemplateParam(params, "body", ctx) || "";
+    const format = readTemplateParam(params, "format", ctx, "plain");
+    const replyTo = sanitizeHeaderText(readTemplateParam(params, "replyTo", ctx), 180);
     if (!to) return { ok: false, error: "Destinatario email mancante" };
 
+    const rendered = renderRichEmailPayload({ body: rawBody, format });
     const creds = ctx.connection?.credentials || {};
     const cfg = ctx.connection?.config || {};
     const oauthToken = (creds.oauthAccessToken || "").trim();
-    const fromEmail = String(cfg.fromEmail || creds.smtpUser || process.env.SMTP_FROM || "").trim();
+    const fromEmail = sanitizeHeaderText(cfg.fromEmail || creds.smtpUser || process.env.SMTP_FROM || "", 180);
+    const fromName = sanitizeHeaderText(cfg.fromName, 100);
 
     if (oauthToken) {
-      const raw = encodeBase64UrlEmail({ from: fromEmail || undefined, to, subject, body });
+      const fromHeader = formatFromIdentity(fromEmail, fromName);
+      const raw = encodeBase64UrlEmail({
+        from: fromHeader || undefined,
+        to,
+        replyTo: replyTo || undefined,
+        subject,
+        text: rendered.text,
+        html: rendered.html,
+      });
       const res = await fetchJsonWithTimeout(
         "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
         {
@@ -200,29 +262,41 @@ export const gmailPlugin: NodePluginDefinition = {
       return { ok: true, output: { provider: "gmail_api", id: res.data?.id, to } };
     }
 
-    const smtpHost = String(cfg.smtpHost || process.env.SMTP_HOST || "smtp.gmail.com").trim();
-    const smtpPort = Number(cfg.smtpPort || process.env.SMTP_PORT || 465);
-    const smtpUser = (creds.smtpUser || process.env.SMTP_USER || "").trim();
+    const smtpHost = sanitizeHeaderText(cfg.smtpHost || process.env.SMTP_HOST || "smtp.gmail.com", 253);
+    const rawPort = Number(cfg.smtpPort || process.env.SMTP_PORT || 465);
+    const encryption = normalizeSmtpEncryption(cfg.encryption, rawPort);
+    const smtpPort = normalizeSmtpPort(rawPort, encryption);
+    const smtpUser = sanitizeHeaderText(creds.smtpUser || process.env.SMTP_USER || "", 200);
     const smtpPass = (creds.smtpPass || process.env.SMTP_PASS || "").trim();
 
     if (!smtpPass) {
       return { ok: false, error: "Credenziali SMTP o token OAuth Gmail mancanti" };
     }
 
-    const transporter = nodemailer.createTransport({
+    const transporter = createSmtpTransporter({
       host: smtpHost,
       port: smtpPort,
-      secure: smtpPort === 465,
-      auth: { user: smtpUser, pass: smtpPass },
+      encryption,
+      user: smtpUser,
+      pass: smtpPass,
+      fromEmail: fromEmail || smtpUser,
+      fromName,
+      rejectUnauthorized: normalizeRejectUnauthorized(cfg.rejectUnauthorized),
     });
 
-    const info = await transporter.sendMail({
-      from: fromEmail || smtpUser || "Chrono <chrono@cristianobleve.com>",
-      to,
-      subject,
-      text: body,
-    });
+    try {
+      const info = await transporter.sendMail({
+        from: formatFromIdentity(fromEmail || smtpUser, fromName),
+        to,
+        replyTo: replyTo || undefined,
+        subject,
+        text: rendered.text,
+        ...(rendered.html ? { html: rendered.html } : {}),
+      });
 
-    return { ok: true, output: { provider: "smtp", messageId: info.messageId, to } };
+      return { ok: true, output: { provider: "smtp", messageId: info.messageId, to } };
+    } finally {
+      transporter.close();
+    }
   },
 };

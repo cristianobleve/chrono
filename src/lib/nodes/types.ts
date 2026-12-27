@@ -32,12 +32,19 @@ export interface NodeTriggerCatalogItem {
   samplePayload: Record<string, unknown>;
 }
 
+export interface NodeOutputFieldDef {
+  key: string;
+  label: string;
+  sample?: string;
+}
+
 export interface NodeActionCatalogItem {
   id: string;
   label: string;
   description: string;
   requiresConnection: boolean;
   paramFields: NodeFieldDef[];
+  outputFields?: NodeOutputFieldDef[];
 }
 
 export interface NodeConnectionMaterial {

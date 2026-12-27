@@ -45,17 +45,35 @@ export const ddtPdfPlugin: NodePluginDefinition = {
         },
       ],
     },
+    {
+      id: "export_costs_summary_csv",
+      label: "Genera riepilogo CSV costi di progetto",
+      description: "Produce righe CSV (descrizione, quantita, netto, IVA, totale) pronte per report o import.",
+      requiresConnection: false,
+      paramFields: [
+        { name: "projectId", label: "Progetto Chrono (ID, slug o identifier)", type: "text", required: true, placeholder: "PRJ-1" },
+      ],
+    },
   ],
   async executeAction(actionId, params, ctx) {
-    if (actionId !== "generate_ddt_document") {
-      return { ok: false, error: `Azione DDT non supportata: ${actionId}` };
-    }
-
     const projectRef = readTemplateParam(params, "projectId", ctx);
     if (!projectRef) return { ok: false, error: "projectId richiesto" };
 
     const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
     if (!project) return { ok: false, error: `Progetto '${projectRef}' non trovato` };
+
+    if (actionId === "export_costs_summary_csv") {
+      const { entries } = await listCostEntries({ workspaceId: ctx.workspaceId, projectId: project.id });
+      const lines = ["Descrizione,Quantita,Unita,PrezzoNetto,IVA%"];
+      for (const e of entries) {
+        lines.push(`"${e.description.replace(/"/g, '""')}",${e.quantity},${e.unit},${e.unitPrice},${e.vatRate}`);
+      }
+      return { ok: true, output: { csv: lines.join("\n"), rowsCount: entries.length, projectIdentifier: project.identifier } };
+    }
+
+    if (actionId !== "generate_ddt_document") {
+      return { ok: false, error: `Azione DDT non supportata: ${actionId}` };
+    }
 
     const supabase = getSupabaseAdmin();
     const [{ data: ws }, { entries }] = await Promise.all([

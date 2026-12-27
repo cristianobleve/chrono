@@ -2,7 +2,7 @@ import { randomBytes } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/apiAuth";
 import { isMissingRelationError } from "@/lib/costService";
-import { buildCredentialHint, encryptSecrets } from "@/lib/nodes/crypto";
+import { buildCredentialHint, decryptSecrets, encryptSecrets } from "@/lib/nodes/crypto";
 import { mapNodeConnectionRow } from "@/lib/nodes/engine";
 import { getNodePlugin } from "@/lib/nodes/registry";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
       .from("node_connections")
       .select("*")
       .eq("workspace_id", auth.workspaceId)
+      .neq("provider", "_workspace_enrichment")
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -93,11 +94,51 @@ export async function POST(req: NextRequest) {
 
     const hasCredentials = Object.keys(cleanSecrets).length > 0;
     const credentialHint = hasCredentials ? buildCredentialHint(cleanSecrets) : null;
-    const config = body?.config && typeof body.config === "object" ? body.config : {};
+    const cloneFromConnectionId =
+      typeof body?.cloneFromConnectionId === "string"
+        ? body.cloneFromConnectionId.trim()
+        : "";
+    const config =
+      body?.config && typeof body.config === "object"
+        ? { ...(body.config as Record<string, unknown>) }
+        : {};
+    if (typeof config.identifier === "string") {
+      config.identifier = config.identifier.trim();
+    }
 
     const id = `nconn-${Date.now()}-${randomBytes(2).toString("hex")}`;
     const now = new Date().toISOString();
     const supabase = getSupabaseAdmin();
+
+    let clonedEncrypted: string | null = null;
+    let clonedHint: string | null = null;
+    if (!hasCredentials && cloneFromConnectionId) {
+      const [{ data: sourceConn }, { data: sourceSecret }] = await Promise.all([
+        supabase
+          .from("node_connections")
+          .select("id, credential_hint, has_credentials")
+          .eq("id", cloneFromConnectionId)
+          .eq("workspace_id", auth.workspaceId)
+          .eq("provider", plugin.id)
+          .maybeSingle(),
+        supabase
+          .from("node_connection_secrets")
+          .select("credentials_encrypted")
+          .eq("connection_id", cloneFromConnectionId)
+          .eq("workspace_id", auth.workspaceId)
+          .maybeSingle(),
+      ]);
+      if (sourceConn && sourceSecret?.credentials_encrypted) {
+        clonedEncrypted = String(sourceSecret.credentials_encrypted);
+        clonedHint =
+          typeof sourceConn.credential_hint === "string"
+            ? sourceConn.credential_hint
+            : null;
+      }
+    }
+
+    const effectiveHasCredentials = hasCredentials || Boolean(clonedEncrypted);
+    const effectiveCredentialHint = hasCredentials ? credentialHint : clonedHint;
 
     const { data: created, error: connErr } = await supabase
       .from("node_connections")
@@ -109,8 +150,8 @@ export async function POST(req: NextRequest) {
         status: "active",
         auth_type: plugin.authType,
         config,
-        has_credentials: hasCredentials,
-        credential_hint: credentialHint,
+        has_credentials: effectiveHasCredentials,
+        credential_hint: effectiveCredentialHint,
         created_by: auth.accountId,
         created_at: now,
         updated_at: now,
@@ -131,12 +172,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: connErr.message }, { status: 500 });
     }
 
-    if (hasCredentials) {
-      const encrypted = encryptSecrets(cleanSecrets);
+    const encryptedToStore = hasCredentials
+      ? encryptSecrets(cleanSecrets)
+      : clonedEncrypted;
+    if (encryptedToStore) {
       const { error: secErr } = await supabase.from("node_connection_secrets").insert({
         connection_id: id,
         workspace_id: auth.workspaceId,
-        credentials_encrypted: encrypted,
+        credentials_encrypted: encryptedToStore,
         updated_at: now,
       });
       if (secErr) {
@@ -192,9 +235,21 @@ export async function PATCH(req: NextRequest) {
         if (typeof v === "string" && v.trim()) cleanSecrets[k] = v.trim();
       }
       if (Object.keys(cleanSecrets).length > 0) {
+        const { data: existingSec } = await supabase
+          .from("node_connection_secrets")
+          .select("credentials_encrypted")
+          .eq("connection_id", id)
+          .eq("workspace_id", auth.workspaceId)
+          .maybeSingle();
+
+        const prevSecrets = existingSec?.credentials_encrypted
+          ? decryptSecrets(existingSec.credentials_encrypted)
+          : {};
+        const mergedSecrets = { ...prevSecrets, ...cleanSecrets };
+
         updates.has_credentials = true;
-        updates.credential_hint = buildCredentialHint(cleanSecrets);
-        const encrypted = encryptSecrets(cleanSecrets);
+        updates.credential_hint = buildCredentialHint(mergedSecrets);
+        const encrypted = encryptSecrets(mergedSecrets);
         await supabase.from("node_connection_secrets").upsert({
           connection_id: id,
           workspace_id: auth.workspaceId,

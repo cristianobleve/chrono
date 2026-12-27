@@ -15,6 +15,7 @@ export interface CostSummary {
 export interface CreateCostEntryInput {
   projectId: string;
   issueId?: string | null;
+  clientId?: string | null;
   entryType?: CostEntryType;
   description: string;
   quantity?: number;
@@ -80,6 +81,7 @@ export function mapCostEntryRow(row: Record<string, any>): CostEntry {
     workspaceId: String(row.workspace_id),
     projectId: String(row.project_id),
     issueId: row.issue_id ? String(row.issue_id) : null,
+    clientId: row.client_id ? String(row.client_id) : null,
     createdBy: row.created_by ? String(row.created_by) : null,
     entryType:
       row.entry_type === "material" ||
@@ -191,6 +193,7 @@ export async function createCostEntryRecord(
     workspace_id: auth.workspaceId,
     project_id: input.projectId,
     issue_id: input.issueId || null,
+    ...(input.clientId ? { client_id: input.clientId } : {}),
     created_by: auth.accountId,
     entry_type: input.entryType || "cost",
     description: input.description.trim(),
@@ -210,7 +213,11 @@ export async function createCostEntryRecord(
     updated_at: now,
   };
 
-  const { data, error } = await supabase.from("cost_entries").insert(row).select().single();
+  let { data, error } = await supabase.from("cost_entries").insert(row).select().single();
+  if (error && (error.code === "42703" || error.code === "PGRST204" || error.message?.includes("client_id"))) {
+    const { client_id: _omitted, ...fallbackRow } = row as Record<string, any>;
+    ({ data, error } = await supabase.from("cost_entries").insert(fallbackRow).select().single());
+  }
   if (error) {
     throw new Error(error.message);
   }

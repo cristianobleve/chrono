@@ -23,6 +23,7 @@ const publicPaths = [
   "/api/auth/logout",
   "/api/public-config",
   "/api/nodes/webhooks",
+  "/demo",
   "/media",
 ];
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/apiAuth";
+import { hasDedicatedNodesEncryptionKey } from "@/lib/nodes/crypto";
 import { listNodeCatalog } from "@/lib/nodes/registry";
 
 export async function GET(req: NextRequest) {
@@ -7,12 +8,17 @@ export async function GET(req: NextRequest) {
     requiredScope: "read",
     allowCookieSession: true,
   });
-  if (!auth) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
-  }
 
-  return NextResponse.json({
-    success: true,
-    plugins: listNodeCatalog(),
-  });
+  return NextResponse.json(
+    {
+      success: true,
+      dedicatedEncryptionKeyConfigured: auth ? hasDedicatedNodesEncryptionKey() : false,
+      plugins: listNodeCatalog(),
+    },
+    {
+      headers: {
+        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+      },
+    }
+  );
 }

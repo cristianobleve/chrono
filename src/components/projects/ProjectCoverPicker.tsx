@@ -1,23 +1,29 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  X,
   Check,
-  Search,
   Image as ImageIcon,
+  Loader2,
+  Palette,
+  Search,
   Sparkles,
   Upload,
-  RefreshCw,
-  Palette,
-  ExternalLink,
-  Loader2,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { uploadMediaFile } from "@/lib/storage";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import { UnsplashPhotoSkeleton } from "@/components/ui/Skeleton";
+import { RwNativeDialog } from "@/components/rework/SaaSPrimitives";
+
+export interface SupabaseCoverAsset {
+  path: string;
+  name: string;
+  kind: string;
+  url: string;
+}
 
 export interface CoverPreset {
   id: string;
@@ -93,55 +99,31 @@ export const INITIAL_UNSPLASH_COVERS: CoverPreset[] = [
   },
   {
     id: "unsplash-8",
-    title: "Prismatic Light Dispersion",
-    url: "https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&w=1600&q=80",
-    thumbUrl: "https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&w=400&q=70",
-    author: "Pawel Czerwinski",
-    authorUrl: "https://unsplash.com/@pawel_czerwinski",
+    title: "Abstract Carbon Waves",
+    url: "https://images.unsplash.com/photo-1557682250-33bd709cbe85?auto=format&fit=crop&w=1600&q=80",
+    thumbUrl: "https://images.unsplash.com/photo-1557682250-33bd709cbe85?auto=format&fit=crop&w=400&q=70",
+    author: "Codioful",
+    authorUrl: "https://unsplash.com/@codioful",
   },
+];
+
+export const SEARCH_TOPIC_CHIPS = [
+  { label: "Tutti", query: "" },
+  { label: "Dark Abstract", query: "dark minimal abstract" },
+  { label: "3D Geometry", query: "abstract 3d geometric" },
+  { label: "Minimalist", query: "dark architecture monochrome" },
+  { label: "Nature Dusk", query: "mountains night dark" },
+  { label: "Tech Neon", query: "cyberpunk neon dark" },
+  { label: "Liquid Glass", query: "liquid mesh gradient" },
 ];
 
 export const GRADIENT_PRESETS: GradientPreset[] = [
-  {
-    id: "grad-1",
-    title: "Obsidian Sunset",
-    gradient: "linear-gradient(135deg, #1e0538 0%, #4a0e4e 50%, #9d174d 100%)",
-  },
-  {
-    id: "grad-2",
-    title: "Cyber Aurora",
-    gradient: "linear-gradient(135deg, #051923 0%, #003554 40%, #006494 70%, #0582ca 100%)",
-  },
-  {
-    id: "grad-3",
-    title: "Cosmic Emerald",
-    gradient: "linear-gradient(135deg, #022b19 0%, #064e3b 50%, #047857 100%)",
-  },
-  {
-    id: "grad-4",
-    title: "Crimson Blaze",
-    gradient: "linear-gradient(135deg, #2b0808 0%, #5a0d0d 50%, #991b1b 100%)",
-  },
-  {
-    id: "grad-5",
-    title: "Royal Indigo",
-    gradient: "linear-gradient(135deg, #0c0f24 0%, #1e1b4b 50%, #3730a3 100%)",
-  },
-  {
-    id: "grad-6",
-    title: "Solar Amber",
-    gradient: "linear-gradient(135deg, #251202 0%, #592506 50%, #9a3412 100%)",
-  },
-];
-
-const SEARCH_TOPIC_CHIPS = [
-  { label: "Tutto", query: "all" },
-  { label: "Natura & Montagne", query: "natura montagne" },
-  { label: "Architettura", query: "architettura" },
-  { label: "Astratto & 3D", query: "astratto" },
-  { label: "Dark Tech & Code", query: "tech code" },
-  { label: "Spazio & Cosmo", query: "spazio" },
-  { label: "Gradienti Mesh", query: "gradiente" },
+  { id: "grad-obsidian", title: "Obsidian Slate", gradient: "linear-gradient(135deg, #09090b 0%, #1c1e26 50%, #27272a 100%)" },
+  { id: "grad-indigo", title: "Linear Indigo", gradient: "linear-gradient(135deg, #0b1121 0%, #1e1b4b 50%, #312e81 100%)" },
+  { id: "grad-emerald", title: "Forest Emerald", gradient: "linear-gradient(135deg, #022c22 0%, #064e3b 50%, #047857 100%)" },
+  { id: "grad-crimson", title: "Crimson Velvet", gradient: "linear-gradient(135deg, #1f0606 0%, #450a0a 50%, #7f1d1d 100%)" },
+  { id: "grad-amber", title: "Solar Amber", gradient: "linear-gradient(135deg, #1c1204 0%, #451a03 50%, #78350f 100%)" },
+  { id: "grad-cyan", title: "Deep Abyss", gradient: "linear-gradient(135deg, #08121e 0%, #0c4a6e 50%, #0369a1 100%)" },
 ];
 
 interface ProjectCoverPickerProps {
@@ -149,6 +131,7 @@ interface ProjectCoverPickerProps {
   onClose: () => void;
   currentCoverUrl?: string | null;
   currentCoverGradient?: string | null;
+  supabaseAssets?: SupabaseCoverAsset[];
   onSave: (cover: { coverUrl: string | null; coverGradient: string | null }) => void;
 }
 
@@ -157,85 +140,93 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
   onClose,
   currentCoverUrl,
   currentCoverGradient,
+  supabaseAssets = [],
   onSave,
 }) => {
-  const [activeTab, setActiveTab] = useState<"unsplash" | "gradients" | "custom">("unsplash");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeChip, setActiveChip] = useState("Tutto");
   const [selectedUrl, setSelectedUrl] = useState<string | null>(currentCoverUrl || null);
   const [selectedGradient, setSelectedGradient] = useState<string | null>(currentCoverGradient || null);
+  const [activeTab, setActiveTab] = useState<"supabase" | "unsplash" | "gradients" | "custom">(
+    supabaseAssets.length > 0 ? "supabase" : "unsplash"
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeChip, setActiveChip] = useState("Tutti");
   const [customInputUrl, setCustomInputUrl] = useState("");
-
   const [photos, setPhotos] = useState<CoverPreset[]>(INITIAL_UNSPLASH_COVERS);
   const [isSearching, setIsSearching] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setSelectedUrl(currentCoverUrl || null);
-      setSelectedGradient(currentCoverGradient || null);
-      if (currentCoverGradient && !currentCoverUrl) {
-        setActiveTab("gradients");
-      }
-      executeUnsplashQuery("all");
+    if (!isOpen) return;
+    setSelectedUrl(currentCoverUrl || null);
+    setSelectedGradient(currentCoverGradient || null);
+    setUploadNotice(null);
+    setSearchQuery("");
+    if (currentCoverUrl) {
+      const normalizedCurrent = resolveClientMediaUrl(currentCoverUrl) || currentCoverUrl;
+      const inSupabase = supabaseAssets.some(
+        (a) => a.url === currentCoverUrl || (resolveClientMediaUrl(a.url) || a.url) === normalizedCurrent
+      );
+      setActiveTab(inSupabase ? "supabase" : "unsplash");
+    } else if (currentCoverGradient) {
+      setActiveTab("gradients");
+    } else {
+      setActiveTab(supabaseAssets.length > 0 ? "supabase" : "unsplash");
     }
-  }, [isOpen, currentCoverUrl, currentCoverGradient]);
+  }, [isOpen, currentCoverUrl, currentCoverGradient, supabaseAssets]);
 
-  // Live Query Search Execution
-  const executeUnsplashQuery = async (queryText: string) => {
-    if (!hasRemoteApiBackend()) {
-      setIsSearching(false);
+  const performSearch = async (query: string) => {
+    if (!query.trim()) {
+      setPhotos(INITIAL_UNSPLASH_COVERS);
       return;
     }
     setIsSearching(true);
     try {
-      const res = await apiFetch(`/api/unsplash/search?query=${encodeURIComponent(queryText)}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.results && data.results.length > 0) {
-          setPhotos(data.results);
-        }
+      const res = await apiFetch(`/api/unsplash/search?q=${encodeURIComponent(query)}`);
+      const data = await res.json();
+      if (data.photos && Array.isArray(data.photos)) {
+        setPhotos(data.photos);
       }
     } catch (err) {
-      console.warn("Unsplash live query error:", err);
+      console.error("Failed to fetch unsplash photos", err);
     } finally {
       setIsSearching(false);
     }
   };
 
-  const handleSearchChange = (text: string) => {
-    setSearchQuery(text);
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    debounceTimerRef.current = setTimeout(() => {
-      executeUnsplashQuery(text || "abstract dark");
-    }, 400);
+  const handleSearchChange = (val: string) => {
+    setSearchQuery(val);
+    if (activeTab === "unsplash") {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(() => {
+        void performSearch(val);
+      }, 450);
+    }
   };
 
   const handleChipClick = (chip: { label: string; query: string }) => {
     setActiveChip(chip.label);
-    setSearchQuery("");
-    executeUnsplashQuery(chip.query);
+    setSearchQuery(chip.query);
+    if (!chip.query) {
+      setPhotos(INITIAL_UNSPLASH_COVERS);
+    } else {
+      void performSearch(chip.query);
+    }
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleEsc, true);
-    return () => document.removeEventListener("keydown", handleEsc, true);
-  }, [isOpen, onClose]);
+  const supabaseCovers = useMemo(() => {
+    const base = supabaseAssets.filter(
+      (a) => a.kind === "cover" || a.kind === "other" || a.kind === "attachment"
+    );
+    const q = searchQuery.trim().toLowerCase();
+    if (!q || activeTab !== "supabase") return base;
+    return base.filter((a) => a.name.toLowerCase().includes(q));
+  }, [supabaseAssets, searchQuery, activeTab]);
 
   if (!isOpen) return null;
 
-  const handleSelectUnsplash = (url: string) => {
+  const handleSelectImage = (url: string) => {
     setSelectedUrl(url);
     setSelectedGradient(null);
   };
@@ -333,188 +324,234 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[4px] p-4 select-none animate-fade-in"
-      onClick={onClose}
+    <RwNativeDialog
+      open={isOpen}
+      onClose={onClose}
+      ariaLabelledBy="rw-cover-picker-title"
+      maxWidth="45rem"
+      className="bg-[#14161c] p-5 sm:p-6 flex flex-col gap-4 max-h-[86dvh] overflow-hidden select-none"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Immagine di Copertina Progetto"
-        className="w-full max-w-3xl bg-[#101013] border border-white/10 squircle-shell p-6 flex flex-col gap-5 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85)] t-modal-panel max-h-[90vh] overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-[12px] bg-zinc-800 text-white border border-white/10 flex items-center justify-center">
-              <ImageIcon className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-white tracking-tight">
-                Immagine di Copertina Progetto
-              </h2>
-              <p className="text-[11px] text-zinc-400">
-                Accesso alla libreria Unsplash, gradienti scuri o upload personalizzato.
-              </p>
-            </div>
+      {/* Clean Header */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <ImageIcon className="w-4 h-4 text-[#9ea4b0] shrink-0" />
+          <div className="flex flex-col min-w-0">
+            <h1
+              id="rw-cover-picker-title"
+              className="rw-font-display text-[15px] font-semibold text-[#f1f3f5] tracking-tight"
+            >
+              Copertina progetto
+            </h1>
+            <p className="text-[11.5px] text-[#8b92a1] truncate">
+              Asset Supabase chrono-media, fotografie Unsplash, superfici sfumate o upload diretto.
+            </p>
           </div>
-
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
-        {/* Live Banner Preview */}
-        <div className="w-full h-32 rounded-[14px] overflow-hidden border border-white/10 relative flex items-end p-4 shadow-inner">
-          {selectedUrl ? (
-            <img
-              src={resolveClientMediaUrl(selectedUrl) || selectedUrl}
-              alt="Cover preview"
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-          ) : selectedGradient ? (
-            <div
-              className="absolute inset-0 w-full h-full"
-              style={{ background: selectedGradient }}
-            />
-          ) : (
-            <div className="absolute inset-0 w-full h-full bg-zinc-900/60 flex items-center justify-center text-xs text-zinc-500">
-              Nessuna copertina selezionata
-            </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Chiudi finestra"
+          className="w-7 h-7 rw-squircle-control text-[#6c727f] hover:text-[#f1f3f5] hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Seamless Live Cover Strip */}
+      <div className="w-full h-28 rw-squircle-control overflow-hidden relative flex items-end p-3.5 bg-[#191b22]">
+        {selectedUrl ? (
+          <img
+            src={resolveClientMediaUrl(selectedUrl) || selectedUrl}
+            alt="Anteprima copertina"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        ) : selectedGradient ? (
+          <div
+            className="absolute inset-0 w-full h-full"
+            style={{ background: selectedGradient }}
+          />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center text-[12px] text-[#6c727f]">
+            Nessuna copertina selezionata
+          </div>
+        )}
+
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background: "linear-gradient(180deg, rgba(14,16,20,0.12) 0%, rgba(14,16,20,0.88) 100%)",
+          }}
+        />
+
+        <div className="relative z-10 flex items-center justify-between w-full gap-3">
+          <div className="flex flex-col">
+            <span className="rw-font-display text-[13px] font-medium text-[#f1f3f5]">
+              Anteprima intestazione
+            </span>
+            <span className="text-[11px] text-[#9ea4b0] font-mono">
+              {selectedUrl
+                ? "Immagine selezionata"
+                : selectedGradient
+                  ? "Superficie gradient attiva"
+                  : "Nessun background"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Flowless Mode Tabs */}
+      <div className="p-1 rw-squircle-tray grid grid-cols-4 gap-1 bg-[#181a21]">
+        {[
+          {
+            id: "supabase" as const,
+            label: `Media (${supabaseAssets.filter((a) => a.kind === "cover" || a.kind === "other" || a.kind === "attachment").length})`,
+            icon: <Sparkles className="w-3.5 h-3.5" />,
+          },
+          { id: "unsplash" as const, label: "Unsplash", icon: <Search className="w-3.5 h-3.5" /> },
+          { id: "gradients" as const, label: "Gradienti", icon: <Palette className="w-3.5 h-3.5" /> },
+          { id: "custom" as const, label: "Upload / URL", icon: <Upload className="w-3.5 h-3.5" /> },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={cn(
+              "h-8 px-2 rw-squircle-control text-[12px] font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap",
+              activeTab === tab.id
+                ? "bg-[#252832] text-[#f1f3f5]"
+                : "text-[#8b92a1] hover:text-[#f1f3f5]"
+            )}
+          >
+            {tab.icon}
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Unified Search Input (Autofocused cleanly so X does not hold initial dialog outline) */}
+      {(activeTab === "supabase" || activeTab === "unsplash") && (
+        <div className="relative flex items-center">
+          <Search className="w-3.5 h-3.5 text-[#6c727f] absolute left-3 pointer-events-none" />
+          <input
+            type="text"
+            autoFocus
+            data-autofocus="true"
+            placeholder={
+              activeTab === "supabase"
+                ? "Filtra asset su chrono-media..."
+                : "Cerca su Unsplash (es. dark minimal, architecture, night)..."
+            }
+            value={searchQuery}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            className="w-full h-9 pl-9 pr-9 rw-squircle-control bg-[#191b22] border border-[#262932] focus:border-[#4c5160] text-[#f1f3f5] text-[12.5px] placeholder:text-[#6c727f] focus:outline-none transition-colors"
+          />
+          {isSearching && (
+            <Loader2 className="w-3.5 h-3.5 text-[#9ea4b0] animate-spin absolute right-3" />
           )}
-
-          {/* Dark Gradient Overlay for perfect readability */}
-          <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent pointer-events-none" />
-
-          <div className="relative z-10 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-[12px] bg-white text-black font-bold text-sm flex items-center justify-center shadow-lg">
-              P
-            </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-white text-sm">Anteprima Copertina</span>
-              <span className="text-[11px] text-zinc-400 font-mono">
-                {selectedUrl ? "Immagine Unsplash HD" : selectedGradient ? "Gradiente Attivo" : "Nessun background"}
-              </span>
-            </div>
-          </div>
         </div>
+      )}
 
-        {/* Tab Switcher */}
-        <div className="flex items-center gap-1 p-0.5 rounded-[12px] bg-zinc-900/60 border border-white/5">
-          <button
-            type="button"
-            onClick={() => setActiveTab("unsplash")}
-            className={cn(
-              "flex-1 py-1.5 rounded-[10px] text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-              activeTab === "unsplash"
-                ? "bg-zinc-800 text-white shadow-sm"
-                : "text-zinc-400 hover:text-white"
-            )}
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span>Unsplash Live Search</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("gradients")}
-            className={cn(
-              "flex-1 py-1.5 rounded-[10px] text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-              activeTab === "gradients"
-                ? "bg-zinc-800 text-white shadow-sm"
-                : "text-zinc-400 hover:text-white"
-            )}
-          >
-            <Palette className="w-3.5 h-3.5" />
-            <span>Gradienti Scuri</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("custom")}
-            className={cn(
-              "flex-1 py-1.5 rounded-[10px] text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-              activeTab === "custom"
-                ? "bg-zinc-800 text-white shadow-sm"
-                : "text-zinc-400 hover:text-white"
-            )}
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Carica / URL</span>
-          </button>
-        </div>
-
-        {/* Tab Contents */}
-        <div className="flex-1 overflow-y-auto min-h-[260px] max-h-[340px]">
-          {activeTab === "unsplash" && (
-            <div className="flex flex-col gap-3">
-              {/* Search Bar with live query */}
-              <div className="relative flex items-center">
-                <Search className="w-4 h-4 text-zinc-500 absolute left-3.5" />
-                <input
-                  type="text"
-                  placeholder="Cerca su Unsplash (es. dark minimal, mountains, architecture, glass)..."
-                  value={searchQuery}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  className="w-full pl-10 pr-10 py-2 rounded-[12px] bg-zinc-900/60 border border-white/10 focus:border-white text-white text-xs placeholder:text-zinc-500 focus:outline-none transition-colors"
-                />
-                {isSearching && (
-                  <Loader2 className="w-4 h-4 text-zinc-400 animate-spin absolute right-3.5" />
-                )}
+      {/* Scrollable Selection Grid */}
+      <div className="flex-1 overflow-y-auto chrono-rework-scroll min-h-[210px] max-h-[300px] pr-1">
+        {activeTab === "supabase" && (
+          <div className="flex flex-col gap-3">
+            {supabaseCovers.length === 0 ? (
+              <div className="py-10 text-center text-[12px] text-[#8b92a1]">
+                Nessuna copertina trovata su chrono-media. Usa Upload / URL per aggiungerne una.
               </div>
-
-              {/* Topic Filter Chips */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-                {SEARCH_TOPIC_CHIPS.map((chip) => {
-                  const isActive = activeChip === chip.label && !searchQuery;
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {supabaseCovers.map((asset) => {
+                  const isSelected = selectedUrl === asset.url;
+                  const resolved = resolveClientMediaUrl(asset.url) || asset.url;
                   return (
                     <button
-                      key={chip.label}
+                      key={asset.path}
                       type="button"
-                      onClick={() => handleChipClick(chip)}
+                      onClick={() => handleSelectImage(asset.url)}
                       className={cn(
-                        "px-3 py-1 rounded-[8px] text-[11px] font-medium transition-all whitespace-nowrap cursor-pointer",
-                        isActive
-                          ? "bg-white text-black font-semibold shadow-sm"
-                          : "bg-zinc-900 hover:bg-zinc-800 border border-white/5 text-zinc-400 hover:text-white"
+                        "h-28 rw-squircle-control overflow-hidden relative cursor-pointer text-left transition-all bg-[#191b22]",
+                        isSelected
+                          ? "ring-2 ring-[#f1f3f5]"
+                          : "hover:ring-1 hover:ring-[#4c5160]"
                       )}
                     >
-                      {chip.label}
+                      <img
+                        src={resolved}
+                        alt={asset.name}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent flex flex-col justify-end p-2.5">
+                        <span className="text-[11px] font-medium text-white truncate">
+                          {asset.name}
+                        </span>
+                        <span className="text-[9.5px] font-mono text-[#b8bec9] truncate">
+                          chrono-media/{asset.kind}
+                        </span>
+                      </div>
+                      {isSelected && (
+                        <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#f1f3f5] text-[#0c0d10] flex items-center justify-center">
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </div>
+                      )}
                     </button>
                   );
                 })}
               </div>
+            )}
+          </div>
+        )}
 
-              {/* Unsplash Photo Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-                {isSearching ? (
-                  <>
-                    <UnsplashPhotoSkeleton />
-                    <UnsplashPhotoSkeleton />
-                    <UnsplashPhotoSkeleton />
-                    <UnsplashPhotoSkeleton />
-                    <UnsplashPhotoSkeleton />
-                    <UnsplashPhotoSkeleton />
-                    <UnsplashPhotoSkeleton />
-                    <UnsplashPhotoSkeleton />
-                  </>
-                ) : (
-                  photos.map((item) => {
-                    const isSelected = selectedUrl === item.url;
+        {activeTab === "unsplash" && (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-1">
+              {SEARCH_TOPIC_CHIPS.map((chip) => {
+                const isActive = activeChip === chip.label && !searchQuery;
+                return (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => handleChipClick(chip)}
+                    className={cn(
+                      "px-2.5 py-1 rw-squircle-control text-[11.5px] transition-colors whitespace-nowrap cursor-pointer",
+                      isActive
+                        ? "bg-[#252832] text-[#f1f3f5] font-medium"
+                        : "text-[#8b92a1] hover:text-[#f1f3f5] hover:bg-white/[0.045]"
+                    )}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
 
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {isSearching ? (
+                <>
+                  <UnsplashPhotoSkeleton />
+                  <UnsplashPhotoSkeleton />
+                  <UnsplashPhotoSkeleton />
+                  <UnsplashPhotoSkeleton />
+                  <UnsplashPhotoSkeleton />
+                  <UnsplashPhotoSkeleton />
+                  <UnsplashPhotoSkeleton />
+                  <UnsplashPhotoSkeleton />
+                </>
+              ) : (
+                photos.map((item) => {
+                  const isSelected = selectedUrl === item.url;
                   return (
-                    <div
+                    <button
                       key={item.id}
-                      onClick={() => handleSelectUnsplash(item.url)}
+                      type="button"
+                      onClick={() => handleSelectImage(item.url)}
                       className={cn(
-                        "h-28 rounded-[12px] overflow-hidden relative cursor-pointer group border transition-all shadow-md bg-zinc-900",
+                        "h-28 rw-squircle-control overflow-hidden relative cursor-pointer text-left transition-all bg-[#191b22]",
                         isSelected
-                          ? "ring-2 ring-white border-white"
-                          : "border-white/5 hover:border-white/20"
+                          ? "ring-2 ring-[#f1f3f5]"
+                          : "hover:ring-1 hover:ring-[#4c5160]"
                       )}
                     >
                       <img
@@ -524,138 +561,137 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
                         loading="lazy"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent flex flex-col justify-end p-2">
-                        <span className="text-[10px] font-semibold text-white truncate">
+                        <span className="text-[10.5px] font-medium text-white truncate">
                           {item.title}
                         </span>
-                        <span className="text-[8px] text-zinc-400 truncate flex items-center justify-between">
-                          <span>{item.author}</span>
-                          <span className="text-white/40 font-mono">HD</span>
+                        <span className="text-[9px] text-[#b8bec9] truncate">
+                          {item.author}
                         </span>
                       </div>
                       {isSelected && (
-                        <div className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-white text-black flex items-center justify-center shadow-md">
+                        <div className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#f1f3f5] text-[#0c0d10] flex items-center justify-center">
                           <Check className="w-3 h-3 stroke-[3]" />
                         </div>
                       )}
-                    </div>
+                    </button>
                   );
-                }))}
-              </div>
+                })
+              )}
             </div>
-          )}
+          </div>
+        )}
 
-          {activeTab === "gradients" && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {GRADIENT_PRESETS.map((g) => {
-                const isSelected = selectedGradient === g.gradient;
-
-                return (
-                  <div
-                    key={g.id}
-                    onClick={() => handleSelectGradient(g.gradient)}
-                    className={cn(
-                      "h-28 rounded-[12px] p-3.5 flex flex-col justify-end relative cursor-pointer border transition-all shadow-md group",
-                      isSelected
-                        ? "ring-2 ring-white border-white"
-                        : "border-white/5 hover:border-white/20"
-                    )}
-                    style={{ background: g.gradient }}
-                  >
-                    <span className="text-xs font-bold text-white shadow-sm">
-                      {g.title}
-                    </span>
-                    {isSelected && (
-                      <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-white text-black flex items-center justify-center shadow-md">
-                        <Check className="w-3 h-3 stroke-[3]" />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {activeTab === "custom" && (
-            <div className="flex flex-col gap-4">
-              {/* File Upload */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-white">Carica Immagine da Computer</label>
-                <label className="border-2 border-dashed border-white/10 hover:border-white/20 rounded-[14px] p-6 flex flex-col items-center justify-center gap-2 cursor-pointer bg-zinc-900/40 transition-all">
-                  {isUploading ? (
-                    <Loader2 className="w-5 h-5 text-white animate-spin" />
-                  ) : (
-                    <Upload className="w-5 h-5 text-zinc-400" />
+        {activeTab === "gradients" && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {GRADIENT_PRESETS.map((g, idx) => {
+              const isSelected = selectedGradient === g.gradient;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  data-autofocus={idx === 0 ? "true" : undefined}
+                  onClick={() => handleSelectGradient(g.gradient)}
+                  className={cn(
+                    "h-28 rw-squircle-control p-3 flex flex-col justify-end relative cursor-pointer text-left transition-all",
+                    isSelected
+                      ? "ring-2 ring-[#f1f3f5]"
+                      : "hover:ring-1 hover:ring-[#4c5160]"
                   )}
-                  <span className="text-xs text-white font-medium">
-                    {isUploading ? "Compressione e caricamento in corso..." : "Seleziona file immagine..."}
+                  style={{ background: g.gradient }}
+                >
+                  <span className="text-[12px] font-medium text-white">
+                    {g.title}
                   </span>
-                  <span className="text-[10px] text-zinc-500">
-                    {uploadNotice || "Supporta PNG, JPG, WebP, SVG (conversione WebP automatica)"}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileUpload}
-                    disabled={isUploading}
-                    className="hidden"
-                  />
-                </label>
-              </div>
+                  {isSelected && (
+                    <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#f1f3f5] text-[#0c0d10] flex items-center justify-center">
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-              {/* Paste URL */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-white">Oppure Inserisci URL Immagine</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="https://images.unsplash.com/..."
-                    value={customInputUrl}
-                    onChange={(e) => setCustomInputUrl(e.target.value)}
-                    className="flex-1 px-3.5 py-2 rounded-[12px] bg-zinc-900/60 border border-white/10 focus:border-white text-white text-xs font-mono focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleApplyCustomUrl}
-                    disabled={!customInputUrl.trim()}
-                    className="px-4 py-2 rounded-[12px] bg-white hover:bg-neutral-200 text-black font-semibold text-xs transition-all disabled:opacity-40"
-                  >
-                    Applica
-                  </button>
-                </div>
+        {activeTab === "custom" && (
+          <div className="flex flex-col gap-4">
+            <label className="border border-dashed border-[#323642] hover:border-[#4f5565] rw-squircle-control p-6 flex flex-col items-center justify-center gap-2 cursor-pointer bg-[#191b22]/75 transition-colors">
+              {isUploading ? (
+                <Loader2 className="w-5 h-5 text-white animate-spin" />
+              ) : (
+                <Upload className="w-5 h-5 text-[#9ea4b0]" />
+              )}
+              <span className="text-[12.5px] text-[#f1f3f5] font-medium">
+                {isUploading ? "Compressione WebP in corso..." : "Carica immagine dal dispositivo"}
+              </span>
+              <span className="text-[11px] text-[#6c727f]">
+                {uploadNotice || "PNG, JPG, WebP o SVG con salvataggio diretto su chrono-media"}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleFileUpload}
+                disabled={isUploading}
+                className="hidden"
+              />
+            </label>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="rw-cover-custom-url" className="text-[11.5px] text-[#8b92a1]">
+                Oppure incolla URL immagine
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="rw-cover-custom-url"
+                  type="text"
+                  autoFocus
+                  placeholder="https://images.unsplash.com/..."
+                  value={customInputUrl}
+                  onChange={(e) => setCustomInputUrl(e.target.value)}
+                  className="flex-1 h-9 px-3 rw-squircle-control bg-[#191b22] border border-[#262932] focus:border-[#4c5160] text-[#f1f3f5] text-[12px] font-mono focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyCustomUrl}
+                  disabled={!customInputUrl.trim()}
+                  className="h-9 px-4 rw-squircle-control bg-[#252832] hover:bg-[#323642] text-[#f1f3f5] font-medium text-[12px] transition-colors disabled:opacity-40 cursor-pointer"
+                >
+                  Anteprima
+                </button>
               </div>
             </div>
-          )}
-        </div>
+          </div>
+        )}
+      </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between pt-3 border-t border-white/5">
+      {/* Flowless Footer (Zero horizontal divider bar) */}
+      <div className="flex items-center justify-between pt-1">
+        <button
+          type="button"
+          onClick={handleRemoveCover}
+          className="text-[12px] text-rose-400 hover:text-rose-300 cursor-pointer"
+        >
+          Rimuovi copertina
+        </button>
+
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={handleRemoveCover}
-            className="text-xs text-rose-400 hover:underline cursor-pointer"
+            onClick={onClose}
+            className="h-8 px-3 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer"
           >
-            Rimuovi Copertina
+            Annulla
           </button>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-2 rounded-[12px] text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer"
-            >
-              Annulla
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              className="px-5 py-2 rounded-[12px] bg-white hover:bg-neutral-200 text-black font-semibold text-xs transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
-            >
-              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Salva Copertina</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="h-8 px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] font-semibold text-[12px] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+            <span>Salva copertina</span>
+          </button>
         </div>
       </div>
-    </div>
+    </RwNativeDialog>
   );
 };

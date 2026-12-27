@@ -60,8 +60,8 @@ const WINDOWS_ARTIFACTS: ReleaseArtifact[] = [
   {
     id: "win-msi",
     filename: "Chrono_2.1.0_x64_en-US.msi",
-    labelIt: "MSI Aziendale",
-    labelEn: "Enterprise MSI",
+    labelIt: "Installer MSI",
+    labelEn: "MSI Installer",
     format: "Installer .msi",
     size: "8.88 MB",
     noteIt: "Pacchetto standard Windows Installer per distribuzioni gestite.",

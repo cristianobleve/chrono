@@ -100,7 +100,6 @@ export const emptyWorkspace: Workspace = {
   icon: "chrono",
   iconBg: "#121419",
   iconColor: "#5e6ad2",
-  plan: "Free",
   createdAt: "",
   updatedAt: "",
 };
@@ -154,7 +153,7 @@ const getSavedLang = (): "it" | "en" | "de" | "fr" | "es" | "ru" => {
 };
 
 const initialPreferences: UserPreferences = {
-  defaultHomeView: "agent",
+  defaultHomeView: "projects",
   displayNames: "full_name",
   firstDayOfWeek: "sunday",
   convertEmoticons: true,
@@ -246,7 +245,7 @@ interface LinearState {
   // Supabase Sync Actions
   syncWithSupabase: () => Promise<void>;
   pushToSupabase: () => Promise<{ success: boolean; error?: string }>;
-  pullFromSupabase: () => Promise<boolean>;
+  pullFromSupabase: (force?: boolean) => Promise<boolean>;
   syncLocalWorkspaceToCloud: (workspaceId?: string) => Promise<{
     success: boolean;
     error?: string;
@@ -604,9 +603,8 @@ export const useLinearStore = create<LinearState>()(
         const targetWorkspace = state.workspaces.find((w) => w.id === workspaceId);
         if (!targetWorkspace) return;
 
-        // 1. Immediately activate loading transition & reset modal/issue state
+        // Instant optimistic switch without full-screen freeze overlay
         set({
-          isWorkspaceLoading: true,
           workspace: targetWorkspace,
           currentWorkspaceId: workspaceId,
           ...(targetWorkspace.role
@@ -621,9 +619,8 @@ export const useLinearStore = create<LinearState>()(
           activeModal: null,
         });
 
-        // 2. If viewing a specific project detail page, navigate to the preferred default home view
         const viewToPath: Record<string, string> = {
-          agent: "/agent",
+          agent: "/projects",
           projects: "/projects",
           all_issues: "/issues",
           my_issues: "/my-issues",
@@ -631,25 +628,19 @@ export const useLinearStore = create<LinearState>()(
           active_issues: "/issues",
           current_cycle: "/cycles",
         };
-        const preferredHome = viewToPath[get().preferences?.defaultHomeView || "agent"] || "/agent";
+        const preferredHome = viewToPath[get().preferences?.defaultHomeView || "projects"] || "/projects";
 
         if (router && typeof router.push === "function") {
-          router.push(preferredHome);
-        } else if (typeof window !== "undefined" && window.location.pathname.startsWith("/project")) {
-          window.location.href = preferredHome;
+          if (typeof window !== "undefined" && window.location.pathname.startsWith("/project")) {
+            router.push(preferredHome);
+          }
         }
 
-        // 3. Pull fresh data from Supabase for this workspace
         try {
-          await supabaseSync.pullAllFromSupabase();
+          await get().pullFromSupabase(true);
         } catch (e) {
           console.warn("Supabase pull on workspace switch:", e);
         }
-
-        // 4. Smooth deliberate transition delay for visual feedback (loading skeleton)
-        await new Promise((resolve) => setTimeout(resolve, 550));
-
-        set({ isWorkspaceLoading: false });
 
         get().addToast({
           title: "Workspace Attivo",
@@ -680,7 +671,6 @@ export const useLinearStore = create<LinearState>()(
           logoUrl: workspaceData.logoUrl || null,
           fiscalYearStart: workspaceData.fiscalYearStart || "January",
           region: workspaceData.region || "European Union",
-          plan: "Free",
           role: workspaceData.role || "owner",
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
@@ -913,6 +903,9 @@ export const useLinearStore = create<LinearState>()(
               website: (updates as any).website !== undefined ? (updates as any).website : a.website,
               coverUrl: (updates as any).coverUrl !== undefined ? (updates as any).coverUrl : a.coverUrl,
               coverGradient: (updates as any).coverGradient !== undefined ? (updates as any).coverGradient : a.coverGradient,
+              availabilityStatus: (updates as any).availabilityStatus !== undefined ? (updates as any).availabilityStatus : a.availabilityStatus,
+              statusText: (updates as any).statusText !== undefined ? (updates as any).statusText : a.statusText,
+              lastSeenAt: (updates as any).lastSeenAt !== undefined ? (updates as any).lastSeenAt : a.lastSeenAt,
             };
           });
           return {
@@ -1081,7 +1074,6 @@ export const useLinearStore = create<LinearState>()(
           icon: "chrono",
           iconBg: "#121419",
           iconColor: "#e4e4e7",
-          plan: "Free",
           region: "Local SQLite",
           createdAt: now,
           updatedAt: now,
@@ -1392,19 +1384,28 @@ export const useLinearStore = create<LinearState>()(
         }
       },
 
-      pullFromSupabase: async () => {
+      pullFromSupabase: async (force = false) => {
         if (!isSupabaseConfigured() || (isDesktopApp() && getCloudConfig().mode === "local")) {
           set({ supabaseStatus: isDesktopApp() ? "local" : "offline" });
           return false;
         }
 
         if (activePullPromise) {
-          return activePullPromise;
+          if (!force) {
+            return activePullPromise;
+          }
+          try {
+            await activePullPromise;
+          } catch {
+            // Proceed with forced pull for the latest active workspace
+          }
         }
 
-        if (Date.now() - lastPullCompletedAt < PULL_COOLDOWN_MS) {
+        if (!force && Date.now() - lastPullCompletedAt < PULL_COOLDOWN_MS) {
           return true;
         }
+
+        const requestedWorkspaceId = get().currentWorkspaceId || undefined;
 
         activePullPromise = (async () => {
           try {
@@ -1419,7 +1420,7 @@ export const useLinearStore = create<LinearState>()(
             if (get().supabaseStatus !== "connected") {
               set({ supabaseStatus: "syncing" });
             }
-            const data = await supabaseSync.pullAllFromSupabase(get().currentWorkspaceId || undefined);
+            const data = await supabaseSync.pullAllFromSupabase(requestedWorkspaceId);
             if (!data) {
               set({
                 supabaseStatus:
@@ -1429,7 +1430,13 @@ export const useLinearStore = create<LinearState>()(
             }
 
             lastPullCompletedAt = Date.now();
-            const accounts = data.accounts && data.accounts.length > 0 ? data.accounts : get().accounts;
+            const existingAccounts = get().accounts;
+            const incomingAccounts = data.accounts || [];
+            const incomingAccountIds = new Set(incomingAccounts.map((a) => a.id));
+            const accounts =
+              incomingAccounts.length > 0
+                ? [...incomingAccounts, ...existingAccounts.filter((a) => !incomingAccountIds.has(a.id))]
+                : existingAccounts;
           const currentEmail = (session.user.email || get().currentUser.email || "").toLowerCase();
           const matchingAccount = currentEmail
             ? accounts.find((a) => a.email?.toLowerCase() === currentEmail)
@@ -1514,6 +1521,11 @@ export const useLinearStore = create<LinearState>()(
           // Retain unpushed local standalone workspaces side-by-side without overwriting them.
           const workspaces = [...remoteWorkspaces, ...localStandaloneWorkspaces];
           const allowedWsIds = new Set(remoteWorkspaces.map((w) => w.id));
+          const pulledWsIds = new Set(
+            data.scopedWorkspaceIds && data.scopedWorkspaceIds.length > 0
+              ? data.scopedWorkspaceIds
+              : remoteWorkspaces.map((w) => w.id)
+          );
           const localWsIds = new Set(localStandaloneWorkspaces.map((w) => w.id));
           const allVisibleWsIds = new Set(workspaces.map((w) => w.id));
 
@@ -1522,7 +1534,7 @@ export const useLinearStore = create<LinearState>()(
             : workspaces[0].id;
           const activeWorkspace = workspaces.find((w) => w.id === currentWorkspaceId) || workspaces[0];
 
-          // Retain and reconcile local projects that belong to remote allowed workspaces (Last-Write-Wins by updatedAt)
+          // Retain and reconcile local projects for pulled remote workspaces (Last-Write-Wins by updatedAt)
           const localProjectById = new Map(get().projects.map((p) => [p.id, p]));
           const newerLocalProjectsToPush: Project[] = [];
           const remoteProjects = (data.projects || [])
@@ -1545,11 +1557,15 @@ export const useLinearStore = create<LinearState>()(
           const localStandaloneProjects = get().projects.filter(
             (p) => p.workspaceId && localWsIds.has(p.workspaceId)
           );
+          const preservedOtherRemoteProjects = get().projects.filter(
+            (p) => p.workspaceId && allowedWsIds.has(p.workspaceId) && !pulledWsIds.has(p.workspaceId)
+          );
 
           const defaultRemoteWsId = remoteWorkspaces[0].id;
           const localOnlyProjects = get().projects.filter((p) => {
             if (p.workspaceId && localWsIds.has(p.workspaceId)) return false;
-            const belongsToAllowed = !p.workspaceId || allowedWsIds.has(p.workspaceId);
+            if (p.workspaceId && allowedWsIds.has(p.workspaceId) && !pulledWsIds.has(p.workspaceId)) return false;
+            const belongsToAllowed = !p.workspaceId || pulledWsIds.has(p.workspaceId);
             const existsInRemote = remoteProjectIds.has(p.id) || (p.slug && remoteProjectSlugs.has(p.slug));
             return belongsToAllowed && !existsInRemote;
           }).map((p) => ({
@@ -1557,12 +1573,17 @@ export const useLinearStore = create<LinearState>()(
             workspaceId: p.workspaceId && allowedWsIds.has(p.workspaceId) ? p.workspaceId : defaultRemoteWsId,
           }));
 
-          // Background sync local-only or newer local projects belonging to remote workspaces
+          // Background sync local-only or newer local projects belonging to pulled remote workspaces
           [...localOnlyProjects, ...newerLocalProjectsToPush].forEach((p) => {
             void supabaseSync.syncProject(p);
           });
 
-          const projects = [...remoteProjects, ...localOnlyProjects, ...localStandaloneProjects];
+          const projects = [
+            ...remoteProjects,
+            ...preservedOtherRemoteProjects,
+            ...localOnlyProjects,
+            ...localStandaloneProjects,
+          ];
 
           // Retain and reconcile local issues (Last-Write-Wins by updatedAt)
           const localIssueById = new Map(get().issues.map((i) => [i.id, i]));
@@ -1582,10 +1603,14 @@ export const useLinearStore = create<LinearState>()(
           const localStandaloneIssues = get().issues.filter(
             (i) => i.workspaceId && localWsIds.has(i.workspaceId)
           );
+          const preservedOtherRemoteIssues = get().issues.filter(
+            (i) => i.workspaceId && allowedWsIds.has(i.workspaceId) && !pulledWsIds.has(i.workspaceId)
+          );
 
           const localOnlyIssues = get().issues.filter((i) => {
             if (i.workspaceId && localWsIds.has(i.workspaceId)) return false;
-            const belongsToAllowed = !i.workspaceId || allowedWsIds.has(i.workspaceId);
+            if (i.workspaceId && allowedWsIds.has(i.workspaceId) && !pulledWsIds.has(i.workspaceId)) return false;
+            const belongsToAllowed = !i.workspaceId || pulledWsIds.has(i.workspaceId);
             return belongsToAllowed && !remoteIssueIds.has(i.id);
           }).map((i) => ({
             ...i,
@@ -1596,46 +1621,49 @@ export const useLinearStore = create<LinearState>()(
             void supabaseSync.syncIssue(iss);
           });
 
-          const issues = [...remoteIssues, ...localOnlyIssues, ...localStandaloneIssues];
+          const issues = [
+            ...remoteIssues,
+            ...preservedOtherRemoteIssues,
+            ...localOnlyIssues,
+            ...localStandaloneIssues,
+          ];
           const remoteComments = (data.issueComments || []).filter(
             (c) => !c.workspaceId || allowedWsIds.has(c.workspaceId)
           );
           const remoteCommentIds = new Set(remoteComments.map((c) => c.id));
-          const localOnlyComments = (get().issueComments || []).filter(
-            (c) => !remoteCommentIds.has(c.id) && c.workspaceId && localWsIds.has(c.workspaceId)
+          const preservedOtherRemoteComments = (get().issueComments || []).filter(
+            (c) =>
+              !remoteCommentIds.has(c.id) &&
+              ((c.workspaceId && localWsIds.has(c.workspaceId)) ||
+                (c.workspaceId && allowedWsIds.has(c.workspaceId) && !pulledWsIds.has(c.workspaceId)))
           );
-          const issueComments = [...remoteComments, ...localOnlyComments].sort(
+          const issueComments = [...remoteComments, ...preservedOtherRemoteComments].sort(
             (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
           );
 
-          const localStandaloneHabits = get().habits.filter(
-            (h) => h.workspaceId && localWsIds.has(h.workspaceId)
-          );
-          const localStandaloneTags = get().tags.filter(
-            (t) => t.workspaceId && localWsIds.has(t.workspaceId)
-          );
-          const localStandaloneFolders = get().projectFolders.filter(
-            (f) => f.workspaceId && localWsIds.has(f.workspaceId)
-          );
-          const localStandaloneIssueLists = get().issueLists.filter(
-            (l) => l.workspaceId && localWsIds.has(l.workspaceId)
-          );
+          const retainNonPulled = <T extends { workspaceId?: string }>(items: T[]) =>
+            items.filter(
+              (item) =>
+                item.workspaceId &&
+                (localWsIds.has(item.workspaceId) ||
+                  (allowedWsIds.has(item.workspaceId) && !pulledWsIds.has(item.workspaceId)))
+            );
 
           const habits = [
             ...(data.habits || []).filter((h) => !h.workspaceId || allowedWsIds.has(h.workspaceId)),
-            ...localStandaloneHabits,
+            ...retainNonPulled(get().habits),
           ];
           const tags = [
             ...(data.tags || []).filter((t) => !t.workspaceId || allowedWsIds.has(t.workspaceId)),
-            ...localStandaloneTags,
+            ...retainNonPulled(get().tags),
           ];
           const projectFolders = [
             ...(data.folders || []).filter((f) => !f.workspaceId || allowedWsIds.has(f.workspaceId)),
-            ...localStandaloneFolders,
+            ...retainNonPulled(get().projectFolders),
           ];
           const issueLists = [
             ...(data.issueLists || []).filter((l) => !l.workspaceId || allowedWsIds.has(l.workspaceId)),
-            ...localStandaloneIssueLists,
+            ...retainNonPulled(get().issueLists),
           ];
           const remotePomodoroIds = new Set((data.pomodoroSessions || []).map((s) => s.id));
           const mergedPomodoroSessions = [
@@ -1672,6 +1700,20 @@ export const useLinearStore = create<LinearState>()(
                     email: matchingAccount.email,
                     role: activeWorkspace?.role || matchingAccount.role,
                     avatarUrl: matchingAccount.avatarUrl || get().currentUser.avatarUrl || get().currentUser.avatar || undefined,
+                    coverUrl: matchingAccount.coverUrl ?? get().currentUser.coverUrl ?? null,
+                    coverGradient: matchingAccount.coverGradient ?? get().currentUser.coverGradient ?? null,
+                    department: matchingAccount.department ?? get().currentUser.department ?? null,
+                    title: matchingAccount.title ?? get().currentUser.title ?? null,
+                    bio: matchingAccount.bio ?? get().currentUser.bio ?? null,
+                    location: matchingAccount.location ?? get().currentUser.location ?? null,
+                    timezone: matchingAccount.timezone ?? get().currentUser.timezone ?? null,
+                    phone: matchingAccount.phone ?? get().currentUser.phone ?? null,
+                    github: matchingAccount.github ?? get().currentUser.github ?? null,
+                    twitter: matchingAccount.twitter ?? get().currentUser.twitter ?? null,
+                    website: matchingAccount.website ?? get().currentUser.website ?? null,
+                    availabilityStatus: matchingAccount.availabilityStatus ?? get().currentUser.availabilityStatus ?? "online",
+                    statusText: matchingAccount.statusText ?? get().currentUser.statusText ?? null,
+                    lastSeenAt: matchingAccount.lastSeenAt ?? get().currentUser.lastSeenAt ?? null,
                   },
                 }
               : {}),
@@ -1762,9 +1804,22 @@ export const useLinearStore = create<LinearState>()(
           coverGradient: projectData.coverGradient ?? null,
           teamId: state.team.id,
           leadId: projectData.leadId || state.currentUser.id,
+          projectMembers: (projectData.leadId || state.currentUser.id)
+            ? [{ accountId: projectData.leadId || state.currentUser.id, role: "lead" }]
+            : [],
           lead: projectData.lead || state.currentUser,
           startDate: projectData.startDate || null,
           targetDate: projectData.targetDate || null,
+          ...(projectData.repoUrl ? { repoUrl: projectData.repoUrl } : {}),
+          ...(projectData.clientIds !== undefined || projectData.clientId !== undefined
+            ? {
+                clientId: projectData.clientIds?.[0] ?? projectData.clientId ?? null,
+                clientIds:
+                  projectData.clientIds ??
+                  (projectData.clientId ? [projectData.clientId] : []),
+              }
+            : {}),
+          links: projectData.links || [],
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
           milestones: [],
@@ -2065,14 +2120,51 @@ export const useLinearStore = create<LinearState>()(
       updateProject: (id, updates) => {
         const state = get();
         const prev = state.projects.find((p) => p.id === id || p.slug === id);
+        const normalizedUpdates = { ...updates };
+        if (updates.clientIds !== undefined && updates.clientId === undefined) {
+          normalizedUpdates.clientId = updates.clientIds[0] || null;
+        }
+        if (prev && updates.projectMembers === undefined) {
+          const projectMembers = new Map(
+            (prev.projectMembers || []).map((member) => [member.accountId, member.role])
+          );
+          const nextLeadId = updates.leadId ?? prev.leadId;
+          if (updates.members !== undefined) {
+            const selectedIds = new Set([
+              ...updates.members.map((member) => member.id),
+              ...(nextLeadId ? [nextLeadId] : []),
+            ]);
+            for (const accountId of projectMembers.keys()) {
+              if (!selectedIds.has(accountId)) projectMembers.delete(accountId);
+            }
+            for (const accountId of selectedIds) {
+              projectMembers.set(
+                accountId,
+                accountId === nextLeadId ? "lead" : projectMembers.get(accountId) || "member"
+              );
+            }
+          } else if (updates.leadId !== undefined) {
+            if (prev.leadId && projectMembers.get(prev.leadId) === "lead") {
+              projectMembers.set(prev.leadId, "member");
+            }
+            if (nextLeadId) projectMembers.set(nextLeadId, "lead");
+          }
+          if (updates.members !== undefined || updates.leadId !== undefined) {
+            normalizedUpdates.projectMembers = [...projectMembers].map(
+              ([accountId, role]) => ({ accountId, role })
+            );
+          }
+        }
 
         set((s) => ({
           projects: s.projects.map((p) => {
             if (p.id === id || p.slug === id) {
               const updated = {
                 ...p,
-                ...updates,
-                milestones: updates.milestones ? sortMilestones(updates.milestones) : p.milestones,
+                ...normalizedUpdates,
+                milestones: normalizedUpdates.milestones
+                  ? sortMilestones(normalizedUpdates.milestones)
+                  : p.milestones,
                 updatedAt: new Date().toISOString(),
               };
               return updated;
@@ -2088,14 +2180,14 @@ export const useLinearStore = create<LinearState>()(
 
         if (prev) {
           const diff: TimelineDiffItem[] = [];
-          if (updates.status && updates.status !== prev.status) {
-            diff.push({ field: "status", label: "Stato", oldValue: prev.status, newValue: updates.status });
+          if (normalizedUpdates.status && normalizedUpdates.status !== prev.status) {
+            diff.push({ field: "status", label: "Stato", oldValue: prev.status, newValue: normalizedUpdates.status });
           }
-          if (updates.priority && updates.priority !== prev.priority) {
-            diff.push({ field: "priority", label: "Priorità", oldValue: prev.priority, newValue: updates.priority });
+          if (normalizedUpdates.priority && normalizedUpdates.priority !== prev.priority) {
+            diff.push({ field: "priority", label: "Priorità", oldValue: prev.priority, newValue: normalizedUpdates.priority });
           }
-          if (updates.name && updates.name !== prev.name) {
-            diff.push({ field: "name", label: "Titolo", oldValue: prev.name, newValue: updates.name });
+          if (normalizedUpdates.name && normalizedUpdates.name !== prev.name) {
+            diff.push({ field: "name", label: "Titolo", oldValue: prev.name, newValue: normalizedUpdates.name });
           }
 
           get().addTimelineEvent({
@@ -2103,9 +2195,9 @@ export const useLinearStore = create<LinearState>()(
             entityType: "project",
             entityId: prev.id,
             entityIdentifier: prev.identifier,
-            entityTitle: updates.name || prev.name,
+            entityTitle: normalizedUpdates.name || prev.name,
             entityHref: `/project/${prev.slug}`,
-            description: `Aggiornato il progetto "${updates.name || prev.name}"${
+            description: `Aggiornato il progetto "${normalizedUpdates.name || prev.name}"${
               diff.length > 0 ? ` (${diff.map((d) => `${d.label}: ${d.newValue}`).join(", ")})` : ""
             }`,
             diff: diff.length > 0 ? diff : undefined,
@@ -3158,11 +3250,18 @@ export const useLinearStore = create<LinearState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {
+          if (state.preferences?.defaultHomeView === "agent") {
+            state.preferences = { ...state.preferences, defaultHomeView: "projects" };
+          }
           state.setHasHydrated(true);
         }
         queueMicrotask(() => {
           try {
-            useLinearStore.getState().setHasHydrated(true);
+            const store = useLinearStore.getState();
+            if (store.preferences?.defaultHomeView === "agent") {
+              store.updatePreferences({ defaultHomeView: "projects" });
+            }
+            store.setHasHydrated(true);
           } catch {
             // Store initialization pending
           }

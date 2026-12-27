@@ -7,26 +7,62 @@ import {
   timingSafeEqual,
 } from "crypto";
 
-const ENCRYPTION_PREFIX = "v1";
+const LEGACY_PREFIX = "v1";
+const DEDICATED_PREFIX = "v2";
 
-function deriveEncryptionKey(): Buffer {
-  const secret =
-    (process.env.NODES_ENCRYPTION_KEY || "").trim() ||
-    (process.env.SUPABASE_SECRET_KEY || "").trim();
+export function hasDedicatedNodesEncryptionKey(): boolean {
+  return Boolean((process.env.NODES_ENCRYPTION_KEY || "").trim());
+}
 
-  if (!secret) {
-    throw new Error(
-      "Missing NODES_ENCRYPTION_KEY or SUPABASE_SECRET_KEY for node secret encryption"
-    );
-  }
-
+function deriveKey(secret: string): Buffer {
   return createHash("sha256")
     .update(`chrono-nodes-secret-v1:${secret}`)
     .digest();
 }
 
+function getEncryptionTarget(): { prefix: string; key: Buffer } {
+  const dedicated = (process.env.NODES_ENCRYPTION_KEY || "").trim();
+  if (dedicated) {
+    return { prefix: DEDICATED_PREFIX, key: deriveKey(dedicated) };
+  }
+
+  const fallback = (process.env.SUPABASE_SECRET_KEY || "").trim();
+  if (!fallback) {
+    throw new Error(
+      "Missing NODES_ENCRYPTION_KEY or SUPABASE_SECRET_KEY for node secret encryption"
+    );
+  }
+
+  return { prefix: LEGACY_PREFIX, key: deriveKey(fallback) };
+}
+
+function getDecryptionCandidateKeys(prefix: string): Buffer[] {
+  const dedicated = (process.env.NODES_ENCRYPTION_KEY || "").trim();
+  const fallback = (process.env.SUPABASE_SECRET_KEY || "").trim();
+
+  if (prefix === DEDICATED_PREFIX) {
+    if (!dedicated) {
+      throw new Error(
+        "NODES_ENCRYPTION_KEY mancante: impossibile decifrare le credenziali salvate."
+      );
+    }
+    return [deriveKey(dedicated)];
+  }
+
+  const candidates: Buffer[] = [];
+  if (fallback) candidates.push(deriveKey(fallback));
+  if (dedicated) candidates.push(deriveKey(dedicated));
+  if (candidates.length === 0) {
+    throw new Error(
+      "Missing NODES_ENCRYPTION_KEY or SUPABASE_SECRET_KEY for node secret decryption"
+    );
+  }
+  return candidates;
+}
+
 /**
- * Encrypts a credential map with AES-256-GCM using a server-derived key.
+ * Encrypts a credential map with AES-256-GCM using NODES_ENCRYPTION_KEY (v2) when set,
+ * or SUPABASE_SECRET_KEY fallback (v1).
  */
 export function encryptSecrets(secrets: Record<string, string>): string {
   const clean: Record<string, string> = {};
@@ -36,7 +72,7 @@ export function encryptSecrets(secrets: Record<string, string>): string {
     }
   }
 
-  const key = deriveEncryptionKey();
+  const { prefix, key } = getEncryptionTarget();
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   const plaintext = Buffer.from(JSON.stringify(clean), "utf8");
@@ -44,7 +80,7 @@ export function encryptSecrets(secrets: Record<string, string>): string {
   const authTag = cipher.getAuthTag();
 
   return [
-    ENCRYPTION_PREFIX,
+    prefix,
     iv.toString("base64"),
     authTag.toString("base64"),
     ciphertext.toString("base64"),
@@ -52,32 +88,53 @@ export function encryptSecrets(secrets: Record<string, string>): string {
 }
 
 /**
- * Decrypts a stored AES-256-GCM credential payload.
+ * Decrypts a stored AES-256-GCM credential payload (supports v2 dedicated key and v1 fallback).
  */
 export function decryptSecrets(payload: string | null | undefined): Record<string, string> {
   if (!payload || typeof payload !== "string") return {};
 
   const parts = payload.split(":");
-  if (parts.length !== 4 || parts[0] !== ENCRYPTION_PREFIX) {
+  if (
+    parts.length !== 4 ||
+    (parts[0] !== LEGACY_PREFIX && parts[0] !== DEDICATED_PREFIX)
+  ) {
     throw new Error("Unsupported encrypted secret format");
   }
 
-  const key = deriveEncryptionKey();
-  const iv = Buffer.from(parts[1], "base64");
-  const authTag = Buffer.from(parts[2], "base64");
-  const ciphertext = Buffer.from(parts[3], "base64");
+  const [prefix, ivB64, tagB64, dataB64] = parts;
+  const iv = Buffer.from(ivB64, "base64");
+  const authTag = Buffer.from(tagB64, "base64");
+  const ciphertext = Buffer.from(dataB64, "base64");
+  const keys = getDecryptionCandidateKeys(prefix);
 
-  const decipher = createDecipheriv("aes-256-gcm", key, iv);
-  decipher.setAuthTag(authTag);
-  const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  let decrypted: Buffer | null = null;
+  for (const key of keys) {
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", key, iv);
+      decipher.setAuthTag(authTag);
+      decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+      break;
+    } catch {
+      // Try next candidate key for v1 migration continuity
+    }
+  }
+
+  if (!decrypted) {
+    throw new Error("Impossibile decifrare le credenziali del plugin con la chiave configurata.");
+  }
+
   const parsed = JSON.parse(decrypted.toString("utf8"));
 
-  if (!parsed || typeof parsed !== "object") return {};
-  const result: Record<string, string> = {};
-  for (const [k, v] of Object.entries(parsed)) {
-    if (typeof v === "string") result[k] = v;
+  if (!parsed || typeof parsed === "object") {
+    const result: Record<string, string> = {};
+    if (parsed && typeof parsed === "object") {
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === "string") result[k] = v;
+      }
+    }
+    return result;
   }
-  return result;
+  return {};
 }
 
 export function buildCredentialHint(secrets: Record<string, string>): string | null {

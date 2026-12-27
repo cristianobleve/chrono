@@ -53,7 +53,6 @@ export const NewWorkspaceModal: React.FC = () => {
         iconBg,
         iconColor,
         logoUrl,
-        plan: "Pro",
       });
       handleClose();
     } catch (err: unknown) {

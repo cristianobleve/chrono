@@ -1,0 +1,2354 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Bell,
+  Building2,
+  Check,
+  CheckCircle2,
+  Compass,
+  Copy,
+  Database,
+  Download,
+  Eye,
+  EyeOff,
+  HardDrive,
+  KeyRound,
+  LogOut,
+  Mail,
+  Plug,
+  Plus,
+  RefreshCw,
+  Save,
+  Send,
+  Settings,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Terminal,
+  Trash2,
+  Upload,
+  UserPlus,
+  Users,
+  Volume2,
+} from "lucide-react";
+import { useLinearStore } from "@/store/useLinearStore";
+import { useTranslation, type SupportedLanguage } from "@/i18n";
+import { AVAILABLE_AI_MODELS } from "@/lib/aiModels";
+import { apiFetch, getCloudConfig, hasRemoteApiBackend } from "@/lib/cloudConfig";
+import { supabase } from "@/lib/supabase";
+import { supabaseSync } from "@/lib/supabaseSync";
+import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
+import { performClientSignOut } from "@/lib/authClient";
+import { uploadMediaFile } from "@/lib/storage";
+import {
+  buildChronoArchive,
+  computeImportedState,
+  parseAndPreviewChronoArchive,
+  restoreArchiveMedia,
+  type ArchiveImportMode,
+  type ChronoArchivePreview,
+} from "@/lib/chronoArchive";
+import { exportBulkProjectsToMarkdown } from "@/lib/markdownProjectParser";
+import {
+  getNotificationPermissionStatus,
+  playNotificationChime,
+  requestNotificationPermission,
+  sendDesktopNotification,
+  type NotificationPermissionState,
+} from "@/lib/notificationService";
+import { startChronoTour } from "@/lib/onboarding/chronoTour";
+import { isDesktopApp } from "@/lib/desktop";
+import { cn } from "@/lib/utils";
+import { WorkspaceIcon } from "@/components/workspaces/WorkspaceIcon";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
+import type { SupabaseCoverAsset } from "@/components/projects/ProjectCoverPicker";
+import type {
+  PreloadedApiKeyRow,
+  PreloadedMembersState,
+  PreloadedSmtpState,
+} from "./useLiveWorkspaceData";
+import {
+  CompactDropdown,
+  PlaneSectionHeadingTabs,
+  RwUserAvatar,
+  TabPanelTransition,
+  type CompactOption,
+} from "./SaaSPrimitives";
+
+export type SettingsSectionId =
+  | "general"
+  | "preferences"
+  | "workspace"
+  | "members"
+  | "ai"
+  | "database";
+
+export interface DemoSettingsViewProps {
+  activeSection: SettingsSectionId;
+  onChangeSection: (section: SettingsSectionId) => void;
+  onNotify: (msg: string) => void;
+  isLiveBackend: boolean;
+  supabaseMedia?: SupabaseCoverAsset[];
+  preloadedSmtp?: PreloadedSmtpState | null;
+  preloadedMembers?: PreloadedMembersState | null;
+  preloadedApiKeys?: PreloadedApiKeyRow[] | null;
+  preloadedDbLatencyMs?: number | null;
+  preloadedEnrichmentHints?: Record<string, string> | null;
+}
+
+interface WorkspaceInvitationRow {
+  id: string;
+  email: string;
+  role: "admin" | "member" | "guest";
+  status: "pending" | "accepted" | "revoked" | "expired";
+  created_at: string;
+}
+
+interface WorkspaceMemberRow {
+  id: string;
+  account_id: string;
+  role: "owner" | "admin" | "member" | "guest";
+  account: {
+    id: string;
+    name: string;
+    email: string;
+    username?: string;
+    avatar_url?: string | null;
+  } | null;
+}
+
+interface ApiKeyRow {
+  id: string;
+  name: string;
+  key_prefix: string;
+  scopes: string[];
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+const SECTION_ITEMS: Array<{
+  id: SettingsSectionId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: "general", label: "Profilo", icon: KeyRound },
+  { id: "preferences", label: "Preferenze", icon: Sliders },
+  { id: "workspace", label: "Workspace", icon: Building2 },
+  { id: "members", label: "Membri", icon: Users },
+  { id: "ai", label: "Agenti e API", icon: Sparkles },
+  { id: "database", label: "Dati e Backup", icon: Database },
+];
+
+const WORKSPACE_ACCENT_SWATCHES = [
+  "#5e6ad2",
+  "#10b981",
+  "#f59e0b",
+  "#ef4444",
+  "#ec4899",
+  "#8b5cf6",
+  "#06b6d4",
+  "#71717a",
+];
+
+const LLM_PROVIDER_FIELDS = [
+  { key: "gemini", label: "Google Gemini API Key", placeholder: "AIzaSy...", isSecret: true },
+  { key: "claude", label: "Anthropic Claude API Key", placeholder: "sk-ant-...", isSecret: true },
+  { key: "openai", label: "OpenAI API Key", placeholder: "sk-proj-...", isSecret: true },
+  { key: "deepseek", label: "DeepSeek API Key", placeholder: "sk-...", isSecret: true },
+  { key: "openrouter", label: "OpenRouter API Key", placeholder: "sk-or-v1-...", isSecret: true },
+  { key: "ollama", label: "Ollama Host Locale", placeholder: "http://localhost:11434", isSecret: false },
+] as const;
+
+export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
+  activeSection,
+  onChangeSection,
+  onNotify,
+  isLiveBackend,
+  supabaseMedia = [],
+  preloadedSmtp = null,
+  preloadedMembers = null,
+  preloadedApiKeys = null,
+  preloadedDbLatencyMs = null,
+  preloadedEnrichmentHints = null,
+}) => {
+  const {
+    workspace,
+    workspaces,
+    currentWorkspaceId,
+    currentUser,
+    preferences,
+    projects,
+    issues,
+    habits,
+    tags,
+    projectFolders,
+    supabaseStatus,
+    updateCurrentUser,
+    updatePreferences,
+    updateWorkspace,
+    createWorkspace,
+    switchWorkspace,
+    deleteWorkspace,
+    pullFromSupabase,
+    pushToSupabase,
+  } = useLinearStore();
+
+  const { t, lang, setLanguage, languages } = useTranslation();
+
+  // Profile form
+  const [name, setName] = useState(currentUser.name || "");
+  const [username, setUsername] = useState(currentUser.username || "");
+  const [title, setTitle] = useState(currentUser.title || "");
+  const [location, setLocation] = useState(currentUser.location || "");
+  const [bio, setBio] = useState(currentUser.bio || "");
+  const [avatarUrl, setAvatarUrl] = useState(currentUser.avatarUrl || currentUser.avatar || "");
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  // Preferences notifications
+  const [notifPermission, setNotifPermission] = useState<NotificationPermissionState>("default");
+
+  // Workspace form
+  const [wsName, setWsName] = useState(workspace?.name || "");
+  const [wsSlug, setWsSlug] = useState(workspace?.slug || "");
+  const [wsIconColor, setWsIconColor] = useState(workspace?.iconColor || "#5e6ad2");
+  const [wsLogoUrl, setWsLogoUrl] = useState<string | null>(workspace?.logoUrl || null);
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
+  const [newWsName, setNewWsName] = useState("");
+  const [confirmDeleteWs, setConfirmDeleteWs] = useState(false);
+  const [uploadingWsLogo, setUploadingWsLogo] = useState(false);
+  const wsLogoInputRef = useRef<HTMLInputElement>(null);
+
+  // Custom SMTP Workspace config state (secrets stored encrypted strictly server-side)
+  const [smtpHost, setSmtpHost] = useState("");
+  const [smtpPort, setSmtpPort] = useState("587");
+  const [smtpEncryption, setSmtpEncryption] = useState<"starttls" | "tls" | "none">("starttls");
+  const [smtpUser, setSmtpUser] = useState("");
+  const [smtpPass, setSmtpPass] = useState("");
+  const [smtpShowPass, setSmtpShowPass] = useState(false);
+  const [smtpFromEmail, setSmtpFromEmail] = useState("");
+  const [smtpFromName, setSmtpFromName] = useState("");
+  const [smtpRejectUnauthorized, setSmtpRejectUnauthorized] = useState(true);
+  const [smtpHasCredentials, setSmtpHasCredentials] = useState(false);
+  const [smtpCredHint, setSmtpCredHint] = useState<string | null>(null);
+  const [smtpEncryptionKeyReady, setSmtpEncryptionKeyReady] = useState<boolean | null>(null);
+  const [smtpEnvFallbackReady, setSmtpEnvFallbackReady] = useState<boolean>(false);
+  const [smtpConfigured, setSmtpConfigured] = useState(false);
+  const [smtpLoading, setSmtpLoading] = useState(false);
+  const [smtpSaving, setSmtpSaving] = useState(false);
+  const [smtpTesting, setSmtpTesting] = useState(false);
+  const [smtpTestRecipient, setSmtpTestRecipient] = useState(currentUser.email || "");
+  const [smtpStatusMsg, setSmtpStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [enrichmentHints, setEnrichmentHints] = useState<Record<string, string>>({});
+  const [openapiApiKeyInput, setOpenapiApiKeyInput] = useState("");
+  const [brandfetchClientIdInput, setBrandfetchClientIdInput] = useState("");
+  const [logoDevPublicKeyInput, setLogoDevPublicKeyInput] = useState("");
+  const [enrichmentSaving, setEnrichmentSaving] = useState(false);
+
+  // Members state
+  const [members, setMembers] = useState<WorkspaceMemberRow[]>([]);
+  const [invitations, setInvitations] = useState<WorkspaceInvitationRow[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState<string | null>(null);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"admin" | "member" | "guest">("member");
+  const [sendingInvite, setSendingInvite] = useState(false);
+  const [lastInviteLink, setLastInviteLink] = useState<string | null>(null);
+
+  // AI & API Keys state
+  const [apiKeys, setApiKeys] = useState<ApiKeyRow[]>([]);
+  const [keysLoading, setKeysLoading] = useState(false);
+  const [newKeyName, setNewKeyName] = useState("Antigravity Agent");
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [selectedModel, setSelectedModel] = useState(
+    preferences.aiModel || "gemini-flash-lite-latest"
+  );
+  const existingKeys = preferences.apiKeys || {};
+  const [llmKeys, setLlmKeys] = useState<Record<string, string>>({
+    gemini: existingKeys.gemini || preferences.geminiApiKey || "",
+    claude: existingKeys.claude || "",
+    openai: existingKeys.openai || "",
+    deepseek: existingKeys.deepseek || "",
+    openrouter: existingKeys.openrouter || "",
+    ollama: existingKeys.ollama || "http://localhost:11434",
+  });
+  const [showSecrets, setShowSecrets] = useState<Record<string, boolean>>({});
+
+  // Database & backup state
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
+  const [dbError, setDbError] = useState<string | null>(null);
+  const [syncingDb, setSyncingDb] = useState(false);
+  const [importPreview, setImportPreview] = useState<ChronoArchivePreview | null>(null);
+  const [importMode, setImportMode] = useState<ArchiveImportMode>("new_workspace");
+  const [importBusy, setImportBusy] = useState(false);
+  const archiveInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setName(currentUser.name || "");
+    setUsername(currentUser.username || "");
+    setTitle(currentUser.title || "");
+    setLocation(currentUser.location || "");
+    setBio(currentUser.bio || "");
+    setAvatarUrl(currentUser.avatarUrl || currentUser.avatar || "");
+  }, [currentUser]);
+
+  useEffect(() => {
+    setWsName(workspace?.name || "");
+    setWsSlug(workspace?.slug || "");
+    setWsIconColor(workspace?.iconColor || "#5e6ad2");
+    setWsLogoUrl(workspace?.logoUrl || null);
+    setConfirmDeleteWs(false);
+  }, [workspace]);
+
+  useEffect(() => {
+    setNotifPermission(getNotificationPermissionStatus());
+  }, []);
+
+  const loadMembers = useCallback(async () => {
+    if (!isLiveBackend || !currentWorkspaceId || !hasRemoteApiBackend()) return;
+    setMembersLoading(true);
+    setMembersError(null);
+    try {
+      const headers = await buildClientAuthHeaders();
+      const res = await apiFetch(
+        `/api/workspace/invites?workspace_id=${encodeURIComponent(currentWorkspaceId)}`,
+        { headers }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMembersError(data.error || "Permessi insufficienti per gestire i membri.");
+        return;
+      }
+      setMembers(data.members || []);
+      setInvitations(data.invitations || []);
+    } catch {
+      setMembersError("Impossibile contattare /api/workspace/invites.");
+    } finally {
+      setMembersLoading(false);
+    }
+  }, [currentWorkspaceId, isLiveBackend]);
+
+  const loadApiKeys = useCallback(async () => {
+    if (!isLiveBackend || !currentWorkspaceId || !hasRemoteApiBackend()) return;
+    setKeysLoading(true);
+    try {
+      const headers = await buildClientAuthHeaders();
+      const res = await apiFetch(`/api/keys?workspaceId=${encodeURIComponent(currentWorkspaceId)}`, {
+        headers,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setApiKeys(data.keys || []);
+      }
+    } finally {
+      setKeysLoading(false);
+    }
+  }, [currentWorkspaceId, isLiveBackend]);
+
+  const probeDatabase = useCallback(async () => {
+    if (!isLiveBackend || getCloudConfig().mode !== "cloud") return;
+    setDbError(null);
+    const res = await supabaseSync.checkConnection();
+    setLatencyMs(res.connected ? res.latencyMs : null);
+    if (!res.connected) {
+      setDbError(res.error || "Connessione Supabase non attiva.");
+    }
+  }, [isLiveBackend]);
+
+  const loadWorkspaceSmtp = useCallback(async () => {
+    if (!isLiveBackend || !currentWorkspaceId || !hasRemoteApiBackend()) return;
+    setSmtpLoading(true);
+    try {
+      const headers = await buildClientAuthHeaders();
+      const res = await apiFetch(
+        `/api/workspace/smtp?workspaceId=${encodeURIComponent(currentWorkspaceId)}`,
+        { headers }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return;
+
+      setSmtpEncryptionKeyReady(
+        typeof data.encryptionKeyConfigured === "boolean" ? data.encryptionKeyConfigured : null
+      );
+      setSmtpEnvFallbackReady(Boolean(data.envFallbackConfigured));
+
+      const smtp = data.smtp;
+      if (smtp) {
+        setSmtpConfigured(Boolean(smtp.configured));
+        setSmtpHasCredentials(Boolean(smtp.hasCredentials));
+        setSmtpCredHint(smtp.credentialHint || null);
+        setSmtpHost(smtp.config?.smtpHost || "");
+        setSmtpPort(String(smtp.config?.smtpPort || 587));
+        setSmtpEncryption(smtp.config?.encryption || "starttls");
+        setSmtpFromEmail(smtp.config?.fromEmail || "");
+        setSmtpFromName(smtp.config?.fromName || "");
+        setSmtpRejectUnauthorized(smtp.config?.rejectUnauthorized !== false);
+        setSmtpUser("");
+        setSmtpPass("");
+        if (smtp.lastError) {
+          setSmtpStatusMsg({ ok: false, text: smtp.lastError });
+        } else if (smtp.lastTestedAt && smtp.configured) {
+          setSmtpStatusMsg({
+            ok: true,
+            text: `Ultima verifica riuscita il ${new Date(smtp.lastTestedAt).toLocaleDateString("it-IT")}`,
+          });
+        } else {
+          setSmtpStatusMsg(null);
+        }
+      }
+    } finally {
+      setSmtpLoading(false);
+    }
+  }, [currentWorkspaceId, isLiveBackend]);
+
+  // Cold-start hydration from prefetched workspace data (eliminates lazy loading shifts)
+  useEffect(() => {
+    if (!preloadedSmtp) return;
+    setSmtpEncryptionKeyReady(preloadedSmtp.encryptionKeyConfigured);
+    setSmtpEnvFallbackReady(preloadedSmtp.envFallbackConfigured);
+    const smtp = preloadedSmtp.smtp;
+    if (smtp) {
+      setSmtpConfigured(Boolean(smtp.configured));
+      setSmtpHasCredentials(Boolean(smtp.hasCredentials));
+      setSmtpCredHint(smtp.credentialHint || null);
+      setSmtpHost(smtp.config?.smtpHost || "");
+      setSmtpPort(String(smtp.config?.smtpPort || 587));
+      setSmtpEncryption(smtp.config?.encryption || "starttls");
+      setSmtpFromEmail(smtp.config?.fromEmail || "");
+      setSmtpFromName(smtp.config?.fromName || "");
+      setSmtpRejectUnauthorized(smtp.config?.rejectUnauthorized !== false);
+      if (smtp.lastError) {
+        setSmtpStatusMsg({ ok: false, text: smtp.lastError });
+      } else if (smtp.lastTestedAt && smtp.configured) {
+        setSmtpStatusMsg({
+          ok: true,
+          text: `Ultima verifica riuscita il ${new Date(smtp.lastTestedAt).toLocaleDateString("it-IT")}`,
+        });
+      }
+    }
+  }, [preloadedSmtp]);
+
+  useEffect(() => {
+    if (!preloadedMembers) return;
+    setMembers(preloadedMembers.members);
+    setInvitations(preloadedMembers.invitations);
+    setMembersError(preloadedMembers.error);
+  }, [preloadedMembers]);
+
+  useEffect(() => {
+    if (!preloadedApiKeys) return;
+    setApiKeys(preloadedApiKeys);
+  }, [preloadedApiKeys]);
+
+  useEffect(() => {
+    if (typeof preloadedDbLatencyMs === "number") {
+      setLatencyMs(preloadedDbLatencyMs);
+    }
+  }, [preloadedDbLatencyMs]);
+
+  useEffect(() => {
+    if (!preloadedEnrichmentHints) return;
+    setEnrichmentHints(preloadedEnrichmentHints);
+  }, [preloadedEnrichmentHints]);
+
+  useEffect(() => {
+    if (activeSection === "workspace" && !preloadedSmtp) void loadWorkspaceSmtp();
+    if (activeSection === "members" && !preloadedMembers) void loadMembers();
+    if (activeSection === "ai" && !preloadedApiKeys) void loadApiKeys();
+    if (activeSection === "database" && preloadedDbLatencyMs === null) void probeDatabase();
+  }, [
+    activeSection,
+    preloadedSmtp,
+    preloadedMembers,
+    preloadedApiKeys,
+    preloadedDbLatencyMs,
+    loadWorkspaceSmtp,
+    loadMembers,
+    loadApiKeys,
+    probeDatabase,
+  ]);
+
+  const copyText = async (keyId: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(keyId);
+      setTimeout(() => setCopiedId((prev) => (prev === keyId ? null : prev)), 1800);
+      onNotify("Copiato negli appunti.");
+    } catch {
+      onNotify("Copia non riuscita.");
+    }
+  };
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    updateCurrentUser({
+      name: name.trim(),
+      username: username.trim(),
+      title: title.trim() || null,
+      location: location.trim() || null,
+      bio: bio.trim() || null,
+      avatarUrl: avatarUrl || null,
+    });
+    onNotify("Profilo aggiornato.");
+  };
+
+  const handleUploadAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      onNotify("L'immagine supera il limite di 5 MB.");
+      return;
+    }
+    if (!hasRemoteApiBackend() || !isLiveBackend) {
+      onNotify("Collega un backend Supabase per caricare immagini.");
+      return;
+    }
+    setUploadingAvatar(true);
+    try {
+      const uploaded = await uploadMediaFile(file, { kind: "avatar" });
+      setAvatarUrl(uploaded.url);
+      updateCurrentUser({ avatarUrl: uploaded.url });
+      onNotify("Avatar caricato e salvato.");
+    } catch {
+      onNotify("Upload avatar non riuscito.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 8) {
+      onNotify("La password deve avere almeno 8 caratteri.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      onNotify("Le password non coincidono.");
+      return;
+    }
+    setUpdatingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        onNotify(error.message);
+        return;
+      }
+      setNewPassword("");
+      setConfirmPassword("");
+      onNotify("Password aggiornata.");
+    } finally {
+      setUpdatingPassword(false);
+    }
+  };
+
+  const handleSaveWorkspace = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!workspace?.id || !wsName.trim()) return;
+    updateWorkspace(workspace.id, {
+      name: wsName.trim(),
+      slug: wsSlug.trim() || wsName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      iconColor: wsIconColor,
+      logoUrl: wsLogoUrl,
+      ...(wsLogoUrl ? { icon: wsLogoUrl } : {}),
+    });
+    onNotify("Impostazioni workspace salvate.");
+  };
+
+  const handleUploadWsLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !workspace?.id) return;
+    if (!hasRemoteApiBackend() || !isLiveBackend) {
+      onNotify("Upload logo disponibile solo con sessione Supabase attiva.");
+      return;
+    }
+    setUploadingWsLogo(true);
+    try {
+      const uploaded = await uploadMediaFile(file, { kind: "icon" });
+      setWsLogoUrl(uploaded.url);
+      updateWorkspace(workspace.id, { logoUrl: uploaded.url, icon: uploaded.url });
+      onNotify("Logo workspace aggiornato su Supabase.");
+    } catch {
+      onNotify("Upload logo non riuscito.");
+    } finally {
+      setUploadingWsLogo(false);
+    }
+  };
+
+  const handleSaveWorkspaceSmtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentWorkspaceId || !isLiveBackend) return;
+    setSmtpSaving(true);
+    setSmtpStatusMsg(null);
+    try {
+      const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+      const res = await apiFetch("/api/workspace/smtp", {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          workspaceId: currentWorkspaceId,
+          config: {
+            smtpHost: smtpHost.trim(),
+            smtpPort: Number(smtpPort) || 587,
+            encryption: smtpEncryption,
+            fromEmail: smtpFromEmail.trim(),
+            fromName: smtpFromName.trim(),
+            rejectUnauthorized: smtpRejectUnauthorized,
+          },
+          credentials: {
+            ...(smtpUser.trim() ? { smtpUser: smtpUser.trim() } : {}),
+            ...(smtpPass ? { smtpPass } : {}),
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSmtpStatusMsg({ ok: false, text: data.error || "Salvataggio SMTP non riuscito." });
+        return;
+      }
+      setSmtpConfigured(true);
+      setSmtpHasCredentials(Boolean(data.smtp?.hasCredentials ?? true));
+      setSmtpCredHint(data.smtp?.credentialHint || smtpCredHint);
+      setSmtpUser("");
+      setSmtpPass("");
+      setSmtpStatusMsg({
+        ok: true,
+        text: "Configurazione SMTP cifrata lato server (AES-256-GCM) e salvata.",
+      });
+      onNotify("Server SMTP personalizzato salvato.");
+    } finally {
+      setSmtpSaving(false);
+    }
+  };
+
+  const handleTestWorkspaceSmtp = async (action: "test" | "send_test") => {
+    if (!currentWorkspaceId || !isLiveBackend) return;
+    setSmtpTesting(true);
+    try {
+      const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+      const res = await apiFetch("/api/workspace/smtp", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          workspaceId: currentWorkspaceId,
+          action,
+          testRecipient: smtpTestRecipient.trim() || currentUser.email || "",
+          config: {
+            smtpHost: smtpHost.trim(),
+            smtpPort: Number(smtpPort) || 587,
+            encryption: smtpEncryption,
+            fromEmail: smtpFromEmail.trim(),
+            fromName: smtpFromName.trim(),
+            rejectUnauthorized: smtpRejectUnauthorized,
+          },
+          credentials: {
+            ...(smtpUser.trim() ? { smtpUser: smtpUser.trim() } : {}),
+            ...(smtpPass ? { smtpPass } : {}),
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setSmtpStatusMsg({
+        ok: Boolean(data.ok),
+        text: data.message || (data.ok ? "Verifica SMTP completata." : "Verifica SMTP fallita."),
+      });
+    } finally {
+      setSmtpTesting(false);
+    }
+  };
+
+  const handleDeleteWorkspaceSmtp = async () => {
+    if (!currentWorkspaceId || !isLiveBackend) return;
+    const headers = await buildClientAuthHeaders();
+    const res = await apiFetch(
+      `/api/workspace/smtp?workspaceId=${encodeURIComponent(currentWorkspaceId)}`,
+      { method: "DELETE", headers }
+    );
+    if (res.ok) {
+      setSmtpConfigured(false);
+      setSmtpHasCredentials(false);
+      setSmtpCredHint(null);
+      setSmtpHost("");
+      setSmtpPort("587");
+      setSmtpEncryption("starttls");
+      setSmtpFromEmail("");
+      setSmtpFromName("");
+      setSmtpUser("");
+      setSmtpPass("");
+      setSmtpStatusMsg({ ok: true, text: "Configurazione custom SMTP rimossa." });
+      onNotify("Server SMTP personalizzato rimosso.");
+    }
+  };
+
+  const handleSaveEnrichmentKeys = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentWorkspaceId || !isLiveBackend) return;
+    setEnrichmentSaving(true);
+    try {
+      const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+      const payload: Record<string, string> = { workspaceId: currentWorkspaceId };
+      if (openapiApiKeyInput.trim()) payload.openapiApiKey = openapiApiKeyInput.trim();
+      if (brandfetchClientIdInput.trim()) payload.brandfetchClientId = brandfetchClientIdInput.trim();
+      if (logoDevPublicKeyInput.trim()) payload.logoDevPublicKey = logoDevPublicKeyInput.trim();
+
+      const res = await apiFetch("/api/clients/settings", {
+        method: "PUT",
+        headers,
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify(data.error || "Salvataggio chiavi enrichment non riuscito.");
+        return;
+      }
+      if (data.hints) {
+        setEnrichmentHints(data.hints);
+      }
+      setOpenapiApiKeyInput("");
+      setBrandfetchClientIdInput("");
+      setLogoDevPublicKeyInput("");
+      onNotify("Chiavi banche dati e loghi salvate e cifrate.");
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : "Errore salvataggio chiavi.");
+    } finally {
+      setEnrichmentSaving(false);
+    }
+  };
+
+  const handleCreateWorkspaceSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newWsName.trim()) return;
+    try {
+      await createWorkspace({ name: newWsName.trim() }, false);
+      setNewWsName("");
+      setCreatingWorkspace(false);
+      onNotify("Nuovo workspace creato e attivato.");
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : "Errore creazione workspace.");
+    }
+  };
+
+  const handleSendInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim() || !currentWorkspaceId) return;
+    setSendingInvite(true);
+    try {
+      const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+      const res = await apiFetch("/api/workspace/invites", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          workspace_id: currentWorkspaceId,
+          email: inviteEmail.trim(),
+          role: inviteRole,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify(data.error || "Invito non riuscito.");
+        return;
+      }
+      setInviteEmail("");
+      if (data.inviteUrl) setLastInviteLink(data.inviteUrl);
+      onNotify("Invito creato e salvato.");
+      await loadMembers();
+    } finally {
+      setSendingInvite(false);
+    }
+  };
+
+  const handleRevokeInvite = async (inviteId: string) => {
+    if (!currentWorkspaceId) return;
+    const headers = await buildClientAuthHeaders();
+    const res = await apiFetch(
+      `/api/workspace/invites?invitation_id=${encodeURIComponent(inviteId)}&workspace_id=${encodeURIComponent(currentWorkspaceId)}`,
+      { method: "DELETE", headers }
+    );
+    if (res.ok) {
+      setInvitations((prev) => prev.filter((i) => i.id !== inviteId));
+      onNotify("Invito revocato.");
+    }
+  };
+
+  const handleCreateApiKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newKeyName.trim() || !currentWorkspaceId) return;
+    setCreatingKey(true);
+    try {
+      const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+      const res = await apiFetch("/api/keys", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          workspaceId: currentWorkspaceId,
+          name: newKeyName.trim(),
+          scopes: ["read", "write", "upload"],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify(data.error || "Creazione API key non riuscita.");
+        return;
+      }
+      setCreatedRawKey(data.rawKey || null);
+      if (data.key) setApiKeys((prev) => [data.key, ...prev]);
+      onNotify("Chiave API generata.");
+    } finally {
+      setCreatingKey(false);
+    }
+  };
+
+  const handleRevokeKey = async (keyId: string) => {
+    if (!currentWorkspaceId) return;
+    const headers = await buildClientAuthHeaders();
+    const res = await apiFetch(
+      `/api/keys?id=${encodeURIComponent(keyId)}&workspaceId=${encodeURIComponent(currentWorkspaceId)}`,
+      { method: "DELETE", headers }
+    );
+    if (res.ok) {
+      setApiKeys((prev) =>
+        prev.map((k) => (k.id === keyId ? { ...k, revoked_at: new Date().toISOString() } : k))
+      );
+      onNotify("Chiave revocata.");
+    }
+  };
+
+  const handleExportJsonArchive = async () => {
+    const state = useLinearStore.getState();
+    const archive = await buildChronoArchive({
+      scope: "workspace",
+      workspaceId: currentWorkspaceId,
+      includeSecrets: false,
+      state,
+    });
+    const blob = new Blob([JSON.stringify(archive, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `chrono-backup-${workspace?.slug || "workspace"}-${new Date().toISOString().slice(0, 10)}.chrono.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onNotify("Archivio JSON esportato.");
+  };
+
+  const handleExportMarkdown = () => {
+    const wsProjects = projects.filter((p) => p.workspaceId === currentWorkspaceId);
+    const wsIssues = issues.filter((i) => i.workspaceId === currentWorkspaceId);
+    const md = exportBulkProjectsToMarkdown(wsProjects, wsIssues);
+    const blob = new Blob([md], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `chrono-progetti-${workspace?.slug || "workspace"}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onNotify("Esportazione Markdown completata.");
+  };
+
+  const handleSelectArchiveFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const preview = parseAndPreviewChronoArchive(text, {
+        workspaces,
+        projects,
+        issues,
+      });
+      setImportPreview(preview);
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : "File archivio non valido.");
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (!importPreview) return;
+    setImportBusy(true);
+    try {
+      await restoreArchiveMedia(importPreview.archive.media);
+      const next = computeImportedState(
+        importPreview.archive,
+        importMode,
+        useLinearStore.getState()
+      );
+      useLinearStore.setState(next);
+      setImportPreview(null);
+      onNotify("Archivio importato nello stato del workspace.");
+    } catch {
+      onNotify("Importazione non riuscita.");
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  const apiEndpointUrl =
+    typeof window !== "undefined" ? `${window.location.origin}/api/v1` : "/api/v1";
+
+  const languageOptions: CompactOption[] = useMemo(
+    () => languages.map((l) => ({ value: l.code, label: l.nativeName })),
+    [languages]
+  );
+
+  const homeViewOptions: CompactOption[] = [
+    { value: "projects", label: "Progetti" },
+    { value: "my_issues", label: "Le mie Issue" },
+    { value: "all_issues", label: "Tutte le Issue" },
+    { value: "inbox", label: "Inbox" },
+  ];
+
+  const firstDayOptions: CompactOption[] = [
+    { value: "monday", label: "Lunedì" },
+    { value: "sunday", label: "Domenica" },
+  ];
+
+  const fontSizeOptions: CompactOption[] = [
+    { value: "default", label: "Predefinito" },
+    { value: "small", label: "Compatto" },
+    { value: "large", label: "Grande" },
+  ];
+
+  const roleOptions: CompactOption[] = [
+    { value: "member", label: "Associato" },
+    { value: "admin", label: "Admin" },
+    { value: "guest", label: "Ospite" },
+  ];
+
+  const modelOptions: CompactOption[] = useMemo(
+    () => AVAILABLE_AI_MODELS.map((m) => ({ value: m.id, label: `${m.name} (${m.provider})` })),
+    []
+  );
+
+  const importModeOptions: CompactOption[] = [
+    { value: "new_workspace", label: "Crea come nuovo workspace" },
+    { value: "merge", label: "Unisci ai dati esistenti" },
+    { value: "replace", label: "Sostituisci stato locale" },
+  ];
+
+  return (
+    <div className="h-full w-full overflow-y-auto chrono-rework-scroll px-5 md:px-7 pt-2 pb-16">
+      <div className="w-full max-w-[1040px] mx-auto flex flex-col gap-6">
+        <h1 className="sr-only">Impostazioni</h1>
+        <PlaneSectionHeadingTabs
+          icon={<Settings className="w-4 h-4" />}
+          title="Impostazioni"
+          tabs={SECTION_ITEMS.map((item) => {
+            const IconComp = item.icon;
+            return {
+              id: item.id,
+              label: item.label,
+              indicator: <IconComp className="w-3.5 h-3.5" />,
+            };
+          })}
+          activeTab={activeSection}
+          onChangeTab={(nextSection) => onChangeSection(nextSection as SettingsSectionId)}
+        />
+
+        <TabPanelTransition tabKey={activeSection}>
+        {/* SECTION: PROFILO */}
+        {activeSection === "general" && (
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+            <form onSubmit={handleSaveProfile} className="rw-squircle-card p-5 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <RwUserAvatar
+                    name={name || currentUser.name}
+                    avatarUrl={avatarUrl}
+                    size="lg"
+                  />
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[13.5px] font-semibold text-[#f1f3f5] truncate">
+                      {currentUser.name || "Profilo utente"}
+                    </span>
+                    <span className="text-[12px] font-mono text-[#6c727f] truncate">
+                      {currentUser.email || "Nessuna email associata"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadAvatar}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar}
+                    onClick={() => avatarInputRef.current?.click()}
+                    className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:border-[#4b5163] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{uploadingAvatar ? "Caricamento..." : "Carica foto"}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                <label className="flex flex-col gap-1.5 text-[12px]">
+                  <span className="text-[#9ea4b0]">Nome completo</span>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] focus:border-[#4b5163] text-[12.5px] text-[#f1f3f5] outline-none"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5 text-[12px]">
+                  <span className="text-[#9ea4b0]">Username</span>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] focus:border-[#4b5163] text-[12.5px] font-mono text-[#f1f3f5] outline-none"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5 text-[12px]">
+                  <span className="text-[#9ea4b0]">Ruolo / Qualifica</span>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="es. Software Engineer"
+                    className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] focus:border-[#4b5163] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5 text-[12px]">
+                  <span className="text-[#9ea4b0]">Località</span>
+                  <input
+                    type="text"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="es. Milano, Italia"
+                    className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] focus:border-[#4b5163] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                  />
+                </label>
+              </div>
+
+              <label className="flex flex-col gap-1.5 text-[12px]">
+                <span className="text-[#9ea4b0]">Bio</span>
+                <textarea
+                  rows={3}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  placeholder="Note o specializzazione tecnica nel workspace..."
+                  className="p-3 rw-squircle-control bg-[#14151a] border border-[#262932] focus:border-[#4b5163] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none resize-none"
+                />
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="submit"
+                  className="h-[30px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Salva profilo</span>
+                </button>
+              </div>
+            </form>
+
+            <div className="flex flex-col gap-4">
+              <form
+                onSubmit={handleChangePassword}
+                className="rw-squircle-tray p-4 flex flex-col gap-3"
+              >
+                <div className="text-[12.5px] font-semibold text-[#f1f3f5]">
+                  Sicurezza e password
+                </div>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Nuova password (min. 8 caratteri)"
+                  className="h-[32px] px-2.5 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                />
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Conferma password"
+                  className="h-[32px] px-2.5 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={updatingPassword || !isLiveBackend}
+                  className="h-[30px] px-3 rw-squircle-control bg-[#242730] hover:bg-[#2c303b] disabled:opacity-45 text-[12px] text-[#f1f3f5] font-medium cursor-pointer self-start"
+                >
+                  {updatingPassword ? "Aggiornamento..." : "Aggiorna password"}
+                </button>
+              </form>
+
+              <div className="rw-squircle-tray p-4 flex items-center justify-between gap-3">
+                <div className="flex flex-col">
+                  <span className="text-[12.5px] font-semibold text-[#f1f3f5]">Sessione</span>
+                  <span className="text-[11.5px] text-[#6c727f]">
+                    {isLiveBackend ? "Connessa a Supabase" : "Anteprima locale"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void performClientSignOut("/login")}
+                  className="h-[30px] px-3 rw-squircle-control border border-[#323642] hover:border-rose-500/40 text-[12px] text-[#d4d8e0] hover:text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Esci</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SECTION: PREFERENZE */}
+        {activeSection === "preferences" && (
+          <div className="flex flex-col gap-5">
+            <div className="rw-squircle-card p-5 flex flex-col gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[12.5px] font-medium text-[#f1f3f5]">
+                      {t.preferences.languageLabel}
+                    </div>
+                    <div className="text-[11.5px] text-[#6c727f]">
+                      Lingua interfaccia e date
+                    </div>
+                  </div>
+                  <CompactDropdown
+                    options={languageOptions}
+                    value={lang}
+                    onChange={(val) => {
+                      setLanguage(val as SupportedLanguage);
+                      onNotify("Lingua aggiornata.");
+                    }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[12.5px] font-medium text-[#f1f3f5]">
+                      Vista predefinita
+                    </div>
+                    <div className="text-[11.5px] text-[#6c727f]">
+                      Schermata iniziale all&apos;apertura
+                    </div>
+                  </div>
+                  <CompactDropdown
+                    options={homeViewOptions}
+                    value={preferences.defaultHomeView || "projects"}
+                    onChange={(val) => {
+                      updatePreferences({
+                        defaultHomeView: val as typeof preferences.defaultHomeView,
+                      });
+                      onNotify("Vista iniziale salvata.");
+                    }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[12.5px] font-medium text-[#f1f3f5]">
+                      Primo giorno settimana
+                    </div>
+                    <div className="text-[11.5px] text-[#6c727f]">
+                      Calendario e milestone
+                    </div>
+                  </div>
+                  <CompactDropdown
+                    options={firstDayOptions}
+                    value={preferences.firstDayOfWeek || "monday"}
+                    onChange={(val) => {
+                      updatePreferences({ firstDayOfWeek: val as "monday" | "sunday" });
+                      onNotify("Calendario aggiornato.");
+                    }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[12.5px] font-medium text-[#f1f3f5]">
+                      Dimensione carattere
+                    </div>
+                    <div className="text-[11.5px] text-[#6c727f]">
+                      Densità lettura viste
+                    </div>
+                  </div>
+                  <CompactDropdown
+                    options={fontSizeOptions}
+                    value={preferences.fontSize || "default"}
+                    onChange={(val) => {
+                      updatePreferences({ fontSize: val as "default" | "small" | "large" });
+                      onNotify("Scala caratteri salvata.");
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rw-squircle-tray p-4 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[12.5px] font-medium text-[#f1f3f5]">
+                    {t.preferences.usePointerCursors}
+                  </div>
+                  <div className="text-[11.5px] text-[#6c727f]">
+                    Cursore pointer sugli elementi interattivi
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={preferences.usePointerCursors}
+                  onClick={() => {
+                    updatePreferences({ usePointerCursors: !preferences.usePointerCursors });
+                    onNotify("Preferenza cursore salvata.");
+                  }}
+                  className={cn(
+                    "w-9 h-5 rounded-full p-0.5 flex items-center cursor-pointer transition-colors shrink-0",
+                    preferences.usePointerCursors ? "bg-[#f1f3f5]" : "bg-[#2c303b]"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "w-4 h-4 rounded-full transition-transform",
+                      preferences.usePointerCursors
+                        ? "translate-x-4 bg-[#0c0d10]"
+                        : "translate-x-0 bg-[#9ea4b0]"
+                    )}
+                  />
+                </button>
+              </div>
+
+              <div className="rw-squircle-tray p-4 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[12.5px] font-medium text-[#f1f3f5]">
+                    Notifiche e segnali acustici
+                  </div>
+                  <div className="text-[11.5px] text-[#6c727f]">
+                    Stato permesso browser: {notifPermission}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const next = await requestNotificationPermission();
+                      setNotifPermission(next);
+                      onNotify(`Permesso notifiche: ${next}`);
+                    }}
+                    className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Bell className="w-3.5 h-3.5" />
+                    <span>Abilita</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playNotificationChime();
+                      void sendDesktopNotification("Test Chrono", {
+                        body: "Le notifiche locali sono attive.",
+                      });
+                      onNotify("Notifica di test inviata.");
+                    }}
+                    className="h-[28px] px-2.5 rw-squircle-control bg-[#242730] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>Testa</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="rw-squircle-tray p-4 flex items-center justify-between gap-4">
+              <div>
+                <div className="text-[12.5px] font-medium text-[#f1f3f5]">
+                  Guida interattiva Chrono
+                </div>
+                <div className="text-[11.5px] text-[#6c727f]">
+                  Riavvia il percorso rapido sui controlli principali del workspace.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    window.localStorage.removeItem("chrono_tour_completed_v1");
+                  } catch {}
+                  startChronoTour();
+                }}
+                className="h-[28px] px-3 rw-squircle-control bg-[#242730] hover:bg-[#2d313d] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Compass className="w-3.5 h-3.5" />
+                <span>Riavvia tour</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* SECTION: WORKSPACE */}
+        {activeSection === "workspace" && (
+          <div className="w-full flex flex-col gap-5">
+            <div className="rw-squircle-tray p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {workspaces.map((ws) => {
+                  const active = ws.id === currentWorkspaceId;
+                  return (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      onClick={() => void switchWorkspace(ws.id)}
+                      className={cn(
+                        "h-[32px] px-3 rw-squircle-control text-[12px] inline-flex items-center gap-2 border cursor-pointer transition-colors",
+                        active
+                          ? "bg-[#262933] border-[#3a3f4d] text-[#f1f3f5] font-medium"
+                          : "bg-[#14151a] border-[#262932] text-[#9ea4b0] hover:text-[#f1f3f5]"
+                      )}
+                    >
+                      <WorkspaceIcon
+                        icon={ws.icon}
+                        iconBg={ws.iconBg}
+                        iconColor={ws.iconColor}
+                        logoUrl={ws.logoUrl}
+                        name={ws.name}
+                        size="xs"
+                      />
+                      <span>{ws.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCreatingWorkspace((v) => !v)}
+                className="h-[28px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nuovo workspace</span>
+              </button>
+            </div>
+
+            {creatingWorkspace && (
+              <form
+                onSubmit={handleCreateWorkspaceSubmit}
+                className="rw-squircle-card p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  value={newWsName}
+                  onChange={(e) => setNewWsName(e.target.value)}
+                  placeholder="Nome nuovo workspace (es. Studio Ingegneria)"
+                  className="flex-1 h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                />
+                <button
+                  type="submit"
+                  className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
+                >
+                  Crea workspace
+                </button>
+              </form>
+            )}
+
+            <form onSubmit={handleSaveWorkspace} className="rw-squircle-card p-5 flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <WorkspaceIcon
+                    icon={wsLogoUrl || workspace?.icon}
+                    iconBg={workspace?.iconBg}
+                    iconColor={wsIconColor}
+                    logoUrl={wsLogoUrl}
+                    name={wsName}
+                    size="lg"
+                  />
+                  <div className="flex flex-col">
+                    <span className="text-[13.5px] font-semibold text-[#f1f3f5]">
+                      {workspace?.name || "Workspace attivo"}
+                    </span>
+                    {workspace?.slug && (
+                      <span className="text-[11.5px] font-mono text-[#6c727f]">
+                        /{workspace.slug}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={wsLogoInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadWsLogo}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingWsLogo}
+                    onClick={() => wsLogoInputRef.current?.click()}
+                    className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{uploadingWsLogo ? "Caricamento..." : "Carica logo"}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <label className="flex flex-col gap-1.5 text-[12px]">
+                  <span className="text-[#9ea4b0]">Nome workspace</span>
+                  <input
+                    type="text"
+                    value={wsName}
+                    onChange={(e) => setWsName(e.target.value)}
+                    className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] outline-none"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5 text-[12px]">
+                  <span className="text-[#9ea4b0]">Slug URL</span>
+                  <input
+                    type="text"
+                    value={wsSlug}
+                    onChange={(e) => setWsSlug(e.target.value)}
+                    className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] outline-none"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-[12px] text-[#9ea4b0]">Colore identificativo</span>
+                  {WORKSPACE_ACCENT_SWATCHES.map((swatch) => (
+                    <button
+                      key={swatch}
+                      type="button"
+                      onClick={() => setWsIconColor(swatch)}
+                      aria-label={`Seleziona colore ${swatch}`}
+                      className={cn(
+                        "w-5 h-5 rounded-full border cursor-pointer",
+                        wsIconColor === swatch ? "border-white scale-110" : "border-white/15"
+                      )}
+                      style={{ backgroundColor: swatch }}
+                    />
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {workspaces.length > 1 && workspace?.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!confirmDeleteWs) {
+                          setConfirmDeleteWs(true);
+                          return;
+                        }
+                        deleteWorkspace(workspace.id);
+                        setConfirmDeleteWs(false);
+                      }}
+                      className="h-[30px] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{confirmDeleteWs ? "Conferma eliminazione" : "Elimina"}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="h-[30px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Salva workspace</span>
+                  </button>
+                </div>
+              </div>
+
+              {supabaseMedia.filter((a) => a.kind === "icon" || a.kind === "other").length > 0 && (
+                <div className="flex flex-col gap-2 pt-1">
+                  <span className="text-[12px] text-[#9ea4b0]">
+                    Asset loghi su Supabase Storage (chrono-media)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {supabaseMedia
+                      .filter((a) => a.kind === "icon" || a.kind === "other")
+                      .map((asset) => {
+                        const selected = wsLogoUrl === asset.url || workspace?.icon === asset.url;
+                        const resolved = resolveClientMediaUrl(asset.url) || asset.url;
+                        return (
+                          <button
+                            key={asset.path}
+                            type="button"
+                            onClick={() => {
+                              setWsLogoUrl(asset.url);
+                              if (workspace?.id) {
+                                updateWorkspace(workspace.id, {
+                                  logoUrl: asset.url,
+                                  icon: asset.url,
+                                });
+                              }
+                              onNotify(`Logo impostato: ${asset.name}`);
+                            }}
+                            title={asset.name}
+                            className={cn(
+                              "h-9 px-2 rw-squircle-control border bg-[#14151a] inline-flex items-center gap-2 text-[11.5px] cursor-pointer transition-colors",
+                              selected
+                                ? "border-[#f1f3f5] text-white"
+                                : "border-[#262932] text-[#9ea4b0] hover:text-white hover:border-[#323642]"
+                            )}
+                          >
+                            <img
+                              src={resolved}
+                              alt={asset.name}
+                              className="w-5 h-5 object-contain rounded"
+                            />
+                            <span className="truncate max-w-[120px]">{asset.name}</span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+            </form>
+
+            {/* Custom SMTP Server (Encrypted server-side with NODES_ENCRYPTION_KEY) */}
+            <form onSubmit={handleSaveWorkspaceSmtp} className="rw-squircle-card p-5 flex flex-col gap-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rw-squircle-badge bg-[#151a22] border border-[#2c3847] flex items-center justify-center shrink-0">
+                    <Mail className="w-4 h-4 text-sky-400" />
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <h2 className="rw-font-display text-[14.5px] font-semibold text-[#f1f3f5]">
+                      Server SMTP Personalizzato
+                    </h2>
+                  </div>
+                </div>
+
+                <span
+                  className={cn(
+                    "text-[11.5px] font-mono inline-flex items-center gap-1.5",
+                    smtpConfigured ? "text-emerald-300" : "text-[#9ea4b0]"
+                  )}
+                >
+                  {smtpEncryptionKeyReady === true && <ShieldCheck className="w-3.5 h-3.5" />}
+                  <span>
+                    {smtpConfigured
+                      ? "Configurato"
+                      : smtpEnvFallbackReady
+                        ? "Predefinito attivo"
+                        : "Non configurato"}
+                  </span>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 w-full">
+                {smtpLoading && (
+                  <span className="sm:col-span-2 lg:col-span-3 text-[11px] font-mono text-[#6c727f]">
+                    Aggiornamento parametri SMTP...
+                  </span>
+                )}
+                    <div className="flex flex-col gap-1.5 text-[12px] sm:col-span-2 lg:col-span-1">
+                      <label htmlFor="rw-smtp-host" className="text-[#9ea4b0]">
+                        Host SMTP *
+                      </label>
+                      <input
+                        id="rw-smtp-host"
+                        name="smtpHost"
+                        type="text"
+                        required
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={smtpHost}
+                        onChange={(e) => setSmtpHost(e.target.value)}
+                        placeholder="smtp.tuodominio.it"
+                        className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 text-[12px]">
+                      <label htmlFor="rw-smtp-port" className="text-[#9ea4b0]">
+                        Porta *
+                      </label>
+                      <input
+                        id="rw-smtp-port"
+                        name="smtpPort"
+                        type="number"
+                        required
+                        min={1}
+                        max={65535}
+                        inputMode="numeric"
+                        value={smtpPort}
+                        onChange={(e) => setSmtpPort(e.target.value)}
+                        placeholder="587"
+                        className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] outline-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 text-[12px]">
+                      <span className="text-[#9ea4b0]">Crittografia</span>
+                      <CompactDropdown
+                        fullWidth
+                        options={[
+                          { value: "starttls", label: "STARTTLS (porta 587)" },
+                          { value: "tls", label: "TLS / SSL implicito (porta 465)" },
+                          { value: "none", label: "Nessuna / opportunistica (25)" },
+                        ]}
+                        value={smtpEncryption}
+                        onChange={(val) => {
+                          const mode = val as "starttls" | "tls" | "none";
+                          setSmtpEncryption(mode);
+                          if (smtpPort === "465" || smtpPort === "587" || smtpPort === "25" || !smtpPort) {
+                            setSmtpPort(mode === "tls" ? "465" : mode === "none" ? "25" : "587");
+                          }
+                        }}
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 text-[12px]">
+                      <label htmlFor="rw-smtp-user" className="text-[#9ea4b0]">
+                        Username SMTP
+                      </label>
+                      <input
+                        id="rw-smtp-user"
+                        name="smtpUser"
+                        type="text"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={smtpUser}
+                        onChange={(e) => setSmtpUser(e.target.value)}
+                        placeholder={
+                          smtpHasCredentials
+                            ? `Salvato (${smtpCredHint || "cifrato"})`
+                            : "utente@tuodominio.it"
+                        }
+                        className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 text-[12px]">
+                      <label htmlFor="rw-smtp-pass" className="text-[#9ea4b0]">
+                        Password SMTP {smtpHasCredentials ? "" : "*"}
+                      </label>
+                      <div className="relative flex items-center">
+                        <input
+                          id="rw-smtp-pass"
+                          name="smtpPass"
+                          type={smtpShowPass ? "text" : "password"}
+                          required={!smtpHasCredentials}
+                          autoComplete="new-password"
+                          autoCorrect="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          value={smtpPass}
+                          onChange={(e) => setSmtpPass(e.target.value)}
+                          placeholder={
+                            smtpHasCredentials
+                              ? "Lascia vuoto per mantenere quella cifrata"
+                              : "Password o App Password"
+                          }
+                          className="rw-validated-input w-full h-[34px] px-3 pr-9 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                        />
+                        <button
+                          type="button"
+                          aria-label={smtpShowPass ? "Nascondi password SMTP" : "Mostra password SMTP"}
+                          aria-pressed={smtpShowPass}
+                          onClick={() => setSmtpShowPass((v) => !v)}
+                          className="absolute right-2 w-6 h-6 rw-squircle-control text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
+                        >
+                          {smtpShowPass ? (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 text-[12px]">
+                      <label htmlFor="rw-smtp-from-email" className="text-[#9ea4b0]">
+                        Indirizzo mittente *
+                      </label>
+                      <input
+                        id="rw-smtp-from-email"
+                        name="fromEmail"
+                        type="email"
+                        required
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={smtpFromEmail}
+                        onChange={(e) => setSmtpFromEmail(e.target.value)}
+                        placeholder="noreply@tuodominio.it"
+                        className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 text-[12px]">
+                      <label htmlFor="rw-smtp-from-name" className="text-[#9ea4b0]">
+                        Nome mittente
+                      </label>
+                      <input
+                        id="rw-smtp-from-name"
+                        name="fromName"
+                        type="text"
+                        value={smtpFromName}
+                        onChange={(e) => setSmtpFromName(e.target.value)}
+                        placeholder="Chrono Workspace"
+                        className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 flex items-center justify-between gap-3 px-3.5 py-2 rw-squircle-control bg-[#14151a] border border-[#262932]">
+                      <label htmlFor="rw-smtp-cert" className="text-[12px] text-[#d4d8e0] cursor-pointer">
+                        Verifica rigorosa certificato TLS del server SMTP
+                      </label>
+                      <button
+                        id="rw-smtp-cert"
+                        type="button"
+                        role="switch"
+                        aria-checked={smtpRejectUnauthorized}
+                        onClick={() => setSmtpRejectUnauthorized((v) => !v)}
+                        className={cn(
+                          "w-9 h-5 rounded-full p-0.5 flex items-center cursor-pointer transition-colors shrink-0",
+                          smtpRejectUnauthorized ? "bg-[#f1f3f5]" : "bg-[#2c303b]"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "w-4 h-4 rounded-full transition-transform",
+                            smtpRejectUnauthorized
+                              ? "translate-x-4 bg-[#0c0d10]"
+                              : "translate-x-0 bg-[#9ea4b0]"
+                          )}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {smtpStatusMsg && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className={cn(
+                        "px-3 py-2 rw-squircle-control border text-[12px] flex items-center gap-2",
+                        smtpStatusMsg.ok
+                          ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                          : "border-rose-500/35 bg-rose-500/10 text-rose-300"
+                      )}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{smtpStatusMsg.text}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={smtpTesting || !smtpHost.trim() || !isLiveBackend}
+                        onClick={() => void handleTestWorkspaceSmtp("test")}
+                        className="min-h-[1.875rem] px-3 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] disabled:opacity-45 text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Plug className="w-3.5 h-3.5" />
+                        <span>{smtpTesting ? "Verifica..." : "Verifica connessione"}</span>
+                      </button>
+
+                      <div className="inline-flex items-center gap-1.5">
+                        <label htmlFor="rw-smtp-test-to" className="sr-only">
+                          Destinatario email di test
+                        </label>
+                        <input
+                          id="rw-smtp-test-to"
+                          type="email"
+                          value={smtpTestRecipient}
+                          onChange={(e) => setSmtpTestRecipient(e.target.value)}
+                          placeholder="destinatario@azienda.it"
+                          className="h-[30px] w-44 px-2.5 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={smtpTesting || !smtpHost.trim() || !isLiveBackend}
+                          onClick={() => void handleTestWorkspaceSmtp("send_test")}
+                          className="min-h-[1.875rem] px-3 rw-squircle-control border border-[#323642] bg-[#17191f] hover:bg-[#242730] disabled:opacity-45 text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Send className="w-3 h-3" />
+                          <span>Invia test</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {smtpConfigured && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteWorkspaceSmtp()}
+                          className="min-h-[1.875rem] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 cursor-pointer"
+                        >
+                          Rimuovi SMTP
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={smtpSaving || !smtpHost.trim() || !smtpFromEmail.trim() || !isLiveBackend}
+                        className="min-h-[1.875rem] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>{smtpSaving ? "Cifratura..." : "Salva SMTP"}</span>
+                      </button>
+                    </div>
+                  </div>
+            </form>
+
+            {/* Optional Client & Logo Registry Keys */}
+            <form
+              onSubmit={handleSaveEnrichmentKeys}
+              className="rw-squircle-card p-5 flex flex-col gap-4"
+            >
+              <div className="flex flex-col gap-1">
+                <span className="text-[13px] font-semibold text-[#f1f3f5]">
+                  Banche dati aziende e loghi (Opzionale)
+                </span>
+                <p className="text-[11.5px] text-[#8a909e] leading-relaxed max-w-[65ch]">
+                  VIES UE, GLEIF e Wikidata sono sempre attivi senza chiave. Aggiungi queste chiavi cifrate per arricchire anche ATECO, PEC e loghi ad alta definizione da Openapi.com, Brandfetch o Logo.dev.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[11.5px] text-[#9ea4b0]">
+                    Openapi.com IT API Key
+                  </span>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={openapiApiKeyInput}
+                    onChange={(e) => setOpenapiApiKeyInput(e.target.value)}
+                    placeholder={
+                      enrichmentHints.openapiApiKey
+                        ? `Attiva (${enrichmentHints.openapiApiKey})`
+                        : "Bearer token..."
+                    }
+                    className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#6e7482] outline-none"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[11.5px] text-[#9ea4b0]">
+                    Brandfetch Client ID
+                  </span>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={brandfetchClientIdInput}
+                    onChange={(e) => setBrandfetchClientIdInput(e.target.value)}
+                    placeholder={
+                      enrichmentHints.brandfetchClientId
+                        ? `Attiva (${enrichmentHints.brandfetchClientId})`
+                        : "Client ID..."
+                    }
+                    className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#6e7482] outline-none"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[11.5px] text-[#9ea4b0]">
+                    Logo.dev Publishable Key
+                  </span>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={logoDevPublicKeyInput}
+                    onChange={(e) => setLogoDevPublicKeyInput(e.target.value)}
+                    placeholder={
+                      enrichmentHints.logoDevPublicKey
+                        ? `Attiva (${enrichmentHints.logoDevPublicKey})`
+                        : "pk_..."
+                    }
+                    className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#6e7482] outline-none"
+                  />
+                </label>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={
+                    enrichmentSaving ||
+                    !isLiveBackend ||
+                    (!openapiApiKeyInput.trim() &&
+                      !brandfetchClientIdInput.trim() &&
+                      !logoDevPublicKeyInput.trim())
+                  }
+                  className="min-h-[1.875rem] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{enrichmentSaving ? "Cifratura..." : "Salva chiavi"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* SECTION: MEMBRI */}
+        {activeSection === "members" && (
+          <div className="flex flex-col gap-5">
+            <form
+              onSubmit={handleSendInvite}
+              className="rw-squircle-card p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+            >
+              <input
+                type="email"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="collega@azienda.it"
+                className="flex-1 h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+              />
+              <CompactDropdown
+                options={roleOptions}
+                value={inviteRole}
+                onChange={(val) => setInviteRole(val as "admin" | "member" | "guest")}
+              />
+              <button
+                type="submit"
+                disabled={sendingInvite || !isLiveBackend}
+                className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>{sendingInvite ? "Invio..." : "Invita"}</span>
+              </button>
+            </form>
+
+            {lastInviteLink && (
+              <div className="rw-squircle-tray p-3.5 flex items-center justify-between gap-3">
+                <code className="text-[11.5px] font-mono text-[#d4d8e0] truncate">
+                  {lastInviteLink}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => void copyText("invite", lastInviteLink)}
+                  className="h-[26px] px-2.5 rw-squircle-control bg-[#242730] text-[11px] text-[#f1f3f5] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>Copia link</span>
+                </button>
+              </div>
+            )}
+
+            {membersError && (
+              <div className="rw-squircle-tray p-3.5 text-[12px] text-amber-300">{membersError}</div>
+            )}
+
+            <div className="rw-squircle-card p-4 flex flex-col gap-2">
+              <div className="flex items-center justify-between pb-1">
+                <span className="text-[12.5px] font-semibold text-[#f1f3f5]">
+                  Membri attivi ({members.length})
+                </span>
+                {membersLoading && (
+                  <span className="text-[11px] text-[#6c727f]">Caricamento...</span>
+                )}
+              </div>
+
+              {members.length === 0 ? (
+                <div className="py-4 text-[12.5px] text-[#6c727f]">
+                  Nessun membro restituito dal workspace corrente.
+                </div>
+              ) : (
+                members.map((m) => (
+                  <div
+                    key={m.id}
+                    className="px-3 py-2 rw-squircle-control hover:bg-white/[0.03] flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <RwUserAvatar
+                        name={m.account?.name}
+                        avatarUrl={m.account?.avatar_url}
+                        size="md"
+                      />
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-[12.5px] font-medium text-[#f1f3f5] truncate">
+                          {m.account?.name || "Utente"}
+                        </span>
+                        <span className="text-[11px] font-mono text-[#6c727f] truncate">
+                          {m.account?.email || ""}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rw-squircle-badge-sm bg-[#242730] text-[11px] font-mono text-[#d4d8e0] capitalize">
+                      {m.role}
+                    </span>
+                  </div>
+                ))
+              )}
+
+              {invitations.length > 0 && (
+                <div className="pt-3 flex flex-col gap-1.5">
+                  <span className="text-[11.5px] font-medium text-[#6c727f]">
+                    Inviti registrati ({invitations.length})
+                  </span>
+                  {invitations.map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="px-3 py-2 rw-squircle-control bg-[#14151a] flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-[12px] text-[#d4d8e0] truncate">{inv.email}</span>
+                        <span className="px-1.5 py-0.5 rw-squircle-badge-sm bg-[#1c1e25] text-[10.5px] font-mono text-[#9ea4b0]">
+                          {inv.role} ({inv.status})
+                        </span>
+                      </div>
+                      {inv.status === "pending" && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRevokeInvite(inv.id)}
+                          className="text-[11.5px] text-[#9ea4b0] hover:text-rose-300 cursor-pointer"
+                        >
+                          Revoca
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* SECTION: AGENTI E API */}
+        {activeSection === "ai" && (
+          <div className="flex flex-col gap-5">
+            <div className="rw-squircle-tray p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Terminal className="w-4 h-4 text-[#9ea4b0] shrink-0" />
+                <div className="flex flex-col min-w-0">
+                  <span className="text-[12.5px] font-medium text-[#f1f3f5]">
+                    Endpoint API REST v1
+                  </span>
+                  <code className="text-[11.5px] font-mono text-[#9ea4b0] truncate">
+                    {apiEndpointUrl}
+                  </code>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void copyText("endpoint", apiEndpointUrl)}
+                className="h-[28px] px-3 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                {copiedId === "endpoint" ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedId === "endpoint" ? "Copiato" : "Copia URL"}</span>
+              </button>
+            </div>
+
+            <div className="rw-squircle-card p-5 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[13px] font-semibold text-[#f1f3f5]">
+                  Chiavi API Workspace ({apiKeys.filter((k) => !k.revoked_at).length})
+                </span>
+                {keysLoading && (
+                  <span className="text-[11px] text-[#6c727f]">Caricamento...</span>
+                )}
+              </div>
+
+              <form onSubmit={handleCreateApiKey} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newKeyName}
+                  onChange={(e) => setNewKeyName(e.target.value)}
+                  placeholder="Nome integrazione (es. Antigravity Agent)"
+                  className="flex-1 h-[32px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] text-[#f1f3f5] outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={creatingKey || !isLiveBackend}
+                  className="h-[32px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{creatingKey ? "Generazione..." : "Nuova chiave"}</span>
+                </button>
+              </form>
+
+              {createdRawKey && (
+                <div className="rw-squircle-tray p-3 border border-emerald-500/30 bg-emerald-500/[0.06] flex items-center justify-between gap-3">
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[11px] text-emerald-300 font-medium">
+                      Copia questa chiave adesso (non verra mostrata di nuovo)
+                    </span>
+                    <code className="text-[12px] font-mono text-[#f1f3f5] truncate">
+                      {createdRawKey}
+                    </code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void copyText("rawKey", createdRawKey)}
+                    className="h-[26px] px-2.5 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[11px] font-semibold shrink-0 cursor-pointer"
+                  >
+                    Copia token
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-1">
+                {apiKeys.map((k) => (
+                  <div
+                    key={k.id}
+                    className="px-3 py-2 rw-squircle-control bg-[#14151a] flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <KeyRound className="w-3.5 h-3.5 text-[#6c727f] shrink-0" />
+                      <div className="flex flex-col min-w-0">
+                        <span
+                          className={cn(
+                            "text-[12.5px] font-medium truncate",
+                            k.revoked_at ? "line-through text-[#6c727f]" : "text-[#f1f3f5]"
+                          )}
+                        >
+                          {k.name}
+                        </span>
+                        <span className="text-[11px] font-mono text-[#6c727f]">
+                          {k.key_prefix}...
+                        </span>
+                      </div>
+                    </div>
+                    {!k.revoked_at ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleRevokeKey(k.id)}
+                        className="text-[11.5px] text-[#9ea4b0] hover:text-rose-300 cursor-pointer"
+                      >
+                        Revoca
+                      </button>
+                    ) : (
+                      <span className="text-[11px] font-mono text-[#6c727f]">Revocata</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rw-squircle-card p-5 flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-[13px] font-semibold text-[#f1f3f5]">
+                  Modello Chrono Agent e Provider LLM
+                </span>
+                <CompactDropdown
+                  options={modelOptions}
+                  value={selectedModel}
+                  onChange={(val) => setSelectedModel(val)}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {LLM_PROVIDER_FIELDS.map((field) => {
+                  const shown = Boolean(showSecrets[field.key]);
+                  return (
+                    <label key={field.key} className="flex flex-col gap-1 text-[11.5px]">
+                      <span className="text-[#9ea4b0]">{field.label}</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type={field.isSecret && !shown ? "password" : "text"}
+                          value={llmKeys[field.key] || ""}
+                          onChange={(e) =>
+                            setLlmKeys((prev) => ({ ...prev, [field.key]: e.target.value }))
+                          }
+                          placeholder={field.placeholder}
+                          className="flex-1 h-[32px] px-2.5 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                        />
+                        {field.isSecret && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowSecrets((prev) => ({ ...prev, [field.key]: !prev[field.key] }))
+                            }
+                            aria-label={`Mostra ${field.label}`}
+                            className="w-8 h-[32px] rw-squircle-control bg-[#1c1e25] border border-[#262932] flex items-center justify-center text-[#9ea4b0] hover:text-white cursor-pointer"
+                          >
+                            {shown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        )}
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    updatePreferences({
+                      aiModel: selectedModel,
+                      geminiApiKey: (llmKeys.gemini || "").trim(),
+                      apiKeys: { ...(preferences.apiKeys || {}), ...llmKeys },
+                    });
+                    onNotify("Modello e chiavi provider salvate.");
+                  }}
+                  className="h-[30px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Salva configurazione AI</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SECTION: DATI E BACKUP */}
+        {activeSection === "database" && (
+          <div className="flex flex-col gap-5">
+            <div className="rw-squircle-card p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <HardDrive className="w-5 h-5 text-[#9ea4b0]" />
+                <div className="flex flex-col">
+                  <span className="text-[13px] font-semibold text-[#f1f3f5]">
+                    Stato PostgreSQL e Sincronizzazione
+                  </span>
+                  <span className="text-[12px] text-[#9ea4b0] font-mono">
+                    Stato: {supabaseStatus}
+                    {latencyMs !== null ? ` (${latencyMs} ms)` : ""}
+                    {isDesktopApp() ? " (Desktop)" : " (Web)"}
+                  </span>
+                  {dbError && <span className="text-[11.5px] text-amber-300 mt-1">{dbError}</span>}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={syncingDb || !isLiveBackend}
+                  onClick={async () => {
+                    setSyncingDb(true);
+                    try {
+                      await pullFromSupabase();
+                      await probeDatabase();
+                      onNotify("Dati aggiornati da Supabase.");
+                    } finally {
+                      setSyncingDb(false);
+                    }
+                  }}
+                  className="h-[30px] px-3 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:bg-[#242730] disabled:opacity-45 text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Pull da Cloud</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={syncingDb || !isLiveBackend}
+                  onClick={async () => {
+                    setSyncingDb(true);
+                    try {
+                      await pushToSupabase();
+                      onNotify("Stato locale inviato su Supabase.");
+                    } finally {
+                      setSyncingDb(false);
+                    }
+                  }}
+                  className="h-[30px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Push su Cloud</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rw-squircle-tray p-4 flex flex-col gap-3">
+                <div className="text-[12.5px] font-semibold text-[#f1f3f5]">Esportazione</div>
+                <p className="text-[12px] text-[#9ea4b0]">
+                  Scarica un archivio JSON completo oppure un bundle Markdown di progetti ({projects.length}) e issue ({issues.length}).
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleExportJsonArchive}
+                    className="h-[30px] px-3 rw-squircle-control bg-[#242730] hover:bg-[#2d313d] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Esporta .chrono.json</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportMarkdown}
+                    className="h-[30px] px-3 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Esporta Markdown</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="rw-squircle-tray p-4 flex flex-col gap-3">
+                <div className="text-[12.5px] font-semibold text-[#f1f3f5]">Importa archivio</div>
+                <input
+                  ref={archiveInputRef}
+                  type="file"
+                  accept=".json,.chrono.json"
+                  onChange={handleSelectArchiveFile}
+                  className="hidden"
+                />
+                {!importPreview ? (
+                  <button
+                    type="button"
+                    onClick={() => archiveInputRef.current?.click()}
+                    className="h-[34px] px-3 rw-squircle-control border border-dashed border-[#323642] hover:border-[#4b5163] text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Seleziona file .chrono.json</span>
+                  </button>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    <div className="text-[12px] text-[#d4d8e0]">
+                      Anteprima: {importPreview.counts.projects} progetti, {importPreview.counts.issues} issue, {importPreview.counts.habits} habit
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CompactDropdown
+                        options={importModeOptions}
+                        value={importMode}
+                        onChange={(val) => setImportMode(val as ArchiveImportMode)}
+                      />
+                      <button
+                        type="button"
+                        disabled={importBusy}
+                        onClick={handleConfirmImport}
+                        className="h-[28px] px-3 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
+                      >
+                        {importBusy ? "Importazione..." : "Conferma"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setImportPreview(null)}
+                        className="text-[11.5px] text-[#9ea4b0] hover:text-white cursor-pointer"
+                      >
+                        Annulla
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+        </TabPanelTransition>
+      </div>
+    </div>
+  );
+};

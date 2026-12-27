@@ -57,8 +57,8 @@ export const CalendarView: React.FC = () => {
     ? ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"]
     : ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
 
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 7, 31)); // August 2026
-  const [selectedDate, setSelectedDate] = useState<string | null>("2026-08-31");
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [quickTitle, setQuickTitle] = useState("");
   const [quickPriority, setQuickPriority] = useState<IssuePriority>("high");
   const [filterProject, setFilterProject] = useState<string>("all");

@@ -84,6 +84,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     if (body.iconColor !== undefined) updates.icon_color = body.iconColor;
     if (body.externalRef !== undefined) updates.external_ref = body.externalRef;
     if (body.repoUrl !== undefined) updates.repo_url = normalizeRepoUrl(body.repoUrl);
+    if (body.clientId !== undefined) updates.client_id = body.clientId || null;
     if (body.coverUrl !== undefined) {
       const normalizedCover = normalizeStoredMediaUrl(body.coverUrl);
       updates.cover_url = normalizedCover;
@@ -95,13 +96,24 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     }
 
     const supabase = getSupabaseAdmin();
-    const { data: updated, error } = await supabase
+    let { data: updated, error } = await supabase
       .from("projects")
       .update(updates)
       .eq("id", existing.id)
       .eq("workspace_id", auth.workspaceId)
       .select()
       .single();
+
+    if (error && (error.code === "42703" || error.code === "PGRST204" || error.message?.includes("client_id"))) {
+      const { client_id: _omitted, ...safeUpdates } = updates;
+      ({ data: updated, error } = await supabase
+        .from("projects")
+        .update(safeUpdates)
+        .eq("id", existing.id)
+        .eq("workspace_id", auth.workspaceId)
+        .select()
+        .single());
+    }
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });

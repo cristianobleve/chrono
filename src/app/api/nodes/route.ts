@@ -182,8 +182,41 @@ export async function PATCH(req: NextRequest) {
 
     const updates: Record<string, any> = { updated_at: new Date().toISOString() };
     if (typeof body?.enabled === "boolean") updates.enabled = body.enabled;
-    if (typeof body?.name === "string" && body.name.trim()) updates.name = body.name.trim().slice(0, 100);
-    if (Array.isArray(body?.steps)) updates.steps = body.steps;
+    if (typeof body?.name === "string" && body.name.trim()) {
+      updates.name = body.name.trim().slice(0, 100);
+    }
+    if (body?.description !== undefined) {
+      updates.description =
+        typeof body.description === "string" && body.description.trim()
+          ? body.description.trim().slice(0, 300)
+          : null;
+    }
+    if (typeof body?.triggerProvider === "string" && body.triggerProvider.trim()) {
+      const tp = body.triggerProvider.trim();
+      const plugin = (await import("@/lib/nodes/registry")).getNodePlugin(tp);
+      if (!plugin) {
+        return NextResponse.json({ error: "Provider trigger non valido" }, { status: 400 });
+      }
+      updates.trigger_provider = plugin.id;
+    }
+    if (typeof body?.triggerEvent === "string" && body.triggerEvent.trim()) {
+      updates.trigger_event = body.triggerEvent.trim().slice(0, 120);
+    }
+    if (body?.triggerConnectionId !== undefined) {
+      updates.trigger_connection_id =
+        typeof body.triggerConnectionId === "string" && body.triggerConnectionId.trim()
+          ? body.triggerConnectionId.trim()
+          : null;
+    }
+    if (body?.triggerConfig && typeof body.triggerConfig === "object") {
+      updates.trigger_config = body.triggerConfig;
+    }
+    if (Array.isArray(body?.steps)) {
+      if (body.steps.length === 0) {
+        return NextResponse.json({ error: "Aggiungi almeno uno step di azione." }, { status: 400 });
+      }
+      updates.steps = body.steps;
+    }
     if (body?.projectId !== undefined) {
       if (!body.projectId) {
         updates.project_id = null;

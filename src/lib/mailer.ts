@@ -1,6 +1,11 @@
-import nodemailer, { type SendMailOptions } from "nodemailer";
+import { type SendMailOptions } from "nodemailer";
 import path from "path";
 import fs from "fs";
+import {
+  createSmtpTransporter,
+  formatFromIdentity,
+  loadWorkspaceSmtpParams,
+} from "@/lib/smtpTransport";
 
 export interface WorkspaceInviteEmailParams {
   to: string;
@@ -8,17 +13,20 @@ export interface WorkspaceInviteEmailParams {
   inviterName: string;
   role: string;
   inviteUrl: string;
+  workspaceId?: string | null;
 }
 
 export interface PasswordRecoveryEmailParams {
   to: string;
   resetUrl: string;
+  workspaceId?: string | null;
 }
 
 export interface WelcomeEmailParams {
   to: string;
   name?: string;
   siteUrl?: string;
+  workspaceId?: string | null;
 }
 
 export interface EmailRenderOptions {
@@ -29,39 +37,14 @@ export interface EmailRenderOptions {
   badgeIconUrl?: string;
 }
 
-function getTransporter() {
-  const host = process.env.SMTP_HOST || "smtp.resend.com";
-  const port = Number(process.env.SMTP_PORT || 465);
-  const user = process.env.SMTP_USER || "resend";
-  const pass = process.env.SMTP_PASS;
-
-  if (!pass) {
-    return null;
-  }
-
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: {
-      user,
-      pass,
-    },
-  });
-}
-
-function getFromAddress() {
-  const rawFrom = process.env.SMTP_FROM || "Chrono <chrono@cristianobleve.com>";
-  if (rawFrom.includes("<") && rawFrom.includes(">")) {
-    return rawFrom;
-  }
-  const parts = rawFrom.trim().split(/\s+/);
-  const emailPart = parts.find((p) => p.includes("@"));
-  if (emailPart && parts.length > 1) {
-    const namePart = parts.filter((p) => p !== emailPart).join(" ");
-    return `${namePart} <${emailPart}>`;
-  }
-  return rawFrom;
+async function resolveMailDelivery(workspaceId?: string | null) {
+  const loaded = await loadWorkspaceSmtpParams(workspaceId);
+  if (!loaded) return null;
+  const { params } = loaded;
+  return {
+    transporter: createSmtpTransporter(params),
+    from: formatFromIdentity(params.fromEmail || params.user, params.fromName),
+  };
 }
 
 function escapeHtml(value: string) {
@@ -858,16 +841,16 @@ export function renderWelcomeEmailHtml(
 export async function sendWorkspaceInviteEmail(
   params: WorkspaceInviteEmailParams
 ): Promise<{ sent: boolean; error?: string }> {
-  const transporter = getTransporter();
-  if (!transporter) {
-    return { sent: false, error: "SMTP_PASS is not configured on the server." };
+  const delivery = await resolveMailDelivery(params.workspaceId);
+  if (!delivery) {
+    return { sent: false, error: "Nessun server SMTP configurato sul server." };
   }
 
   const { subject, text, html } = renderWorkspaceInviteEmailHtml(params, { isWebPreview: false });
 
   try {
-    await transporter.sendMail({
-      from: getFromAddress(),
+    await delivery.transporter.sendMail({
+      from: delivery.from,
       to: params.to,
       subject,
       text,
@@ -878,22 +861,24 @@ export async function sendWorkspaceInviteEmail(
   } catch (err: any) {
     console.error("[Mailer] sendWorkspaceInviteEmail error:", err);
     return { sent: false, error: err?.message || "Failed to send email via SMTP." };
+  } finally {
+    delivery.transporter.close();
   }
 }
 
 export async function sendPasswordRecoveryEmail(
   params: PasswordRecoveryEmailParams
 ): Promise<{ sent: boolean; error?: string }> {
-  const transporter = getTransporter();
-  if (!transporter) {
-    return { sent: false, error: "SMTP_PASS is not configured on the server." };
+  const delivery = await resolveMailDelivery(params.workspaceId);
+  if (!delivery) {
+    return { sent: false, error: "Nessun server SMTP configurato sul server." };
   }
 
   const { subject, text, html } = renderPasswordRecoveryEmailHtml(params, { isWebPreview: false });
 
   try {
-    await transporter.sendMail({
-      from: getFromAddress(),
+    await delivery.transporter.sendMail({
+      from: delivery.from,
       to: params.to,
       subject,
       text,
@@ -904,22 +889,24 @@ export async function sendPasswordRecoveryEmail(
   } catch (err: any) {
     console.error("[Mailer] sendPasswordRecoveryEmail error:", err);
     return { sent: false, error: err?.message || "Failed to send email via SMTP." };
+  } finally {
+    delivery.transporter.close();
   }
 }
 
 export async function sendWelcomeEmail(
   params: WelcomeEmailParams
 ): Promise<{ sent: boolean; error?: string }> {
-  const transporter = getTransporter();
-  if (!transporter) {
-    return { sent: false, error: "SMTP_PASS is not configured on the server." };
+  const delivery = await resolveMailDelivery(params.workspaceId);
+  if (!delivery) {
+    return { sent: false, error: "Nessun server SMTP configurato sul server." };
   }
 
   const { subject, text, html } = renderWelcomeEmailHtml(params, { isWebPreview: false });
 
   try {
-    await transporter.sendMail({
-      from: getFromAddress(),
+    await delivery.transporter.sendMail({
+      from: delivery.from,
       to: params.to,
       subject,
       text,
@@ -930,5 +917,7 @@ export async function sendWelcomeEmail(
   } catch (err: any) {
     console.error("[Mailer] sendWelcomeEmail error:", err);
     return { sent: false, error: err?.message || "Failed to send email via SMTP." };
+  } finally {
+    delivery.transporter.close();
   }
 }

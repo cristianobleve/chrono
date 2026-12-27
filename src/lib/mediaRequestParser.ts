@@ -39,11 +39,24 @@ export async function parseMediaUploadRequest(req: Request): Promise<ParsedMedia
     if (!file) {
       throw new MediaRequestError("Missing file in form-data", 400);
     }
-    if (file.size > 15 * 1024 * 1024) {
-      throw new MediaRequestError("File exceeds the 15 MB limit", 413);
+    if (file.size > 50 * 1024 * 1024) {
+      throw new MediaRequestError("File exceeds the 50 MB limit", 413);
     }
-    if (!file.type.startsWith("image/")) {
-      throw new MediaRequestError("Only image files are supported", 415);
+    const allowedPrefixes = ["image/", "video/", "audio/"];
+    const allowedExact = new Set([
+      "application/pdf",
+      "text/plain",
+      "text/csv",
+      "application/json",
+    ]);
+    const fileMime = (file.type || "").split(";")[0].trim().toLowerCase();
+    const isAllowed =
+      allowedPrefixes.some((p) => fileMime.startsWith(p)) || allowedExact.has(fileMime);
+    if (!isAllowed) {
+      throw new MediaRequestError(
+        "Formato non supportato: carica immagini, PDF, video (MP4/WebM), audio o CSV/JSON",
+        415
+      );
     }
 
     const rawProject = formData.get("projectId");

@@ -88,8 +88,8 @@ const config: Config = {
           "sans-serif",
         ],
         mono: [
-          '"Geist Mono"',
           "var(--font-mono)",
+          '"DM Mono"',
           "ui-monospace",
           "SFMono-Regular",
           "Menlo",

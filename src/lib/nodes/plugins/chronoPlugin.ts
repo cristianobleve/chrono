@@ -3,6 +3,8 @@ import {
   findProjectInWorkspace,
   recordActivityLog,
   upsertIssuesBatch,
+  upsertMilestonesBatch,
+  upsertProjectRecord,
 } from "@/lib/chronoApiService";
 import { createCostEntryRecord } from "@/lib/costService";
 import type { NodePluginDefinition } from "@/lib/nodes/types";
@@ -94,6 +96,28 @@ export const chronoPlugin: NodePluginDefinition = {
         documentNumber: "DDT-20261226-001",
         project: { id: "proj-demo", name: "Cantiere Alpha" },
         totals: { netTotal: 125, vatTotal: 27.5, grossTotal: 152.5, currency: "EUR" },
+      },
+    },
+    {
+      id: "milestone.completed",
+      label: "Milestone completata",
+      description: "Scatta quando una milestone del progetto viene contrassegnata completata.",
+      samplePayload: {
+        project: { id: "proj-demo", identifier: "PRJ-321", name: "chrono" },
+        milestone: { id: "ms-1", name: "Rilascio Nodes v2", completed: true },
+      },
+    },
+    {
+      id: "attachment.uploaded",
+      label: "Allegato caricato con ExtUploader",
+      description: "Scatta quando un PDF, video o documento viene allegato su issue o costi.",
+      samplePayload: {
+        attachment: {
+          name: "ddt-fornitore.pdf",
+          mimeType: "application/pdf",
+          url: "https://chrono.cristianobleve.com/media/demo/ddt.pdf",
+        },
+        project: { id: "proj-demo", identifier: "PRJ-321" },
       },
     },
   ],
@@ -242,6 +266,40 @@ export const chronoPlugin: NodePluginDefinition = {
         },
       ],
     },
+    {
+      id: "create_milestone",
+      label: "Crea o completa Milestone progetto",
+      description: "Aggiunge una nuova tappa milestone su un progetto Chrono o la marca completata.",
+      requiresConnection: false,
+      paramFields: [
+        { name: "projectId", label: "Progetto (ID, slug o identifier)", type: "text", required: true, placeholder: "PRJ-321" },
+        { name: "name", label: "Nome milestone", type: "text", required: true, placeholder: "Collaudo Finale" },
+        { name: "targetDate", label: "Scadenza (YYYY-MM-DD)", type: "text", placeholder: "2027-01-31" },
+        { name: "completed", label: "Completata", type: "boolean", defaultValue: false },
+      ],
+    },
+    {
+      id: "update_project_status",
+      label: "Aggiorna stato progetto Chrono",
+      description: "Cambia lo stato avanzamento o priorita di un progetto nel workspace.",
+      requiresConnection: false,
+      paramFields: [
+        { name: "projectId", label: "Progetto (ID, slug o identifier)", type: "text", required: true, placeholder: "PRJ-321" },
+        {
+          name: "status",
+          label: "Nuovo stato",
+          type: "select",
+          defaultValue: "In Progress",
+          options: [
+            { value: "Planned", label: "Pianificato" },
+            { value: "In Progress", label: "In corso" },
+            { value: "Completed", label: "Completato" },
+            { value: "Backlog", label: "Backlog" },
+          ],
+        },
+        { name: "summary", label: "Riepilogo opzionale", type: "text" },
+      ],
+    },
   ],
   async executeAction(actionId, params, ctx) {
     const auth = buildSystemApiContext(ctx);
@@ -345,6 +403,41 @@ export const chronoPlugin: NodePluginDefinition = {
       });
 
       return { ok: true, output: { costEntry: entry } };
+    }
+
+    if (actionId === "create_milestone") {
+      const projectRef = readTemplateParam(params, "projectId", ctx);
+      const name = readTemplateParam(params, "name", ctx);
+      if (!projectRef || !name) {
+        return { ok: false, error: "projectId e nome milestone richiesti" };
+      }
+      const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
+      if (!project) return { ok: false, error: `Progetto '${projectRef}' non trovato` };
+
+      const targetDate = readTemplateParam(params, "targetDate", ctx) || null;
+      const completed = String(params.completed) === "true" || params.completed === true;
+      const saved = await upsertMilestonesBatch(project.id, [{ name, targetDate, completed }]);
+      return { ok: true, output: { milestone: saved[0], projectId: project.id } };
+    }
+
+    if (actionId === "update_project_status") {
+      const projectRef = readTemplateParam(params, "projectId", ctx);
+      if (!projectRef) return { ok: false, error: "projectId richiesto" };
+      const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
+      if (!project) return { ok: false, error: `Progetto '${projectRef}' non trovato` };
+
+      const rawStatus = readTemplateParam(params, "status", ctx, "In Progress");
+      const valid = new Set(["Planned", "In Progress", "Completed", "Backlog", "Paused", "Canceled"]);
+      const status = valid.has(rawStatus) ? (rawStatus as any) : "In Progress";
+      const summary = readTemplateParam(params, "summary", ctx);
+
+      const res = await upsertProjectRecord(auth, {
+        id: project.id,
+        name: project.name,
+        status,
+        ...(summary ? { summary } : {}),
+      });
+      return { ok: true, output: { project: res.project } };
     }
 
     return { ok: false, error: `Azione Chrono non supportata: ${actionId}` };

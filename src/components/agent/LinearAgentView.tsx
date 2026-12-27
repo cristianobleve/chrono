@@ -327,7 +327,7 @@ export const LinearAgentView: React.FC = () => {
                 title={t.agentView.newSession}
               >
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>{t.agentView.newBadge}</span>
+                <span>{t.agentView.newSession}</span>
               </button>
               <button
                 type="button"

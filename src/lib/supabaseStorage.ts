@@ -8,7 +8,21 @@ import {
 import { buildPublicMediaUrl, CHRONO_MEDIA_BUCKET } from "./mediaUrl";
 
 export { CHRONO_MEDIA_BUCKET };
-const MAX_INPUT_BYTES = 15 * 1024 * 1024;
+const MAX_INPUT_BYTES = 50 * 1024 * 1024;
+const EXTENSION_BY_MIME: Record<string, string> = {
+  "application/pdf": "pdf",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/wav": "wav",
+  "audio/mp4": "m4a",
+  "audio/ogg": "ogg",
+  "audio/webm": "weba",
+  "text/csv": "csv",
+  "application/json": "json",
+  "text/plain": "txt",
+};
 
 let cachedServerClient: SupabaseClient | null = null;
 let bucketVerified = false;
@@ -41,7 +55,7 @@ export async function ensureChronoMediaBucket(): Promise<void> {
   if (!existing) {
     const { error } = await supabase.storage.createBucket(CHRONO_MEDIA_BUCKET, {
       public: true,
-      fileSizeLimit: 10 * 1024 * 1024,
+      fileSizeLimit: 50 * 1024 * 1024,
       allowedMimeTypes: [
         "image/webp",
         "image/avif",
@@ -49,6 +63,17 @@ export async function ensureChronoMediaBucket(): Promise<void> {
         "image/jpeg",
         "image/svg+xml",
         "image/gif",
+        "application/pdf",
+        "video/mp4",
+        "video/webm",
+        "audio/mpeg",
+        "audio/wav",
+        "audio/mp4",
+        "audio/ogg",
+        "audio/webm",
+        "text/csv",
+        "text/plain",
+        "application/json",
       ],
     });
     if (error && !error.message?.toLowerCase().includes("already exists")) {
@@ -94,36 +119,59 @@ export async function uploadOptimizedMedia(params: {
   format?: MediaTargetFormat;
 }): Promise<StoredMediaOutput> {
   if (params.buffer.length === 0) {
-    throw new Error("Image buffer is empty");
+    throw new Error("File buffer is empty");
   }
   if (params.buffer.length > MAX_INPUT_BYTES) {
-    throw new Error("Image exceeds the 15 MB raw input limit");
+    throw new Error("File exceeds the 50 MB upload limit");
   }
 
   await ensureChronoMediaBucket();
 
   const kind: MediaKind = params.kind || "attachment";
-  const optimized = await optimizeMediaBuffer(params.buffer, {
-    kind,
-    mimeType: params.mimeType,
-    format: params.format,
-  });
-
-  if (optimized.optimizedSize > 10 * 1024 * 1024) {
-    throw new Error("Optimized image exceeds the 10 MB storage limit");
-  }
-
+  const normalizedMime = (params.mimeType || "image/png").split(";")[0].trim().toLowerCase();
+  const isImage = normalizedMime.startsWith("image/");
   const wsFolder = sanitizePathSegment(params.workspaceId || "global");
   const stem = sanitizeFilenameStem(params.filename);
   const uniqueSuffix = `${Date.now()}-${randomBytes(3).toString("hex")}`;
-  const finalFilename = `${stem}-${uniqueSuffix}.${optimized.extension}`;
+
+  let uploadBuffer = params.buffer;
+  let contentType = normalizedMime;
+  let finalFilename = "";
+  let optimizedSize = params.buffer.length;
+  let width: number | null = null;
+  let height: number | null = null;
+  let savingsPct = 0;
+
+  if (isImage) {
+    const optimized = await optimizeMediaBuffer(params.buffer, {
+      kind,
+      mimeType: params.mimeType,
+      format: params.format,
+    });
+    if (optimized.optimizedSize > 10 * 1024 * 1024) {
+      throw new Error("Optimized image exceeds the 10 MB storage limit");
+    }
+    uploadBuffer = optimized.buffer;
+    contentType = optimized.contentType;
+    finalFilename = `${stem}-${uniqueSuffix}.${optimized.extension}`;
+    optimizedSize = optimized.optimizedSize;
+    width = optimized.width;
+    height = optimized.height;
+    savingsPct = optimized.savingsPct;
+  } else {
+    const ext =
+      EXTENSION_BY_MIME[normalizedMime] ||
+      (params.filename?.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "bin");
+    finalFilename = `${stem}-${uniqueSuffix}.${ext}`;
+  }
+
   const storagePath = `${wsFolder}/${kind}/${finalFilename}`;
 
   const supabase = getSupabaseAdmin();
   const { error: uploadError } = await supabase.storage
     .from(CHRONO_MEDIA_BUCKET)
-    .upload(storagePath, optimized.buffer, {
-      contentType: optimized.contentType,
+    .upload(storagePath, uploadBuffer, {
+      contentType,
       cacheControl: "31536000",
       upsert: false,
     });
@@ -138,12 +186,12 @@ export async function uploadOptimizedMedia(params: {
     url: publicUrl,
     path: storagePath,
     filename: finalFilename,
-    mimeType: optimized.contentType,
-    size: optimized.optimizedSize,
-    originalSize: optimized.originalSize,
-    width: optimized.width,
-    height: optimized.height,
-    savingsPct: optimized.savingsPct,
+    mimeType: contentType,
+    size: optimizedSize,
+    originalSize: params.buffer.length,
+    width,
+    height,
+    savingsPct,
   };
 }
 

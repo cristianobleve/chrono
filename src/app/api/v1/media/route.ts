@@ -1,7 +1,102 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/apiAuth";
 import { MediaRequestError, parseMediaUploadRequest } from "@/lib/mediaRequestParser";
+import { CHRONO_MEDIA_BUCKET, buildPublicMediaUrl } from "@/lib/mediaUrl";
 import { getSupabaseAdmin, uploadOptimizedMedia } from "@/lib/supabaseStorage";
+
+export interface StoredMediaAssetItem {
+  path: string;
+  name: string;
+  kind: "cover" | "icon" | "attachment" | "other";
+  url: string;
+  size: number | null;
+  mimeType: string | null;
+  updatedAt: string | null;
+  workspaceScoped: boolean;
+}
+
+async function listBucketMediaRecursive(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  prefix: string,
+  depth = 0
+): Promise<StoredMediaAssetItem[]> {
+  if (depth > 4) return [];
+  const { data, error } = await supabase.storage
+    .from(CHRONO_MEDIA_BUCKET)
+    .list(prefix, { limit: 200, sortBy: { column: "name", order: "asc" } });
+
+  if (error || !data) return [];
+
+  const nested: StoredMediaAssetItem[] = [];
+  for (const entry of data) {
+    const fullPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (!entry.id) {
+      const sub = await listBucketMediaRecursive(supabase, fullPath, depth + 1);
+      nested.push(...sub);
+      continue;
+    }
+
+    const kind: StoredMediaAssetItem["kind"] = fullPath.includes("/cover/")
+      ? "cover"
+      : fullPath.includes("/icon/")
+        ? "icon"
+        : fullPath.includes("/attachment/")
+          ? "attachment"
+          : "other";
+
+    nested.push({
+      path: fullPath,
+      name: entry.name,
+      kind,
+      url: buildPublicMediaUrl(fullPath),
+      size: typeof entry.metadata?.size === "number" ? entry.metadata.size : null,
+      mimeType: typeof entry.metadata?.mimetype === "string" ? entry.metadata.mimetype : null,
+      updatedAt: entry.updated_at ? String(entry.updated_at) : null,
+      workspaceScoped: false,
+    });
+  }
+  return nested;
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const workspaceId = req.nextUrl.searchParams.get("workspaceId");
+    const kindFilter = req.nextUrl.searchParams.get("kind");
+    const auth = await authenticateApiRequest(req, {
+      requiredScope: "read",
+      allowCookieSession: true,
+      requestedWorkspaceId: workspaceId,
+    });
+    if (!auth) {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+
+    const supabase = getSupabaseAdmin();
+    const allObjects = await listBucketMediaRecursive(supabase, "");
+    const assets = allObjects
+      .map((item) => ({
+        ...item,
+        workspaceScoped: item.path.startsWith(`${auth.workspaceId}/`),
+      }))
+      .filter((item) => !kindFilter || item.kind === kindFilter)
+      .sort((a, b) => {
+        if (a.workspaceScoped !== b.workspaceScoped) return a.workspaceScoped ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+
+    return NextResponse.json({
+      success: true,
+      workspaceId: auth.workspaceId,
+      bucket: CHRONO_MEDIA_BUCKET,
+      assets,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error?.message || "Failed to list storage media" },
+      { status: 500 }
+    );
+  }
+}
 
 async function resolveWorkspaceProject(workspaceId: string, projectRef: string) {
   const supabase = getSupabaseAdmin();

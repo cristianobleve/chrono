@@ -33,9 +33,20 @@ export async function POST(req: NextRequest) {
       providerId = material.provider;
       config = material.config;
       credentials = material.credentials;
-    } else if (body?.credentials && typeof body.credentials === "object") {
-      for (const [k, v] of Object.entries(body.credentials)) {
-        if (typeof v === "string" && v.trim()) credentials[k] = v.trim();
+    } else {
+      if (body?.credentials && typeof body.credentials === "object") {
+        for (const [k, v] of Object.entries(body.credentials)) {
+          if (typeof v === "string" && v.trim()) credentials[k] = v.trim();
+        }
+      }
+      if (typeof body?.existingConnectionId === "string" && body.existingConnectionId.trim()) {
+        const material = await loadConnectionMaterial(
+          auth.workspaceId,
+          body.existingConnectionId.trim()
+        );
+        if (material) {
+          credentials = { ...material.credentials, ...credentials };
+        }
       }
     }
 

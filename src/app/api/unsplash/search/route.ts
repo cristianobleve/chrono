@@ -201,7 +201,7 @@ const REAL_UNSPLASH_DATABASE: UnsplashPhotoResult[] = [
   },
   {
     id: "abs-deepmind-mesh",
-    title: "Synthetic Intelligence Neural Mesh",
+    title: "Geometric 3D Mesh Texture",
     url: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=1600&q=80",
     thumbUrl: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=400&q=70",
     author: "Google DeepMind",

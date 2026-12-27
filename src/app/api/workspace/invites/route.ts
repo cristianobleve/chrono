@@ -270,6 +270,7 @@ export async function POST(req: Request) {
     inviterName: inviterAccount?.name || auth.email || "Un amministratore",
     role,
     inviteUrl,
+    workspaceId,
   });
 
   return NextResponse.json(

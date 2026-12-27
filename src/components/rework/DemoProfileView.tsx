@@ -1,0 +1,1822 @@
+"use client";
+
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  Briefcase,
+  Building2,
+  Calendar,
+  Camera,
+  Check,
+  Clock,
+  Copy,
+  Edit3,
+  FolderKanban,
+  Github,
+  Globe,
+  Link2,
+  Lock,
+  Mail,
+  MapPin,
+  Phone,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  Twitter,
+  UserX,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  ProjectCoverPicker,
+  type SupabaseCoverAsset,
+} from "@/components/projects/ProjectCoverPicker";
+import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
+import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
+import { uploadMediaFile } from "@/lib/storage";
+import type {
+  AccountRole,
+  TimelineEvent,
+  UserAvailabilityStatus,
+} from "@/types";
+import type { DemoIssue, DemoProject, DemoUser } from "./demoData";
+import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
+import {
+  AVAILABILITY_META,
+  CompactDropdown,
+  CompletionRing,
+  ISSUE_STATUS_META,
+  IssueStatusGlyph,
+  PlaneSectionHeadingTabs,
+  type PlaneTabItem,
+  PriorityGlyph,
+  RwNativeDialog,
+  RwUserAvatar,
+  TabPanelTransition,
+  UserPresenceDot,
+} from "./SaaSPrimitives";
+import { cn } from "@/lib/utils";
+
+type ProfileTabId = "tasks" | "projects" | "activity" | "admin";
+
+interface ProfileActivityItem {
+  id: string;
+  action: string;
+  entityTitle: string;
+  description: string;
+  timestamp: string;
+}
+
+interface RemoteProfilePayload {
+  found: boolean;
+  isSelf: boolean;
+  sharesWorkspace: boolean;
+  viewerRole: AccountRole;
+  viewerIsAdmin: boolean;
+  canViewFull: boolean;
+  canEdit: boolean;
+  accessLevel: "admin" | "self" | "basic";
+  account: {
+    id: string;
+    identifier?: string | null;
+    internalId?: string | null;
+    name: string;
+    username: string;
+    email?: string | null;
+    avatarUrl?: string | null;
+    coverUrl?: string | null;
+    coverGradient?: string | null;
+    role: AccountRole;
+    department?: string | null;
+    title?: string | null;
+    bio?: string | null;
+    location?: string | null;
+    timezone?: string | null;
+    phone?: string | null;
+    github?: string | null;
+    twitter?: string | null;
+    website?: string | null;
+    availabilityStatus?: UserAvailabilityStatus | null;
+    statusText?: string | null;
+    lastSeenAt?: string | null;
+    createdAt?: string | null;
+  };
+  sharedProjects?: Array<{
+    id: string;
+    identifier?: string;
+    slug?: string;
+    name: string;
+    status: string;
+  }>;
+  recentActivities?: Array<{
+    id: string;
+    action: string;
+    entityTitle: string;
+    description?: string;
+    timestamp: string;
+  }>;
+}
+
+export interface DemoProfileViewProps {
+  targetHandle?: string | null;
+  users: DemoUser[];
+  activeOperator: DemoUser;
+  viewerRoleInWorkspace: AccountRole;
+  workspaceName: string;
+  workspaceId?: string;
+  isLiveBackend: boolean;
+  projects: DemoProject[];
+  issues: DemoIssue[];
+  supabaseMedia?: SupabaseCoverAsset[];
+  timelineEvents?: TimelineEvent[];
+  onOpenProject: (projectId: string) => void;
+  onOpenIssue: (issueId: string) => void;
+  onOpenNewIssue: () => void;
+  onNavigateProfile: (handle: string) => void;
+  onBackToProjects: () => void;
+  onSaveProfile: (
+    accountId: string,
+    patch: Partial<DemoUser>
+  ) => Promise<boolean> | boolean;
+  onRemoveMember?: (accountId: string) => Promise<void> | void;
+  onNotify: (msg: string) => void;
+}
+
+const DEPARTMENT_OPTIONS = [
+  { value: "Engineering", label: "Engineering" },
+  { value: "Product", label: "Product" },
+  { value: "Design", label: "Design" },
+  { value: "Operations", label: "Operations" },
+  { value: "Marketing", label: "Marketing" },
+  { value: "Security", label: "Security e Compliance" },
+  { value: "Research", label: "Research e AI" },
+  { value: "Customer Support", label: "Supporto Clienti" },
+  { value: "Executive", label: "Direzione" },
+];
+
+const ROLE_LABELS: Record<AccountRole, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  member: "Associato",
+  guest: "Ospite",
+};
+
+function formatLastSeen(iso?: string | null): string {
+  if (!iso) return "";
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(ms) || ms < 60_000) return "attivo ora";
+  const mins = Math.floor(ms / 60_000);
+  if (mins < 60) return `${mins} min fa`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h fa`;
+  return new Date(iso).toLocaleDateString("it-IT", {
+    day: "2-digit",
+    month: "short",
+  });
+}
+
+function getInitials(name?: string | null): string {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
+  targetHandle,
+  users,
+  activeOperator,
+  viewerRoleInWorkspace,
+  workspaceName,
+  workspaceId,
+  isLiveBackend,
+  projects,
+  issues,
+  supabaseMedia = [],
+  timelineEvents = [],
+  onOpenProject,
+  onOpenIssue,
+  onOpenNewIssue,
+  onNavigateProfile,
+  onBackToProjects,
+  onSaveProfile,
+  onRemoveMember,
+  onNotify,
+}) => {
+  const formId = useId();
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  const rawDecoded = useMemo(
+    () => (targetHandle ? decodeURIComponent(targetHandle).trim() : ""),
+    [targetHandle]
+  );
+  const cleanHandle = rawDecoded.startsWith("@")
+    ? rawDecoded.slice(1).trim().toLowerCase()
+    : rawDecoded.toLowerCase();
+
+  const isAliasForSelf =
+    !cleanHandle ||
+    cleanHandle === "me" ||
+    cleanHandle === "user" ||
+    cleanHandle === activeOperator.id.toLowerCase() ||
+    (activeOperator.handle && cleanHandle === activeOperator.handle.toLowerCase()) ||
+    (activeOperator.email && cleanHandle === activeOperator.email.toLowerCase());
+
+  const localResolvedUser = useMemo<DemoUser | null>(() => {
+    if (isAliasForSelf) {
+      return (
+        users.find((u) => u.id === activeOperator.id) || activeOperator
+      );
+    }
+    return (
+      users.find(
+        (u) =>
+          u.id.toLowerCase() === cleanHandle ||
+          u.handle.toLowerCase() === cleanHandle ||
+          (u.email && u.email.toLowerCase() === cleanHandle) ||
+          u.name.toLowerCase() === cleanHandle
+      ) || null
+    );
+  }, [isAliasForSelf, users, activeOperator, cleanHandle]);
+
+  const [remoteProfile, setRemoteProfile] = useState<RemoteProfilePayload | null>(null);
+  const [remoteLoading, setRemoteLoading] = useState(false);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+
+  const loadRemoteProfile = useCallback(async () => {
+    if (!isLiveBackend || !hasRemoteApiBackend()) {
+      setRemoteProfile(null);
+      setRemoteError(null);
+      return;
+    }
+
+    const queryHandle = cleanHandle || activeOperator.handle || "me";
+    setRemoteLoading(true);
+    setRemoteError(null);
+    try {
+      const headers = await buildClientAuthHeaders();
+      const wsParam = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : "";
+      const res = await apiFetch(
+        `/api/profiles/${encodeURIComponent(queryHandle)}${wsParam}`,
+        { headers }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.found) {
+        setRemoteProfile(null);
+        setRemoteError(data?.error || null);
+        return;
+      }
+      setRemoteProfile(data as RemoteProfilePayload);
+    } catch {
+      setRemoteError(null);
+    } finally {
+      setRemoteLoading(false);
+    }
+  }, [isLiveBackend, cleanHandle, activeOperator.handle, workspaceId]);
+
+  useEffect(() => {
+    void loadRemoteProfile();
+  }, [loadRemoteProfile]);
+
+  const resolvedProfile = useMemo(() => {
+    if (remoteProfile?.found && remoteProfile.account) {
+      const acc = remoteProfile.account;
+      const localMatch = users.find((u) => u.id === acc.id) || localResolvedUser;
+      return {
+        id: acc.id,
+        identifier: acc.identifier || null,
+        internalId: acc.internalId || null,
+        name: acc.name || localMatch?.name || "Utente",
+        handle: acc.username || localMatch?.handle || "utente",
+        initials: getInitials(acc.name || localMatch?.name),
+        email: remoteProfile.canViewFull ? acc.email || localMatch?.email || "" : "",
+        phone: remoteProfile.canViewFull ? acc.phone || localMatch?.phone || null : null,
+        avatarUrl: acc.avatarUrl ?? localMatch?.avatarUrl ?? null,
+        coverUrl: acc.coverUrl ?? localMatch?.coverUrl ?? null,
+        coverGradient: acc.coverGradient ?? localMatch?.coverGradient ?? null,
+        roleLevel: (acc.role || "member") as AccountRole,
+        department: acc.department ?? localMatch?.department ?? null,
+        title: acc.title ?? localMatch?.title ?? null,
+        bio: acc.bio ?? localMatch?.bio ?? null,
+        location: acc.location ?? localMatch?.location ?? null,
+        timezone: acc.timezone ?? localMatch?.timezone ?? "Europe/Rome (UTC+1)",
+        github: acc.github ?? localMatch?.github ?? null,
+        twitter: acc.twitter ?? localMatch?.twitter ?? null,
+        website: acc.website ?? localMatch?.website ?? null,
+        availabilityStatus: (acc.availabilityStatus || "online") as UserAvailabilityStatus,
+        statusText: acc.statusText ?? null,
+        lastSeenAt: acc.lastSeenAt ?? null,
+        createdAt: acc.createdAt ?? null,
+        isSelf: remoteProfile.isSelf,
+        viewerIsAdmin: remoteProfile.viewerIsAdmin,
+        viewerRole: remoteProfile.viewerRole,
+        canViewFull: remoteProfile.canViewFull,
+        canEdit: remoteProfile.canEdit,
+        sharedProjects: remoteProfile.sharedProjects || [],
+        remoteActivities: remoteProfile.recentActivities || [],
+      };
+    }
+
+    if (!localResolvedUser) return null;
+
+    const isSelf =
+      localResolvedUser.id === activeOperator.id ||
+      (localResolvedUser.email &&
+        activeOperator.email &&
+        localResolvedUser.email.toLowerCase() === activeOperator.email.toLowerCase()) ||
+      false;
+    const viewerIsAdmin =
+      viewerRoleInWorkspace === "owner" || viewerRoleInWorkspace === "admin";
+    const canViewFull = isSelf || viewerIsAdmin;
+
+    return {
+      id: localResolvedUser.id,
+      identifier: null,
+      internalId: canViewFull ? `usr_${localResolvedUser.id}` : null,
+      name: localResolvedUser.name,
+      handle: localResolvedUser.handle,
+      initials: localResolvedUser.initials || getInitials(localResolvedUser.name),
+      email: canViewFull ? localResolvedUser.email || "" : "",
+      phone: canViewFull ? localResolvedUser.phone || null : null,
+      avatarUrl: localResolvedUser.avatarUrl || null,
+      coverUrl: localResolvedUser.coverUrl || null,
+      coverGradient: localResolvedUser.coverGradient || null,
+      roleLevel: (localResolvedUser.roleLevel || "member") as AccountRole,
+      department: localResolvedUser.department || "Engineering",
+      title: localResolvedUser.title || localResolvedUser.role || "Collaboratore",
+      bio: localResolvedUser.bio || null,
+      location: localResolvedUser.location || null,
+      timezone: localResolvedUser.timezone || "Europe/Rome (UTC+1)",
+      github: localResolvedUser.github || null,
+      twitter: localResolvedUser.twitter || null,
+      website: localResolvedUser.website || null,
+      availabilityStatus: (localResolvedUser.availabilityStatus || "online") as UserAvailabilityStatus,
+      statusText: localResolvedUser.statusText || null,
+      lastSeenAt: localResolvedUser.lastSeenAt || null,
+      createdAt: null,
+      isSelf,
+      viewerIsAdmin,
+      viewerRole: viewerRoleInWorkspace,
+      canViewFull,
+      canEdit: canViewFull,
+      sharedProjects: [],
+      remoteActivities: [],
+    };
+  }, [remoteProfile, localResolvedUser, users, activeOperator, viewerRoleInWorkspace]);
+
+  const [activeTab, setActiveTab] = useState<ProfileTabId>("tasks");
+  const [taskFilter, setTaskFilter] = useState<"all" | "in_progress" | "todo" | "done">("all");
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  const [editingStatusNote, setEditingStatusNote] = useState(false);
+  const [statusNoteDraft, setStatusNoteDraft] = useState("");
+  const [editOpen, setEditOpen] = useState(false);
+  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Edit modal fields
+  const [formName, setFormName] = useState("");
+  const [formTitle, setFormTitle] = useState("");
+  const [formDepartment, setFormDepartment] = useState("Engineering");
+  const [formBio, setFormBio] = useState("");
+  const [formLocation, setFormLocation] = useState("");
+  const [formTimezone, setFormTimezone] = useState("Europe/Rome (UTC+1)");
+  const [formPhone, setFormPhone] = useState("");
+  const [formGithub, setFormGithub] = useState("");
+  const [formTwitter, setFormTwitter] = useState("");
+  const [formWebsite, setFormWebsite] = useState("");
+  const [formAvailability, setFormAvailability] = useState<UserAvailabilityStatus>("online");
+  const [formStatusText, setFormStatusText] = useState("");
+
+  useEffect(() => {
+    if (!resolvedProfile) return;
+    if (!resolvedProfile.canViewFull) {
+      setActiveTab("projects");
+    } else if (activeTab === "admin" && !resolvedProfile.viewerIsAdmin) {
+      setActiveTab("tasks");
+    }
+  }, [resolvedProfile, activeTab]);
+
+  // Assigned issues (available only when canViewFull)
+  const assignedIssues = useMemo(() => {
+    if (!resolvedProfile || !resolvedProfile.canViewFull) return [];
+    return issues.filter((iss) => iss.assigneeId === resolvedProfile.id);
+  }, [issues, resolvedProfile]);
+
+  const filteredIssues = useMemo(() => {
+    if (taskFilter === "all") return assignedIssues;
+    if (taskFilter === "in_progress") {
+      return assignedIssues.filter((i) => i.status === "in_progress");
+    }
+    if (taskFilter === "todo") {
+      return assignedIssues.filter((i) => i.status === "todo" || i.status === "backlog");
+    }
+    return assignedIssues.filter((i) => i.status === "done");
+  }, [assignedIssues, taskFilter]);
+
+  // Associated projects (fixed: checks leadId, memberIds, and server sharedProjects)
+  const associatedProjects = useMemo(() => {
+    if (!resolvedProfile) return [];
+    const targetId = resolvedProfile.id;
+    const matched = projects.filter(
+      (p) =>
+        p.leadId === targetId ||
+        (Array.isArray(p.memberIds) && p.memberIds.includes(targetId))
+    );
+    const seen = new Set(matched.map((p) => p.id));
+    const extras: Array<{
+      id: string;
+      identifier: string;
+      name: string;
+      summary: string;
+      status: string;
+      roleLabel: "Lead" | "Collaboratore";
+      progress: number;
+      projectRef: DemoProject | null;
+    }> = matched.map((p) => {
+      const doneMs = p.milestones.filter((m) => m.completed).length;
+      const totalMs = p.milestones.length;
+      const pIssues = issues.filter((i) => i.projectId === p.id);
+      const doneIss = pIssues.filter((i) => i.status === "done").length;
+      const pct =
+        totalMs > 0
+          ? Math.round((doneMs / totalMs) * 100)
+          : pIssues.length > 0
+            ? Math.round((doneIss / pIssues.length) * 100)
+            : p.status === "Completed"
+              ? 100
+              : 0;
+      return {
+        id: p.id,
+        identifier: p.identifier,
+        name: p.name,
+        summary: p.summary,
+        status: p.status,
+        roleLabel: p.leadId === targetId ? "Lead" : "Collaboratore",
+        progress: pct,
+        projectRef: p,
+      };
+    });
+
+    for (const sp of resolvedProfile.sharedProjects || []) {
+      if (seen.has(sp.id)) continue;
+      extras.push({
+        id: sp.id,
+        identifier: sp.identifier || "PRJ",
+        name: sp.name,
+        summary: "",
+        status: sp.status || "In Progress",
+        roleLabel: "Lead",
+        progress: sp.status === "Completed" ? 100 : 25,
+        projectRef: null,
+      });
+    }
+    return extras;
+  }, [resolvedProfile, projects, issues]);
+
+  // Recent activities (canViewFull only)
+  const recentActivities = useMemo(() => {
+    if (!resolvedProfile || !resolvedProfile.canViewFull) return [];
+    const localEvs: ProfileActivityItem[] = timelineEvents
+      .filter(
+        (ev) =>
+          ev.authorId === resolvedProfile.id ||
+          (ev.authorName &&
+            ev.authorName.toLowerCase() === resolvedProfile.name.toLowerCase())
+      )
+      .map(
+        (ev): ProfileActivityItem => ({
+          id: ev.id,
+          action: String(ev.action),
+          entityTitle: ev.entityTitle,
+          description: ev.description,
+          timestamp: ev.timestamp,
+        })
+      );
+    const seen = new Set(localEvs.map((e) => e.id));
+    const merged: ProfileActivityItem[] = [...localEvs];
+    for (const rev of resolvedProfile.remoteActivities || []) {
+      if (!seen.has(rev.id)) {
+        seen.add(rev.id);
+        merged.push({
+          id: rev.id,
+          action: rev.action,
+          entityTitle: rev.entityTitle,
+          description: rev.description || "",
+          timestamp: rev.timestamp,
+        });
+      }
+    }
+    return merged.sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+  }, [resolvedProfile, timelineEvents]);
+
+  const persistProfilePatch = async (patch: Partial<DemoUser> & { roleLevel?: AccountRole }) => {
+    if (!resolvedProfile || !resolvedProfile.canEdit) return false;
+    setSavingProfile(true);
+    try {
+      if (isLiveBackend && hasRemoteApiBackend()) {
+        const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+        const handleKey = resolvedProfile.handle || resolvedProfile.id;
+        const res = await apiFetch(`/api/profiles/${encodeURIComponent(handleKey)}`, {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({
+            workspaceId,
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.title !== undefined ? { title: patch.title } : {}),
+            ...(patch.department !== undefined ? { department: patch.department } : {}),
+            ...(patch.bio !== undefined ? { bio: patch.bio } : {}),
+            ...(patch.location !== undefined ? { location: patch.location } : {}),
+            ...(patch.timezone !== undefined ? { timezone: patch.timezone } : {}),
+            ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
+            ...(patch.github !== undefined ? { github: patch.github } : {}),
+            ...(patch.twitter !== undefined ? { twitter: patch.twitter } : {}),
+            ...(patch.website !== undefined ? { website: patch.website } : {}),
+            ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
+            ...(patch.coverUrl !== undefined ? { coverUrl: patch.coverUrl } : {}),
+            ...(patch.coverGradient !== undefined ? { coverGradient: patch.coverGradient } : {}),
+            ...(patch.availabilityStatus !== undefined
+              ? { availabilityStatus: patch.availabilityStatus }
+              : {}),
+            ...(patch.statusText !== undefined ? { statusText: patch.statusText } : {}),
+            ...(patch.roleLevel !== undefined ? { role: patch.roleLevel } : {}),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          onNotify(data.error || "Salvataggio profilo non riuscito.");
+          return false;
+        }
+        setRemoteProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                account: {
+                  ...prev.account,
+                  ...(patch.name !== undefined ? { name: patch.name } : {}),
+                  ...(patch.title !== undefined ? { title: patch.title } : {}),
+                  ...(patch.department !== undefined ? { department: patch.department } : {}),
+                  ...(patch.bio !== undefined ? { bio: patch.bio } : {}),
+                  ...(patch.location !== undefined ? { location: patch.location } : {}),
+                  ...(patch.timezone !== undefined ? { timezone: patch.timezone } : {}),
+                  ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
+                  ...(patch.github !== undefined ? { github: patch.github } : {}),
+                  ...(patch.twitter !== undefined ? { twitter: patch.twitter } : {}),
+                  ...(patch.website !== undefined ? { website: patch.website } : {}),
+                  ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
+                  ...(patch.coverUrl !== undefined ? { coverUrl: patch.coverUrl } : {}),
+                  ...(patch.coverGradient !== undefined
+                    ? { coverGradient: patch.coverGradient }
+                    : {}),
+                  ...(patch.availabilityStatus !== undefined
+                    ? { availabilityStatus: patch.availabilityStatus }
+                    : {}),
+                  ...(patch.statusText !== undefined ? { statusText: patch.statusText } : {}),
+                  ...(patch.roleLevel !== undefined ? { role: patch.roleLevel } : {}),
+                },
+              }
+            : prev
+        );
+      }
+
+      await onSaveProfile(resolvedProfile.id, patch);
+      return true;
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !resolvedProfile) return;
+    if (file.size > 3 * 1024 * 1024) {
+      onNotify("Immagine oltre 3 MB.");
+      return;
+    }
+    try {
+      if (isLiveBackend && hasRemoteApiBackend()) {
+        const res = await uploadMediaFile(file, { kind: "avatar" });
+        const ok = await persistProfilePatch({ avatarUrl: res.url });
+        if (ok) onNotify("Foto profilo aggiornata.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          void persistProfilePatch({ avatarUrl: reader.result }).then((ok) => {
+            if (ok) onNotify("Foto profilo aggiornata.");
+          });
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      onNotify("Caricamento foto non riuscito.");
+    }
+  };
+
+  const openEditModal = () => {
+    if (!resolvedProfile) return;
+    setFormName(resolvedProfile.name);
+    setFormTitle(resolvedProfile.title || "");
+    setFormDepartment(resolvedProfile.department || "Engineering");
+    setFormBio(resolvedProfile.bio || "");
+    setFormLocation(resolvedProfile.location || "");
+    setFormTimezone(resolvedProfile.timezone || "Europe/Rome (UTC+1)");
+    setFormPhone(resolvedProfile.phone || "");
+    setFormGithub(resolvedProfile.github || "");
+    setFormTwitter(resolvedProfile.twitter || "");
+    setFormWebsite(resolvedProfile.website || "");
+    setFormAvailability(resolvedProfile.availabilityStatus || "online");
+    setFormStatusText(resolvedProfile.statusText || "");
+    setEditOpen(true);
+  };
+
+  const submitEditProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resolvedProfile || !formName.trim()) return;
+    const ok = await persistProfilePatch({
+      name: formName.trim(),
+      title: formTitle.trim() || null,
+      department: formDepartment,
+      bio: formBio.trim() || null,
+      location: formLocation.trim() || null,
+      timezone: formTimezone.trim() || "Europe/Rome (UTC+1)",
+      phone: formPhone.trim() || null,
+      github: formGithub.trim() || null,
+      twitter: formTwitter.trim() || null,
+      website: formWebsite.trim() || null,
+      availabilityStatus: formAvailability,
+      statusText: formStatusText.trim() || null,
+    });
+    if (ok) {
+      setEditOpen(false);
+      onNotify("Profilo aggiornato.");
+    }
+  };
+
+  if (remoteLoading && !resolvedProfile) {
+    return (
+      <div className="flex-1 h-full overflow-y-auto chrono-rework-scroll px-5 md:px-8 py-10">
+        <div className="max-w-5xl mx-auto rw-squircle-card bg-[#14151a] p-6 text-[13px] text-[#9ea4b0]">
+          Caricamento profilo @{cleanHandle || activeOperator.handle}...
+        </div>
+      </div>
+    );
+  }
+
+  if (!resolvedProfile) {
+    return (
+      <div className="flex-1 h-full overflow-y-auto chrono-rework-scroll px-5 md:px-8 py-10">
+        <div className="max-w-2xl mx-auto rw-squircle-card bg-[#14151a] p-6 sm:p-8 flex flex-col gap-5">
+          <div className="flex items-start gap-4">
+            <div className="w-11 h-11 rw-squircle-badge-md bg-[#1a1c23] border border-[#2a2d38] flex items-center justify-center text-[#9ea4b0] shrink-0">
+              <UserX className="w-5 h-5" />
+            </div>
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <span className="font-mono text-[11px] text-[#7c8290]">404</span>
+              <h1 className="rw-font-display text-[20px] font-semibold text-[#f1f3f5]">
+                Profilo non trovato
+              </h1>
+              <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">
+                {remoteError ||
+                  `Nessun utente associato a @${cleanHandle || "user"} nei workspace accessibili.`}
+              </p>
+            </div>
+          </div>
+
+          {users.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <span className="text-[11.5px] text-[#8a909e] inline-flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5" />
+                <span>Membri in {workspaceName}</span>
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {users.slice(0, 6).map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => onNavigateProfile(u.handle || u.id)}
+                    className="p-2.5 rw-squircle-control bg-[#17191f] hover:bg-[#1e212a] border border-[#242731] flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <RwUserAvatar
+                        name={u.name}
+                        avatarUrl={u.avatarUrl}
+                        initials={u.initials}
+                        size="sm"
+                      />
+                      <span className="flex flex-col min-w-0">
+                        <span className="text-[12.5px] font-medium text-[#f1f3f5] truncate">
+                          {u.name}
+                        </span>
+                        <span className="text-[11px] font-mono text-[#7c8290] truncate">
+                          @{u.handle}
+                        </span>
+                      </span>
+                    </span>
+                    <UserPresenceDot status={u.availabilityStatus || "online"} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => onNavigateProfile(activeOperator.handle || "me")}
+              className="h-[32px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
+            >
+              Apri il tuo profilo
+            </button>
+            <button
+              type="button"
+              onClick={onBackToProjects}
+              className="h-[32px] px-3.5 rw-squircle-control border border-[#2e323d] bg-[#17191f] hover:bg-[#1f222b] text-[12px] text-[#d4d8e0] cursor-pointer"
+            >
+              Torna ai progetti
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const coverSrc = resolvedProfile.coverUrl
+    ? resolveClientMediaUrl(resolvedProfile.coverUrl) || resolvedProfile.coverUrl
+    : null;
+  const hasCover = Boolean(coverSrc || resolvedProfile.coverGradient);
+  const availMeta =
+    AVAILABILITY_META[resolvedProfile.availabilityStatus || "online"] ||
+    AVAILABILITY_META.online;
+
+  const availableTabs: PlaneTabItem[] = resolvedProfile.canViewFull
+    ? [
+        { id: "tasks", label: "Issue assegnate", count: assignedIssues.length },
+        { id: "projects", label: "Progetti associati", count: associatedProjects.length },
+        { id: "activity", label: "Attivita recente", count: recentActivities.length },
+        ...(resolvedProfile.viewerIsAdmin
+          ? [{ id: "admin", label: "Dati amministrativi" }]
+          : []),
+      ]
+    : [{ id: "projects", label: "Progetti nel workspace", count: associatedProjects.length }];
+
+  const effectiveActiveTab: ProfileTabId = !resolvedProfile.canViewFull
+    ? "projects"
+    : activeTab === "admin" && !resolvedProfile.viewerIsAdmin
+      ? "tasks"
+      : activeTab;
+
+  const availabilityOptions = (Object.keys(AVAILABILITY_META) as UserAvailabilityStatus[]).map(
+    (st) => ({
+      value: st,
+      label: AVAILABILITY_META[st].label,
+      icon: <UserPresenceDot status={st} />,
+    })
+  );
+
+  const memberSwitchOptions = users.map((u) => ({
+    value: u.handle || u.id,
+    label: u.name,
+    hint: `@${u.handle}`,
+    icon: <UserPresenceDot status={u.availabilityStatus || "online"} />,
+  }));
+
+  return (
+    <div className="flex-1 h-full overflow-y-auto chrono-rework-scroll">
+      {/* Optional Top Cover Banner */}
+      {hasCover && (
+        <div className="w-full h-36 sm:h-48 md:h-56 relative overflow-hidden group bg-[#0e1014]">
+          {coverSrc ? (
+            <img src={coverSrc} alt="" className="w-full h-full object-cover object-center" />
+          ) : (
+            <div
+              className="w-full h-full"
+              style={{ background: resolvedProfile.coverGradient || "#14161d" }}
+            />
+          )}
+          <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[var(--rw-bg-canvas)] to-transparent pointer-events-none" />
+          {resolvedProfile.canEdit && (
+            <div className="absolute bottom-3 right-5 flex items-center gap-2 z-10 opacity-95 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+              <button
+                type="button"
+                onClick={() => setCoverPickerOpen(true)}
+                className="h-[28px] px-2.5 rw-squircle-control bg-black/75 hover:bg-black text-[11.5px] text-[#f1f3f5] border border-white/15 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Cambia copertina</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void persistProfilePatch({ coverUrl: null, coverGradient: null })}
+                aria-label="Rimuovi copertina"
+                className="w-7 h-7 rw-squircle-control bg-black/75 hover:bg-black text-[#9ea4b0] hover:text-rose-300 border border-white/15 inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div
+        className={cn(
+          "max-w-5xl mx-auto px-5 md:px-8 pb-16 flex flex-col gap-6",
+          hasCover ? "-mt-10 relative z-10" : "pt-5"
+        )}
+      >
+        {/* Top Row: Member Switcher + Role Access Level Info */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {memberSwitchOptions.length > 1 ? (
+            <div className="w-64">
+              <CompactDropdown
+                fullWidth
+                options={memberSwitchOptions}
+                value={resolvedProfile.handle}
+                onChange={(val) => onNavigateProfile(val)}
+              />
+            </div>
+          ) : (
+            <span className="text-[12px] text-[#8a909e] font-mono">
+              @{resolvedProfile.handle}
+            </span>
+          )}
+
+          {!resolvedProfile.canViewFull && (
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#8a909e]">
+              <Lock className="w-3.5 h-3.5" />
+              <span>Vista base membro (dettagli completi solo per Admin)</span>
+            </span>
+          )}
+        </div>
+
+        {/* Identity Hero Deck (Asymmetric left-aligned, flowless) */}
+        <div className="rw-squircle-card bg-[#14151a] p-5 sm:p-6 flex flex-col gap-5">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-5">
+            <div className="flex items-start gap-4 sm:gap-5 min-w-0">
+              {/* Avatar with Static Live Presence Dot */}
+              <div className="relative group shrink-0">
+                <RwUserAvatar
+                  name={resolvedProfile.name}
+                  avatarUrl={resolvedProfile.avatarUrl}
+                  initials={resolvedProfile.initials}
+                  size="lg"
+                  className="w-16 h-16 sm:w-20 sm:h-20 text-[18px] rw-squircle-card border border-[#2c303c] bg-[#1a1c23]"
+                />
+                <span
+                  title={availMeta.label}
+                  className={cn(
+                    "absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#14151a]",
+                    availMeta.dotClass
+                  )}
+                />
+                {resolvedProfile.canEdit && (
+                  <button
+                    type="button"
+                    aria-label="Cambia foto profilo"
+                    onClick={() => avatarInputRef.current?.click()}
+                    className="absolute inset-0 rw-squircle-card bg-black/70 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4" />
+                  </button>
+                )}
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleAvatarUpload}
+                  className="hidden"
+                />
+              </div>
+
+              {/* Name, Username, Availability Status & Role */}
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="rw-font-display text-[24px] sm:text-[28px] font-semibold tracking-tight text-[#f1f3f5] leading-tight">
+                    {resolvedProfile.name}
+                  </h1>
+                  <span className="px-2 py-0.5 rw-squircle-badge-sm bg-[#22252f] text-[11px] font-mono text-[#d4d8e0]">
+                    {ROLE_LABELS[resolvedProfile.roleLevel] || resolvedProfile.roleLevel}
+                  </span>
+                  {resolvedProfile.isSelf && (
+                    <span className="px-2 py-0.5 rw-squircle-badge-sm bg-white/10 text-[11px] font-medium text-[#f1f3f5]">
+                      Tu
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-[#9ea4b0]">
+                  <span className="font-mono text-[#c5cad4]">@{resolvedProfile.handle}</span>
+                  {resolvedProfile.title && (
+                    <span className="inline-flex items-center gap-1.5 text-[#d4d8e0]">
+                      <Briefcase className="w-3.5 h-3.5 text-[#7c8290]" />
+                      <span>{resolvedProfile.title}</span>
+                    </span>
+                  )}
+                  {resolvedProfile.department && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-[#7c8290]" />
+                      <span>{resolvedProfile.department}</span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Live Presence Status & Custom Status Note */}
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  {resolvedProfile.canEdit ? (
+                    <div className="w-40">
+                      <CompactDropdown
+                        fullWidth
+                        options={availabilityOptions}
+                        value={resolvedProfile.availabilityStatus || "online"}
+                        onChange={(val) =>
+                          void persistProfilePatch({
+                            availabilityStatus: val as UserAvailabilityStatus,
+                          }).then((ok) => {
+                            if (ok) {
+                              onNotify(
+                                `Stato impostato su ${AVAILABILITY_META[val as UserAvailabilityStatus]?.label || val}.`
+                              );
+                            }
+                          })
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center gap-2 px-2.5 h-[28px] rw-squircle-control bg-[#1a1c23]">
+                      <UserPresenceDot status={resolvedProfile.availabilityStatus} withLabel />
+                      {resolvedProfile.lastSeenAt && (
+                        <span className="text-[11px] text-[#7c8290]">
+                          {formatLastSeen(resolvedProfile.lastSeenAt)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {resolvedProfile.canEdit && editingStatusNote ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void persistProfilePatch({
+                          statusText: statusNoteDraft.trim() || null,
+                        }).then((ok) => {
+                          if (ok) {
+                            setEditingStatusNote(false);
+                            onNotify("Messaggio di stato aggiornato.");
+                          }
+                        });
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <input
+                        type="text"
+                        value={statusNoteDraft}
+                        onChange={(e) => setStatusNoteDraft(e.target.value)}
+                        maxLength={100}
+                        placeholder="Stato attuale (es. In cantiere fino alle 17)"
+                        className="h-[28px] w-60 px-2.5 rw-squircle-control bg-[#121317] border border-[#2c303c] text-[12px] text-[#f1f3f5] outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingProfile}
+                        className="h-[28px] px-2.5 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        Salva
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingStatusNote(false)}
+                        className="h-[28px] px-2 rw-squircle-control text-[11.5px] text-[#9ea4b0] hover:text-white cursor-pointer"
+                      >
+                        Annulla
+                      </button>
+                    </form>
+                  ) : resolvedProfile.statusText ? (
+                    resolvedProfile.canEdit ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStatusNoteDraft(resolvedProfile.statusText || "");
+                          setEditingStatusNote(true);
+                        }}
+                        className="h-[28px] px-2.5 rw-squircle-control bg-[#181a21] hover:bg-[#1f222b] text-[12px] text-[#d4d8e0] cursor-pointer text-left truncate max-w-[320px]"
+                      >
+                        {resolvedProfile.statusText}
+                      </button>
+                    ) : (
+                      <span className="text-[12px] text-[#d4d8e0] truncate max-w-[320px]">
+                        {resolvedProfile.statusText}
+                      </span>
+                    )
+                  ) : (
+                    resolvedProfile.canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStatusNoteDraft("");
+                          setEditingStatusNote(true);
+                        }}
+                        className="h-[28px] px-2.5 rw-squircle-control text-[11.5px] text-[#7c8290] hover:text-[#d4d8e0] hover:bg-white/[0.04] cursor-pointer"
+                      >
+                        + Imposta messaggio di stato
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Action Cluster */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {resolvedProfile.canEdit && (
+                <button
+                  type="button"
+                  onClick={openEditModal}
+                  className="h-[30px] px-3 rw-squircle-control bg-[#1b1d25] hover:bg-[#232632] border border-[#2c303c] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-[#9ea4b0]" />
+                  <span>Modifica profilo</span>
+                </button>
+              )}
+              {resolvedProfile.canEdit && !hasCover && (
+                <button
+                  type="button"
+                  onClick={() => setCoverPickerOpen(true)}
+                  className="h-[30px] px-3 rw-squircle-control bg-[#1b1d25] hover:bg-[#232632] border border-[#2c303c] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5 text-[#9ea4b0]" />
+                  <span>Copertina</span>
+                </button>
+              )}
+              {resolvedProfile.canViewFull && (
+                <button
+                  type="button"
+                  onClick={onOpenNewIssue}
+                  className="h-[30px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Assegna issue</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const origin = typeof window !== "undefined" ? window.location.origin : "";
+                  const url = `${origin}/u/@${resolvedProfile.handle}`;
+                  void navigator.clipboard.writeText(url);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 1800);
+                  onNotify("Link profilo copiato.");
+                }}
+                className="h-[30px] px-3 rw-squircle-control bg-[#1b1d25] hover:bg-[#232632] border border-[#2c303c] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {copiedLink ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Link2 className="w-3.5 h-3.5 text-[#9ea4b0]" />
+                )}
+                <span>{copiedLink ? "Copiato" : "Copia link"}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Bio */}
+          {resolvedProfile.bio && (
+            <p className="text-[13px] text-[#c5cad4] leading-relaxed max-w-[65ch]">
+              {resolvedProfile.bio}
+            </p>
+          )}
+
+          {/* Metadata & Contact Info (Email/Phone only rendered when canViewFull) */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-[#9ea4b0]">
+            {resolvedProfile.canViewFull && resolvedProfile.email && (
+              <a
+                href={`mailto:${resolvedProfile.email}`}
+                className="inline-flex items-center gap-1.5 text-[#d4d8e0] hover:text-white transition-colors"
+              >
+                <Mail className="w-3.5 h-3.5 text-[#7c8290]" />
+                <span className="font-mono text-[11.5px]">{resolvedProfile.email}</span>
+              </a>
+            )}
+            {resolvedProfile.canViewFull && resolvedProfile.phone && (
+              <a
+                href={`tel:${resolvedProfile.phone}`}
+                className="inline-flex items-center gap-1.5 text-[#d4d8e0] hover:text-white transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5 text-[#7c8290]" />
+                <span className="font-mono text-[11.5px]">{resolvedProfile.phone}</span>
+              </a>
+            )}
+            {resolvedProfile.location && (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#7c8290]" />
+                <span>{resolvedProfile.location}</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 text-[#7c8290]" />
+              <span>{resolvedProfile.timezone || "Europe/Rome (UTC+1)"}</span>
+            </span>
+            {resolvedProfile.createdAt && (
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#7c8290]" />
+                <span>
+                  Nel team da{" "}
+                  {new Date(resolvedProfile.createdAt).toLocaleDateString("it-IT", {
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </span>
+              </span>
+            )}
+            {resolvedProfile.github && (
+              <a
+                href={`https://github.com/${resolvedProfile.github.replace(/^@/, "")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+              >
+                <Github className="w-3.5 h-3.5 text-[#7c8290]" />
+                <span>GitHub</span>
+              </a>
+            )}
+            {resolvedProfile.twitter && (
+              <a
+                href={`https://x.com/${resolvedProfile.twitter.replace(/^@/, "")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+              >
+                <Twitter className="w-3.5 h-3.5 text-[#7c8290]" />
+                <span>X</span>
+              </a>
+            )}
+            {resolvedProfile.website && (
+              <a
+                href={
+                  resolvedProfile.website.startsWith("http")
+                    ? resolvedProfile.website
+                    : `https://${resolvedProfile.website}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+              >
+                <Globe className="w-3.5 h-3.5 text-[#7c8290]" />
+                <span>Sito web</span>
+              </a>
+            )}
+          </div>
+        </div>
+
+        {/* Plane Section Heading Tabs + Animated Panel Transition */}
+        <PlaneSectionHeadingTabs
+          title="Panoramica"
+          tabs={availableTabs}
+          activeTab={effectiveActiveTab}
+          onChangeTab={(nextId) => {
+            if (
+              nextId === "tasks" ||
+              nextId === "projects" ||
+              nextId === "activity" ||
+              nextId === "admin"
+            ) {
+              if (!resolvedProfile.canViewFull && nextId !== "projects") return;
+              if (nextId === "admin" && !resolvedProfile.viewerIsAdmin) return;
+              setActiveTab(nextId);
+            }
+          }}
+        />
+
+        <TabPanelTransition tabKey={effectiveActiveTab}>
+          {/* TAB 1: Issue assegnate (Self or Admin only) */}
+          {effectiveActiveTab === "tasks" && resolvedProfile.canViewFull && (
+            <div
+              role="tabpanel"
+              aria-label="Issue assegnate"
+              className="flex flex-col gap-3.5"
+            >
+              {assignedIssues.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 p-1 rw-squircle-tray w-fit">
+                  {(
+                    [
+                      { id: "all", label: `Tutte (${assignedIssues.length})` },
+                      {
+                        id: "in_progress",
+                        label: `In corso (${assignedIssues.filter((i) => i.status === "in_progress").length})`,
+                      },
+                      {
+                        id: "todo",
+                        label: `Da fare (${assignedIssues.filter((i) => i.status === "todo" || i.status === "backlog").length})`,
+                      },
+                      {
+                        id: "done",
+                        label: `Completate (${assignedIssues.filter((i) => i.status === "done").length})`,
+                      },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setTaskFilter(f.id)}
+                      className={cn(
+                        "h-[26px] px-2.5 rw-squircle-control text-[11.5px] cursor-pointer whitespace-nowrap",
+                        taskFilter === f.id
+                          ? "bg-[#252833] text-[#f1f3f5] font-medium"
+                          : "text-[#8a909e] hover:text-white"
+                      )}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {filteredIssues.length === 0 ? (
+                <div className="rw-squircle-tray p-6 text-[12.5px] text-[#8a909e]">
+                  Nessuna issue assegnata con il filtro selezionato.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  {filteredIssues.map((iss) => {
+                    const proj = projects.find((p) => p.id === iss.projectId);
+                    return (
+                      <button
+                        key={iss.id}
+                        type="button"
+                        onClick={() => onOpenIssue(iss.id)}
+                        className="w-full px-4 py-2.5 rw-squircle-card bg-[#14151a] hover:bg-[#1a1c23] flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <IssueStatusGlyph status={iss.status} />
+                          <span className="font-mono text-[11.5px] text-[#7c8290] shrink-0">
+                            {iss.identifier}
+                          </span>
+                          <span className="text-[13px] font-medium text-[#f1f3f5] truncate">
+                            {iss.title}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          {proj && (
+                            <span className="hidden sm:inline px-2 py-0.5 rw-squircle-badge-sm bg-[#1d2029] text-[11px] text-[#b8bec9]">
+                              {proj.name}
+                            </span>
+                          )}
+                          <span className="hidden md:inline text-[11px] text-[#7c8290]">
+                            {ISSUE_STATUS_META[iss.status]?.label}
+                          </span>
+                          <PriorityGlyph priority={iss.priority} />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: Progetti associati (Shared workspace projects) */}
+          {effectiveActiveTab === "projects" && (
+            <div
+              role="tabpanel"
+              aria-label="Progetti associati"
+              className="flex flex-col gap-3"
+            >
+              {associatedProjects.length === 0 ? (
+                <div className="rw-squircle-tray p-6 text-[12.5px] text-[#8a909e]">
+                  Nessun progetto associato in questo workspace.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {associatedProjects.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onOpenProject(item.id)}
+                      className="p-4 rw-squircle-card bg-[#14151a] hover:bg-[#1a1c23] flex flex-col justify-between gap-3.5 text-left cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <ProjectSquircleBadge
+                            iconKey={item.projectRef?.iconKey || "chrono"}
+                            icon={item.projectRef?.icon}
+                            iconBg={item.projectRef?.iconBg}
+                            iconColor={item.projectRef?.iconColor}
+                            name={item.name}
+                            size="sm"
+                          />
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-[13px] font-semibold text-[#f1f3f5] truncate">
+                              {item.name}
+                            </span>
+                            <span className="text-[11px] font-mono text-[#7c8290]">
+                              {item.identifier}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 rw-squircle-badge-sm bg-[#22252f] text-[10.5px] text-[#d4d8e0] shrink-0">
+                          {item.roleLabel}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#9ea4b0]">
+                        <span>{item.status}</span>
+                        <span className="inline-flex items-center gap-1.5 font-mono">
+                          <CompletionRing percent={item.progress} size={14} strokeWidth={2.2} />
+                          <span>{item.progress}%</span>
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: Attivita recente (Self or Admin only) */}
+          {effectiveActiveTab === "activity" && resolvedProfile.canViewFull && (
+            <div
+              role="tabpanel"
+              aria-label="Attivita recente"
+              className="flex flex-col gap-2"
+            >
+              {recentActivities.length === 0 ? (
+                <div className="rw-squircle-tray p-6 text-[12.5px] text-[#8a909e]">
+                  Nessuna attività recente registrata per questo utente.
+                </div>
+              ) : (
+                recentActivities.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="px-4 py-3 rw-squircle-card bg-[#14151a] flex items-start gap-3 text-[12.5px]"
+                  >
+                    <Clock className="w-4 h-4 text-[#7c8290] shrink-0 mt-0.5" />
+                    <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium text-[#f1f3f5]">
+                          {ev.action} ({ev.entityTitle})
+                        </span>
+                        <span className="text-[11px] font-mono text-[#7c8290]">
+                          {new Date(ev.timestamp).toLocaleString("it-IT", {
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                      {ev.description && (
+                        <p className="text-[12px] text-[#9ea4b0] leading-relaxed">
+                          {ev.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: Dati amministrativi (Admin / Owner only) */}
+          {effectiveActiveTab === "admin" && resolvedProfile.viewerIsAdmin && (
+            <div
+              role="tabpanel"
+              aria-label="Dati amministrativi"
+              className="flex flex-col gap-4"
+            >
+              <div className="rw-squircle-card bg-[#14151a] p-5 flex flex-col gap-4">
+                <div className="flex items-center gap-2 text-[13px] font-semibold text-[#f1f3f5]">
+                  <ShieldCheck className="w-4 h-4 text-[#9ea4b0]" />
+                  <span>Identificativi di sistema e contatti verificati</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px]">
+                  <div className="rw-squircle-tray p-3 flex items-center justify-between gap-2">
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-[11px] text-[#7c8290]">Account ID</span>
+                      <span className="font-mono text-[#e4e6eb] truncate">{resolvedProfile.id}</span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Copia Account ID"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(resolvedProfile.id);
+                        setCopiedId(true);
+                        setTimeout(() => setCopiedId(false), 1600);
+                        onNotify("Account ID copiato.");
+                      }}
+                      className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white inline-flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+
+                  <div className="rw-squircle-tray p-3 flex flex-col min-w-0">
+                    <span className="text-[11px] text-[#7c8290]">Internal ID</span>
+                    <span className="font-mono text-[#e4e6eb] truncate">
+                      {resolvedProfile.internalId || `usr_${resolvedProfile.id}`}
+                    </span>
+                  </div>
+
+                  <div className="rw-squircle-tray p-3 flex flex-col min-w-0">
+                    <span className="text-[11px] text-[#7c8290]">Email verificata</span>
+                    <span className="font-mono text-[#e4e6eb] truncate">
+                      {resolvedProfile.email || "Non impostata"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rw-squircle-card bg-[#14151a] p-5 flex flex-col gap-4">
+                <span className="text-[13px] font-semibold text-[#f1f3f5]">
+                  Privilegi e dipartimento nel workspace {workspaceName}
+                </span>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5 text-[12px]">
+                    <span className="text-[#9ea4b0]">Ruolo nel workspace</span>
+                    <CompactDropdown
+                      fullWidth
+                      options={[
+                        ...(resolvedProfile.viewerRole === "owner"
+                          ? [
+                              { value: "owner", label: "Owner (Proprietario)" },
+                              { value: "admin", label: "Admin (Amministratore)" },
+                            ]
+                          : []),
+                        { value: "member", label: "Associato" },
+                        { value: "guest", label: "Ospite (Sola lettura)" },
+                      ]}
+                      value={resolvedProfile.roleLevel}
+                      onChange={(nextRole) => {
+                        void persistProfilePatch({ roleLevel: nextRole as AccountRole }).then(
+                          (ok) => {
+                            if (ok) onNotify(`Ruolo aggiornato a ${ROLE_LABELS[nextRole as AccountRole] || nextRole}.`);
+                          }
+                        );
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 text-[12px]">
+                    <span className="text-[#9ea4b0]">Dipartimento</span>
+                    <CompactDropdown
+                      fullWidth
+                      options={DEPARTMENT_OPTIONS}
+                      value={resolvedProfile.department || "Engineering"}
+                      onChange={(nextDept) => {
+                        void persistProfilePatch({ department: nextDept }).then((ok) => {
+                          if (ok) onNotify(`Dipartimento aggiornato a ${nextDept}.`);
+                        });
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {!resolvedProfile.isSelf && resolvedProfile.roleLevel !== "owner" && onRemoveMember && (
+                  <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-col">
+                      <span className="text-[12.5px] font-medium text-rose-300">
+                        Revoca accesso al workspace
+                      </span>
+                      <span className="text-[11.5px] text-[#7c8290]">
+                        Rimuove il membro da {workspaceName}. Le issue assegnate restano nello storico.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRemoveDialogOpen(true)}
+                      className="h-[30px] px-3 rw-squircle-control border border-rose-500/30 hover:bg-rose-500/15 text-[12px] text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Rimuovi membro</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </TabPanelTransition>
+      </div>
+
+      {/* Cover Picker */}
+      <ProjectCoverPicker
+        isOpen={coverPickerOpen}
+        onClose={() => setCoverPickerOpen(false)}
+        currentCoverUrl={resolvedProfile.coverUrl}
+        currentCoverGradient={resolvedProfile.coverGradient}
+        supabaseAssets={supabaseMedia}
+        onSave={({ coverUrl, coverGradient }) => {
+          void persistProfilePatch({ coverUrl, coverGradient }).then((ok) => {
+            if (ok) onNotify("Copertina aggiornata.");
+          });
+          setCoverPickerOpen(false);
+        }}
+      />
+
+      {/* Edit Profile Native Dialog */}
+      <RwNativeDialog
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        ariaLabel="Modifica profilo"
+        maxWidth="36rem"
+        className="p-5 sm:p-6 max-h-[90dvh] flex flex-col bg-[#14161c]"
+      >
+        <div className="flex items-center justify-between gap-3 pb-3 shrink-0">
+          <h2 className="rw-font-display text-[17px] font-semibold text-[#f1f3f5]">
+            Modifica profilo
+          </h2>
+          <button
+            type="button"
+            onClick={() => setEditOpen(false)}
+            aria-label="Chiudi modifica profilo"
+            className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={submitEditProfile} className="flex-1 min-h-0 flex flex-col gap-4">
+          <div className="flex-1 min-h-0 overflow-y-auto chrono-rework-scroll pr-1 flex flex-col gap-3.5">
+            <div className="rw-squircle-tray p-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <RwUserAvatar
+                  name={formName || resolvedProfile.name}
+                  avatarUrl={resolvedProfile.avatarUrl}
+                  initials={resolvedProfile.initials}
+                  size="lg"
+                />
+                <div className="flex flex-col">
+                  <span className="text-[12.5px] font-medium text-[#f1f3f5]">Foto profilo</span>
+                  <span className="text-[11px] text-[#7c8290]">PNG, JPG o WebP fino a 3 MB</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="h-[28px] px-3 rw-squircle-control bg-[#232632] hover:bg-[#2c3040] text-[12px] text-[#f1f3f5] cursor-pointer"
+                >
+                  Carica foto
+                </button>
+                {resolvedProfile.avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => void persistProfilePatch({ avatarUrl: null })}
+                    className="h-[28px] px-2.5 rw-squircle-control text-[12px] text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                  >
+                    Rimuovi
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${formId}-name`} className="text-[#9ea4b0]">
+                  Nome completo *
+                </label>
+                <input
+                  id={`${formId}-name`}
+                  type="text"
+                  required
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${formId}-title`} className="text-[#9ea4b0]">
+                  Titolo / Mansione
+                </label>
+                <input
+                  id={`${formId}-title`}
+                  type="text"
+                  value={formTitle}
+                  onChange={(e) => setFormTitle(e.target.value)}
+                  placeholder="Es. System Architect"
+                  className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
+              <div className="flex flex-col gap-1">
+                <span className="text-[#9ea4b0]">Stato di presenza</span>
+                <CompactDropdown
+                  fullWidth
+                  options={availabilityOptions}
+                  value={formAvailability}
+                  onChange={(val) => setFormAvailability(val as UserAvailabilityStatus)}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${formId}-status-text`} className="text-[#9ea4b0]">
+                  Nota di stato
+                </label>
+                <input
+                  id={`${formId}-status-text`}
+                  type="text"
+                  maxLength={100}
+                  value={formStatusText}
+                  onChange={(e) => setFormStatusText(e.target.value)}
+                  placeholder="Es. Disponibile fino alle 18"
+                  className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
+              <div className="flex flex-col gap-1">
+                <span className="text-[#9ea4b0]">Dipartimento</span>
+                <CompactDropdown
+                  fullWidth
+                  options={DEPARTMENT_OPTIONS}
+                  value={formDepartment}
+                  onChange={setFormDepartment}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${formId}-location`} className="text-[#9ea4b0]">
+                  Sede / Citta
+                </label>
+                <input
+                  id={`${formId}-location`}
+                  type="text"
+                  value={formLocation}
+                  onChange={(e) => setFormLocation(e.target.value)}
+                  placeholder="Milano, Italia"
+                  className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${formId}-phone`} className="text-[#9ea4b0]">
+                  Telefono
+                </label>
+                <input
+                  id={`${formId}-phone`}
+                  type="tel"
+                  value={formPhone}
+                  onChange={(e) => setFormPhone(e.target.value)}
+                  placeholder="+39 02 1234567"
+                  className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] font-mono text-[#f1f3f5] outline-none"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${formId}-tz`} className="text-[#9ea4b0]">
+                  Fuso orario
+                </label>
+                <input
+                  id={`${formId}-tz`}
+                  type="text"
+                  value={formTimezone}
+                  onChange={(e) => setFormTimezone(e.target.value)}
+                  className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1 text-[12px]">
+              <label htmlFor={`${formId}-bio`} className="text-[#9ea4b0]">
+                Biografia e responsabilita
+              </label>
+              <textarea
+                id={`${formId}-bio`}
+                rows={3}
+                value={formBio}
+                onChange={(e) => setFormBio(e.target.value)}
+                placeholder="Breve descrizione del ruolo operativo..."
+                className="p-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none resize-none leading-relaxed"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px]">
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${formId}-github`} className="text-[#9ea4b0]">
+                  GitHub
+                </label>
+                <input
+                  id={`${formId}-github`}
+                  type="text"
+                  value={formGithub}
+                  onChange={(e) => setFormGithub(e.target.value)}
+                  placeholder="username"
+                  className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${formId}-twitter`} className="text-[#9ea4b0]">
+                  X / Twitter
+                </label>
+                <input
+                  id={`${formId}-twitter`}
+                  type="text"
+                  value={formTwitter}
+                  onChange={(e) => setFormTwitter(e.target.value)}
+                  placeholder="username"
+                  className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${formId}-website`} className="text-[#9ea4b0]">
+                  Sito web
+                </label>
+                <input
+                  id={`${formId}-website`}
+                  type="text"
+                  value={formWebsite}
+                  onChange={(e) => setFormWebsite(e.target.value)}
+                  placeholder="https://..."
+                  className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setEditOpen(false)}
+              className="h-[32px] px-3.5 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-white cursor-pointer"
+            >
+              Annulla
+            </button>
+            <button
+              type="submit"
+              disabled={savingProfile || !formName.trim()}
+              className="h-[32px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
+            >
+              {savingProfile ? "Salvataggio..." : "Salva modifiche"}
+            </button>
+          </div>
+        </form>
+      </RwNativeDialog>
+
+      {/* Confirm Member Removal Native Dialog */}
+      <RwNativeDialog
+        open={removeDialogOpen}
+        onClose={() => setRemoveDialogOpen(false)}
+        ariaLabel="Conferma rimozione membro"
+        maxWidth="26rem"
+        className="p-5 flex flex-col gap-4 bg-[#14161c]"
+      >
+        <div className="flex flex-col gap-1.5">
+          <h2 className="rw-font-display text-[16px] font-semibold text-[#f1f3f5]">
+            Rimuovi {resolvedProfile.name} dal workspace
+          </h2>
+          <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">
+            L&apos;accesso a {workspaceName} verrà revocato subito. Le issue assegnate resteranno nello storico progetti.
+          </p>
+        </div>
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setRemoveDialogOpen(false)}
+            className="h-[30px] px-3 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-white cursor-pointer"
+          >
+            Annulla
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const targetId = resolvedProfile.id;
+              const targetKey = resolvedProfile.handle || targetId;
+              setRemoveDialogOpen(false);
+              void (async () => {
+                if (isLiveBackend && hasRemoteApiBackend()) {
+                  const headers = await buildClientAuthHeaders();
+                  const wsParam = workspaceId
+                    ? `?workspaceId=${encodeURIComponent(workspaceId)}`
+                    : "";
+                  const res = await apiFetch(
+                    `/api/profiles/${encodeURIComponent(targetKey)}${wsParam}`,
+                    { method: "DELETE", headers }
+                  );
+                  if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    onNotify(data.error || "Rimozione membro non riuscita.");
+                    return;
+                  }
+                }
+                await onRemoveMember?.(targetId);
+              })();
+            }}
+            className="h-[30px] px-3.5 rw-squircle-control bg-rose-500 hover:bg-rose-400 text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
+          >
+            Conferma rimozione
+          </button>
+        </div>
+      </RwNativeDialog>
+    </div>
+  );
+};
