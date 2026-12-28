@@ -88,7 +88,7 @@ export function SecurityContent() {
         <div className="flex flex-col gap-8 max-w-4xl min-w-0">
           <h1
             id="security-hero-title"
-            className="rw-font-display text-[clamp(2.75rem,6vw,5.5rem)] font-bold tracking-[-0.04em] leading-[0.95] text-[#f1f3f5]"
+            className="rw-font-display text-[clamp(2.5rem,5vw,4.25rem)] font-semibold tracking-[-0.02em] leading-[1.08] text-zinc-50"
           >
             {isIt
               ? "Il lavoro resta sotto il controllo del tuo team."

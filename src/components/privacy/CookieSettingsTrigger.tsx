@@ -61,14 +61,14 @@ export const CookieSettingsTrigger: React.FC<CookieSettingsTriggerProps> = ({
         type="button"
         onClick={handleClick}
         className={cn(
-          "min-h-[44px] sm:min-h-[38px] px-4 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#323642] hover:border-[#434857] text-[12.5px] font-medium text-[#f1f3f5] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors",
+          "min-h-[44px] sm:min-h-[38px] px-4 rounded-[4px] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[12.5px] font-medium text-zinc-100 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors",
           className
         )}
       >
-        <SlidersHorizontal className="w-3.5 h-3.5 text-[#9ea4b0] shrink-0" aria-hidden="true" />
+        <SlidersHorizontal className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
         <span>{resolvedLabel}</span>
         {showStatus && statusText && (
-          <span className="px-1.5 py-0.5 rw-squircle-badge-sm bg-[#121317] border border-[#262932] font-mono text-[10.5px] text-[#9ea4b0]">
+          <span className="font-mono text-[11px] text-zinc-400">
             {statusText}
           </span>
         )}

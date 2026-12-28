@@ -90,7 +90,7 @@ export function MethodContent() {
         <div className="flex flex-col gap-8 max-w-4xl min-w-0">
           <h1
             id="method-hero-title"
-            className="rw-font-display text-[clamp(2.75rem,6vw,5.5rem)] font-bold tracking-[-0.04em] leading-[0.95] text-[#f1f3f5]"
+            className="rw-font-display text-[clamp(2.5rem,5vw,4.25rem)] font-semibold tracking-[-0.02em] leading-[1.08] text-zinc-50"
           >
             {isIt
               ? "Meno coordinamento superfluo. Più esecuzione leggibile."
@@ -176,7 +176,7 @@ export function MethodContent() {
       <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 md:px-12 lg:px-16 pb-20 md:pb-28">
         <div className="rw-squircle-tray p-6 sm:p-10 md:p-12 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="flex flex-col gap-5 min-w-0">
-            <h2 className="rw-font-display text-[clamp(1.85rem,3.8vw,3.125rem)] font-bold tracking-[-0.04em] leading-[1.02] text-[#f1f3f5] max-w-[22ch]">
+            <h2 className="rw-font-display text-[clamp(1.85rem,3.6vw,2.75rem)] font-semibold tracking-[-0.02em] leading-[1.1] text-zinc-50 max-w-[22ch]">
               {isIt
                 ? "Un sistema coerente tra web cloud e desktop offline."
                 : "One coherent system across cloud web and offline desktop."}

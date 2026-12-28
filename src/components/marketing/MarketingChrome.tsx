@@ -6,8 +6,7 @@ import { useState } from "react";
 import { Menu, X } from "lucide-react";
 import { motion, useReducedMotion, useScroll, useSpring } from "motion/react";
 import "@/components/rework/tokens.css";
-import { CompactDropdown, type CompactOption } from "@/components/rework/SaaSPrimitives";
-import { useTranslation, SupportedLanguage, MARKETING_LANGUAGES } from "@/i18n";
+import { useTranslation } from "@/i18n";
 import { CookieSettingsTrigger } from "@/components/privacy/CookieSettingsTrigger";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +16,7 @@ interface MarketingChromeProps {
 }
 
 export function MarketingChrome({ children, fullBleed = false }: MarketingChromeProps) {
-  const { t, lang, setLanguage } = useTranslation();
+  const { t, lang } = useTranslation();
   const pathname = usePathname() || "/";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const prefersReducedMotion = useReducedMotion();
@@ -30,13 +29,6 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
     restDelta: 0.001,
   });
 
-  const activeMarketingLang = lang === "it" ? "it" : "en";
-  const languageOptions: CompactOption[] = MARKETING_LANGUAGES.map((l) => ({
-    value: l.code,
-    label: l.nativeName,
-    hint: l.badge,
-  }));
-
   const navLinks = [
     { href: "/product", label: t.nav.product },
     { href: "/method", label: t.nav.method },
@@ -46,33 +38,33 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
   ];
 
   return (
-    <div className="chrono-rework-shell min-h-screen bg-[#090a0d] text-[#f1f3f5] flex flex-col">
+    <div className="chrono-rework-shell min-h-screen bg-[#09090b] text-zinc-100 flex flex-col selection:bg-zinc-100 selection:text-zinc-950">
       {!prefersReducedMotion && (
         <motion.div
           aria-hidden="true"
-          className="fixed top-0 left-0 right-0 h-[1px] bg-[#f1f3f5]/80 origin-left z-50 pointer-events-none"
+          className="fixed top-0 left-0 right-0 h-[1px] bg-zinc-200 origin-left z-50 pointer-events-none"
           style={{ scaleX }}
         />
       )}
 
-      <header className="sticky top-0 z-40 bg-[#090a0d]/92 backdrop-blur-md">
-        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 h-20 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 border-b border-zinc-800 bg-[#09090b]/95 backdrop-blur-sm">
+        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 min-h-[72px] flex items-center justify-between gap-4">
           <Link
             href="/"
             aria-label="Chrono home"
-            className="inline-flex items-center gap-2.5 px-2 -ml-2 rw-squircle-control hover:bg-white/[0.045] transition-colors duration-150 shrink-0 min-h-[44px]"
+            className="inline-flex items-center gap-2.5 min-h-[44px] py-2 hover:opacity-85 transition-opacity duration-150 shrink-0"
           >
             <img
               src="/chrono-icon.svg"
               alt=""
-              width={22}
-              height={22}
-              className="w-[22px] h-[22px] shrink-0 block"
+              width={20}
+              height={20}
+              className="w-5 h-5 shrink-0 block"
             />
             <img
               src="/chrono-wordmark.svg"
               alt="Chrono"
-              width={82}
+              width={80}
               height={14}
               className="h-[14px] w-auto shrink-0 block"
             />
@@ -90,10 +82,10 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "min-h-[44px] px-3.5 rw-squircle-control inline-flex items-center text-[13px] font-medium transition-colors duration-150",
+                    "min-h-[44px] px-3.5 inline-flex items-center text-[13px] font-medium transition-colors duration-150",
                     active
-                      ? "bg-[#1c1e25] text-[#f1f3f5]"
-                      : "text-[#9ea4b0] hover:text-[#f1f3f5] hover:bg-white/[0.045]"
+                      ? "text-zinc-50 border-b border-zinc-100"
+                      : "text-zinc-400 hover:text-zinc-100"
                   )}
                 >
                   {item.label}
@@ -102,16 +94,16 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
             })}
           </nav>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             <Link
               href="/login"
-              className="hidden md:inline-flex min-h-[44px] px-3.5 rw-squircle-control items-center text-[13px] font-medium text-[#9ea4b0] hover:text-[#f1f3f5] hover:bg-white/[0.045] transition-colors duration-150"
+              className="hidden md:inline-flex min-h-[44px] px-3 items-center text-[13px] font-medium text-zinc-400 hover:text-zinc-100 transition-colors duration-150"
             >
               {t.nav.login}
             </Link>
             <Link
               href="/login"
-              className="inline-flex min-h-[44px] items-center rw-squircle-control bg-[#f1f3f5] hover:bg-white px-4 text-[13px] font-semibold text-[#0c0d10] transition-colors duration-150"
+              className="inline-flex min-h-[40px] items-center rounded-[4px] bg-zinc-50 hover:bg-white px-4 text-[13px] font-semibold text-zinc-950 transition-colors duration-150"
             >
               {isIt ? "Apri Dashboard" : "Open Dashboard"}
             </Link>
@@ -130,7 +122,7 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
                     ? "Apri menu"
                     : "Open menu"
               }
-              className="md:hidden inline-flex items-center justify-center w-11 h-11 rw-squircle-control border border-[#262932] bg-[#17191f] text-[#f1f3f5] hover:bg-[#242730] hover:border-[#323642] transition-colors duration-150 cursor-pointer"
+              className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-[4px] border border-zinc-800 bg-[#09090b] text-zinc-100 hover:border-zinc-700 transition-colors duration-150 cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
@@ -141,41 +133,37 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
           <nav
             id="marketing-mobile-nav"
             aria-label={isIt ? "Navigazione mobile" : "Mobile navigation"}
-            className="md:hidden px-6 pb-4"
+            className="md:hidden border-t border-zinc-800 bg-[#09090b] px-6 py-3 flex flex-col"
           >
-            <div className="rw-squircle-tray p-2 flex flex-col gap-1">
-              {navLinks.map((item) => {
-                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "min-h-[44px] px-3 rw-squircle-control flex items-center text-sm font-medium transition-colors duration-150",
-                      active
-                        ? "bg-[#242730] text-[#f1f3f5]"
-                        : "text-[#9ea4b0] hover:bg-[#1c1e25] hover:text-[#f1f3f5]"
-                    )}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-              <Link
-                href="/login"
-                onClick={() => setMobileMenuOpen(false)}
-                className="min-h-[44px] px-3 rw-squircle-control flex items-center text-sm font-medium text-[#9ea4b0] hover:bg-[#1c1e25] hover:text-[#f1f3f5] transition-colors duration-150"
-              >
-                {t.nav.login}
-              </Link>
-            </div>
+            {navLinks.map((item) => {
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "min-h-[44px] flex items-center text-sm font-medium border-b border-zinc-800/80 transition-colors duration-150",
+                    active ? "text-zinc-50" : "text-zinc-400 hover:text-zinc-100"
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+            <Link
+              href="/login"
+              onClick={() => setMobileMenuOpen(false)}
+              className="min-h-[44px] flex items-center text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors duration-150"
+            >
+              {t.nav.login}
+            </Link>
           </nav>
         )}
       </header>
 
-      <main className="flex-1 w-full">
+      <main className="flex-1 w-full bg-[#09090b]">
         {fullBleed ? (
           children
         ) : (
@@ -185,77 +173,114 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
         )}
       </main>
 
-      <footer className="bg-[#090a0d] pt-8 pb-10">
-        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16">
-          <div className="rw-squircle-tray px-6 py-7 md:px-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 text-[13px] text-[#9ea4b0]">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6 min-w-0">
-              <Link
-                href="/"
-                aria-label="Chrono home"
-                className="inline-flex items-center gap-2 shrink-0 min-h-[44px] hover:opacity-85 transition-opacity duration-150"
-              >
-                <img
-                  src="/chrono-icon.svg"
-                  alt=""
-                  width={20}
-                  height={20}
-                  className="w-5 h-5 shrink-0 block"
-                />
-                <img
-                  src="/chrono-wordmark.svg"
-                  alt="Chrono"
-                  width={70}
-                  height={12}
-                  className="h-[12px] w-auto shrink-0 block"
-                />
-              </Link>
-              <span className="text-[#6c727f] min-w-0">{t.footer.copyright}</span>
-            </div>
+      <footer className="w-full border-t border-zinc-800 bg-[#09090b]">
+        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-14 md:py-16 grid grid-cols-1 md:grid-cols-12 gap-10 text-sm">
+          <div className="md:col-span-5 flex flex-col gap-3 min-w-0">
+            <Link
+              href="/"
+              aria-label="Chrono home"
+              className="inline-flex items-center gap-2.5 self-start min-h-[44px] hover:opacity-85 transition-opacity duration-150"
+            >
+              <img
+                src="/chrono-icon.svg"
+                alt=""
+                width={20}
+                height={20}
+                className="w-5 h-5 shrink-0 block"
+              />
+              <img
+                src="/chrono-wordmark.svg"
+                alt="Chrono"
+                width={74}
+                height={13}
+                className="h-[13px] w-auto shrink-0 block"
+              />
+            </Link>
+            <p className="text-[13.5px] leading-[1.6] text-zinc-400 max-w-[40ch]">
+              {isIt
+                ? "Workspace operativo per progetti, issue, automazioni e modalita offline locale su SQLite."
+                : "Operational workspace for projects, issues, workflow automation, and local SQLite offline mode."}
+            </p>
+            <p className="text-xs text-zinc-500 pt-2">{t.footer.copyright}</p>
+          </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0">
-              <Link
-                href="/download"
-                className="min-h-[44px] inline-flex items-center hover:text-[#f1f3f5] transition-colors duration-150"
-              >
-                Download v3.0.0
-              </Link>
-              <Link
-                href="/installer"
-                className="min-h-[44px] inline-flex items-center hover:text-[#f1f3f5] transition-colors duration-150"
-              >
-                Installer
-              </Link>
-              <Link
-                href="/privacy"
-                className="min-h-[44px] inline-flex items-center hover:text-[#f1f3f5] transition-colors duration-150"
-              >
-                {t.footer.privacy}
-              </Link>
+          <div className="md:col-span-2 flex flex-col gap-2 min-w-0">
+            <span className="text-xs font-medium text-zinc-500 pb-1">
+              {isIt ? "Piattaforma" : "Platform"}
+            </span>
+            <Link
+              href="/product"
+              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              {t.nav.product}
+            </Link>
+            <Link
+              href="/method"
+              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              {t.nav.method}
+            </Link>
+            <Link
+              href="/security"
+              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              {t.nav.security}
+            </Link>
+          </div>
+
+          <div className="md:col-span-2 flex flex-col gap-2 min-w-0">
+            <span className="text-xs font-medium text-zinc-500 pb-1">
+              {isIt ? "Distribuzione" : "Distribution"}
+            </span>
+            <Link
+              href="/download"
+              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              Download v3.0.0
+            </Link>
+            <Link
+              href="/installer"
+              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              Installer
+            </Link>
+            <Link
+              href="/resources"
+              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              {t.nav.resources}
+            </Link>
+            <a
+              href="https://github.com/cristianobleve/chrono"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              GitHub
+            </a>
+          </div>
+
+          <div className="md:col-span-3 flex flex-col gap-2 min-w-0">
+            <span className="text-xs font-medium text-zinc-500 pb-1">
+              {isIt ? "Conformita e Legale" : "Privacy & Legal"}
+            </span>
+            <Link
+              href="/privacy"
+              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              {t.footer.privacy}
+            </Link>
+            <Link
+              href="/terms"
+              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              {t.footer.terms}
+            </Link>
+            <div className="min-h-[40px] flex items-center">
               <CookieSettingsTrigger
                 variant="link"
-                className="min-h-[44px] inline-flex items-center text-[13px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors duration-150"
-              />
-              <Link
-                href="/terms"
-                className="min-h-[44px] inline-flex items-center hover:text-[#f1f3f5] transition-colors duration-150"
-              >
-                {t.footer.terms}
-              </Link>
-              <a
-                href="https://github.com/cristianobleve/chrono"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[44px] inline-flex items-center hover:text-[#f1f3f5] transition-colors duration-150"
-              >
-                GitHub
-              </a>
-              <CompactDropdown
-                options={languageOptions}
-                value={activeMarketingLang}
-                onChange={(val) => setLanguage(val as SupportedLanguage)}
-                align="right"
-                ariaLabel={t.footer.language}
-                triggerClassName="min-h-[44px] px-3 bg-[#1c1e25] border-[#262932] hover:bg-[#242730] hover:border-[#323642] text-[#f1f3f5] text-[12px]"
+                showStatus
+                className="text-[13px] text-zinc-400 hover:text-zinc-100"
               />
             </div>
           </div>

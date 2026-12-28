@@ -51,7 +51,7 @@ export function ProductContent() {
           icon: Receipt,
           title: "Costi, DDT e CRM Clienti",
           tag: "Operations",
-          desc: "Centralizza anagrafiche aziendali e private con ereditarietà gerarchica, gestisci voci di costo per progetto ed esporta Documenti di Trasporto in PDF.",
+          desc: "Centralizza anagrafiche aziendali e private con referenti collegati, gestisci voci di costo per progetto ed esporta Documenti di Trasporto in PDF.",
           bullets: [
             "Arricchimento anagrafico da VIES, GLEIF, Wikidata e Fatture in Cloud",
             "Registro costi di cantiere e materiali collegati ai progetti",
@@ -125,7 +125,7 @@ export function ProductContent() {
           icon: Receipt,
           title: "Costs, DDT and Clients CRM",
           tag: "Operations",
-          desc: "Maintain company and individual client directories with corporate inheritance, track project costs, and export DDT PDFs asynchronously.",
+          desc: "Maintain business and individual client directories with linked contacts, track project costs, and export DDT PDFs asynchronously.",
           bullets: [
             "Registry and domain enrichment via VIES, GLEIF, Wikidata, and Fatture in Cloud",
             "Project-linked cost ledgers for materials and services",
@@ -179,7 +179,7 @@ export function ProductContent() {
         <div className="flex flex-col gap-8 max-w-4xl min-w-0">
           <h1
             id="product-hero-title"
-            className="rw-font-display text-[clamp(2.75rem,6vw,5.5rem)] font-bold tracking-[-0.04em] leading-[0.95] text-[#f1f3f5]"
+            className="rw-font-display text-[clamp(2.5rem,5vw,4.25rem)] font-semibold tracking-[-0.02em] leading-[1.08] text-zinc-50"
           >
             {isIt ? "Tutto il lavoro operativo, connesso." : "All operational work, connected."}
           </h1>
@@ -257,7 +257,7 @@ export function ProductContent() {
         <div className="flex flex-col gap-3 min-w-0">
           <h2
             id="product-cta-title"
-            className="rw-font-display text-[clamp(1.85rem,4vw,3.25rem)] font-bold tracking-[-0.04em] leading-[1.0] text-[#f1f3f5] max-w-[20ch]"
+            className="rw-font-display text-[clamp(1.85rem,3.6vw,3rem)] font-semibold tracking-[-0.02em] leading-[1.1] text-zinc-50 max-w-[22ch]"
           >
             {isIt
               ? "Il contesto non dovrebbe vivere in cinque strumenti separati."

@@ -87,7 +87,7 @@ export function ResourcesContent() {
         <div className="flex flex-col gap-8 max-w-4xl min-w-0">
           <h1
             id="resources-hero-title"
-            className="rw-font-display text-[clamp(2.75rem,6vw,5.5rem)] font-bold tracking-[-0.04em] leading-[0.95] text-[#f1f3f5]"
+            className="rw-font-display text-[clamp(2.5rem,5vw,4.25rem)] font-semibold tracking-[-0.02em] leading-[1.08] text-zinc-50"
           >
             {isIt
               ? "Guide rapide, CLI e scorciatoie operative."
@@ -106,7 +106,7 @@ export function ResourcesContent() {
           <div className="rw-workbench-sheet bg-[#121317] border border-[#232630] p-6 sm:p-10 md:p-14 flex flex-col gap-12">
             <h2
               id="resources-list-title"
-              className="rw-font-display text-[clamp(1.85rem,3.6vw,3rem)] font-semibold tracking-[-0.035em] leading-[1.04] text-[#f1f3f5] max-w-[24ch]"
+              className="rw-font-display text-[clamp(1.85rem,3.6vw,2.75rem)] font-semibold tracking-[-0.02em] leading-[1.1] text-zinc-50 max-w-[24ch]"
             >
               {isIt ? "Accesso diretto alle aree tecniche." : "Direct access to technical workflows."}
             </h2>
@@ -163,11 +163,11 @@ export function ResourcesContent() {
             </div>
 
             <div className="flex flex-col gap-1.5 min-w-0">
-              <span className="text-[#9ea4b0]">
+              <span className="text-zinc-400">
                 {isIt ? "Connettore locale Rust (127.0.0.1:4789)" : "Local Rust connector (127.0.0.1:4789)"}
               </span>
-              <code className="rw-squircle-control bg-[#090a0d] border border-[#20222b] px-3.5 py-2.5 font-mono text-[#f1f3f5] overflow-x-auto whitespace-nowrap">
-                node C:/Users/bleve/.gemini/tools/chrono/chrono.mjs status
+              <code className="border border-zinc-800 bg-[#09090b] px-3.5 py-2.5 font-mono text-zinc-100 overflow-x-auto whitespace-nowrap">
+                npx chrono-connector status
               </code>
             </div>
 

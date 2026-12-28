@@ -40,7 +40,7 @@ export function TermsContent() {
         {
           title: "5. Licenza open source e pacchetti Windows v3.0.0",
           paragraphs: [
-            "Il codice sorgente di Chrono è distribuito sotto licenza MIT. I pacchetti Windows della release v3.0.0 - inclusi il Bundle Unico Chrono_3.0.0_x64-setup.exe (Installazione completa o solo Dashboard), chrono_desktop.exe, chrono-connector.exe e pacchetto MSI - sono pubblicati su GitHub Releases con manifesto SHA256SUMS.txt.",
+            "Il codice sorgente di Chrono è distribuito sotto licenza MIT. I pacchetti Windows della release v3.0.0, inclusi il Bundle Unico Chrono_3.0.0_x64-setup.exe (Installazione completa o solo Dashboard), chrono_desktop.exe e chrono-connector.exe, sono pubblicati su GitHub Releases con manifesto SHA256SUMS.txt.",
             "Il software è fornito nello stato in cui si trova, senza garanzie implicite o esplicite di continuità ininterrotta. Nei limiti consentiti dalla legge, gli autori non rispondono di perdite di dati o danni indiretti derivanti dall'uso del software.",
           ],
         },
@@ -82,7 +82,7 @@ export function TermsContent() {
         {
           title: "5. Open-source license and Windows v3.0.0 packages",
           paragraphs: [
-            "Chrono source code is licensed under MIT. Official Windows v3.0.0 artifacts - including the Chrono_3.0.0_x64-setup.exe Unified Bundle (Complete or Dashboard-only installation), chrono_desktop.exe, chrono-connector.exe, and the MSI installer - are published on GitHub Releases alongside SHA256SUMS.txt.",
+            "Chrono source code is licensed under MIT. Official Windows v3.0.0 artifacts, including the Chrono_3.0.0_x64-setup.exe Unified Bundle (Complete or Dashboard-only installation), chrono_desktop.exe, and chrono-connector.exe, are published on GitHub Releases alongside SHA256SUMS.txt.",
             "The software is provided as is without warranties of uninterrupted availability or fitness for a particular purpose. To the fullest extent permitted by law, authors are not liable for data loss or indirect damages.",
           ],
         },
@@ -103,7 +103,7 @@ export function TermsContent() {
             <span>{isIt ? "28 Dicembre 2026" : "December 28, 2026"}</span>
             <span>{isIt ? "Licenza MIT" : "MIT License"}</span>
           </div>
-          <h1 className="rw-font-display text-[clamp(2.5rem,5vw,4.25rem)] font-bold tracking-[-0.04em] leading-[0.98] text-[#f1f3f5]">
+          <h1 className="rw-font-display text-[clamp(2.25rem,4.5vw,3.75rem)] font-semibold tracking-[-0.02em] leading-[1.08] text-zinc-50">
             {isIt ? "Termini di Servizio" : "Terms of Service"}
           </h1>
           <p className="text-[15px] text-[#9ea4b0] leading-[1.6] max-w-[44ch]">

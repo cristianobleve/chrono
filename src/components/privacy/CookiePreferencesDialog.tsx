@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Lock, RotateCcw, ShieldCheck, X } from "lucide-react";
+import { Check, ChevronDown, RotateCcw, X } from "lucide-react";
 import { RwNativeDialog } from "@/components/rework/SaaSPrimitives";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -67,7 +67,7 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
       consent.categories.analytics ||
       consent.categories.third_party);
 
-  const statusBadgeLabel = !consent.hasResponded
+  const statusLabel = !consent.hasResponded
     ? isIt
       ? "In attesa di scelta"
       : "Pending choice"
@@ -122,63 +122,48 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
       open={open}
       onClose={onClose}
       ariaLabelledBy={titleId}
-      maxWidth="44rem"
-      className="rw-portal-surface bg-[#14161c] p-5 sm:p-6 flex flex-col gap-4 max-h-[88dvh] overflow-hidden"
+      maxWidth="42rem"
+      className="bg-[#09090b] border border-zinc-800 p-5 sm:p-6 flex flex-col gap-4 max-h-[88dvh] overflow-hidden rounded-[6px]"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-9 h-9 rw-squircle-badge bg-[#1c1e25] border border-[#2b2f3c] flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-4 h-4 text-[#f1f3f5]" aria-hidden="true" />
+      <div className="flex items-start justify-between gap-3 border-b border-zinc-800 pb-4">
+        <div className="flex flex-col gap-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1
+              id={titleId}
+              className="rw-font-display text-base font-semibold tracking-[-0.015em] text-zinc-100"
+            >
+              {isIt ? "Preferenze cookie e servizi" : "Cookie and service preferences"}
+            </h1>
+            <span className="text-xs font-mono text-zinc-400">{statusLabel}</span>
           </div>
-          <div className="flex flex-col gap-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1
-                id={titleId}
-                className="rw-font-display text-[16px] font-semibold tracking-tight text-[#f1f3f5]"
-              >
-                {isIt ? "Preferenze cookie e servizi" : "Cookie and service preferences"}
-              </h1>
-              <span
-                className={cn(
-                  "px-2 py-0.5 rw-squircle-badge-sm text-[11px] font-mono border",
-                  hasAnyOptionalConsent
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                    : "bg-[#1c1e25] border-[#2e3240] text-[#d4d8e0]"
-                )}
-              >
-                {statusBadgeLabel}
-              </span>
-            </div>
-            <p className="text-[12.5px] leading-[1.55] text-[#9ea4b0] max-w-[60ch]">
-              {isIt
-                ? "I servizi non essenziali restano bloccati finche non li autorizzi. Puoi modificare o revocare le scelte in qualsiasi momento."
-                : "Non-essential services remain blocked until authorized. You can adjust or revoke permissions at any time."}
-            </p>
-          </div>
+          <p className="text-[13px] leading-[1.6] text-zinc-400 max-w-[58ch]">
+            {isIt
+              ? "I servizi non essenziali restano bloccati finche non li autorizzi. Puoi modificare o revocare le scelte in qualsiasi momento."
+              : "Non-essential services remain blocked until authorized. You can adjust or revoke permissions at any time."}
+          </p>
         </div>
 
         <button
           type="button"
           onClick={onClose}
           aria-label={isIt ? "Chiudi finestra preferenze" : "Close preferences dialog"}
-          className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-8 sm:h-8 rw-squircle-control text-[#9ea4b0] hover:text-[#f1f3f5] hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-8 sm:h-8 rounded-[4px] text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div
-        role="status"
-        aria-live="polite"
-        className={cn(
-          "text-[12px] px-3 py-2 rw-squircle-control bg-[#17191f] border border-[#2b2f3c] text-emerald-300",
-          !statusMessage && "sr-only"
-        )}
-      >
-        {statusMessage}
-      </div>
+      {statusMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="text-xs px-3 py-2 border border-zinc-800 text-zinc-200"
+        >
+          {statusMessage}
+        </div>
+      )}
 
-      <div className="flex-1 overflow-y-auto chrono-rework-scroll pr-1 flex flex-col gap-3">
+      <div className="flex-1 overflow-y-auto chrono-rework-scroll pr-1 flex flex-col">
         {CONSENT_CATEGORY_ORDER.map((categoryId, idx) => {
           const meta = CHRONO_PRIVACY_CATEGORIES[categoryId];
           const services = CHRONO_PRIVACY_SERVICES.filter(
@@ -187,42 +172,39 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
           const isNecessary = categoryId === "necessary";
           const isChecked = isNecessary ? true : draft[categoryId];
           const categoryHeadingId = `chrono-consent-cat-${categoryId}`;
-          const activeServicesCount = services.filter((s) =>
-            isNecessary ? true : draft[categoryId]
-          ).length;
+          const activeServicesCount = services.filter(() => isChecked).length;
 
           return (
             <section
               key={categoryId}
               aria-labelledby={categoryHeadingId}
-              className="rw-squircle-tray bg-[#17191f] border border-[#262932] p-4 flex flex-col gap-3"
+              className="py-4 border-b border-zinc-800 flex flex-col gap-3"
             >
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                 <div className="flex flex-col gap-1 min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-baseline gap-2.5">
                     <h2
                       id={categoryHeadingId}
-                      className="rw-font-display text-[14px] font-semibold tracking-tight text-[#f1f3f5]"
+                      className="rw-font-display text-[14.5px] font-semibold text-zinc-100"
                     >
                       {isIt ? meta.titleIt : meta.titleEn}
                     </h2>
                     {isNecessary && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rw-squircle-badge-sm bg-[#242730] border border-[#323642] text-[11px] font-mono text-[#d4d8e0]">
-                        <Lock className="w-3 h-3 text-[#9ea4b0]" aria-hidden="true" />
-                        <span>{isIt ? "Sempre attivo" : "Always active"}</span>
+                      <span className="text-[11px] font-mono text-zinc-400">
+                        {isIt ? "Sempre attivo" : "Always active"}
                       </span>
                     )}
-                    <span className="font-mono text-[11px] text-[#9ea4b0]">
+                    <span className="font-mono text-[11px] text-zinc-500">
                       {activeServicesCount}/{services.length}
                     </span>
                   </div>
-                  <p className="text-[12.5px] leading-[1.55] text-[#9ea4b0]">
+                  <p className="text-[12.5px] leading-[1.6] text-zinc-400">
                     {isIt ? meta.descriptionIt : meta.descriptionEn}
                   </p>
                 </div>
 
                 <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                  <span className="text-[11.5px] font-mono text-[#9ea4b0]">
+                  <span className="text-[11.5px] font-mono text-zinc-400">
                     {isChecked
                       ? isIt
                         ? "Autorizzato"
@@ -241,7 +223,7 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
                     onClick={() => handleToggleCategory(categoryId)}
                     className={cn(
                       "min-w-[44px] min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-end p-1 rounded-full transition-colors",
-                      isNecessary ? "cursor-not-allowed opacity-85" : "cursor-pointer"
+                      isNecessary ? "cursor-not-allowed opacity-70" : "cursor-pointer"
                     )}
                   >
                     <span
@@ -249,16 +231,16 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
                       className={cn(
                         "w-11 h-6 rounded-full p-0.5 border transition-colors motion-reduce:transition-none flex items-center",
                         isChecked
-                          ? "bg-[#f1f3f5] border-[#f1f3f5]"
-                          : "bg-[#121317] border-[#323642]"
+                          ? "bg-zinc-100 border-zinc-100"
+                          : "bg-zinc-950 border-zinc-700"
                       )}
                     >
                       <span
                         className={cn(
                           "w-4 h-4 rounded-full transition-transform motion-reduce:transition-none",
                           isChecked
-                            ? "translate-x-5 bg-[#0c0d10]"
-                            : "translate-x-0 bg-[#9ea4b0]"
+                            ? "translate-x-5 bg-zinc-950"
+                            : "translate-x-0 bg-zinc-400"
                         )}
                       />
                     </span>
@@ -267,9 +249,9 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
               </div>
 
               <details className="group">
-                <summary className="list-none [&::-webkit-details-marker]:hidden min-h-[36px] inline-flex items-center gap-1.5 text-[12px] font-medium text-[#d4d8e0] hover:text-white cursor-pointer select-none">
+                <summary className="list-none [&::-webkit-details-marker]:hidden min-h-[36px] inline-flex items-center gap-1.5 text-[12px] font-medium text-zinc-300 hover:text-zinc-100 cursor-pointer select-none">
                   <ChevronDown
-                    className="w-3.5 h-3.5 text-[#9ea4b0] transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none shrink-0"
+                    className="w-3.5 h-3.5 text-zinc-400 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none shrink-0"
                     aria-hidden="true"
                   />
                   <span>
@@ -279,26 +261,19 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
                   </span>
                 </summary>
 
-                <div className="pt-2.5 flex flex-col gap-2">
+                <div className="pt-2 border-t border-zinc-800/70 flex flex-col">
                   {services.map((service) => {
                     const persistedActive = isServiceActive(service, consent);
                     return (
                       <div
                         key={service.id}
-                        className="rw-squircle-control bg-[#121317] border border-[#242731] p-3 flex flex-col gap-2"
+                        className="py-2.5 border-b border-zinc-800/70 last:border-b-0 flex flex-col gap-1.5"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[12.5px] font-medium text-[#f1f3f5]">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="text-[12.5px] font-medium text-zinc-200">
                             {isIt ? service.nameIt : service.nameEn}
                           </span>
-                          <span
-                            className={cn(
-                              "px-2 py-0.5 rw-squircle-badge-sm font-mono text-[10.5px] border",
-                              persistedActive
-                                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                                : "bg-[#17191f] border-[#2c303c] text-[#9ea4b0]"
-                            )}
-                          >
+                          <span className="font-mono text-[11px] text-zinc-400">
                             {persistedActive
                               ? isIt
                                 ? "Attivo"
@@ -308,30 +283,13 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
                                 : "Blocked"}
                           </span>
                         </div>
-
-                        <p className="text-[12px] leading-[1.5] text-[#9ea4b0]">
+                        <p className="text-[12px] leading-[1.55] text-zinc-400">
                           {isIt ? service.purposeIt : service.purposeEn}
                         </p>
-
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-[#9ea4b0]">
-                          <span>
-                            {isIt ? "Fornitore:" : "Provider:"} {service.provider}
-                          </span>
-                          <span>
-                            {isIt ? "Durata:" : "Retention:"}{" "}
-                            {isIt ? service.retentionIt : service.retentionEn}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {service.storageKeys.map((keyName) => (
-                            <code
-                              key={keyName}
-                              className="px-2 py-0.5 rw-squircle-badge-sm bg-[#17191f] border border-[#262932] font-mono text-[10.5px] text-[#d4d8e0]"
-                            >
-                              {keyName}
-                            </code>
-                          ))}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-zinc-500">
+                          <span>{service.provider}</span>
+                          <span>{isIt ? service.retentionIt : service.retentionEn}</span>
+                          <span className="text-zinc-300">{service.storageKeys.join(", ")}</span>
                         </div>
                       </div>
                     );
@@ -343,12 +301,12 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
         })}
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-1">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={handleRevoke}
-            className="min-h-[44px] sm:min-h-[36px] px-3 rw-squircle-control bg-transparent hover:bg-rose-500/10 border border-rose-500/30 text-[12px] font-medium text-rose-300 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="min-h-[44px] sm:min-h-[36px] px-3 rounded-[4px] border border-zinc-800 hover:border-zinc-600 text-[12px] font-medium text-zinc-300 hover:text-zinc-100 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{isIt ? "Revoca non essenziali" : "Revoke non-essential"}</span>
@@ -357,7 +315,7 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
           <Link
             href="/privacy"
             onClick={onClose}
-            className="min-h-[44px] sm:min-h-[36px] px-2.5 inline-flex items-center text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] underline underline-offset-4 transition-colors"
+            className="min-h-[44px] sm:min-h-[36px] inline-flex items-center text-[12px] text-zinc-400 hover:text-zinc-100 underline underline-offset-4 transition-colors"
           >
             {isIt ? "Informativa completa" : "Full policy"}
           </Link>
@@ -367,7 +325,7 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
           <button
             type="button"
             onClick={handleSave}
-            className="min-h-[44px] sm:min-h-[36px] px-4 rw-squircle-control bg-[#242730] hover:bg-[#2d313d] border border-[#323642] text-[12px] font-medium text-[#f1f3f5] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="min-h-[44px] sm:min-h-[36px] px-4 rounded-[4px] border border-zinc-700 hover:border-zinc-500 bg-zinc-900 hover:bg-zinc-800 text-[12px] font-medium text-zinc-100 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <Check className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{isIt ? "Salva preferenze" : "Save preferences"}</span>
@@ -376,7 +334,7 @@ export const CookiePreferencesDialog: React.FC<CookiePreferencesDialogProps> = (
           <button
             type="button"
             onClick={handleAcceptAll}
-            className="min-h-[44px] sm:min-h-[36px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[12px] font-semibold text-[#0c0d10] inline-flex items-center justify-center cursor-pointer transition-colors"
+            className="min-h-[44px] sm:min-h-[36px] px-4 rounded-[4px] bg-zinc-50 hover:bg-white text-[12px] font-semibold text-zinc-950 inline-flex items-center justify-center cursor-pointer transition-colors"
           >
             {isIt ? "Accetta tutto" : "Accept all"}
           </button>

@@ -2,8 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Lock, RotateCcw, ShieldCheck } from "lucide-react";
-import "@/components/rework/tokens.css";
+import { RotateCcw } from "lucide-react";
 import { MarketingChrome } from "@/components/marketing/MarketingChrome";
 import { useOptionalCookieConsent } from "@/components/privacy/ConsentProvider";
 import { CookieSettingsTrigger } from "@/components/privacy/CookieSettingsTrigger";
@@ -19,7 +18,6 @@ import {
   revokeConsent,
   type ConsentState,
 } from "@/lib/privacy/consent";
-import { cn } from "@/lib/utils";
 
 interface PrivacySection {
   title: string;
@@ -73,7 +71,7 @@ export function PrivacyContent() {
 
   const statusLabel = !isHydrated
     ? isIt
-      ? "Verifica in corso"
+      ? "Verifica stato"
       : "Checking status"
     : !activeConsent.hasResponded
       ? isIt
@@ -81,10 +79,10 @@ export function PrivacyContent() {
         : "Pending choice"
       : hasOptionalConsent
         ? isIt
-          ? "Consenso personalizzato attivo"
-          : "Custom consent active"
+          ? "Consenso personalizzato"
+          : "Custom consent"
         : isIt
-          ? "Solo cookie necessari"
+          ? "Solo necessari"
           : "Strictly necessary only";
 
   const handleDirectRevoke = () => {
@@ -96,384 +94,285 @@ export function PrivacyContent() {
     }
     setRevokeFeedback(
       isIt
-        ? "Consensi opzionali revocati. Preferenze non essenziali e cookie facoltativi rimossi."
-        : "Optional consents revoked. Non-essential preferences and optional cookies cleared."
+        ? "Consensi opzionali revocati. Le chiavi non essenziali sono state rimosse."
+        : "Optional consents revoked. Non-essential keys cleared."
     );
   };
 
   const sections: PrivacySection[] = isIt
     ? [
         {
-          title: "1. Ambito del software v3.0.0 e titolare del trattamento",
+          title: "1. Ambito del software e titolare del trattamento",
           paragraphs: [
-            "Chrono 3.0.0 unifica gestione progetti, issue tracking, milestone, viste Kanban, matrice di Eisenhower, calendario, sessioni Pomodoro, workflow Nodes, gestione clienti e costi, insieme all'applicazione desktop Windows standalone (chrono_desktop.exe) e al connettore locale Rust (chrono-connector su 127.0.0.1:4789).",
-            "Il software è sviluppato e mantenuto da Cristiano Bleve (repository ufficiale: github.com/cristianobleve/chrono). Per istanze self-hosted o aziendali, il titolare del trattamento dei dati archiviati su quell'istanza è il rispettivo gestore del server e del progetto Supabase collegato.",
+            "Chrono 3.0.0 unifica gestione progetti, issue tracking, milestone, viste Kanban, matrice di Eisenhower, calendario, sessioni Pomodoro, workflow Nodes, gestione clienti e costi, insieme all'app desktop Windows standalone (chrono_desktop.exe) e al connettore locale Rust (chrono-connector su 127.0.0.1:4789).",
+            "Il software e sviluppato e mantenuto da Cristiano Bleve (repository ufficiale github.com/cristianobleve/chrono). Per istanze self-hosted o aziendali, il titolare del trattamento e il rispettivo gestore del server e del progetto Supabase collegato.",
           ],
         },
         {
           title: "2. Account, Passkey e Autenticazione OAuth su richiesta",
           paragraphs: [
-            "Quando accedi tramite email e password, Passkey WebAuthn o provider OAuth su richiesta (Google, GitHub o Discord tramite Supabase Auth), Chrono tratta solo i dati essenziali all'identificazione: indirizzo email, nome visualizzato, username, eventuale avatar fornito dal provider e identificativo univoco account.",
-            "Le chiamate verso i provider OAuth partono esclusivamente quando scegli esplicitamente quel metodo di accesso. Chrono non legge caselle email personali, file Drive o contatti privati.",
+            "Quando accedi tramite email e password, Passkey WebAuthn o provider OAuth su richiesta, Chrono tratta esclusivamente indirizzo email, nome visualizzato, username e identificativo account. Le connessioni OAuth dei nodi (Google, Vercel, GitHub, GitLab, Linear, Notion, Supabase, Slack, Discord e Fatture in Cloud) vengono cifrate lato server con AES-256-GCM.",
+            "Le chiamate verso i provider esterni partono solo quando l'utente autorizza il collegamento o avvia esplicitamente un workflow.",
           ],
         },
         {
-          title: "3. Dati del Workspace, Bundle Desktop e SQLite locale",
+          title: "3. Dati del Workspace, Desktop Windows e SQLite locale",
           paragraphs: [
-            "Nella distribuzione desktop per Windows (chrono_desktop.exe basato su Tauri 2 insieme a chrono-connector), Chrono funziona in modalità locale offline senza richiedere alcun account online. Progetti, issue, milestone, abitudini, sessioni focus e cache media restano sul dispositivo tramite SQLite locale (chrono.db), Web Storage e IndexedDB (chrono-media-cache).",
-            "Nessun contenuto del workspace viene trasmesso a server esterni finché non colleghi esplicitamente un'istanza Chrono cloud o un database Supabase.",
+            "Nella distribuzione desktop per Windows, Chrono funziona in modalita locale offline senza account obbligatorio. Progetti, issue, milestone e cache media restano sul dispositivo dentro sqlite:chrono.db e IndexedDB.",
+            "Nessun dato viene inviato a server esterni finche l'utente non abilita esplicitamente la modalita cloud o configura una destinazione remota.",
           ],
         },
         {
-          title: "4. Assistente AI, Server SMTP custom e Integrazioni",
+          title: "4. Assistente AI e Server SMTP custom",
           paragraphs: [
-            "Le chiavi API configurate dall'utente per modelli AI (Gemini, Claude, OpenAI, DeepSeek, OpenRouter o endpoint locali come Ollama) e le integrazioni dei nodi workflow (ad esempio Fatture in Cloud o webhook) vengono usate solo su comando esplicito. Le credenziali SMTP personalizzate (TLS o STARTTLS) sono cifrate lato server prima della memorizzazione.",
+            "Le chiavi API configurate dall'utente per modelli AI e le credenziali SMTP personalizzate (TLS o STARTTLS) vengono utilizzate solo su azione esplicita e cifrate lato server prima della persistenza.",
           ],
         },
         {
-          title: "5. Modello GDPR per cookie, archiviazione locale e blocco preventivo",
+          title: "5. Modello GDPR per cookie e blocco preventivo",
           paragraphs: [
-            "Chrono applica un blocco preventivo per tutte le categorie non essenziali. Prima del consenso esplicito sono attivi solo i cookie tecnici di sessione (sb-*), lo stato del consenso (chrono_cookie_consent_v1) e l'archiviazione locale necessaria al funzionamento del workspace.",
-            "Preferenze interfaccia, diagnostica tecnica facoltativa e richieste esterne (anteprime Unsplash o font CDN opzionali) restano disabilitati fino all'attivazione granulare e possono essere revocati in qualunque momento dal pannello di controllo in questa pagina o dal footer.",
+            "Prima di una scelta esplicita restano attivi esclusivamente i cookie di sessione tecnica (sb-*), la registrazione del consenso (chrono_cookie_consent_v1) e lo storage indispensabile per far funzionare l'app.",
+            "Preferenze interfaccia, diagnostica opzionale e risorse di terze parti restano bloccate fino al consenso e possono essere modificate o revocate in qualunque momento da questa pagina o dal footer.",
           ],
         },
         {
-          title: "6. Portabilità, conservazione e diritti GDPR",
+          title: "6. Portabilita, conservazione e diritti GDPR",
           paragraphs: [
-            "Puoi esportare l'intero workspace in formato portabile (.chrono.json, privo di chiavi API sensibili per impostazione predefinita) o Markdown (.md) dalla sezione Impostazioni > Dati e Backup, spostare i dati tra Web e Desktop Standalone oppure eliminare definitivamente singoli elementi o account.",
-            "In conformità al GDPR puoi richiedere accesso, rettifica, portabilità o cancellazione completa dei dati contattando il gestore della tua istanza Chrono o tramite il repository ufficiale.",
+            "Puoi esportare in qualsiasi momento il workspace in formato portabile (.chrono.json, privo di segreti sensibili) o Markdown dalla sezione Impostazioni > Dati e Backup, oppure richiedere accesso, rettifica e cancellazione definitiva dei dati.",
           ],
         },
       ]
     : [
         {
-          title: "1. Software v3.0.0 scope and data controller",
+          title: "1. Software scope and data controller",
           paragraphs: [
-            "Chrono 3.0.0 unifies project management, issue tracking, milestones, Kanban boards, Eisenhower matrices, calendars, Pomodoro sessions, workflow Nodes, client and cost ledgers, alongside the standalone Windows desktop app (chrono_desktop.exe) and the local Rust connector (chrono-connector on 127.0.0.1:4789).",
-            "The software is developed and maintained by Cristiano Bleve (official repository: github.com/cristianobleve/chrono). For self-hosted or company deployments, the data controller for data stored on that instance is the operator of the connected server and Supabase project.",
+            "Chrono 3.0.0 unifies project management, issue tracking, milestones, Kanban boards, Eisenhower matrix, calendar, Pomodoro sessions, Nodes workflows, and client/cost ledgers alongside the standalone Windows desktop app (chrono_desktop.exe) and local Rust connector (127.0.0.1:4789).",
+            "The software is developed and maintained by Cristiano Bleve (github.com/cristianobleve/chrono). For self-hosted or organization deployments, the data controller is the operator running that server and Supabase database.",
           ],
         },
         {
           title: "2. Accounts, Passkeys, and on-demand OAuth",
           paragraphs: [
-            "When signing in via email and password, WebAuthn Passkeys, or on-demand OAuth providers (Google, GitHub, or Discord through Supabase Auth), Chrono processes only the fields needed to identify your account: email address, display name, username, optional provider avatar, and unique account ID.",
-            "OAuth requests are initiated solely when you explicitly choose that sign-in method. Chrono does not read personal inboxes, Drive files, or private contacts.",
+            "When authenticating via email and password, WebAuthn Passkeys, or on-demand OAuth providers, Chrono processes only email, display name, username, and account identifier. Workflow OAuth credentials (Google, Vercel, GitHub, GitLab, Linear, Notion, Supabase, Slack, Discord, Fatture in Cloud) are encrypted server-side using AES-256-GCM.",
+            "External requests occur only when explicitly triggered by the user or an enabled workflow.",
           ],
         },
         {
-          title: "3. Workspace data, Desktop bundle, and local SQLite",
+          title: "3. Workspace data, Windows Desktop, and local SQLite",
           paragraphs: [
-            "In the Windows desktop distribution (chrono_desktop.exe built on Tauri 2 paired with chrono-connector), Chrono runs locally offline without requiring an online account. Projects, issues, milestones, habits, focus sessions, and media caches remain on your device in local SQLite (chrono.db), Web Storage, and IndexedDB (chrono-media-cache).",
-            "No workspace data is transmitted to external servers unless you explicitly link a cloud Chrono instance or Supabase database.",
+            "On Windows Desktop, Chrono runs locally offline without requiring an online account. Workspace records stay on disk inside sqlite:chrono.db and IndexedDB.",
+            "Zero workspace payloads leave your device unless you explicitly switch to Cloud mode or connect remote endpoints.",
           ],
         },
         {
-          title: "4. AI Assistant, custom SMTP, and integrations",
+          title: "4. AI Assistant and custom SMTP",
           paragraphs: [
-            "API keys entered for AI providers (Gemini, Claude, OpenAI, DeepSeek, OpenRouter, or local endpoints like Ollama) and workflow node connections (such as Fatture in Cloud or webhooks) are invoked only on explicit user action. Custom workspace SMTP credentials (TLS or STARTTLS) are encrypted server-side prior to storage.",
+            "User-supplied AI keys and custom TLS/STARTTLS SMTP credentials are encrypted server-side before storage and invoked strictly on explicit command.",
           ],
         },
         {
-          title: "5. GDPR cookie, storage, and pre-emptive blocking model",
+          title: "5. GDPR pre-emptive blocking model",
           paragraphs: [
-            "Chrono enforces pre-emptive blocking across all non-essential categories. Prior to explicit consent, only strictly necessary authentication cookies (sb-*), the consent record (chrono_cookie_consent_v1), and local storage required for workspace execution are active.",
-            "Interface preferences, optional technical diagnostics, and external media or font CDN requests remain blocked until granted and can be revoked at any time from the control panel on this page or from the footer.",
+            "Prior to explicit user consent, only strictly necessary authentication cookies (sb-*), consent persistence (chrono_cookie_consent_v1), and essential app state remain active.",
+            "Preferences, optional diagnostics, and external media/CDN requests remain blocked until granted and can be revoked anytime from this page or from the footer.",
           ],
         },
         {
           title: "6. Portability, retention, and GDPR rights",
           paragraphs: [
-            "Export your entire workspace in portable format (.chrono.json, excluding sensitive API keys by default) or Markdown (.md) from Settings > Data and Backup, migrate freely between Web and Desktop Standalone, or permanently delete items and accounts.",
-            "Under GDPR, you may request access, rectification, portability, or full erasure by contacting your Chrono instance operator or opening an issue on the official repository.",
+            "Export your workspace anytime in portable .chrono.json format (excluding sensitive keys by default) or Markdown from Settings > Data and Backup, or request access, correction, or complete deletion.",
           ],
         },
       ];
 
+  const flattenedKeyRows = CHRONO_PRIVACY_SERVICES.flatMap((service) => {
+    const categoryMeta = CHRONO_PRIVACY_CATEGORIES[service.category];
+    const active = isServiceActive(service, activeConsent);
+    return service.storageKeys.map((keyName) => ({
+      keyName,
+      categoryLabel: isIt ? categoryMeta.titleIt : categoryMeta.titleEn,
+      purpose: isIt ? service.purposeIt : service.purposeEn,
+      provider: service.provider,
+      retention: isIt ? service.retentionIt : service.retentionEn,
+      statusText: active ? (isIt ? "Attivo" : "Active") : isIt ? "Bloccato" : "Blocked",
+    }));
+  });
+
   return (
     <MarketingChrome fullBleed>
-      <div className="chrono-rework-shell w-full bg-[#090a0d] text-[#f1f3f5]">
-        <article className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-16 md:py-28 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
-          <header className="lg:col-span-5 lg:sticky lg:top-28 lg:self-start flex flex-col gap-6 min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono text-[#9ea4b0]">
-              <span className="px-2 py-0.5 rw-squircle-badge-sm bg-[#17191f] border border-[#262932] text-[#f1f3f5]">
-                v3.0.0
-              </span>
-              <span>{isIt ? "Aggiornata 2026" : "Updated 2026"}</span>
+      <div className="w-full bg-[#09090b] text-zinc-100">
+        <article className="w-full max-w-3xl mx-auto px-6 py-16 md:py-24 flex flex-col gap-12">
+          {/* Document Header */}
+          <header className="flex flex-col gap-5 border-b border-zinc-800 pb-8">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-zinc-400">
+              <span>Chrono v3.0.0</span>
+              <span>{isIt ? "Aggiornamento Dicembre 2026" : "Updated December 2026"}</span>
               <span>GDPR</span>
-              <span>SQLite + Supabase RLS</span>
             </div>
 
-            <h1 className="rw-font-display text-[clamp(2.25rem,5vw,4rem)] font-bold tracking-[-0.04em] leading-[0.98] text-[#f1f3f5]">
-              {isIt ? "Informativa Privacy e Cookie" : "Privacy and Cookie Notice"}
+            <h1 className="rw-font-display text-[clamp(2rem,4.5vw,3.25rem)] font-semibold tracking-[-0.02em] leading-[1.08] text-zinc-50">
+              {isIt ? "Informativa Privacy e Cookie" : "Privacy and Cookie Policy"}
             </h1>
 
-            <p className="text-[15px] text-[#9ea4b0] leading-[1.6] max-w-[46ch]">
+            <p className="text-[16px] text-zinc-400 leading-[1.6]">
               {isIt
-                ? "Come Chrono 3.0.0 gestisce dati, sessioni, archiviazione locale SQLite, bundle desktop e consensi granulari sui cookie."
-                : "How Chrono 3.0.0 handles workspace data, sessions, local SQLite storage, the desktop bundle, and granular cookie consent."}
+                ? "Come Chrono gestisce autenticazione, database locale SQLite, connettori Nodes OAuth e preferenze granulari su cookie e archiviazione."
+                : "How Chrono handles authentication, local SQLite persistence, OAuth workflow connectors, and granular cookie and storage preferences."}
             </p>
-
-            <section
-              aria-labelledby="privacy-live-consent-heading"
-              className="rw-squircle-card bg-[#14161c] border border-[#262932] p-4 sm:p-5 flex flex-col gap-4"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rw-squircle-badge-sm bg-[#1c1e25] border border-[#2b2f3c] flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-4 h-4 text-[#f1f3f5]" aria-hidden="true" />
-                  </div>
-                  <div className="flex flex-col gap-1 min-w-0">
-                    <h2
-                      id="privacy-live-consent-heading"
-                      className="rw-font-display text-[14px] font-semibold tracking-tight text-[#f1f3f5]"
-                    >
-                      {isIt ? "Stato consenso attuale" : "Current consent status"}
-                    </h2>
-                    <span className="font-mono text-[11.5px] text-[#9ea4b0]">
-                      {statusLabel}
-                    </span>
-                  </div>
-                </div>
-
-                {formattedUpdatedAt && (
-                  <span className="font-mono text-[11px] text-[#9ea4b0] shrink-0">
-                    {formattedUpdatedAt}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {CONSENT_CATEGORY_ORDER.map((catId) => {
-                  const meta = CHRONO_PRIVACY_CATEGORIES[catId];
-                  const active =
-                    catId === "necessary" ||
-                    Boolean(
-                      activeConsent.hasResponded && activeConsent.categories[catId]
-                    );
-                  return (
-                    <div
-                      key={catId}
-                      className="rw-squircle-control bg-[#17191f] border border-[#242731] px-3 py-2 flex items-center justify-between gap-2 min-w-0"
-                    >
-                      <span className="text-[12px] text-[#d4d8e0] truncate">
-                        {isIt ? meta.titleIt : meta.titleEn}
-                      </span>
-                      <span
-                        className={cn(
-                          "px-1.5 py-0.5 rw-squircle-badge-sm font-mono text-[10.5px] border shrink-0",
-                          active
-                            ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                            : "bg-[#121317] border-[#2c303c] text-[#9ea4b0]"
-                        )}
-                      >
-                        {active
-                          ? isIt
-                            ? "Attivo"
-                            : "Active"
-                          : isIt
-                            ? "Bloccato"
-                            : "Blocked"}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
-                <CookieSettingsTrigger
-                  variant="button"
-                  showStatus={false}
-                  label={isIt ? "Modifica preferenze cookie" : "Manage cookie preferences"}
-                />
-
-                {hasOptionalConsent && (
-                  <button
-                    type="button"
-                    onClick={handleDirectRevoke}
-                    className="min-h-[44px] sm:min-h-[38px] px-3.5 rw-squircle-control bg-transparent hover:bg-rose-500/10 border border-rose-500/30 text-[12px] font-medium text-rose-300 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{isIt ? "Revoca non essenziali" : "Revoke non-essential"}</span>
-                  </button>
-                )}
-              </div>
-
-              <div
-                role="status"
-                aria-live="polite"
-                className={cn(
-                  "text-[12px] text-emerald-300",
-                  !revokeFeedback && "sr-only"
-                )}
-              >
-                {revokeFeedback}
-              </div>
-            </section>
-
-            <div className="flex flex-wrap items-center gap-5 text-xs">
-              <Link
-                href="/terms"
-                className="min-h-[44px] inline-flex items-center text-[#f1f3f5] hover:underline"
-              >
-                {isIt ? "Leggi i Termini di Servizio" : "Read Terms of Service"}
-              </Link>
-              <Link
-                href="/download"
-                className="min-h-[44px] inline-flex items-center text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors duration-150"
-              >
-                {isIt ? "Download Bundle v3.0.0" : "Download Bundle v3.0.0"}
-              </Link>
-            </div>
           </header>
 
-          <div className="lg:col-span-7 flex flex-col gap-10 min-w-0">
-            <section aria-labelledby="privacy-registry-heading" className="flex flex-col gap-4">
-              <div className="flex flex-col gap-1.5">
-                <h2
-                  id="privacy-registry-heading"
-                  className="rw-font-display text-xl font-semibold tracking-[-0.02em] text-[#f1f3f5]"
+          {/* Sober Monochrome Consent Controls */}
+          <section aria-labelledby="privacy-live-consent-heading" className="border-b border-zinc-800 pb-10 flex flex-col gap-6">
+            <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2">
+              <h2
+                id="privacy-live-consent-heading"
+                className="rw-font-display text-lg font-semibold tracking-[-0.015em] leading-[1.2] text-zinc-100"
+              >
+                {isIt ? "Stato consenso in questo browser" : "Consent status in this browser"}
+              </h2>
+              <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-zinc-400">
+                <span className="text-zinc-100">{statusLabel}</span>
+                {formattedUpdatedAt && <span>{formattedUpdatedAt}</span>}
+              </div>
+            </div>
+
+            <dl className="border-t border-zinc-800">
+              {CONSENT_CATEGORY_ORDER.map((catId) => {
+                const meta = CHRONO_PRIVACY_CATEGORIES[catId];
+                const active =
+                  catId === "necessary" ||
+                  Boolean(activeConsent.hasResponded && activeConsent.categories[catId]);
+                return (
+                  <div
+                    key={catId}
+                    className="py-3.5 border-b border-zinc-800 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5"
+                  >
+                    <dt className="text-sm font-medium text-zinc-200">
+                      {isIt ? meta.titleIt : meta.titleEn}
+                    </dt>
+                    <dd className="text-xs font-mono text-zinc-400">
+                      {active ? (isIt ? "Attivo" : "Active") : isIt ? "Bloccato" : "Blocked"}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <CookieSettingsTrigger
+                variant="button"
+                showStatus={false}
+                label={isIt ? "Modifica preferenze cookie" : "Manage cookie preferences"}
+              />
+
+              {hasOptionalConsent && (
+                <button
+                  type="button"
+                  onClick={handleDirectRevoke}
+                  className="min-h-[44px] sm:min-h-[38px] px-4 rounded-[4px] border border-zinc-700 hover:border-zinc-500 bg-transparent text-[12.5px] font-medium text-zinc-200 hover:text-zinc-50 inline-flex items-center gap-2 cursor-pointer transition-colors"
                 >
-                  {isIt
-                    ? "Registro trasparente cookie, archiviazione e servizi"
-                    : "Transparent registry of cookies, storage, and services"}
-                </h2>
-                <p className="text-[14px] text-[#9ea4b0] leading-[1.6] max-w-[65ch]">
-                  {isIt
-                    ? "Elenco completo delle 4 categorie gestite dal sistema di consenso di Chrono, comprensivo delle chiavi reali usate in browser e desktop."
-                    : "Complete breakdown of the 4 consent categories enforced by Chrono, including every key used in web and desktop storage."}
-                </p>
-              </div>
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{isIt ? "Revoca non essenziali" : "Revoke non-essential"}</span>
+                </button>
+              )}
+            </div>
 
-              <div className="flex flex-col gap-4">
-                {CONSENT_CATEGORY_ORDER.map((catId) => {
-                  const cat = CHRONO_PRIVACY_CATEGORIES[catId];
-                  const catServices = CHRONO_PRIVACY_SERVICES.filter(
-                    (s) => s.category === catId
-                  );
-                  const catActive =
-                    catId === "necessary" ||
-                    Boolean(
-                      activeConsent.hasResponded && activeConsent.categories[catId]
-                    );
+            {revokeFeedback && (
+              <p role="status" aria-live="polite" className="text-xs text-zinc-200">
+                {revokeFeedback}
+              </p>
+            )}
+          </section>
 
-                  return (
-                    <div
-                      key={catId}
-                      className="rw-squircle-tray bg-[#14161c] border border-[#262932] p-4 sm:p-5 flex flex-col gap-3.5"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-                        <div className="flex flex-col gap-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="rw-font-display text-[15px] font-semibold text-[#f1f3f5]">
-                              {isIt ? cat.titleIt : cat.titleEn}
-                            </h3>
-                            {cat.required && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rw-squircle-badge-sm bg-[#1c1e25] border border-[#2e3240] font-mono text-[10.5px] text-[#d4d8e0]">
-                                <Lock className="w-3 h-3 text-[#9ea4b0]" aria-hidden="true" />
-                                <span>{isIt ? "Obbligatorio" : "Required"}</span>
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[13px] text-[#9ea4b0] leading-[1.55]">
-                            {isIt ? cat.descriptionIt : cat.descriptionEn}
-                          </p>
-                        </div>
-
-                        <span
-                          className={cn(
-                            "self-start shrink-0 px-2 py-0.5 rw-squircle-badge-sm font-mono text-[11px] border inline-flex items-center gap-1",
-                            catActive
-                              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                              : "bg-[#17191f] border-[#2c303c] text-[#9ea4b0]"
-                          )}
-                        >
-                          {catActive && <Check className="w-3 h-3" aria-hidden="true" />}
-                          <span>
-                            {catActive
-                              ? isIt
-                                ? "Attivo"
-                                : "Active"
-                              : isIt
-                                ? "Bloccato"
-                                : "Blocked"}
-                          </span>
-                        </span>
-                      </div>
-
-                      <div className="flex flex-col gap-2">
-                        {catServices.map((service) => {
-                          const serviceActive = isServiceActive(service, activeConsent);
-                          return (
-                            <div
-                              key={service.id}
-                              className="rw-squircle-control bg-[#17191f] border border-[#242731] p-3.5 flex flex-col gap-2"
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-[13px] font-medium text-[#f1f3f5]">
-                                  {isIt ? service.nameIt : service.nameEn}
-                                </span>
-                                <span className="font-mono text-[11px] text-[#9ea4b0]">
-                                  {serviceActive
-                                    ? isIt
-                                      ? "Stato: attivo"
-                                      : "Status: active"
-                                    : isIt
-                                      ? "Stato: bloccato"
-                                      : "Status: blocked"}
-                                </span>
-                              </div>
-                              <p className="text-[12.5px] leading-[1.55] text-[#9ea4b0]">
-                                {isIt ? service.purposeIt : service.purposeEn}
-                              </p>
-                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-[#9ea4b0]">
-                                <span>
-                                  {isIt ? "Fornitore:" : "Provider:"} {service.provider}
-                                </span>
-                                <span>
-                                  {isIt ? "Meccanismo:" : "Mechanism:"}{" "}
-                                  {isIt ? service.mechanismIt : service.mechanismEn}
-                                </span>
-                                <span>
-                                  {isIt ? "Durata:" : "Retention:"}{" "}
-                                  {isIt ? service.retentionIt : service.retentionEn}
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {service.storageKeys.map((keyName) => (
-                                  <code
-                                    key={keyName}
-                                    className="px-2 py-0.5 rw-squircle-badge-sm bg-[#121317] border border-[#262932] font-mono text-[10.5px] text-[#d4d8e0]"
-                                  >
-                                    {keyName}
-                                  </code>
-                                ))}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
+          {/* Editorial Sections */}
+          <div className="flex flex-col gap-10">
             {sections.map((sec) => (
-              <section key={sec.title} className="flex flex-col gap-3.5">
-                <h2 className="rw-font-display text-xl font-semibold tracking-[-0.02em] text-[#f1f3f5]">
+              <section key={sec.title} className="flex flex-col gap-3 border-b border-zinc-800 pb-9">
+                <h2 className="rw-font-display text-xl font-semibold tracking-[-0.02em] leading-[1.2] text-zinc-100">
                   {sec.title}
                 </h2>
                 {sec.paragraphs.map((p) => (
-                  <p
-                    key={p}
-                    className="text-[15px] text-[#9ea4b0] leading-[1.65] max-w-[65ch]"
-                  >
+                  <p key={p} className="text-[15.5px] text-zinc-400 leading-[1.65]">
                     {p}
                   </p>
                 ))}
               </section>
             ))}
           </div>
+
+          {/* Flat HTML Registry Table */}
+          <section aria-labelledby="privacy-table-heading" className="flex flex-col gap-5">
+            <div className="flex flex-col gap-2">
+              <h2
+                id="privacy-table-heading"
+                className="rw-font-display text-xl font-semibold tracking-[-0.02em] leading-[1.2] text-zinc-100"
+              >
+                {isIt ? "Registro completo chiavi e cookie" : "Complete key and cookie registry"}
+              </h2>
+              <p className="text-[14.5px] text-zinc-400 leading-[1.6]">
+                {isIt
+                  ? "Dettaglio di tutte le chiavi effettivamente utilizzate dall'applicazione web e desktop."
+                  : "Every cookie and local storage key actively used across web and desktop builds."}
+              </p>
+            </div>
+
+            <div className="w-full overflow-x-auto border-t border-zinc-800">
+              <table className="w-full text-left border-collapse text-[13px] min-w-[560px] md:min-w-0">
+                <thead>
+                  <tr className="border-b border-zinc-800 text-zinc-400">
+                    <th scope="col" className="py-3 pr-3 font-medium w-[22%]">
+                      {isIt ? "Nome chiave" : "Key name"}
+                    </th>
+                    <th scope="col" className="py-3 px-3 font-medium w-[17%]">
+                      {isIt ? "Categoria" : "Category"}
+                    </th>
+                    <th scope="col" className="py-3 px-3 font-medium w-[29%]">
+                      {isIt ? "Finalita" : "Purpose"}
+                    </th>
+                    <th scope="col" className="py-3 px-3 font-medium w-[16%]">
+                      {isIt ? "Fornitore" : "Provider"}
+                    </th>
+                    <th scope="col" className="py-3 pl-3 font-medium w-[16%]">
+                      {isIt ? "Durata" : "Retention"}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {flattenedKeyRows.map((row) => (
+                    <tr key={`${row.provider}-${row.keyName}`} className="border-b border-zinc-800 align-top">
+                      <td className="py-3.5 pr-3 font-mono text-xs text-zinc-100 break-words">
+                        {row.keyName}
+                      </td>
+                      <td className="py-3.5 px-3 text-zinc-300 leading-[1.5]">
+                        {row.categoryLabel}
+                      </td>
+                      <td className="py-3.5 px-3 text-zinc-400 leading-[1.55]">
+                        {row.purpose}
+                      </td>
+                      <td className="py-3.5 px-3 text-zinc-300 leading-[1.5]">
+                        {row.provider}
+                      </td>
+                      <td className="py-3.5 pl-3 text-zinc-400 leading-[1.5]">
+                        {row.retention}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <footer className="border-t border-zinc-800 pt-8 flex flex-wrap items-center gap-6 text-xs font-medium text-zinc-400">
+            <Link href="/terms" className="min-h-[44px] inline-flex items-center hover:text-zinc-100">
+              {isIt ? "Termini di Servizio" : "Terms of Service"}
+            </Link>
+            <Link href="/security" className="min-h-[44px] inline-flex items-center hover:text-zinc-100">
+              {isIt ? "Sicurezza" : "Security"}
+            </Link>
+            <Link href="/" className="min-h-[44px] inline-flex items-center hover:text-zinc-100">
+              {isIt ? "Torna alla home" : "Back to home"}
+            </Link>
+          </footer>
         </article>
       </div>
     </MarketingChrome>
