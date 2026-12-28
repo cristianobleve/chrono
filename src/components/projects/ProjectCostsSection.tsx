@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -63,6 +63,10 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
   const [counterpartyName, setCounterpartyName] = useState("");
   const [counterpartyVat, setCounterpartyVat] = useState("");
   const [savingCost, setSavingCost] = useState(false);
+  const savingCostRef = useRef(false);
+  const [deletingCostIds, setDeletingCostIds] = useState<Set<string>>(() => new Set());
+  const deletingCostIdsRef = useRef<Set<string>>(new Set());
+  const pendingDeletedTempIdsRef = useRef<Set<string>>(new Set());
 
   const [showExportPanel, setShowExportPanel] = useState(false);
   const [exportRecipient, setExportRecipient] = useState("");
@@ -104,28 +108,73 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
 
   const handleCreateCost = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!description.trim()) return;
+    if (savingCostRef.current || !description.trim()) return;
+    savingCostRef.current = true;
     setSavingCost(true);
+
+    const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const tempId = `temp-cost-${requestId}`;
+    const now = new Date().toISOString();
+    const parsedQty = Number(quantity || 1);
+    const parsedPrice = Number(unitPrice || 0);
+    const parsedVat = Number(vatRate || 22);
+    const cleanDesc = description.trim();
+    const cleanUnit = unit.trim() || "pz";
+    const cleanCounterparty = counterpartyName.trim() || null;
+    const cleanVat = counterpartyVat.trim() || null;
+
+    const optimisticEntry: CostEntry = {
+      id: tempId,
+      workspaceId: currentWorkspaceId,
+      projectId: project.id,
+      entryType,
+      description: cleanDesc,
+      quantity: parsedQty,
+      unit: cleanUnit,
+      unitPrice: parsedPrice,
+      vatRate: parsedVat,
+      currency: summary.currency || "EUR",
+      counterpartyName: cleanCounterparty,
+      counterpartyVat: cleanVat,
+      syncStatus: "draft",
+      entryDate: now.slice(0, 10),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const prevEntries = entries;
+    setEntries((prev) => [optimisticEntry, ...prev]);
+    setDescription("");
+    setQuantity("1");
+    setUnitPrice("");
+    setShowAddForm(false);
+    addToast({ title: "Voce di costo registrata", type: "success" });
+
     try {
-      const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+      const headers = await buildClientAuthHeaders({
+        "Content-Type": "application/json",
+        "Idempotency-Key": requestId,
+      });
       const res = await apiFetch("/api/costs", {
         method: "POST",
         headers,
         body: JSON.stringify({
           workspaceId: currentWorkspaceId,
           projectId: project.id,
+          clientRequestId: requestId,
           entryType,
-          description: description.trim(),
-          quantity: Number(quantity || 1),
-          unit: unit.trim() || "pz",
-          unitPrice: Number(unitPrice || 0),
-          vatRate: Number(vatRate || 22),
-          counterpartyName: counterpartyName.trim() || null,
-          counterpartyVat: counterpartyVat.trim() || null,
+          description: cleanDesc,
+          quantity: parsedQty,
+          unit: cleanUnit,
+          unitPrice: parsedPrice,
+          vatRate: parsedVat,
+          counterpartyName: cleanCounterparty,
+          counterpartyVat: cleanVat,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        setEntries(prevEntries);
         addToast({
           title: "Salvataggio costo fallito",
           description: data.error,
@@ -133,30 +182,60 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
         });
         return;
       }
-      setDescription("");
-      setQuantity("1");
-      setUnitPrice("");
-      setShowAddForm(false);
-      await loadCosts();
-      addToast({ title: "Voce di costo registrata", type: "success" });
+      if (data.entry) {
+        const saved = data.entry as CostEntry;
+        if (pendingDeletedTempIdsRef.current.has(tempId)) {
+          pendingDeletedTempIdsRef.current.delete(tempId);
+          void apiFetch(
+            `/api/costs/${encodeURIComponent(saved.id)}?workspaceId=${encodeURIComponent(currentWorkspaceId)}`,
+            { method: "DELETE", headers: await buildClientAuthHeaders() }
+          ).catch(() => undefined);
+          return;
+        }
+        setEntries((prev) => [saved, ...prev.filter((item) => item.id !== tempId && item.id !== saved.id)]);
+      }
     } catch {
+      pendingDeletedTempIdsRef.current.delete(tempId);
+      setEntries(prevEntries);
       addToast({ title: "Errore durante registrazione costo", type: "error" });
     } finally {
+      savingCostRef.current = false;
       setSavingCost(false);
     }
   };
 
   const handleDeleteCost = async (costId: string) => {
+    if (deletingCostIdsRef.current.has(costId)) return;
+    if (costId.startsWith("temp-cost-")) {
+      pendingDeletedTempIdsRef.current.add(costId);
+      setEntries((prev) => prev.filter((item) => item.id !== costId));
+      addToast({ title: "Voce rimossa", type: "info" });
+      return;
+    }
+
+    deletingCostIdsRef.current.add(costId);
+    setDeletingCostIds(new Set(deletingCostIdsRef.current));
+    const prevEntries = entries;
+    setEntries((prev) => prev.filter((item) => item.id !== costId));
+    addToast({ title: "Voce rimossa", type: "info" });
+
     try {
       const headers = await buildClientAuthHeaders();
       const res = await apiFetch(
         `/api/costs/${encodeURIComponent(costId)}?workspaceId=${encodeURIComponent(currentWorkspaceId)}`,
         { method: "DELETE", headers }
       );
-      if (!res.ok) return;
-      await loadCosts();
-      addToast({ title: "Voce rimossa", type: "info" });
-    } catch {}
+      if (!res.ok) {
+        setEntries(prevEntries);
+        addToast({ title: "Eliminazione voce non riuscita", type: "error" });
+      }
+    } catch {
+      setEntries(prevEntries);
+      addToast({ title: "Eliminazione voce non riuscita", type: "error" });
+    } finally {
+      deletingCostIdsRef.current.delete(costId);
+      setDeletingCostIds(new Set(deletingCostIdsRef.current));
+    }
   };
 
   const handleExport = async (
@@ -353,13 +432,14 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
             >
               Annulla
             </button>
-            <button
-              type="submit"
-              disabled={savingCost || !description.trim()}
-              className="px-3.5 py-1 rounded-[6px] bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 font-semibold text-xs cursor-pointer"
-            >
-              {savingCost ? "Salvataggio..." : "Salva voce"}
-            </button>
+                  <button
+                    type="submit"
+                    disabled={savingCost || !description.trim()}
+                    onClick={() => undefined}
+                    className="px-3.5 py-1 rounded-[6px] bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 font-semibold text-xs cursor-pointer"
+                  >
+                    {savingCost ? "Salvataggio..." : "Salva voce"}
+                  </button>
           </div>
         </form>
       )}
@@ -493,9 +573,10 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
                   </span>
                   <button
                     type="button"
+                    disabled={deletingCostIds.has(item.id)}
                     onClick={() => handleDeleteCost(item.id)}
                     aria-label="Elimina voce costo"
-                    className="p-1 text-zinc-600 hover:text-rose-400 cursor-pointer"
+                    className="p-1 text-zinc-600 hover:text-rose-400 disabled:opacity-40 cursor-pointer disabled:cursor-wait"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

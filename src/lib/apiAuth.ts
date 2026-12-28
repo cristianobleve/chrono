@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { getSupabaseAdmin } from "./supabaseStorage";
@@ -48,7 +48,169 @@ export function extractBearerOrApiKey(req: Request): string | null {
   return bearerMatch ? bearerMatch[1].trim() : null;
 }
 
-async function resolveAccountByEmail(email: string, metadata?: Record<string, any>) {
+interface WorkspaceMembershipRow {
+  workspace_id: string;
+  role: string | null;
+  joined_at: string | null;
+}
+
+interface VerifiedJwtIdentity {
+  email: string;
+  metadata?: Record<string, unknown>;
+}
+
+function decodeBase64UrlJson(segment: string): Record<string, unknown> | null {
+  try {
+    const raw = Buffer.from(segment, "base64url").toString("utf8");
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function verifySymmetricJwtWithSecret(token: string): VerifiedJwtIdentity | null {
+  const secret = (process.env.SUPABASE_JWT_SECRET || "").trim();
+  if (!secret) return null;
+
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+
+  const [rawHeader, rawPayload, rawSig] = parts;
+  const header = decodeBase64UrlJson(rawHeader);
+  if (!header || header.alg !== "HS256") return null;
+
+  const expectedSig = createHmac("sha256", secret)
+    .update(`${rawHeader}.${rawPayload}`)
+    .digest();
+  let actualSig: Buffer;
+  try {
+    actualSig = Buffer.from(rawSig, "base64url");
+  } catch {
+    return null;
+  }
+  if (actualSig.length !== expectedSig.length || !timingSafeEqual(actualSig, expectedSig)) {
+    return null;
+  }
+
+  const payload = decodeBase64UrlJson(rawPayload);
+  if (!payload) return null;
+
+  const exp = typeof payload.exp === "number" ? payload.exp : Number(payload.exp);
+  if (Number.isFinite(exp) && exp * 1000 <= Date.now()) {
+    return null;
+  }
+
+  const email = typeof payload.email === "string" ? payload.email.trim() : "";
+  if (!email) return null;
+
+  const metadata =
+    payload.user_metadata && typeof payload.user_metadata === "object"
+      ? (payload.user_metadata as Record<string, unknown>)
+      : undefined;
+  return { email, metadata };
+}
+
+function pickWorkspaceFromMemberships(
+  memberships: WorkspaceMembershipRow[],
+  requestedWorkspaceId?: string | null
+): { workspaceId: string; role: string } | null {
+  if (requestedWorkspaceId) {
+    const matched = memberships.find((m) => m.workspace_id === requestedWorkspaceId);
+    if (!matched) return null;
+    return { workspaceId: matched.workspace_id, role: matched.role || "member" };
+  }
+
+  if (memberships.length === 0) return null;
+  const sorted = [...memberships].sort((a, b) =>
+    String(a.joined_at || "").localeCompare(String(b.joined_at || ""))
+  );
+  const first = sorted[0];
+  return first ? { workspaceId: first.workspace_id, role: first.role || "member" } : null;
+}
+
+async function resolveAccountAndWorkspaceByEmail(
+  email: string,
+  requestedWorkspaceId?: string | null,
+  metadata?: Record<string, unknown>
+): Promise<{ accountId: string; email: string; workspaceId: string; role: string } | null> {
+  const supabase = getSupabaseAdmin();
+
+  const { data: embeddedAccount, error: embedError } = await supabase
+    .from("accounts")
+    .select("id, role, email, name, username, workspace_members(workspace_id, role, joined_at)")
+    .ilike("email", email)
+    .maybeSingle();
+
+  if (!embedError && embeddedAccount) {
+    const memberships = Array.isArray(embeddedAccount.workspace_members)
+      ? (embeddedAccount.workspace_members as WorkspaceMembershipRow[])
+      : [];
+    const ws = pickWorkspaceFromMemberships(memberships, requestedWorkspaceId);
+    if (!ws) return null;
+    return {
+      accountId: String(embeddedAccount.id),
+      email: String(embeddedAccount.email),
+      workspaceId: ws.workspaceId,
+      role: ws.role,
+    };
+  }
+
+  const account = await resolveAccountByEmail(email, metadata);
+  if (!account) return null;
+
+  const ws = await resolveWorkspaceForAccount(account.id, requestedWorkspaceId);
+  if (!ws) return null;
+
+  return {
+    accountId: String(account.id),
+    email: String(account.email),
+    workspaceId: ws.workspaceId,
+    role: ws.role,
+  };
+}
+
+async function verifySupabaseJwtIdentity(token: string): Promise<VerifiedJwtIdentity | null> {
+  const symmetric = verifySymmetricJwtWithSecret(token);
+  if (symmetric) return symmetric;
+
+  const supabase = getSupabaseAdmin();
+  try {
+    const { data, error } = await supabase.auth.getClaims(token);
+    if (!error && data?.claims) {
+      const claims = data.claims as Record<string, unknown>;
+      const email = typeof claims.email === "string" ? claims.email.trim() : "";
+      if (email) {
+        const metadata =
+          claims.user_metadata && typeof claims.user_metadata === "object"
+            ? (claims.user_metadata as Record<string, unknown>)
+            : undefined;
+        return { email, metadata };
+      }
+    }
+    if (error && /expired|invalid jwt|signature/i.test(error.message || "")) {
+      return null;
+    }
+  } catch {
+    // Fall back to getUser below
+  }
+
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser(token);
+  if (error || !user?.email) return null;
+
+  return {
+    email: user.email,
+    metadata:
+      user.user_metadata && typeof user.user_metadata === "object"
+        ? (user.user_metadata as Record<string, unknown>)
+        : undefined,
+  };
+}
+
+async function resolveAccountByEmail(email: string, metadata?: Record<string, unknown>) {
   const supabase = getSupabaseAdmin();
   let { data: account } = await supabase
     .from("accounts")
@@ -180,26 +342,24 @@ export async function authenticateApiRequest(
     };
   }
 
-  // 2. Supabase User Bearer JWT
+  // 2. Supabase User Bearer JWT (verified locally via cached JWKS / JWT secret first)
   if (token) {
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser(token);
-    if (error || !user?.email) return null;
+    const identity = await verifySupabaseJwtIdentity(token);
+    if (!identity) return null;
 
-    const account = await resolveAccountByEmail(user.email, user.user_metadata);
-    if (!account) return null;
-
-    const ws = await resolveWorkspaceForAccount(account.id, requestedWs);
-    if (!ws) return null;
+    const resolved = await resolveAccountAndWorkspaceByEmail(
+      identity.email,
+      requestedWs,
+      identity.metadata
+    );
+    if (!resolved) return null;
 
     return {
       authType: "supabase_jwt",
-      accountId: account.id,
-      workspaceId: ws.workspaceId,
-      role: ws.role,
-      email: account.email,
+      accountId: resolved.accountId,
+      workspaceId: resolved.workspaceId,
+      role: resolved.role,
+      email: resolved.email,
       scopes: ["read", "write", "upload"],
     };
   }
@@ -223,23 +383,41 @@ export async function authenticateApiRequest(
     });
 
     const {
-      data: { user },
-      error,
-    } = await ssrClient.auth.getUser();
-    if (error || !user?.email) return null;
+      data: { session },
+    } = await ssrClient.auth.getSession();
 
-    const account = await resolveAccountByEmail(user.email, user.user_metadata);
-    if (!account) return null;
+    let identity: VerifiedJwtIdentity | null = null;
+    if (session?.access_token) {
+      identity = await verifySupabaseJwtIdentity(session.access_token);
+    }
+    if (!identity) {
+      const {
+        data: { user },
+        error,
+      } = await ssrClient.auth.getUser();
+      if (error || !user?.email) return null;
+      identity = {
+        email: user.email,
+        metadata:
+          user.user_metadata && typeof user.user_metadata === "object"
+            ? (user.user_metadata as Record<string, unknown>)
+            : undefined,
+      };
+    }
 
-    const ws = await resolveWorkspaceForAccount(account.id, requestedWs);
-    if (!ws) return null;
+    const resolved = await resolveAccountAndWorkspaceByEmail(
+      identity.email,
+      requestedWs,
+      identity.metadata
+    );
+    if (!resolved) return null;
 
     return {
       authType: "session_cookie",
-      accountId: account.id,
-      workspaceId: ws.workspaceId,
-      role: ws.role,
-      email: account.email,
+      accountId: resolved.accountId,
+      workspaceId: resolved.workspaceId,
+      role: resolved.role,
+      email: resolved.email,
       scopes: ["read", "write", "upload"],
     };
   }

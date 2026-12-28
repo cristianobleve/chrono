@@ -79,14 +79,14 @@ interface DemoNodesViewProps {
   onOpenNewNode: () => void;
   onEditNode?: (node: DemoNodeItem) => void;
   onToggleNode: (nodeId: string) => void;
-  onDeleteNode?: (nodeId: string) => void;
+  onDeleteNode?: (nodeId: string) => Promise<void> | void;
   onTestRunNode?: (nodeId: string) => void;
   onConnectPlugin: (pluginId: string) => void;
   onImportWorkflows: (workflows: DemoNodeItem[]) => Promise<void>;
   onAddPluginConnection?: (provider: NodeProviderId) => void;
   onConfigureConnection?: (conn: NodeConnection) => void;
   onDuplicateConnection?: (conn: NodeConnection) => void;
-  onDeleteConnection?: (connectionId: string) => void;
+  onDeleteConnection?: (connectionId: string) => Promise<void> | void;
 }
 
 const GUIDE_CATEGORIES = [
@@ -344,6 +344,20 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
     message: string;
   } | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const [deletingConnectionIds, setDeletingConnectionIds] = useState<Set<string>>(() => new Set());
+  const deletingConnectionIdsRef = useRef<Set<string>>(new Set());
+
+  const handleDeleteConnectionClick = async (connId: string) => {
+    if (!onDeleteConnection || deletingConnectionIdsRef.current.has(connId)) return;
+    deletingConnectionIdsRef.current.add(connId);
+    setDeletingConnectionIds(new Set(deletingConnectionIdsRef.current));
+    try {
+      await onDeleteConnection(connId);
+    } finally {
+      deletingConnectionIdsRef.current.delete(connId);
+      setDeletingConnectionIds(new Set(deletingConnectionIdsRef.current));
+    }
+  };
 
   const filteredRuns = useMemo(() => {
     const q = runQuery.trim().toLowerCase();
@@ -1169,9 +1183,10 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                           {onDeleteConnection && (
                             <button
                               type="button"
+                              disabled={deletingConnectionIds.has(conn.id)}
                               aria-label={`Elimina ${conn.name}`}
-                              onClick={() => onDeleteConnection(conn.id)}
-                              className="w-[34px] h-[34px] rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-rose-500/40 text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer"
+                              onClick={() => void handleDeleteConnectionClick(conn.id)}
+                              className="w-[34px] h-[34px] rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-rose-500/40 disabled:opacity-40 text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer disabled:cursor-wait"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>

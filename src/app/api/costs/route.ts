@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/apiAuth";
-import { findProjectInWorkspace, recordActivityLog } from "@/lib/chronoApiService";
+import { findProjectSummaryInWorkspace, recordActivityLog } from "@/lib/chronoApiService";
 import {
   createCostEntryRecord,
   isMissingRelationError,
   listCostEntries,
 } from "@/lib/costService";
 import { dispatchChronoNodeEvent } from "@/lib/nodes/engine";
+import { runPostResponseTask } from "@/lib/serverBackground";
 
 export async function GET(req: NextRequest) {
   try {
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
 
     let resolvedProjectId: string | null = null;
     if (projectRef) {
-      const project = await findProjectInWorkspace(auth.workspaceId, projectRef);
+      const project = await findProjectSummaryInWorkspace(auth.workspaceId, projectRef);
       if (!project) {
         return NextResponse.json({ error: "Progetto non trovato" }, { status: 404 });
       }
@@ -73,15 +74,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const project = await findProjectInWorkspace(auth.workspaceId, projectRef);
+    const project = await findProjectSummaryInWorkspace(auth.workspaceId, projectRef);
     if (!project) {
       return NextResponse.json({ error: "Progetto non trovato" }, { status: 404 });
     }
+
+    const idempotencyKey =
+      req.headers.get("idempotency-key")?.trim() ||
+      (typeof body?.clientRequestId === "string" ? body.clientRequestId.trim() : "") ||
+      null;
 
     const entry = await createCostEntryRecord(auth, {
       projectId: project.id,
       issueId: typeof body?.issueId === "string" ? body.issueId.trim() || null : null,
       clientId: typeof body?.clientId === "string" ? body.clientId.trim() || null : null,
+      idempotencyKey,
       entryType: body?.entryType,
       description,
       quantity: Number(body?.quantity ?? 1),
@@ -96,25 +103,28 @@ export async function POST(req: NextRequest) {
       entryDate: body?.entryDate,
     });
 
-    await recordActivityLog(auth, {
-      action: "cost.created",
-      details: `${entry.description}: ${entry.quantity} ${entry.unit} x ${entry.unitPrice.toFixed(2)} ${entry.currency}`,
-      projectId: project.id,
-      issueId: entry.issueId,
-      entityType: "cost",
-      entityId: entry.id,
-    });
-
-    void dispatchChronoNodeEvent({
-      workspaceId: auth.workspaceId,
-      accountId: auth.accountId,
-      event: "cost.created",
-      projectId: project.id,
-      payload: {
-        cost: entry,
-        project: { id: project.id, identifier: project.identifier, name: project.name },
-      },
-      idempotencyKey: `cost.created:${entry.id}`,
+    runPostResponseTask(async () => {
+      await Promise.all([
+        recordActivityLog(auth, {
+          action: "cost.created",
+          details: `${entry.description}: ${entry.quantity} ${entry.unit} x ${entry.unitPrice.toFixed(2)} ${entry.currency}`,
+          projectId: project.id,
+          issueId: entry.issueId,
+          entityType: "cost",
+          entityId: entry.id,
+        }),
+        dispatchChronoNodeEvent({
+          workspaceId: auth.workspaceId,
+          accountId: auth.accountId,
+          event: "cost.created",
+          projectId: project.id,
+          payload: {
+            cost: entry,
+            project: { id: project.id, identifier: project.identifier, name: project.name },
+          },
+          idempotencyKey: `cost.created:${entry.id}`,
+        }),
+      ]);
     });
 
     return NextResponse.json({ success: true, entry }, { status: 201 });

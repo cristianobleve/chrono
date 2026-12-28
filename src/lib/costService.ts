@@ -16,6 +16,7 @@ export interface CreateCostEntryInput {
   projectId: string;
   issueId?: string | null;
   clientId?: string | null;
+  idempotencyKey?: string | null;
   entryType?: CostEntryType;
   description: string;
   quantity?: number;
@@ -180,20 +181,39 @@ export async function listCostEntries(params: {
   };
 }
 
-export async function createCostEntryRecord(
+const COST_IDEMPOTENCY_TTL_MS = 60_000;
+const inFlightCostCreations = new Map<string, Promise<CostEntry>>();
+const recentIdempotentCosts = new Map<string, { entry: CostEntry; expiresAt: number }>();
+
+function pruneRecentIdempotentCosts(now: number): void {
+  if (recentIdempotentCosts.size < 100) return;
+  for (const [key, cached] of recentIdempotentCosts.entries()) {
+    if (cached.expiresAt <= now) {
+      recentIdempotentCosts.delete(key);
+    }
+  }
+}
+
+async function insertCostEntryRow(
   auth: AuthenticatedApiContext,
-  input: CreateCostEntryInput
+  input: CreateCostEntryInput,
+  cleanKey: string | null
 ): Promise<CostEntry> {
   const supabase = getSupabaseAdmin();
   const id = `cost-${Date.now()}-${randomBytes(2).toString("hex")}`;
   const now = new Date().toISOString();
+  const metadata = {
+    ...(input.metadata || {}),
+    ...(cleanKey ? { idempotencyKey: cleanKey } : {}),
+  };
 
-  const row = {
+  const row: Record<string, unknown> = {
     id,
     workspace_id: auth.workspaceId,
     project_id: input.projectId,
     issue_id: input.issueId || null,
     ...(input.clientId ? { client_id: input.clientId } : {}),
+    ...(cleanKey ? { idempotency_key: cleanKey } : {}),
     created_by: auth.accountId,
     entry_type: input.entryType || "cost",
     description: input.description.trim(),
@@ -207,22 +227,89 @@ export async function createCostEntryRecord(
     document_ref: input.documentRef?.trim() || null,
     attachment_url: input.attachmentUrl?.trim() || null,
     sync_status: "draft",
-    metadata: input.metadata || {},
+    metadata,
     entry_date: input.entryDate || now.slice(0, 10),
     created_at: now,
     updated_at: now,
   };
 
-  let { data, error } = await supabase.from("cost_entries").insert(row).select().single();
-  if (error && (error.code === "42703" || error.code === "PGRST204" || error.message?.includes("client_id"))) {
-    const { client_id: _omitted, ...fallbackRow } = row as Record<string, any>;
-    ({ data, error } = await supabase.from("cost_entries").insert(fallbackRow).select().single());
+  let workingRow = { ...row };
+  let { data, error } = await supabase.from("cost_entries").insert(workingRow).select().single();
+
+  for (let attempt = 0; attempt < 2 && error; attempt += 1) {
+    const errMsg = String(error.message || "");
+    const isMissingColumn = error.code === "42703" || error.code === "PGRST204";
+    if (isMissingColumn && "client_id" in workingRow && errMsg.includes("client_id")) {
+      const { client_id: _c, ...rest } = workingRow;
+      workingRow = rest;
+      ({ data, error } = await supabase.from("cost_entries").insert(workingRow).select().single());
+      continue;
+    }
+    if (isMissingColumn && "idempotency_key" in workingRow && errMsg.includes("idempotency_key")) {
+      const { idempotency_key: _k, ...rest } = workingRow;
+      workingRow = rest;
+      ({ data, error } = await supabase.from("cost_entries").insert(workingRow).select().single());
+      continue;
+    }
+    break;
   }
+
+  if (error && error.code === "23505" && cleanKey) {
+    const { data: existing } = await supabase
+      .from("cost_entries")
+      .select("*")
+      .eq("workspace_id", auth.workspaceId)
+      .eq("idempotency_key", cleanKey)
+      .maybeSingle();
+    if (existing) {
+      return mapCostEntryRow(existing);
+    }
+  }
+
   if (error) {
     throw new Error(error.message);
   }
 
   return mapCostEntryRow(data);
+}
+
+export async function createCostEntryRecord(
+  auth: AuthenticatedApiContext,
+  input: CreateCostEntryInput
+): Promise<CostEntry> {
+  const cleanKey = input.idempotencyKey?.trim().slice(0, 128) || null;
+  if (!cleanKey) {
+    return insertCostEntryRow(auth, input, null);
+  }
+
+  const cacheKey = `${auth.workspaceId}:${cleanKey}`;
+  const nowMs = Date.now();
+  const cached = recentIdempotentCosts.get(cacheKey);
+  if (cached && cached.expiresAt > nowMs) {
+    return cached.entry;
+  }
+
+  const existingPromise = inFlightCostCreations.get(cacheKey);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const promise = insertCostEntryRow(auth, input, cleanKey)
+    .then((entry) => {
+      const finishedAt = Date.now();
+      pruneRecentIdempotentCosts(finishedAt);
+      recentIdempotentCosts.set(cacheKey, {
+        entry,
+        expiresAt: finishedAt + COST_IDEMPOTENCY_TTL_MS,
+      });
+      return entry;
+    })
+    .finally(() => {
+      inFlightCostCreations.delete(cacheKey);
+    });
+
+  inFlightCostCreations.set(cacheKey, promise);
+  return promise;
 }
 
 export function buildDdtDocumentPayload(params: {

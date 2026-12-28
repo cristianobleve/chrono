@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Building2,
@@ -64,6 +64,20 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [importingFic, setImportingFic] = useState(false);
+  const [deletingClientIds, setDeletingClientIds] = useState<Set<string>>(() => new Set());
+  const deletingClientIdsRef = useRef<Set<string>>(new Set());
+
+  const handleDeleteClientClick = async (clientId: string) => {
+    if (deletingClientIdsRef.current.has(clientId)) return;
+    deletingClientIdsRef.current.add(clientId);
+    setDeletingClientIds(new Set(deletingClientIdsRef.current));
+    try {
+      await onDeleteClient(clientId);
+    } finally {
+      deletingClientIdsRef.current.delete(clientId);
+      setDeletingClientIds(new Set(deletingClientIdsRef.current));
+    }
+  };
 
   const companyById = useMemo(() => {
     const map = new Map<string, ClientRecord>();
@@ -371,9 +385,10 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                         </button>
                         <button
                           type="button"
+                          disabled={deletingClientIds.has(client.id)}
                           aria-label={`Elimina ${client.name}`}
-                          onClick={() => void onDeleteClient(client.id)}
-                          className="w-8 h-8 rw-squircle-control hover:bg-rose-500/15 text-[#7c8290] hover:text-rose-400 inline-flex items-center justify-center cursor-pointer"
+                          onClick={() => void handleDeleteClientClick(client.id)}
+                          className="w-8 h-8 rw-squircle-control hover:bg-rose-500/15 disabled:opacity-40 text-[#7c8290] hover:text-rose-400 inline-flex items-center justify-center cursor-pointer disabled:cursor-wait"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -549,9 +564,10 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                           </button>
                           <button
                             type="button"
+                            disabled={deletingClientIds.has(client.id)}
                             aria-label={`Elimina ${client.name}`}
-                            onClick={() => void onDeleteClient(client.id)}
-                            className="w-7 h-7 rw-squircle-control hover:bg-rose-500/15 text-[#7c8290] hover:text-rose-400 inline-flex items-center justify-center cursor-pointer"
+                            onClick={() => void handleDeleteClientClick(client.id)}
+                            className="w-7 h-7 rw-squircle-control hover:bg-rose-500/15 disabled:opacity-40 text-[#7c8290] hover:text-rose-400 inline-flex items-center justify-center cursor-pointer disabled:cursor-wait"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

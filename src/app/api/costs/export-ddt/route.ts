@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/apiAuth";
-import { findProjectInWorkspace, recordActivityLog } from "@/lib/chronoApiService";
+import { findProjectSummaryInWorkspace, recordActivityLog } from "@/lib/chronoApiService";
 import { formatClientFullAddress, getWorkspaceClientById } from "@/lib/clientService";
 import {
   buildDdtDocumentPayload,
@@ -9,6 +9,7 @@ import {
 } from "@/lib/costService";
 import { dispatchChronoNodeEvent, loadConnectionMaterial } from "@/lib/nodes/engine";
 import { fattureInCloudPlugin } from "@/lib/nodes/plugins/fattureInCloudPlugin";
+import { runPostResponseTask } from "@/lib/serverBackground";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 
 export async function POST(req: NextRequest) {
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "projectId richiesto" }, { status: 400 });
     }
 
-    const project = await findProjectInWorkspace(auth.workspaceId, projectRef);
+    const project = await findProjectSummaryInWorkspace(auth.workspaceId, projectRef);
     if (!project) {
       return NextResponse.json({ error: "Progetto non trovato" }, { status: 404 });
     }
@@ -158,24 +159,27 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      await recordActivityLog(auth, {
-        action: "cost.exported_fatture_in_cloud",
-        details: `Esportate ${targetEntries.length} voci in bozza su Fatture in Cloud (ID: ${result.output?.documentId || "-"})`,
-        projectId: project.id,
-        entityType: "project",
-        entityId: project.id,
-      });
-
-      void dispatchChronoNodeEvent({
-        workspaceId: auth.workspaceId,
-        accountId: auth.accountId,
-        event: "cost.ddt_exported",
-        projectId: project.id,
-        payload: {
-          mode: "fatture_in_cloud",
-          project: { id: project.id, identifier: project.identifier, name: project.name },
-          ...(result.output || {}),
-        },
+      runPostResponseTask(async () => {
+        await Promise.all([
+          recordActivityLog(auth, {
+            action: "cost.exported_fatture_in_cloud",
+            details: `Esportate ${targetEntries.length} voci in bozza su Fatture in Cloud (ID: ${result.output?.documentId || "-"})`,
+            projectId: project.id,
+            entityType: "project",
+            entityId: project.id,
+          }),
+          dispatchChronoNodeEvent({
+            workspaceId: auth.workspaceId,
+            accountId: auth.accountId,
+            event: "cost.ddt_exported",
+            projectId: project.id,
+            payload: {
+              mode: "fatture_in_cloud",
+              project: { id: project.id, identifier: project.identifier, name: project.name },
+              ...(result.output || {}),
+            },
+          }),
+        ]);
       });
 
       return NextResponse.json({
@@ -212,26 +216,29 @@ export async function POST(req: NextRequest) {
       )
       .eq("workspace_id", auth.workspaceId);
 
-    await recordActivityLog(auth, {
-      action: "cost.ddt_generated",
-      details: `Generato ${ddt.documentNumber} (${targetEntries.length} righe, totale ${ddt.totals.grossTotal.toFixed(2)} ${ddt.totals.currency})`,
-      projectId: project.id,
-      entityType: "project",
-      entityId: project.id,
-    });
-
-    void dispatchChronoNodeEvent({
-      workspaceId: auth.workspaceId,
-      accountId: auth.accountId,
-      event: "cost.ddt_exported",
-      projectId: project.id,
-      payload: {
-        mode: "internal_pdf",
-        documentNumber: ddt.documentNumber,
-        totals: ddt.totals,
-        project: { id: project.id, identifier: project.identifier, name: project.name },
-      },
-      idempotencyKey: `ddt:${ddt.documentNumber}`,
+    runPostResponseTask(async () => {
+      await Promise.all([
+        recordActivityLog(auth, {
+          action: "cost.ddt_generated",
+          details: `Generato ${ddt.documentNumber} (${targetEntries.length} righe, totale ${ddt.totals.grossTotal.toFixed(2)} ${ddt.totals.currency})`,
+          projectId: project.id,
+          entityType: "project",
+          entityId: project.id,
+        }),
+        dispatchChronoNodeEvent({
+          workspaceId: auth.workspaceId,
+          accountId: auth.accountId,
+          event: "cost.ddt_exported",
+          projectId: project.id,
+          payload: {
+            mode: "internal_pdf",
+            documentNumber: ddt.documentNumber,
+            totals: ddt.totals,
+            project: { id: project.id, identifier: project.identifier, name: project.name },
+          },
+          idempotencyKey: `ddt:${ddt.documentNumber}`,
+        }),
+      ]);
     });
 
     return NextResponse.json({

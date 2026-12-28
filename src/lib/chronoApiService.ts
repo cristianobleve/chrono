@@ -97,6 +97,13 @@ function quotePostgrestValue(val: string): string {
   return `"${val.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
+export interface ProjectSummaryLookup {
+  id: string;
+  identifier: string | null;
+  name: string;
+  client_id?: string | null;
+}
+
 export async function findProjectInWorkspace(workspaceId: string, ref: string) {
   const supabase = getSupabaseAdmin();
   const cleanRef = ref.trim();
@@ -112,6 +119,33 @@ export async function findProjectInWorkspace(workspaceId: string, ref: string) {
     .maybeSingle();
 
   return data ? normalizeProjectMediaFields(data) : null;
+}
+
+export async function findProjectSummaryInWorkspace(
+  workspaceId: string,
+  ref: string
+): Promise<ProjectSummaryLookup | null> {
+  const supabase = getSupabaseAdmin();
+  const cleanRef = ref.trim();
+  if (!cleanRef) return null;
+
+  const q = quotePostgrestValue(cleanRef);
+  const { data } = await supabase
+    .from("projects")
+    .select("id, identifier, name, client_id")
+    .eq("workspace_id", workspaceId)
+    .or(`id.eq.${q},slug.eq.${q},identifier.eq.${q},external_ref.eq.${q}`)
+    .limit(1)
+    .maybeSingle();
+
+  return data
+    ? {
+        id: String(data.id),
+        identifier: data.identifier ? String(data.identifier) : null,
+        name: String(data.name || ""),
+        client_id: data.client_id ? String(data.client_id) : null,
+      }
+    : null;
 }
 
 export async function findIssueInWorkspace(workspaceId: string, ref: string) {

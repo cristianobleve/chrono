@@ -466,8 +466,15 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
 
   const handleDeleteClient = async (clientId: string) => {
     if (usingLiveBackend) {
-      await live.clientActions.deleteClient(clientId);
       notify("Cliente rimosso.");
+      try {
+        await live.clientActions.deleteClient(clientId);
+      } catch (err: unknown) {
+        notify(
+          err instanceof Error ? err.message : "Errore eliminazione cliente.",
+          "error"
+        );
+      }
       return;
     }
     setDemoClients((prev) =>
@@ -1635,9 +1642,9 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     onOpenIssue={setSelectedIssueId}
                     onCreateCost={async (newCost) => {
                       if (usingLiveBackend) {
+                        notify("Voce registrata.");
                         try {
                           await live.costActions.createCost(newCost);
-                          notify("Voce registrata su Supabase.");
                         } catch (err: unknown) {
                           notify(
                             err instanceof Error ? err.message : "Errore registrazione costo.",
@@ -1659,8 +1666,15 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     }}
                     onDeleteCost={async (costId) => {
                       if (usingLiveBackend) {
-                        await live.costActions.deleteCost(costId);
                         notify("Voce eliminata.");
+                        try {
+                          await live.costActions.deleteCost(costId);
+                        } catch (err: unknown) {
+                          notify(
+                            err instanceof Error ? err.message : "Errore eliminazione voce.",
+                            "error"
+                          );
+                        }
                         return;
                       }
                       setDemoCosts((prev) => prev.filter((c) => c.id !== costId));
@@ -1716,9 +1730,9 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     onRequestNewClient={() => setQuickClientModalOpen(true)}
                     onCreateCost={async (newCost) => {
                       if (usingLiveBackend) {
+                        notify("Voce registrata.");
                         try {
                           await live.costActions.createCost(newCost);
-                          notify("Voce registrata.");
                         } catch (err: unknown) {
                           notify(
                             err instanceof Error ? err.message : "Errore registrazione.",
@@ -1740,8 +1754,15 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     }}
                     onDeleteCost={async (costId) => {
                       if (usingLiveBackend) {
-                        await live.costActions.deleteCost(costId);
                         notify("Voce eliminata.");
+                        try {
+                          await live.costActions.deleteCost(costId);
+                        } catch (err: unknown) {
+                          notify(
+                            err instanceof Error ? err.message : "Errore eliminazione voce.",
+                            "error"
+                          );
+                        }
                         return;
                       }
                       setDemoCosts((prev) => prev.filter((c) => c.id !== costId));
@@ -1854,7 +1875,13 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       }}
                       onDeleteNode={(nid) => {
                         if (usingLiveBackend) {
-                          void live.nodeActions.deleteNode(nid).then(() => notify("Node rimosso."));
+                          notify("Node rimosso.");
+                          void live.nodeActions.deleteNode(nid).catch((err: unknown) => {
+                            notify(
+                              err instanceof Error ? err.message : "Errore rimozione Node.",
+                              "error"
+                            );
+                          });
                           return;
                         }
                         setDemoNodes((prev) => prev.filter((n) => n.id !== nid));
@@ -1902,10 +1929,20 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       }}
                       onDeleteConnection={async (connId) => {
                         if (usingLiveBackend) {
-                          await live.nodeActions.deleteConnection(connId);
-                        } else {
-                          setDemoConnections((prev) => prev.filter((c) => c.id !== connId));
+                          notify("Configurazione rimossa.");
+                          try {
+                            await live.nodeActions.deleteConnection(connId);
+                          } catch (err: unknown) {
+                            notify(
+                              err instanceof Error
+                                ? err.message
+                                : "Errore rimozione configurazione.",
+                              "error"
+                            );
+                          }
+                          return;
                         }
+                        setDemoConnections((prev) => prev.filter((c) => c.id !== connId));
                         notify("Configurazione rimossa.");
                       }}
                     />

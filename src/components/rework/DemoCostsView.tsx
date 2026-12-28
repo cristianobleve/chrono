@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { FileEdit, FileSearch, FileText, Plus, Receipt, Trash2, X } from "lucide-react";
 import type { ClientRecord } from "@/types";
@@ -21,8 +21,10 @@ interface DemoCostsViewProps {
   costs: DemoCostRow[];
   projects: DemoProject[];
   clients?: ClientRecord[];
-  onCreateCost: (cost: Omit<DemoCostRow, "id" | "docStatus" | "date">) => Promise<void> | void;
-  onDeleteCost?: (costId: string) => void;
+  onCreateCost: (
+    cost: Omit<DemoCostRow, "id" | "docStatus" | "date"> & { clientRequestId?: string }
+  ) => Promise<void> | void;
+  onDeleteCost?: (costId: string) => Promise<void> | void;
   onExportFattureInCloud: (projectId: string, costIds: string[]) => Promise<void> | void;
   onExportDdtPdf?: (projectId: string, costIds: string[]) => Promise<void> | void;
   onOpenProject: (projectId: string) => void;
@@ -52,6 +54,10 @@ export const DemoCostsView: React.FC<DemoCostsViewProps> = ({
   const [price, setPrice] = useState("100");
   const [ddtOpen, setDdtOpen] = useState(false);
   const [selectedCostId, setSelectedCostId] = useState<string | null>(null);
+  const [submittingCost, setSubmittingCost] = useState(false);
+  const submittingCostRef = useRef(false);
+  const [deletingCostIds, setDeletingCostIds] = useState<Set<string>>(() => new Set());
+  const deletingCostIdsRef = useRef<Set<string>>(new Set());
   const [extMediaState, setExtMediaState] = useState<{
     open: boolean;
     mode: AdaptiveMediaMode;
@@ -189,23 +195,48 @@ export const DemoCostsView: React.FC<DemoCostsViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingCostRef.current) return;
     const pid = formProjectId || projects[0]?.id;
     if (!desc.trim() || !pid) return;
+    submittingCostRef.current = true;
+    setSubmittingCost(true);
     const chosenClient = formClientId ? clientById.get(formClientId) : null;
-    await onCreateCost({
-      projectId: pid,
-      type: "material",
-      description: desc.trim(),
-      quantity: Math.max(1, Number(qty) || 1),
-      unit: "pz",
-      unitPrice: Math.max(0, Number(price) || 0),
-      vatRate: 22,
-      clientId: chosenClient?.id || null,
-      counterparty: chosenClient?.name || counterparty.trim() || "Fornitore",
-      counterpartyVat: chosenClient?.vatNumber || chosenClient?.taxCode || null,
-    });
+    const clientRequestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const task = Promise.resolve(
+      onCreateCost({
+        projectId: pid,
+        type: "material",
+        description: desc.trim(),
+        quantity: Math.max(1, Number(qty) || 1),
+        unit: "pz",
+        unitPrice: Math.max(0, Number(price) || 0),
+        vatRate: 22,
+        clientId: chosenClient?.id || null,
+        counterparty: chosenClient?.name || counterparty.trim() || "Fornitore",
+        counterpartyVat: chosenClient?.vatNumber || chosenClient?.taxCode || null,
+        clientRequestId,
+      })
+    );
     setDesc("");
     setAddingCost(false);
+    try {
+      await task;
+    } finally {
+      submittingCostRef.current = false;
+      setSubmittingCost(false);
+    }
+  };
+
+  const handleDeleteCostClick = async (costId: string) => {
+    if (!onDeleteCost || deletingCostIdsRef.current.has(costId)) return;
+    deletingCostIdsRef.current.add(costId);
+    setDeletingCostIds(new Set(deletingCostIdsRef.current));
+    try {
+      await onDeleteCost(costId);
+    } finally {
+      deletingCostIdsRef.current.delete(costId);
+      setDeletingCostIds(new Set(deletingCostIdsRef.current));
+    }
   };
 
   return (
@@ -381,9 +412,10 @@ export const DemoCostsView: React.FC<DemoCostsViewProps> = ({
             </div>
             <button
               type="submit"
-              className="h-[32px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
+              disabled={submittingCost || !desc.trim()}
+              className="h-[32px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold cursor-pointer disabled:cursor-not-allowed"
             >
-              Registra
+              {submittingCost ? "Salvataggio..." : "Registra"}
             </button>
           </form>
         )}
@@ -497,12 +529,13 @@ export const DemoCostsView: React.FC<DemoCostsViewProps> = ({
                           {onDeleteCost && (
                             <button
                               type="button"
+                              disabled={deletingCostIds.has(row.id)}
                               aria-label={`Elimina ${row.description}`}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                onDeleteCost(row.id);
+                                void handleDeleteCostClick(row.id);
                               }}
-                              className="w-6 h-6 rw-squircle-control text-[#6c727f] hover:text-rose-400 hover:bg-rose-500/10 inline-flex items-center justify-center cursor-pointer"
+                              className="w-6 h-6 rw-squircle-control text-[#6c727f] hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 inline-flex items-center justify-center cursor-pointer disabled:cursor-wait"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>

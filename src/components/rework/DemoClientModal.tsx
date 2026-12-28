@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Building2,
   Check,
@@ -141,6 +141,9 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
   const [lookupNotice, setLookupNotice] = useState<string | null>(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -471,6 +474,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
 
   const submitForm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingRef.current || deletingRef.current) return;
     const resolvedName =
       name.trim() || [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
     if (!resolvedName) {
@@ -482,6 +486,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     setFormError(null);
     try {
@@ -520,6 +525,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : "Errore salvataggio cliente.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -1373,13 +1379,21 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
               {isEditing && client && onDelete && (
                 <button
                   type="button"
-                  onClick={async () => {
-                    await onDelete(client.id);
+                  disabled={saving || deleting}
+                  onClick={() => {
+                    if (deletingRef.current || savingRef.current) return;
+                    deletingRef.current = true;
+                    setDeleting(true);
+                    const targetId = client.id;
                     onClose();
+                    void Promise.resolve(onDelete(targetId)).finally(() => {
+                      deletingRef.current = false;
+                      setDeleting(false);
+                    });
                   }}
-                  className="h-[32px] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 cursor-pointer"
+                  className="h-[32px] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 disabled:opacity-45 cursor-pointer disabled:cursor-wait"
                 >
-                  Elimina cliente
+                  {deleting ? "Eliminazione..." : "Elimina cliente"}
                 </button>
               )}
             </div>
@@ -1394,7 +1408,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || deleting}
                 className="h-[32px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />

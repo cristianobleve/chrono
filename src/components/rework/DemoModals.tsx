@@ -2964,6 +2964,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
 }) => {
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedRunId, setCopiedRunId] = useState<string | null>(null);
+  const deletingRef = React.useRef(false);
 
   if (!node) return null;
 
@@ -3220,8 +3221,12 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                onDelete(node.id);
+                if (deletingRef.current) return;
+                deletingRef.current = true;
                 onClose();
+                void Promise.resolve(onDelete(node.id)).finally(() => {
+                  deletingRef.current = false;
+                });
               }}
               className="min-h-[36px] px-3.5 rw-squircle-control border border-rose-500/30 text-[12.5px] text-rose-300 hover:bg-rose-500/10 inline-flex items-center gap-1.5 cursor-pointer"
             >

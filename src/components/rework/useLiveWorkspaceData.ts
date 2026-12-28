@@ -291,6 +291,11 @@ export function useLiveWorkspaceData(enabled: boolean) {
   const pulledWsSetRef = useRef<Set<string>>(new Set());
   const prevExtrasWsRef = useRef<string>(initialCached ? initialWsId : "");
   const latestExtrasReqRef = useRef(0);
+  const inFlightDeleteCostIdsRef = useRef<Set<string>>(new Set());
+  const pendingDeletedTempCostIdsRef = useRef<Set<string>>(new Set());
+  const inFlightDeleteClientIdsRef = useRef<Set<string>>(new Set());
+  const inFlightDeleteConnectionIdsRef = useRef<Set<string>>(new Set());
+  const inFlightDeleteNodeIdsRef = useRef<Set<string>>(new Set());
   const [runningNodeIds, setRunningNodeIds] = useState<string[]>([]);
   const busyRunNodeId = runningNodeIds[0] || null;
   const [createdInboundInfo, setCreatedInboundInfo] = useState<{
@@ -1293,20 +1298,40 @@ export function useLiveWorkspaceData(enabled: boolean) {
       setRawCosts(nextCosts);
       return;
     }
-    const headers = await buildClientAuthHeaders();
-    const res = await apiFetch(
-      `/api/clients/${encodeURIComponent(clientId)}?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
-      { method: "DELETE", headers }
+    if (inFlightDeleteClientIdsRef.current.has(clientId)) return;
+    inFlightDeleteClientIdsRef.current.add(clientId);
+
+    const prevClients = rawClients;
+    const prevCosts = rawCosts;
+    setRawClients((prev) => prev.filter((c) => c.id !== clientId));
+    setRawCosts((prev) =>
+      prev.map((c) => (c.clientId === clientId ? { ...c, clientId: null } : c))
     );
-    if (res.ok) {
-      setRawClients((prev) => prev.filter((c) => c.id !== clientId));
-      setRawCosts((prev) =>
-        prev.map((c) => (c.clientId === clientId ? { ...c, clientId: null } : c))
+    patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+      rawClients: prev.rawClients.filter((c) => c.id !== clientId),
+      rawCosts: prev.rawCosts.map((c) => (c.clientId === clientId ? { ...c, clientId: null } : c)),
+    }));
+
+    try {
+      const headers = await buildClientAuthHeaders();
+      const res = await apiFetch(
+        `/api/clients/${encodeURIComponent(clientId)}?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+        { method: "DELETE", headers }
       );
-      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
-        rawClients: prev.rawClients.filter((c) => c.id !== clientId),
-        rawCosts: prev.rawCosts.map((c) => (c.clientId === clientId ? { ...c, clientId: null } : c)),
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Eliminazione cliente non riuscita.");
+      }
+    } catch (error) {
+      setRawClients(prevClients);
+      setRawCosts(prevCosts);
+      patchWorkspaceCache(activeWorkspaceId, () => ({
+        rawClients: prevClients,
+        rawCosts: prevCosts,
       }));
+      throw error;
+    } finally {
+      inFlightDeleteClientIdsRef.current.delete(clientId);
     }
   };
 
@@ -1335,13 +1360,19 @@ export function useLiveWorkspaceData(enabled: boolean) {
     };
   };
 
-  const createCost = async (input: Omit<DemoCostRow, "id" | "docStatus" | "date">) => {
+  const createCost = async (
+    input: Omit<DemoCostRow, "id" | "docStatus" | "date"> & { clientRequestId?: string }
+  ) => {
     if (!activeWorkspaceId) return;
     const linkedClient = input.clientId
       ? rawClients.find((c) => c.id === input.clientId)
       : undefined;
+    const now = new Date().toISOString();
+    const requestId =
+      input.clientRequestId?.trim() ||
+      `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
     if (isOfflineOrLocal) {
-      const now = new Date().toISOString();
       const entry: CostEntry = {
         id: `cost-${Date.now()}`,
         workspaceId: activeWorkspaceId,
@@ -1369,34 +1400,88 @@ export function useLiveWorkspaceData(enabled: boolean) {
       setRawCosts(nextCosts);
       return;
     }
-    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
-    const res = await apiFetch("/api/costs", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        workspaceId: activeWorkspaceId,
-        projectId: input.projectId,
-        clientId: input.clientId || null,
-        entryType: input.type,
-        description: input.description,
-        quantity: input.quantity,
-        unit: input.unit,
-        unitPrice: input.unitPrice,
-        vatRate: input.vatRate,
-        counterpartyName: linkedClient?.name || input.counterparty,
-        counterpartyVat:
-          linkedClient?.vatNumber || linkedClient?.taxCode || input.counterpartyVat || null,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || "Salvataggio costo non riuscito.");
-    }
-    if (data.entry) {
-      setRawCosts((prev) => [data.entry, ...prev]);
+
+    const tempId = `temp-cost-${requestId}`;
+    const optimisticEntry: CostEntry = {
+      id: tempId,
+      workspaceId: activeWorkspaceId,
+      projectId: input.projectId,
+      clientId: input.clientId || null,
+      entryType: input.type,
+      description: input.description,
+      quantity: input.quantity,
+      unit: input.unit,
+      unitPrice: input.unitPrice,
+      vatRate: input.vatRate,
+      currency: "EUR",
+      counterpartyName: linkedClient?.name || input.counterparty,
+      counterpartyVat:
+        linkedClient?.vatNumber || linkedClient?.taxCode || input.counterpartyVat || null,
+      syncStatus: "draft",
+      entryDate: now.slice(0, 10),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setRawCosts((prev) => [optimisticEntry, ...prev]);
+    patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+      rawCosts: [optimisticEntry, ...prev.rawCosts],
+    }));
+
+    try {
+      const headers = await buildClientAuthHeaders({
+        "Content-Type": "application/json",
+        "Idempotency-Key": requestId,
+      });
+      const res = await apiFetch("/api/costs", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          workspaceId: activeWorkspaceId,
+          projectId: input.projectId,
+          clientId: input.clientId || null,
+          clientRequestId: requestId,
+          entryType: input.type,
+          description: input.description,
+          quantity: input.quantity,
+          unit: input.unit,
+          unitPrice: input.unitPrice,
+          vatRate: input.vatRate,
+          counterpartyName: linkedClient?.name || input.counterparty,
+          counterpartyVat:
+            linkedClient?.vatNumber || linkedClient?.taxCode || input.counterpartyVat || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Salvataggio costo non riuscito.");
+      }
+
+      if (data.entry) {
+        const saved = data.entry as CostEntry;
+        if (pendingDeletedTempCostIdsRef.current.has(tempId)) {
+          pendingDeletedTempCostIdsRef.current.delete(tempId);
+          void apiFetch(
+            `/api/costs/${encodeURIComponent(saved.id)}?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+            { method: "DELETE", headers: await buildClientAuthHeaders() }
+          ).catch(() => undefined);
+          return;
+        }
+        setRawCosts((prev) => {
+          const withoutDupes = prev.filter((c) => c.id !== tempId && c.id !== saved.id);
+          return [saved, ...withoutDupes];
+        });
+        patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+          rawCosts: [saved, ...prev.rawCosts.filter((c) => c.id !== tempId && c.id !== saved.id)],
+        }));
+      }
+    } catch (error) {
+      pendingDeletedTempCostIdsRef.current.delete(tempId);
+      setRawCosts((prev) => prev.filter((c) => c.id !== tempId));
       patchWorkspaceCache(activeWorkspaceId, (prev) => ({
-        rawCosts: [data.entry, ...prev.rawCosts],
+        rawCosts: prev.rawCosts.filter((c) => c.id !== tempId),
       }));
+      throw error;
     }
   };
 
@@ -1409,16 +1494,43 @@ export function useLiveWorkspaceData(enabled: boolean) {
       setRawCosts(nextCosts);
       return;
     }
-    const headers = await buildClientAuthHeaders();
-    const res = await apiFetch(
-      `/api/costs/${encodeURIComponent(costId)}?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
-      { method: "DELETE", headers }
-    );
-    if (res.ok) {
+
+    if (costId.startsWith("temp-cost-")) {
+      pendingDeletedTempCostIdsRef.current.add(costId);
       setRawCosts((prev) => prev.filter((c) => c.id !== costId));
       patchWorkspaceCache(activeWorkspaceId, (prev) => ({
         rawCosts: prev.rawCosts.filter((c) => c.id !== costId),
       }));
+      return;
+    }
+
+    if (inFlightDeleteCostIdsRef.current.has(costId)) return;
+    inFlightDeleteCostIdsRef.current.add(costId);
+
+    const prevCosts = rawCosts;
+    setRawCosts((prev) => prev.filter((c) => c.id !== costId));
+    patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+      rawCosts: prev.rawCosts.filter((c) => c.id !== costId),
+    }));
+
+    try {
+      const headers = await buildClientAuthHeaders();
+      const res = await apiFetch(
+        `/api/costs/${encodeURIComponent(costId)}?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+        { method: "DELETE", headers }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Eliminazione voce non riuscita.");
+      }
+    } catch (error) {
+      setRawCosts(prevCosts);
+      patchWorkspaceCache(activeWorkspaceId, () => ({
+        rawCosts: prevCosts,
+      }));
+      throw error;
+    } finally {
+      inFlightDeleteCostIdsRef.current.delete(costId);
     }
   };
 
@@ -1716,19 +1828,33 @@ export function useLiveWorkspaceData(enabled: boolean) {
       setRawNodes(nextNodes);
       return;
     }
+    if (inFlightDeleteNodeIdsRef.current.has(nodeId)) return;
+    inFlightDeleteNodeIdsRef.current.add(nodeId);
+
     const prevSnapshot = rawNodes;
     setRawNodes((prev) => prev.filter((n) => n.id !== nodeId));
-    const headers = await buildClientAuthHeaders();
-    const res = await apiFetch(
-      `/api/nodes?id=${encodeURIComponent(nodeId)}&workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
-      { method: "DELETE", headers }
-    );
-    if (!res.ok) {
+    patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+      rawNodes: prev.rawNodes.filter((n) => n.id !== nodeId),
+    }));
+
+    try {
+      const headers = await buildClientAuthHeaders();
+      const res = await apiFetch(
+        `/api/nodes?id=${encodeURIComponent(nodeId)}&workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+        { method: "DELETE", headers }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Eliminazione Node non riuscita.");
+      }
+    } catch (error) {
       setRawNodes(prevSnapshot);
-    } else {
-      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
-        rawNodes: prev.rawNodes.filter((n) => n.id !== nodeId),
+      patchWorkspaceCache(activeWorkspaceId, () => ({
+        rawNodes: prevSnapshot,
       }));
+      throw error;
+    } finally {
+      inFlightDeleteNodeIdsRef.current.delete(nodeId);
     }
   };
 
@@ -2211,16 +2337,33 @@ export function useLiveWorkspaceData(enabled: boolean) {
       setRawConnections(nextConnections);
       return;
     }
-    const headers = await buildClientAuthHeaders();
-    const res = await apiFetch(
-      `/api/nodes/connections?id=${encodeURIComponent(connectionId)}&workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
-      { method: "DELETE", headers }
-    );
-    if (res.ok) {
-      setRawConnections((prev) => prev.filter((c) => c.id !== connectionId));
-      patchWorkspaceCache(activeWorkspaceId, (prev) => ({
-        rawConnections: prev.rawConnections.filter((c) => c.id !== connectionId),
+    if (inFlightDeleteConnectionIdsRef.current.has(connectionId)) return;
+    inFlightDeleteConnectionIdsRef.current.add(connectionId);
+
+    const prevConnections = rawConnections;
+    setRawConnections((prev) => prev.filter((c) => c.id !== connectionId));
+    patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+      rawConnections: prev.rawConnections.filter((c) => c.id !== connectionId),
+    }));
+
+    try {
+      const headers = await buildClientAuthHeaders();
+      const res = await apiFetch(
+        `/api/nodes/connections?id=${encodeURIComponent(connectionId)}&workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+        { method: "DELETE", headers }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Eliminazione configurazione non riuscita.");
+      }
+    } catch (error) {
+      setRawConnections(prevConnections);
+      patchWorkspaceCache(activeWorkspaceId, () => ({
+        rawConnections: prevConnections,
       }));
+      throw error;
+    } finally {
+      inFlightDeleteConnectionIdsRef.current.delete(connectionId);
     }
   };
 
