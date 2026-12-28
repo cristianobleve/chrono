@@ -4,6 +4,9 @@ const isDesktop = process.env.NEXT_PUBLIC_IS_DESKTOP === "true";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  experimental: {
+    optimizePackageImports: ["@astryxdesign/core"],
+  },
   output: isDesktop ? "export" : undefined,
   images: {
     unoptimized: isDesktop ? true : undefined,

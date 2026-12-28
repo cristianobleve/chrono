@@ -109,8 +109,22 @@ export const ConsentProvider: React.FC<ConsentProviderProps> = ({ children }) =>
     setIsPreferencesOpen(false);
   }, []);
 
+  const persistDocLanguageIfAllowed = (next: ConsentState) => {
+    if (!next.categories.preferences || typeof document === "undefined") return;
+    const docLang = document.documentElement.lang;
+    if (docLang === "it" || docLang === "en") {
+      try {
+        window.localStorage.setItem("chrono_language", docLang);
+      } catch {
+        // Storage blocked
+      }
+      document.cookie = `chrono_language=${docLang}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+  };
+
   const acceptAll = useCallback(() => {
     const next = acceptAllConsent();
+    persistDocLanguageIfAllowed(next);
     setConsent(next);
     return next;
   }, []);
@@ -124,6 +138,7 @@ export const ConsentProvider: React.FC<ConsentProviderProps> = ({ children }) =>
   const updateCategories = useCallback(
     (categories: Partial<Omit<ConsentCategories, "necessary">>) => {
       const next = saveConsentChoices(categories);
+      persistDocLanguageIfAllowed(next);
       setConsent(next);
       return next;
     },

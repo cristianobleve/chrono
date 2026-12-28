@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { motion, useReducedMotion, useScroll, useSpring } from "motion/react";
-import "@/components/rework/tokens.css";
+import { Theme } from "@astryxdesign/core/theme";
+import { LinkProvider } from "@astryxdesign/core/Link";
+import { themes, defaultThemeSlug } from "@/astryx-themes";
 import { useTranslation } from "@/i18n";
 import { CookieSettingsTrigger } from "@/components/privacy/CookieSettingsTrigger";
 import { cn } from "@/lib/utils";
@@ -15,12 +17,65 @@ interface MarketingChromeProps {
   fullBleed?: boolean;
 }
 
+interface LanguageToggleProps {
+  lang: string;
+  onSelect: (code: "it" | "en") => void;
+}
+
+function LanguageToggle({ lang, onSelect }: LanguageToggleProps) {
+  const isIt = lang === "it";
+  return (
+    <div
+      role="group"
+      aria-label={isIt ? "Seleziona lingua" : "Select language"}
+      className="inline-flex items-center rounded-[8px] bg-neutral-100/90 border border-black/[0.06] p-0.5 shrink-0"
+    >
+      <button
+        type="button"
+        onClick={() => onSelect("it")}
+        aria-pressed={isIt}
+        aria-label="Italiano"
+        className={cn(
+          "min-h-[34px] md:min-h-[26px] px-2 text-[11px] font-mono uppercase tracking-[0.04em] rounded-[6px] cursor-pointer hl-press focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600",
+          isIt
+            ? "bg-white text-emerald-700 font-medium shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+            : "text-neutral-500 hover:text-[#0a0a0a]"
+        )}
+      >
+        ITA
+      </button>
+      <button
+        type="button"
+        onClick={() => onSelect("en")}
+        aria-pressed={!isIt}
+        aria-label="English"
+        className={cn(
+          "min-h-[34px] md:min-h-[26px] px-2 text-[11px] font-mono uppercase tracking-[0.04em] rounded-[6px] cursor-pointer hl-press focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600",
+          !isIt
+            ? "bg-white text-emerald-700 font-medium shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+            : "text-neutral-500 hover:text-[#0a0a0a]"
+        )}
+      >
+        ENG
+      </button>
+    </div>
+  );
+}
+
 export function MarketingChrome({ children, fullBleed = false }: MarketingChromeProps) {
-  const { t, lang } = useTranslation();
+  const { t, lang, setLanguage } = useTranslation();
   const pathname = usePathname() || "/";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const isIt = lang === "it";
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.chronoSite = "paper";
+    return () => {
+      delete root.dataset.chronoSite;
+    };
+  }, []);
 
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
@@ -38,254 +93,197 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
   ];
 
   return (
-    <div className="chrono-rework-shell min-h-screen bg-[#09090b] text-zinc-100 flex flex-col selection:bg-zinc-100 selection:text-zinc-950">
-      {!prefersReducedMotion && (
-        <motion.div
-          aria-hidden="true"
-          className="fixed top-0 left-0 right-0 h-[1px] bg-zinc-200 origin-left z-50 pointer-events-none"
-          style={{ scaleX }}
-        />
-      )}
-
-      <header className="sticky top-0 z-40 border-b border-zinc-800 bg-[#09090b]/95 backdrop-blur-sm">
-        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 min-h-[72px] flex items-center justify-between gap-4">
-          <Link
-            href="/"
-            aria-label="Chrono home"
-            className="inline-flex items-center gap-2.5 min-h-[44px] py-2 hover:opacity-85 transition-opacity duration-150 shrink-0"
-          >
-            <img
-              src="/chrono-icon.svg"
-              alt=""
-              width={20}
-              height={20}
-              className="w-5 h-5 shrink-0 block"
+    <LinkProvider component={Link}>
+      <Theme theme={themes[defaultThemeSlug]} mode="light">
+        <div className="chrono-paper-site min-h-screen bg-white text-[#0a0a0a] flex flex-col">
+          {!prefersReducedMotion && (
+            <motion.div
+              aria-hidden="true"
+              className="fixed top-0 left-0 right-0 h-[1.5px] bg-emerald-600 origin-left z-50 pointer-events-none"
+              style={{ scaleX }}
             />
-            <img
-              src="/chrono-wordmark.svg"
-              alt="Chrono"
-              width={80}
-              height={14}
-              className="h-[14px] w-auto shrink-0 block"
-            />
-          </Link>
+          )}
 
-          <nav
-            className="hidden md:flex items-center gap-1"
-            aria-label={isIt ? "Navigazione principale" : "Main navigation"}
-          >
-            {navLinks.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
+          <header className="sticky top-0 z-40 border-b border-black/[0.07] bg-white/80 backdrop-blur-md">
+            <div className="w-full max-w-[1080px] mx-auto px-4 sm:px-7 h-[54px] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 shrink-0">
                 <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "min-h-[44px] px-3.5 inline-flex items-center text-[13px] font-medium transition-colors duration-150",
-                    active
-                      ? "text-zinc-50 border-b border-zinc-100"
-                      : "text-zinc-400 hover:text-zinc-100"
-                  )}
+                  href="/"
+                  aria-label="Chrono home"
+                  className="inline-flex items-center gap-2 min-h-[36px] py-1 hover:opacity-75 transition-opacity duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
                 >
-                  {item.label}
+                  <img
+                    src="/chrono-icon.svg"
+                    alt=""
+                    width={18}
+                    height={18}
+                    className="w-[18px] h-[18px] shrink-0 block invert"
+                  />
+                  <img
+                    src="/chrono-wordmark.svg"
+                    alt="Chrono"
+                    width={72}
+                    height={12}
+                    className="h-[12px] w-auto shrink-0 block invert"
+                  />
                 </Link>
-              );
-            })}
-          </nav>
+                <span className="hidden sm:inline text-[12px] font-mono tabular-nums text-neutral-400 leading-none">
+                  v3.0.0
+                </span>
+              </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <Link
-              href="/login"
-              className="hidden md:inline-flex min-h-[44px] px-3 items-center text-[13px] font-medium text-zinc-400 hover:text-zinc-100 transition-colors duration-150"
-            >
-              {t.nav.login}
-            </Link>
-            <Link
-              href="/login"
-              className="inline-flex min-h-[40px] items-center rounded-[4px] bg-zinc-50 hover:bg-white px-4 text-[13px] font-semibold text-zinc-950 transition-colors duration-150"
-            >
-              {isIt ? "Apri Dashboard" : "Open Dashboard"}
-            </Link>
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <nav
+                  className="hidden md:flex items-center gap-0.5 mr-1"
+                  aria-label={isIt ? "Navigazione principale" : "Main navigation"}
+                >
+                  {navLinks.map((item) => {
+                    const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "h-[30px] px-2.5 rounded-[7px] inline-flex items-center text-[13px] leading-none transition-colors duration-150 whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600",
+                          active
+                            ? "bg-neutral-100 text-[#0a0a0a] font-medium"
+                            : "text-neutral-500 hover:text-[#0a0a0a] hover:bg-neutral-50"
+                        )}
+                      >
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </nav>
 
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="marketing-mobile-nav"
-              aria-label={
-                mobileMenuOpen
-                  ? isIt
-                    ? "Chiudi menu"
-                    : "Close menu"
-                  : isIt
-                    ? "Apri menu"
-                    : "Open menu"
-              }
-              className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-[4px] border border-zinc-800 bg-[#09090b] text-zinc-100 hover:border-zinc-700 transition-colors duration-150 cursor-pointer"
-            >
-              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
+                <LanguageToggle
+                  lang={lang}
+                  onSelect={(nextLang) => setLanguage(nextLang)}
+                />
 
-        {mobileMenuOpen && (
-          <nav
-            id="marketing-mobile-nav"
-            aria-label={isIt ? "Navigazione mobile" : "Mobile navigation"}
-            className="md:hidden border-t border-zinc-800 bg-[#09090b] px-6 py-3 flex flex-col"
-          >
-            {navLinks.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
                 <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "min-h-[44px] flex items-center text-sm font-medium border-b border-zinc-800/80 transition-colors duration-150",
-                    active ? "text-zinc-50" : "text-zinc-400 hover:text-zinc-100"
-                  )}
+                  href="/login"
+                  className="hidden sm:inline-flex h-[32px] items-center rounded-[8px] bg-[#0a0a0a] hover:bg-neutral-800 px-3 text-[12.5px] font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] hl-press whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
                 >
-                  {item.label}
+                  {isIt ? "Apri Dashboard" : "Open Dashboard"}
                 </Link>
-              );
-            })}
-            <Link
-              href="/login"
-              onClick={() => setMobileMenuOpen(false)}
-              className="min-h-[44px] flex items-center text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors duration-150"
-            >
-              {t.nav.login}
-            </Link>
-          </nav>
-        )}
-      </header>
 
-      <main className="flex-1 w-full bg-[#09090b]">
-        {fullBleed ? (
-          children
-        ) : (
-          <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-16 md:py-24">
-            {children}
-          </div>
-        )}
-      </main>
-
-      <footer className="w-full border-t border-zinc-800 bg-[#09090b]">
-        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-14 md:py-16 grid grid-cols-1 md:grid-cols-12 gap-10 text-sm">
-          <div className="md:col-span-5 flex flex-col gap-3 min-w-0">
-            <Link
-              href="/"
-              aria-label="Chrono home"
-              className="inline-flex items-center gap-2.5 self-start min-h-[44px] hover:opacity-85 transition-opacity duration-150"
-            >
-              <img
-                src="/chrono-icon.svg"
-                alt=""
-                width={20}
-                height={20}
-                className="w-5 h-5 shrink-0 block"
-              />
-              <img
-                src="/chrono-wordmark.svg"
-                alt="Chrono"
-                width={74}
-                height={13}
-                className="h-[13px] w-auto shrink-0 block"
-              />
-            </Link>
-            <p className="text-[13.5px] leading-[1.6] text-zinc-400 max-w-[40ch]">
-              {isIt
-                ? "Workspace operativo per progetti, issue, automazioni e modalita offline locale su SQLite."
-                : "Operational workspace for projects, issues, workflow automation, and local SQLite offline mode."}
-            </p>
-            <p className="text-xs text-zinc-500 pt-2">{t.footer.copyright}</p>
-          </div>
-
-          <div className="md:col-span-2 flex flex-col gap-2 min-w-0">
-            <span className="text-xs font-medium text-zinc-500 pb-1">
-              {isIt ? "Piattaforma" : "Platform"}
-            </span>
-            <Link
-              href="/product"
-              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              {t.nav.product}
-            </Link>
-            <Link
-              href="/method"
-              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              {t.nav.method}
-            </Link>
-            <Link
-              href="/security"
-              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              {t.nav.security}
-            </Link>
-          </div>
-
-          <div className="md:col-span-2 flex flex-col gap-2 min-w-0">
-            <span className="text-xs font-medium text-zinc-500 pb-1">
-              {isIt ? "Distribuzione" : "Distribution"}
-            </span>
-            <Link
-              href="/download"
-              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              Download v3.0.0
-            </Link>
-            <Link
-              href="/installer"
-              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              Installer
-            </Link>
-            <Link
-              href="/resources"
-              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              {t.nav.resources}
-            </Link>
-            <a
-              href="https://github.com/cristianobleve/chrono"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              GitHub
-            </a>
-          </div>
-
-          <div className="md:col-span-3 flex flex-col gap-2 min-w-0">
-            <span className="text-xs font-medium text-zinc-500 pb-1">
-              {isIt ? "Conformita e Legale" : "Privacy & Legal"}
-            </span>
-            <Link
-              href="/privacy"
-              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              {t.footer.privacy}
-            </Link>
-            <Link
-              href="/terms"
-              className="min-h-[40px] inline-flex items-center text-[13px] text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              {t.footer.terms}
-            </Link>
-            <div className="min-h-[40px] flex items-center">
-              <CookieSettingsTrigger
-                variant="link"
-                showStatus
-                className="text-[13px] text-zinc-400 hover:text-zinc-100"
-              />
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen((prev) => !prev)}
+                  aria-expanded={mobileMenuOpen}
+                  aria-controls="marketing-mobile-nav"
+                  aria-label={
+                    mobileMenuOpen
+                      ? isIt
+                        ? "Chiudi menu"
+                        : "Close menu"
+                      : isIt
+                        ? "Apri menu"
+                        : "Open menu"
+                  }
+                  className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-[8px] border border-black/[0.08] bg-white text-[#0a0a0a] hover:bg-neutral-50 cursor-pointer hl-press focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                >
+                  {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
-          </div>
+
+            {mobileMenuOpen && (
+              <nav
+                id="marketing-mobile-nav"
+                aria-label={isIt ? "Navigazione mobile" : "Mobile navigation"}
+                className="md:hidden border-t border-black/[0.07] bg-white px-5 py-3 flex flex-col"
+              >
+                {navLinks.map((item) => {
+                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "min-h-[44px] flex items-center justify-between text-[14px] border-b border-black/[0.06] transition-colors duration-150",
+                        active ? "text-emerald-700 font-medium" : "text-neutral-600 hover:text-[#0a0a0a]"
+                      )}
+                    >
+                      <span>{item.label}</span>
+                      {active && (
+                        <span className="text-[11px] font-mono text-emerald-700">
+                          {isIt ? "Attiva" : "Active"}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+                <div className="pt-3 flex flex-col gap-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="min-h-[44px] flex items-center justify-center rounded-[9px] bg-[#0a0a0a] hover:bg-neutral-800 text-[13.5px] font-medium text-white hl-press"
+                  >
+                    {isIt ? "Apri Dashboard" : "Open Dashboard"}
+                  </Link>
+                </div>
+              </nav>
+            )}
+          </header>
+
+          <main className="flex-1 w-full bg-white">
+            {fullBleed ? (
+              children
+            ) : (
+              <div className="w-full max-w-[1080px] mx-auto px-5 sm:px-7 py-14 md:py-20">
+                {children}
+              </div>
+            )}
+          </main>
+
+          <footer className="w-full bg-white">
+            <div className="w-full max-w-[1080px] mx-auto px-5 sm:px-7 border-t border-black/[0.08] py-8 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between text-[13px] text-neutral-500">
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="text-neutral-400">{t.footer.copyright}</span>
+                <LanguageToggle
+                  lang={lang}
+                  onSelect={(nextLang) => setLanguage(nextLang)}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <Link href="/product" className="hl-footer-link min-h-[36px] inline-flex items-center">
+                  {t.nav.product}
+                </Link>
+                <Link href="/method" className="hl-footer-link min-h-[36px] inline-flex items-center">
+                  {t.nav.method}
+                </Link>
+                <Link href="/security" className="hl-footer-link min-h-[36px] inline-flex items-center">
+                  {t.nav.security}
+                </Link>
+                <Link href="/resources" className="hl-footer-link min-h-[36px] inline-flex items-center">
+                  {t.nav.resources}
+                </Link>
+                <Link href="/download" className="hl-footer-link min-h-[36px] inline-flex items-center">
+                  Download
+                </Link>
+                <Link href="/privacy" className="hl-footer-link min-h-[36px] inline-flex items-center">
+                  {t.footer.privacy}
+                </Link>
+                <Link href="/terms" className="hl-footer-link min-h-[36px] inline-flex items-center">
+                  {t.footer.terms}
+                </Link>
+                <CookieSettingsTrigger
+                  variant="link"
+                  tone="light"
+                  showStatus={false}
+                  className="hl-footer-link text-[13px] text-neutral-500"
+                />
+              </div>
+            </div>
+          </footer>
         </div>
-      </footer>
-    </div>
+      </Theme>
+    </LinkProvider>
   );
 }

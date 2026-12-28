@@ -136,7 +136,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   if (isStandalone) {
     return (
-      <div className="min-h-screen w-full flex flex-col bg-[#090a0d] text-[#f1f3f5] overflow-x-hidden">
+      <div className="min-h-screen w-full flex flex-col bg-[#090a0d] text-[#f1f3f5] overflow-x-clip">
         {children}
         <ToastContainer />
       </div>

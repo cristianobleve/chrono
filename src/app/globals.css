@@ -1,3 +1,6 @@
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+
 /* ==========================================================================
    Self-Hosted Typography (Inter Display, Stack Sans, Söhne, DM Mono)
    ========================================================================== */
@@ -163,6 +166,250 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+html.dark {
+  color-scheme: dark;
+}
+
+.chrono-hairline {
+  --hairline-plate: #09090b;
+  --hairline-hi: #34d399;
+  --hairline-edge: #e4e4e7;
+  --hairline-mid: #52525b;
+  --hairline-lo: #27272a;
+  --hairline-stroke: 0.95;
+}
+
+.chrono-marketing-surface ::selection {
+  background-color: #34d399;
+  color: #09090b;
+}
+
+/* ==========================================================================
+   Hairline Gallery Paper System (.chrono-paper-site)
+   ========================================================================== */
+
+.chrono-paper-site {
+  --hl-canvas: #ffffff;
+  --hl-stone: #f4f4f4;
+  --hl-ink: #0a0a0a;
+  --hl-muted: #737373;
+  --hl-faint: #a3a3a3;
+  --hl-line: rgba(0, 0, 0, 0.08);
+  --hl-accent: #059669;
+  --hl-card: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.06), 0 2px 4px 0 rgba(0, 0, 0, 0.04);
+  --hl-lift: 0 1px 2px rgba(0, 0, 0, 0.03), 0 10px 28px -16px rgba(0, 0, 0, 0.16);
+  --hl-lift-lg: 0 1px 2px rgba(0, 0, 0, 0.03), 0 2px 6px rgba(0, 0, 0, 0.03), 0 32px 64px -34px rgba(0, 0, 0, 0.22);
+  --hl-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --hl-ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
+  --hl-spring-icon: linear(
+    0, 0.008, 0.031, 0.068, 0.119, 0.181, 0.252, 0.33, 0.413, 0.498, 0.583, 0.665,
+    0.742, 0.813, 0.876, 0.931, 0.977, 1.015, 1.044, 1.066, 1.08, 1.088, 1.09,
+    1.088, 1.082, 1.073, 1.062, 1.05, 1.038, 1.027, 1.016, 1.007, 1, 0.994, 0.99,
+    0.988, 0.987, 0.988, 0.989, 0.991, 0.993, 0.995, 0.997, 0.999, 1
+  );
+  background-color: var(--hl-canvas);
+  color: var(--hl-ink);
+  color-scheme: light;
+}
+
+html[data-chrono-site="paper"],
+html[data-chrono-site="paper"] body {
+  background-color: #ffffff;
+  color: #0a0a0a;
+  color-scheme: light;
+  overflow-x: clip;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.chrono-paper-site ::selection {
+  background-color: rgba(16, 185, 129, 0.18);
+  color: #0a0a0a;
+}
+
+.chrono-hairline-light {
+  --hairline-plate: #ffffff;
+  --hairline-hi: #18181b;
+  --hairline-edge: #71717a;
+  --hairline-mid: #a1a1aa;
+  --hairline-lo: #e4e4e7;
+  --hairline-stroke: 0.95;
+  transition: --hairline-hi 220ms ease;
+}
+
+.hl-card:hover .chrono-hairline-light,
+.chrono-hairline-light:hover {
+  --hairline-hi: #059669;
+}
+
+@keyframes hl-rise-fade {
+  from {
+    opacity: 0.01;
+    filter: blur(6px);
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+.hl-rise {
+  animation: hl-rise-fade 540ms var(--hl-ease-out, cubic-bezier(0.23, 1, 0.32, 1)) calc(var(--i, 0) * 65ms + 40ms) both;
+}
+
+.hl-press {
+  transition: transform 160ms var(--hl-ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 200ms ease,
+    color 150ms ease;
+}
+
+.hl-press:active {
+  transform: scale(0.96);
+}
+
+.hl-card {
+  background-color: #ffffff;
+  border-radius: 14px;
+  box-shadow: var(--hl-card);
+  transition: box-shadow 220ms var(--hl-ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 220ms var(--hl-ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.hl-card:hover {
+  box-shadow: var(--hl-lift);
+}
+
+.hl-tier-featured {
+  background-color: #ffffff;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px #0a0a0a, var(--hl-lift);
+}
+
+.hl-pill {
+  background-color: #ffffff;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08), var(--hl-lift);
+}
+
+.hl-icopy-layer {
+  transition: opacity 280ms var(--hl-spring-icon, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 360ms var(--hl-spring-icon, cubic-bezier(0.23, 1, 0.32, 1)),
+    filter 280ms var(--hl-spring-icon, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.hl-cube-spoke {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 260ms var(--hl-ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    stroke 180ms ease;
+}
+
+.hl-cube-link:hover .hl-cube-spoke {
+  stroke: #059669;
+  stroke-dashoffset: -2;
+}
+
+.hl-cube-link:hover .hl-cube-spoke-1 {
+  transition-delay: 0ms;
+}
+
+.hl-cube-link:hover .hl-cube-spoke-2 {
+  transition-delay: 65ms;
+}
+
+.hl-cube-link:hover .hl-cube-spoke-3 {
+  transition-delay: 130ms;
+}
+
+.hl-tree-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.hl-tree-item {
+  position: relative;
+  padding-left: 18px;
+}
+
+.hl-tree-item::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-color: rgba(0, 0, 0, 0.09);
+}
+
+.hl-tree-item:last-child::before {
+  bottom: 50%;
+}
+
+.hl-tree-item::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 9px;
+  height: 1px;
+  background-color: rgba(0, 0, 0, 0.09);
+}
+
+.hl-tree-dot {
+  position: absolute;
+  left: 1px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #059669;
+  transform: translateY(-50%) scale(0);
+  transition: transform 280ms var(--hl-spring-icon, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.hl-tree-item[data-active="true"] .hl-tree-dot {
+  transform: translateY(-50%) scale(1);
+}
+
+.hl-footer-link {
+  position: relative;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 4px;
+  transition: color 150ms ease, text-decoration-color 180ms ease;
+}
+
+.hl-footer-link:hover {
+  color: #0a0a0a;
+  text-decoration-color: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-rise,
+  .hl-press,
+  .hl-card,
+  .hl-icopy-layer,
+  .hl-cube-spoke,
+  .hl-tree-dot,
+  .hl-footer-link {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}
 
 :root {
   --font-brand: "Stack Sans Headline", "Söhne", "Geist", sans-serif;

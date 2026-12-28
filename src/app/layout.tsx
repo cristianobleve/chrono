@@ -1,3 +1,4 @@
+import "./layers.css";
 import type { Metadata } from "next";
 import { Geist, DM_Mono } from "next/font/google";
 import localFont from "next/font/local";
@@ -67,7 +68,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`dark h-full ${geist.variable} ${dmMono.variable} ${interDisplay.variable}`}>
-      <body className="chrono-app bg-[#090a0d] text-ink h-full w-full overflow-x-hidden antialiased font-sans">
+      <body className="chrono-app bg-[#090a0d] text-ink h-full w-full overflow-x-clip antialiased font-sans">
         <ConsentProvider>
           <SupabaseRealtimeProvider>
             <NotificationSchedulerProvider>

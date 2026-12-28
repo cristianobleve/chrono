@@ -1,27 +1,34 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { ArrowUpRight, Check, Compass, Eye, Route } from "lucide-react";
 import { MarketingChrome } from "@/components/marketing/MarketingChrome";
+import { HairlineFigure } from "@/components/marketing/HairlineFigure";
+import { TreeRail } from "@/components/marketing/HairlinePrimitives";
 import { useTranslation } from "@/i18n";
 
 export function MethodContent() {
   const { lang } = useTranslation();
   const isIt = lang === "it";
+  const [activeId, setActiveId] = useState("principles");
 
   const principles = isIt
     ? [
         {
+          id: "p1",
           number: "01",
           title: "Rendi visibile lo stato reale",
-          text: "Ogni progetto espone anelli di avanzamento calcolati automaticamente alla chiusura delle issue, mettendo subito in chiaro ciò che avanza e ciò che richiede decisioni.",
+          text: "Ogni progetto espone anelli di avanzamento calcolati automaticamente alla chiusura delle issue, mettendo subito in chiaro cio che avanza e cio che richiede decisioni.",
         },
         {
+          id: "p2",
           number: "02",
           title: "Mantieni contesto, costi e clienti insieme",
           text: "Issue, milestone, righe costo DDT, anagrafiche clienti e allegati restano collegati allo stesso progetto, eliminando dispersione tra fogli e chat esterne.",
         },
         {
+          id: "p3",
           number: "03",
           title: "Esegui e automatizza senza attrito",
           text: "Dal focus quotidiano con Eisenhower e Pomodoro fino ai workflow Nodes a 25 connettori e ai 17 tool MCP, il passaggio tra lavoro manuale e automazione resta deterministico.",
@@ -29,16 +36,19 @@ export function MethodContent() {
       ]
     : [
         {
+          id: "p1",
           number: "01",
           title: "Keep real delivery visible",
           text: "Each project computes completion rings directly from closed issues, highlighting forward motion and blocked decisions without manual status reports.",
         },
         {
+          id: "p2",
           number: "02",
           title: "Keep context, costs, and clients unified",
           text: "Issues, milestones, DDT cost entries, client records, and files remain attached to the project they belong to rather than scattering across spreadsheets.",
         },
         {
+          id: "p3",
           number: "03",
           title: "Execute and automate deterministically",
           text: "From personal Eisenhower and Pomodoro focus blocks to 25-connector Nodes workflows and 17 MCP tools, handoffs between manual work and automation stay explicit.",
@@ -50,17 +60,17 @@ export function MethodContent() {
         {
           icon: Compass,
           title: "Dove stiamo andando?",
-          text: "Progetti, milestone e timeline collegano l'obiettivo di consegna alle singole attività assegnate.",
+          text: "Progetti, milestone e timeline collegano l'obiettivo di consegna alle singole attivita assegnate.",
         },
         {
           icon: Eye,
           title: "Cosa richiede attenzione oggi?",
-          text: "Inbox, viste personali, priorità e Matrice di Eisenhower aiutano ogni operatore a partire dalla priorità reale.",
+          text: "Inbox, viste personali, priorita e Matrice di Eisenhower aiutano ogni operatore a partire dalla priorita reale.",
         },
         {
           icon: Route,
           title: "Come si chiude il ciclo?",
-          text: "Workflow Nodes, tracce di esecuzione X/Y, sincronizzazione locale su chrono.db e connector 127.0.0.1:4789 rendono ripetibile ogni rilascio.",
+          text: "Workflow Nodes, tracce di esecuzione, sincronizzazione locale su chrono.db e connector 127.0.0.1:4789 rendono ripetibile ogni rilascio.",
         },
       ]
     : [
@@ -77,133 +87,143 @@ export function MethodContent() {
         {
           icon: Route,
           title: "How do we close the loop?",
-          text: "Nodes workflows, X/Y execution traces, local chrono.db persistence, and the 127.0.0.1:4789 connector make delivery repeatable.",
+          text: "Nodes workflows, live traces, local chrono.db persistence, and the 127.0.0.1:4789 connector make delivery repeatable.",
         },
       ];
 
+  const railItems = [
+    { id: "principles", label: isIt ? "Principi" : "Principles" },
+    ...principles.map((p) => ({ id: p.id, label: `${p.number} ${p.title}` })),
+    { id: "questions", label: isIt ? "Viste operative" : "Operational views" },
+    { id: "close", label: isIt ? "Sistema unico" : "Coherent system" },
+  ];
+
   return (
     <MarketingChrome fullBleed>
-      <section
-        aria-labelledby="method-hero-title"
-        className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-28"
-      >
-        <div className="flex flex-col gap-8 max-w-4xl min-w-0">
-          <h1
-            id="method-hero-title"
-            className="rw-font-display text-[clamp(2.5rem,5vw,4.25rem)] font-semibold tracking-[-0.02em] leading-[1.08] text-zinc-50"
-          >
-            {isIt
-              ? "Meno coordinamento superfluo. Più esecuzione leggibile."
-              : "Less coordination overhead. More legible execution."}
-          </h1>
-          <p className="text-base md:text-[17px] leading-[1.6] text-[#9ea4b0] max-w-[60ch]">
-            {isIt
-              ? "Chrono non impone rituali rigidi e non sostituisce il giudizio tecnico del team. Offre una struttura unica per sapere dove si trova ogni progetto, quali costi o deliverable sono associati e cosa può partire dopo."
-              : "Chrono does not enforce rigid ceremonies or replace engineering judgment. It provides one structure to see where every project stands, what costs or deliverables belong to it, and what ships next."}
-          </p>
-        </div>
-      </section>
+      <div className="w-full max-w-[1080px] mx-auto px-5 sm:px-7 py-12 md:py-16 grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)] gap-10 lg:gap-14 items-start">
+        <aside className="hidden lg:block sticky top-[78px]">
+          <TreeRail
+            items={railItems}
+            activeId={activeId}
+            onSelect={setActiveId}
+            title={isIt ? "Metodo" : "Method"}
+          />
+        </aside>
 
-      <section aria-labelledby="principles-title" className="w-full py-6 md:py-10">
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 md:px-12 lg:px-16">
-          <div className="rw-workbench-sheet bg-[#121317] border border-[#232630] p-6 sm:p-10 md:p-14 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
-            <div className="lg:col-span-4 min-w-0">
-              <h2
-                id="principles-title"
-                className="rw-font-display text-[clamp(1.85rem,3.6vw,3rem)] font-semibold tracking-[-0.035em] leading-[1.04] text-[#f1f3f5]"
-              >
+        <div className="flex flex-col gap-14 max-w-[680px] min-w-0">
+          <section id="principles" className="scroll-mt-24 flex flex-col gap-7">
+            <div className="flex flex-col gap-3">
+              <h1 className="hl-rise text-[clamp(1.85rem,3.6vw,2.5rem)] font-medium tracking-[-0.03em] leading-[1.12] text-[#0a0a0a]">
                 {isIt
-                  ? "La chiarezza è una disciplina operativa."
-                  : "Clarity is an operational discipline."}
-              </h2>
+                  ? "Meno coordinamento superfluo. Piu esecuzione leggibile."
+                  : "Less coordination overhead. More legible execution."}
+              </h1>
+              <p className="hl-rise text-[15px] leading-[1.6] text-neutral-500 max-w-[54ch]" style={{ "--i": 1 } as React.CSSProperties}>
+                {isIt
+                  ? "Chrono non impone rituali rigidi. Offre una struttura unica per sapere dove si trova ogni progetto, quali costi sono associati e cosa puo partire dopo."
+                  : "Chrono does not enforce rigid ceremonies. It provides one structure to see where every project stands, what costs belong to it, and what ships next."}
+              </p>
             </div>
 
-            <div className="lg:col-span-8 flex flex-col gap-5 min-w-0">
-              {principles.map((p) => (
-                <article
-                  key={p.number}
-                  className="rw-squircle-card p-6 md:p-7 grid grid-cols-1 sm:grid-cols-12 gap-4 items-baseline min-w-0"
-                >
-                  <span className="sm:col-span-2 font-mono text-xs tabular-nums text-[#6c727f]">
-                    {p.number}
-                  </span>
-                  <div className="sm:col-span-10 flex flex-col gap-2.5 min-w-0">
-                    <h3 className="rw-font-display text-xl font-semibold tracking-[-0.02em] text-[#f1f3f5]">
-                      {p.title}
-                    </h3>
-                    <p className="text-[15px] leading-[1.6] text-[#9ea4b0] max-w-[54ch]">
-                      {p.text}
-                    </p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
+            <HairlineFigure
+              kind="relay"
+              variant="light"
+              play
+              showReadout
+              label={isIt ? "Percorso nodi operativo" : "Operational node routing"}
+              caption={
+                isIt
+                  ? "Muovi il puntatore sui nodi per seguire il percorso decisionale."
+                  : "Move pointer over nodes to highlight execution routing."
+              }
+            />
+          </section>
 
-      <section
-        aria-labelledby="method-tools-title"
-        className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-28 flex flex-col gap-12"
-      >
-        <h2
-          id="method-tools-title"
-          className="rw-font-display text-[clamp(1.85rem,3.6vw,3rem)] font-semibold tracking-[-0.035em] leading-[1.04] text-[#f1f3f5] max-w-[22ch]"
-        >
-          {isIt ? "Ogni vista risponde a una domanda precisa." : "Every view answers one direct question."}
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {questions.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div key={item.title} className="rw-squircle-tray p-7 flex flex-col gap-5 min-w-0">
-                <span className="w-9 h-9 rw-squircle-badge bg-[#1c1e25] border border-[#262932] flex items-center justify-center shrink-0">
-                  <Icon className="h-4 w-4 text-[#f1f3f5]" />
+          <ol className="border-t border-black/[0.08] flex flex-col">
+            {principles.map((p) => (
+              <li
+                key={p.id}
+                id={p.id}
+                onMouseEnter={() => setActiveId(p.id)}
+                className="scroll-mt-24 py-8 border-b border-black/[0.08] flex flex-col gap-2.5"
+              >
+                <span className="font-mono text-xs tabular-nums text-emerald-700">
+                  {p.number}
                 </span>
-                <div className="flex flex-col gap-2.5 min-w-0">
-                  <h3 className="rw-font-display text-xl font-semibold tracking-[-0.02em] text-[#f1f3f5]">
-                    {item.title}
-                  </h3>
-                  <p className="text-[14.5px] leading-[1.6] text-[#9ea4b0]">{item.text}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+                <h2 className="text-[19px] font-medium tracking-[-0.02em] text-[#0a0a0a]">
+                  {p.title}
+                </h2>
+                <p className="text-[14.5px] leading-[1.65] text-neutral-600 max-w-[56ch]">
+                  {p.text}
+                </p>
+              </li>
+            ))}
+          </ol>
 
-      <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 md:px-12 lg:px-16 pb-20 md:pb-28">
-        <div className="rw-squircle-tray p-6 sm:p-10 md:p-12 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-          <div className="flex flex-col gap-5 min-w-0">
-            <h2 className="rw-font-display text-[clamp(1.85rem,3.6vw,2.75rem)] font-semibold tracking-[-0.02em] leading-[1.1] text-zinc-50 max-w-[22ch]">
-              {isIt
-                ? "Un sistema coerente tra web cloud e desktop offline."
-                : "One coherent system across cloud web and offline desktop."}
+          <section
+            id="questions"
+            onMouseEnter={() => setActiveId("questions")}
+            className="scroll-mt-24 flex flex-col gap-6"
+          >
+            <h2 className="text-[20px] font-medium tracking-[-0.02em] text-[#0a0a0a]">
+              {isIt ? "Ogni vista risponde a una domanda precisa." : "Every view answers one direct question."}
             </h2>
-            <div className="flex flex-wrap gap-6 text-sm text-[#9ea4b0]">
-              <span className="inline-flex items-center gap-2">
-                <Check className="h-4 w-4 text-[#f1f3f5]" />
-                {isIt ? "Per singoli operatori e team" : "For solo operators and teams"}
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <Check className="h-4 w-4 text-[#f1f3f5]" />
-                {isIt ? "Modalità locale SQLite o Cloud RLS" : "Local SQLite or Cloud RLS"}
-              </span>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              {questions.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <article key={item.title} className="hl-card p-5 flex flex-col gap-3 min-w-0">
+                    <Icon className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <h3 className="text-[15px] font-medium text-[#0a0a0a]">{item.title}</h3>
+                    <p className="text-[13.5px] leading-[1.55] text-neutral-500">{item.text}</p>
+                  </article>
+                );
+              })}
+            </div>
+
+            <HairlineFigure
+              kind="plot"
+              variant="light"
+              showReadout
+              label={isIt ? "Distribuzione avanzamento" : "Progress bar plot"}
+              caption={isIt ? "Spazzola le barre per esplorare i valori" : "Brush tabs to inspect values"}
+            />
+          </section>
+
+          <section
+            id="close"
+            onMouseEnter={() => setActiveId("close")}
+            className="scroll-mt-24 border-t border-black/[0.08] pt-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-6"
+          >
+            <div className="flex flex-col gap-3">
+              <h2 className="text-[18px] font-medium tracking-[-0.02em] text-[#0a0a0a]">
+                {isIt
+                  ? "Un sistema coerente tra web cloud e desktop offline."
+                  : "One coherent system across cloud web and offline desktop."}
+              </h2>
+              <div className="flex flex-wrap gap-5 text-[13.5px] text-neutral-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="w-4 h-4 text-emerald-600" />
+                  {isIt ? "Per singoli operatori e team" : "For solo operators and teams"}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="w-4 h-4 text-emerald-600" />
+                  {isIt ? "Locale SQLite o Cloud RLS" : "Local SQLite or Cloud RLS"}
+                </span>
+              </div>
+            </div>
+
             <Link
               href="/login"
-              className="inline-flex min-h-[44px] items-center gap-2 rw-squircle-control bg-[#f1f3f5] hover:bg-white px-6 text-sm font-semibold text-[#0c0d10] transition-colors duration-150"
+              className="h-[38px] px-4 rounded-[9px] bg-[#0a0a0a] hover:bg-neutral-800 text-white text-[13.5px] font-medium shadow-[var(--hl-lift)] hl-press inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
             >
               <span>{isIt ? "Apri Dashboard" : "Open Dashboard"}</span>
-              <ArrowUpRight className="h-4 w-4" />
+              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
             </Link>
-          </div>
+          </section>
         </div>
-      </section>
+      </div>
     </MarketingChrome>
   );
 }

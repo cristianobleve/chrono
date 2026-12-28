@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 export interface CookieSettingsTriggerProps {
   label?: string;
   variant?: "link" | "button" | "pill";
+  tone?: "dark" | "light";
   showStatus?: boolean;
   className?: string;
 }
@@ -17,6 +18,7 @@ export interface CookieSettingsTriggerProps {
 export const CookieSettingsTrigger: React.FC<CookieSettingsTriggerProps> = ({
   label,
   variant = "link",
+  tone = "dark",
   showStatus = false,
   className,
 }) => {
@@ -61,14 +63,28 @@ export const CookieSettingsTrigger: React.FC<CookieSettingsTriggerProps> = ({
         type="button"
         onClick={handleClick}
         className={cn(
-          "min-h-[44px] sm:min-h-[38px] px-4 rounded-[4px] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[12.5px] font-medium text-zinc-100 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors",
+          "min-h-[44px] sm:min-h-[38px] px-4 rounded-[8px] text-[12.5px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer hl-press",
+          tone === "light"
+            ? "bg-[#0a0a0a] hover:bg-neutral-800 text-white shadow-[var(--hl-lift)]"
+            : "bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-zinc-100",
           className
         )}
       >
-        <SlidersHorizontal className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+        <SlidersHorizontal
+          className={cn(
+            "w-3.5 h-3.5 shrink-0",
+            tone === "light" ? "text-neutral-300" : "text-zinc-400"
+          )}
+          aria-hidden="true"
+        />
         <span>{resolvedLabel}</span>
         {showStatus && statusText && (
-          <span className="font-mono text-[11px] text-zinc-400">
+          <span
+            className={cn(
+              "font-mono text-[11px]",
+              tone === "light" ? "text-neutral-300" : "text-zinc-400"
+            )}
+          >
             {statusText}
           </span>
         )}
@@ -82,14 +98,28 @@ export const CookieSettingsTrigger: React.FC<CookieSettingsTriggerProps> = ({
         type="button"
         onClick={handleClick}
         className={cn(
-          "min-h-[44px] sm:min-h-[32px] px-3 rw-squircle-badge bg-[#17191f] hover:bg-[#1c1e25] border border-[#262932] hover:border-[#323642] text-[11.5px] font-medium text-[#d4d8e0] hover:text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer transition-colors",
+          "min-h-[44px] sm:min-h-[32px] px-3 rounded-[7px] border text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer hl-press",
+          tone === "light"
+            ? "bg-white hover:bg-neutral-50 border-black/[0.08] text-[#0a0a0a]"
+            : "bg-[#17191f] hover:bg-[#1c1e25] border-[#262932] hover:border-[#323642] text-[#d4d8e0] hover:text-[#f1f3f5]",
           className
         )}
       >
-        <SlidersHorizontal className="w-3 h-3 text-[#9ea4b0] shrink-0" aria-hidden="true" />
+        <SlidersHorizontal
+          className={cn(
+            "w-3 h-3 shrink-0",
+            tone === "light" ? "text-neutral-500" : "text-[#9ea4b0]"
+          )}
+          aria-hidden="true"
+        />
         <span>{resolvedLabel}</span>
         {showStatus && statusText && (
-          <span className="font-mono text-[10.5px] text-[#9ea4b0]">
+          <span
+            className={cn(
+              "font-mono text-[10.5px]",
+              tone === "light" ? "text-neutral-500" : "text-[#9ea4b0]"
+            )}
+          >
             ({statusText})
           </span>
         )}
@@ -102,15 +132,13 @@ export const CookieSettingsTrigger: React.FC<CookieSettingsTriggerProps> = ({
       type="button"
       onClick={handleClick}
       className={cn(
-        "min-h-[44px] text-left inline-flex items-center gap-1.5 text-inherit hover:text-[#f1f3f5] cursor-pointer transition-colors duration-150",
+        "min-h-[36px] text-left inline-flex items-center gap-1.5 cursor-pointer transition-colors duration-150",
         className
       )}
     >
       <span>{resolvedLabel}</span>
       {showStatus && statusText && (
-        <span className="font-mono text-[10.5px] text-[#9ea4b0]">
-          ({statusText})
-        </span>
+        <span className="font-mono text-[11px] opacity-70">({statusText})</span>
       )}
     </button>
   );

@@ -1,13 +1,44 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, Download, LifeBuoy, Settings2, Terminal } from "lucide-react";
+import { ArrowUpRight, BookOpen, Download, LifeBuoy, Settings2 } from "lucide-react";
 import { MarketingChrome } from "@/components/marketing/MarketingChrome";
+import { HairlineFigure } from "@/components/marketing/HairlineFigure";
+import { SpringCopyPill, TreeRail } from "@/components/marketing/HairlinePrimitives";
 import { useTranslation } from "@/i18n";
+
+const COMMAND_GROUPS = [
+  {
+    id: "mcp",
+    labelIt: "Server MCP stdio (17 tool)",
+    labelEn: "Stdio MCP server (17 tools)",
+    cmd: "npm run mcp",
+  },
+  {
+    id: "connector",
+    labelIt: "Connettore locale Rust (127.0.0.1:4789)",
+    labelEn: "Local Rust connector (127.0.0.1:4789)",
+    cmd: "npx chrono-connector status",
+  },
+  {
+    id: "winget",
+    labelIt: "Pacchetto Windows Winget",
+    labelEn: "Windows Winget package",
+    cmd: "winget install Cristiano.Chrono",
+  },
+  {
+    id: "hash",
+    labelIt: "Verifica SHA256 (PowerShell)",
+    labelEn: "SHA256 verification (PowerShell)",
+    cmd: "Get-FileHash .\\Chrono_3.0.0_x64-setup.exe -Algorithm SHA256",
+  },
+] as const;
 
 export function ResourcesContent() {
   const { lang } = useTranslation();
   const isIt = lang === "it";
+  const [activeId, setActiveId] = useState("terminal");
 
   const resources = isIt
     ? [
@@ -78,130 +109,156 @@ export function ResourcesContent() {
     { keys: "Escape", label: isIt ? "Chiudi pannello o modale attivo" : "Close active drawer or modal" },
   ];
 
+  const railItems = [
+    { id: "terminal", label: isIt ? "Terminale e CLI" : "Terminal & CLI" },
+    { id: "commands", label: isIt ? "Comandi rapidi" : "Quick commands" },
+    { id: "shortcuts", label: isIt ? "Scorciatoie" : "Shortcuts" },
+    { id: "access", label: isIt ? "Aree tecniche" : "Direct access" },
+  ];
+
   return (
     <MarketingChrome fullBleed>
-      <section
-        aria-labelledby="resources-hero-title"
-        className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-28"
-      >
-        <div className="flex flex-col gap-8 max-w-4xl min-w-0">
-          <h1
-            id="resources-hero-title"
-            className="rw-font-display text-[clamp(2.5rem,5vw,4.25rem)] font-semibold tracking-[-0.02em] leading-[1.08] text-zinc-50"
-          >
-            {isIt
-              ? "Guide rapide, CLI e scorciatoie operative."
-              : "Quick guides, CLI commands, and shortcuts."}
-          </h1>
-          <p className="text-base md:text-[17px] leading-[1.6] text-[#9ea4b0] max-w-[60ch]">
-            {isIt
-              ? "Riferimenti essenziali per configurare l'app web, il client desktop v3.0.0, il server MCP su stdio e il connector locale Rust."
-              : "Essential references to configure the web app, v3.0.0 desktop client, stdio MCP server, and local Rust connector."}
-          </p>
-        </div>
-      </section>
+      <div className="w-full max-w-[1080px] mx-auto px-5 sm:px-7 py-12 md:py-16 grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)] gap-10 lg:gap-14 items-start">
+        <aside className="hidden lg:block sticky top-[78px]">
+          <TreeRail
+            items={railItems}
+            activeId={activeId}
+            onSelect={setActiveId}
+            title={isIt ? "Risorse" : "Resources"}
+          />
+        </aside>
 
-      <section aria-labelledby="resources-list-title" className="w-full py-6 md:py-10">
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 md:px-12 lg:px-16">
-          <div className="rw-workbench-sheet bg-[#121317] border border-[#232630] p-6 sm:p-10 md:p-14 flex flex-col gap-12">
-            <h2
-              id="resources-list-title"
-              className="rw-font-display text-[clamp(1.85rem,3.6vw,2.75rem)] font-semibold tracking-[-0.02em] leading-[1.1] text-zinc-50 max-w-[24ch]"
-            >
+        <div className="flex flex-col gap-14 min-w-0">
+          <section
+            id="terminal"
+            onMouseEnter={() => setActiveId("terminal")}
+            className="scroll-mt-24 grid grid-cols-1 md:grid-cols-12 gap-8 items-center"
+          >
+            <div className="md:col-span-7 flex flex-col gap-4 min-w-0">
+              <h1 className="hl-rise text-[clamp(1.85rem,3.6vw,2.5rem)] font-medium tracking-[-0.03em] leading-[1.12] text-[#0a0a0a]">
+                {isIt
+                  ? "Guide rapide, CLI e scorciatoie operative."
+                  : "Quick guides, CLI commands, and shortcuts."}
+              </h1>
+              <p className="hl-rise text-[15px] leading-[1.6] text-neutral-500 max-w-[52ch]" style={{ "--i": 1 } as React.CSSProperties}>
+                {isIt
+                  ? "Riferimenti essenziali per configurare l'app web, il client desktop v3.0.0, il server MCP su stdio e il connector locale Rust."
+                  : "Essential references to configure the web app, v3.0.0 desktop client, stdio MCP server, and local Rust connector."}
+              </p>
+            </div>
+
+            <div className="md:col-span-5 min-w-0">
+              <HairlineFigure
+                kind="terminal"
+                variant="light"
+                showReadout
+                label={isIt ? "Terminale CLI interattivo" : "Interactive CLI terminal figure"}
+                caption={isIt ? "Scorri la cronologia con il puntatore" : "Scrub terminal history with pointer"}
+              />
+            </div>
+          </section>
+
+          <section
+            id="commands"
+            onMouseEnter={() => setActiveId("commands")}
+            className="scroll-mt-24 border-t border-black/[0.08] pt-12 flex flex-col gap-6"
+          >
+            <h2 className="text-[20px] font-medium tracking-[-0.02em] text-[#0a0a0a]">
+              {isIt ? "Comandi CLI, Winget e MCP" : "CLI, Winget, and MCP commands"}
+            </h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
+              {COMMAND_GROUPS.map((entry) => (
+                <div key={entry.id} className="flex flex-col gap-1.5 min-w-0">
+                  <span className="text-[12.5px] font-medium text-neutral-500">
+                    {isIt ? entry.labelIt : entry.labelEn}
+                  </span>
+                  <SpringCopyPill
+                    isIt={isIt}
+                    className="w-full"
+                    commands={[
+                      {
+                        id: entry.id,
+                        manager: entry.id,
+                        command: entry.cmd,
+                        ariaLabelIt: `Copia ${entry.labelIt}`,
+                        ariaLabelEn: `Copy ${entry.labelEn}`,
+                      },
+                    ]}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section
+            id="shortcuts"
+            onMouseEnter={() => setActiveId("shortcuts")}
+            className="scroll-mt-24 border-t border-black/[0.08] pt-12 grid grid-cols-1 md:grid-cols-12 gap-8 items-center"
+          >
+            <div className="md:col-span-6 flex flex-col gap-5 min-w-0">
+              <h2 className="text-[20px] font-medium tracking-[-0.02em] text-[#0a0a0a]">
+                {isIt ? "Scorciatoie da tastiera" : "Keyboard shortcuts"}
+              </h2>
+              <dl className="border-t border-black/[0.08]">
+                {shortcuts.map((sc) => (
+                  <div
+                    key={sc.keys}
+                    className="py-3.5 border-b border-black/[0.08] flex items-center justify-between gap-4 min-w-0"
+                  >
+                    <dt className="text-[14px] text-neutral-600 min-w-0">{sc.label}</dt>
+                    <dd className="font-mono text-xs px-2.5 py-1 rounded-[6px] bg-neutral-100 border border-black/[0.06] text-[#0a0a0a] shrink-0">
+                      {sc.keys}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            <div className="md:col-span-6 min-w-0">
+              <HairlineFigure
+                kind="keyboard"
+                variant="light"
+                showReadout
+                label={isIt ? "Tastiera scorciatoie interattiva" : "Interactive shortcut keyboard"}
+                caption={isIt ? "Navigazione istantanea senza mouse" : "Instant keyboard-first navigation"}
+              />
+            </div>
+          </section>
+
+          <section
+            id="access"
+            onMouseEnter={() => setActiveId("access")}
+            className="scroll-mt-24 border-t border-black/[0.08] pt-12 flex flex-col gap-6"
+          >
+            <h2 className="text-[20px] font-medium tracking-[-0.02em] text-[#0a0a0a]">
               {isIt ? "Accesso diretto alle aree tecniche." : "Direct access to technical workflows."}
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {resources.map((res) => {
                 const Icon = res.icon;
                 return (
-                  <article
-                    key={res.title}
-                    className="rw-squircle-card p-6 md:p-8 flex flex-col justify-between gap-7 min-w-0"
-                  >
-                    <div className="flex flex-col gap-4 min-w-0">
-                      <span className="w-9 h-9 rw-squircle-badge bg-[#17191f] border border-[#262932] flex items-center justify-center shrink-0">
-                        <Icon className="h-4 w-4 text-[#f1f3f5]" />
-                      </span>
-                      <h3 className="rw-font-display text-xl font-semibold tracking-[-0.02em] text-[#f1f3f5]">
-                        {res.title}
-                      </h3>
-                      <p className="text-[14.5px] leading-[1.6] text-[#9ea4b0]">{res.text}</p>
+                  <article key={res.title} className="hl-card p-6 flex flex-col justify-between gap-5 min-w-0">
+                    <div className="flex flex-col gap-2.5 min-w-0">
+                      <Icon className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <h3 className="text-[16px] font-medium text-[#0a0a0a]">{res.title}</h3>
+                      <p className="text-[13.5px] leading-[1.6] text-neutral-500">{res.text}</p>
                     </div>
                     <Link
                       href={res.href}
-                      className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-[#f1f3f5] hover:text-white transition-colors duration-150 self-start"
+                      className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#0a0a0a] hover:text-emerald-700 self-start"
                     >
                       <span>{res.label}</span>
-                      <ArrowUpRight className="h-4 w-4 text-[#9ea4b0]" />
+                      <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600" />
                     </Link>
                   </article>
                 );
               })}
             </div>
-          </div>
+          </section>
         </div>
-      </section>
-
-      <section className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-28 grid grid-cols-1 lg:grid-cols-12 gap-12">
-        <div className="lg:col-span-6 rw-squircle-tray p-6 md:p-8 flex flex-col gap-6 min-w-0">
-          <div className="flex items-center gap-2.5">
-            <Terminal className="w-4 h-4 text-[#9ea4b0]" />
-            <h2 className="rw-font-display text-xl font-semibold text-[#f1f3f5]">
-              {isIt ? "Comandi CLI e MCP" : "CLI and MCP commands"}
-            </h2>
-          </div>
-
-          <div className="flex flex-col gap-4 text-xs">
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <span className="text-[#9ea4b0]">
-                {isIt ? "Server MCP stdio (17 tool)" : "Stdio MCP server (17 tools)"}
-              </span>
-              <code className="rw-squircle-control bg-[#090a0d] border border-[#20222b] px-3.5 py-2.5 font-mono text-[#f1f3f5] overflow-x-auto whitespace-nowrap">
-                npm run mcp
-              </code>
-            </div>
-
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <span className="text-zinc-400">
-                {isIt ? "Connettore locale Rust (127.0.0.1:4789)" : "Local Rust connector (127.0.0.1:4789)"}
-              </span>
-              <code className="border border-zinc-800 bg-[#09090b] px-3.5 py-2.5 font-mono text-zinc-100 overflow-x-auto whitespace-nowrap">
-                npx chrono-connector status
-              </code>
-            </div>
-
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <span className="text-[#9ea4b0]">
-                {isIt ? "Pacchetto Windows Winget" : "Windows Winget package"}
-              </span>
-              <code className="rw-squircle-control bg-[#090a0d] border border-[#20222b] px-3.5 py-2.5 font-mono text-[#f1f3f5] overflow-x-auto whitespace-nowrap">
-                winget install Cristiano.Chrono
-              </code>
-            </div>
-          </div>
-        </div>
-
-        <div className="lg:col-span-6 rw-squircle-tray p-6 md:p-8 flex flex-col gap-6 min-w-0">
-          <h2 className="rw-font-display text-xl font-semibold text-[#f1f3f5]">
-            {isIt ? "Scorciatoie da tastiera" : "Keyboard shortcuts"}
-          </h2>
-
-          <div className="flex flex-col gap-3">
-            {shortcuts.map((sc) => (
-              <div
-                key={sc.keys}
-                className="rw-squircle-control bg-[#121317] border border-[#20222b] px-4 py-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between min-w-0"
-              >
-                <span className="text-sm text-[#9ea4b0] min-w-0">{sc.label}</span>
-                <kbd className="font-mono text-xs px-2.5 py-1 rw-squircle-badge-sm bg-[#1c1e25] border border-[#262932] text-[#f1f3f5] self-start sm:self-auto shrink-0">
-                  {sc.keys}
-                </kbd>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      </div>
     </MarketingChrome>
   );
 }
