@@ -20,7 +20,7 @@ use tao::{
     event_loop::{ControlFlow, EventLoopBuilder},
     window::WindowBuilder,
 };
-use wry::{http::Request, WebViewBuilder};
+use wry::{http::Request, WebContext, WebViewBuilder};
 
 #[cfg(target_os = "windows")]
 use tao::platform::windows::WindowExtWindows;
@@ -117,7 +117,8 @@ fn main() {
     let proxy = event_loop.create_proxy();
     let ipc_proxy = proxy.clone();
 
-    let webview = WebViewBuilder::new()
+    let mut web_context = WebContext::new(Some(env::temp_dir().join("chrono-installer-wv2")));
+    let webview = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_background_color((9, 10, 13, 255))
         .with_devtools(cfg!(debug_assertions))
         .with_custom_protocol("chrono".into(), |_id, req| serve_custom_protocol(req))

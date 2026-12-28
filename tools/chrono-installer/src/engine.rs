@@ -171,7 +171,15 @@ impl CliOptions {
             let arg = args[i].trim();
             let lower = arg.to_ascii_lowercase();
 
-            if arg == "/S" || lower == "/s" || lower == "--silent" || lower == "/silent" {
+            if arg == "/S"
+                || lower == "/s"
+                || lower == "-s"
+                || lower == "--silent"
+                || lower == "/silent"
+                || lower == "--quiet"
+                || lower == "/quiet"
+                || lower == "-q"
+            {
                 opts.silent = true;
             } else if lower == "--help" || lower == "-h" || arg == "/?" {
                 opts.help = true;
@@ -987,9 +995,21 @@ pub fn run_uninstall<F: FnMut(ProgressEvent)>(
     Ok(self_cleanup)
 }
 
+fn safe_stdout_line(msg: &str) {
+    let mut out = std::io::stdout();
+    let _ = writeln!(out, "{}", msg);
+    let _ = out.flush();
+}
+
+fn safe_stderr_line(msg: &str) {
+    let mut err = std::io::stderr();
+    let _ = writeln!(err, "{}", msg);
+    let _ = err.flush();
+}
+
 pub fn run_silent_cli(opts: &CliOptions) -> i32 {
     if opts.help {
-        println!(
+        safe_stdout_line(&format!(
             "Chrono Installer v{}\n\
              Uso:\n  \
              Chrono_3.0.0_x64-setup.exe [/S] [--mode=full|dashboard] [--dir=PATH]\n    \
@@ -997,7 +1017,7 @@ pub fn run_silent_cli(opts: &CliOptions) -> i32 {
              [--autostart-connector=0|1] [--offline-default=0|1] [--launch=0|1]\n  \
              uninstall.exe --uninstall [/S] [--purge-data=0|1]\n",
             INSTALLER_VERSION
-        );
+        ));
         return 0;
     }
 
@@ -1006,7 +1026,7 @@ pub fn run_silent_cli(opts: &CliOptions) -> i32 {
             purge_data: opts.purge_data,
         };
         match run_uninstall(&cfg, |ev| {
-            println!("[{}%] {} - {}", ev.percent, ev.title, ev.detail);
+            safe_stdout_line(&format!("[{}%] {} - {}", ev.percent, ev.title, ev.detail));
         }) {
             Ok(Some((dir, exe))) => {
                 schedule_self_cleanup(&dir, &exe);
@@ -1014,7 +1034,7 @@ pub fn run_silent_cli(opts: &CliOptions) -> i32 {
             }
             Ok(None) => 0,
             Err(err) => {
-                eprintln!("Errore disinstallazione: {}", err);
+                safe_stderr_line(&format!("Errore disinstallazione: {}", err));
                 1
             }
         }
@@ -1022,7 +1042,7 @@ pub fn run_silent_cli(opts: &CliOptions) -> i32 {
         let existing = read_existing_install();
         let cfg = opts.to_install_config(existing.as_ref());
         match run_install(&cfg, |ev| {
-            println!("[{}%] {} - {}", ev.percent, ev.title, ev.detail);
+            safe_stdout_line(&format!("[{}%] {} - {}", ev.percent, ev.title, ev.detail));
         }) {
             Ok(_) => {
                 if let Err(err) = launch_selected_components(
@@ -1031,12 +1051,12 @@ pub fn run_silent_cli(opts: &CliOptions) -> i32 {
                     cfg.launch_dashboard,
                     cfg.launch_connector,
                 ) {
-                    eprintln!("Avviso avvio post-installazione: {}", err);
+                    safe_stderr_line(&format!("Avviso avvio post-installazione: {}", err));
                 }
                 0
             }
             Err(err) => {
-                eprintln!("Errore installazione: {}", err);
+                safe_stderr_line(&format!("Errore installazione: {}", err));
                 1
             }
         }
@@ -1072,6 +1092,28 @@ mod tests {
         assert!(!cfg.autostart_connector);
         assert!(!cfg.launch_dashboard);
         assert!(!cfg.launch_connector);
+    }
+
+    #[test]
+    fn parses_winget_combined_switches() {
+        let args = vec![
+            "/S".to_string(),
+            "--dir=\"E:\\Programmi\\Chrono App\"".to_string(),
+            "--mode=full".to_string(),
+        ];
+        let opts = CliOptions::parse(&args);
+        assert!(opts.silent);
+        assert_eq!(opts.operation, OperationKind::Install);
+        assert_eq!(opts.mode, Some(InstallMode::Full));
+        let cfg = opts.to_install_config(None);
+        assert_eq!(cfg.mode, InstallMode::Full);
+        assert_eq!(cfg.install_dir, "E:\\Programmi\\Chrono App");
+        assert!(!cfg.launch_dashboard);
+        assert!(!cfg.launch_connector);
+
+        let quiet_opts = CliOptions::parse(&["/quiet".to_string(), "--mode=dashboard_only".to_string()]);
+        assert!(quiet_opts.silent);
+        assert_eq!(quiet_opts.mode, Some(InstallMode::DashboardOnly));
     }
 
     #[test]

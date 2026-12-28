@@ -78,12 +78,17 @@ mod platform {
     use std::process::{Command, Stdio};
     use std::thread;
     use std::time::Duration;
+    use windows_sys::core::{GUID, HRESULT};
     use windows_sys::Win32::Foundation::{CloseHandle, MAX_PATH};
     use windows_sys::Win32::Graphics::Dwm::{
         DwmSetWindowAttribute, DWMWCP_ROUND, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
         DWMWA_WINDOW_CORNER_PREFERENCE,
     };
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    use windows_sys::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED,
+    };
     use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
@@ -97,7 +102,10 @@ mod platform {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     use winreg::RegKey;
 
-    const UNINSTALL_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Chrono";
+    const UNINSTALL_SUBKEY: &str =
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\com.cristianobleve.chrono";
+    const LEGACY_UNINSTALL_SUBKEY: &str =
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Chrono";
     const RUN_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
     const RUN_DASHBOARD_NAME: &str = "Chrono";
     const RUN_CONNECTOR_NAME: &str = "ChronoConnector";
@@ -341,6 +349,72 @@ mod platform {
         }
     }
 
+    #[repr(C)]
+    struct ShellLinkWVtbl {
+        query_interface:
+            unsafe extern "system" fn(*mut ShellLinkW, *const GUID, *mut *mut core::ffi::c_void) -> HRESULT,
+        add_ref: unsafe extern "system" fn(*mut ShellLinkW) -> u32,
+        release: unsafe extern "system" fn(*mut ShellLinkW) -> u32,
+        _get_path: usize,
+        _get_id_list: usize,
+        _set_id_list: usize,
+        _get_description: usize,
+        set_description: unsafe extern "system" fn(*mut ShellLinkW, *const u16) -> HRESULT,
+        _get_working_directory: usize,
+        set_working_directory: unsafe extern "system" fn(*mut ShellLinkW, *const u16) -> HRESULT,
+        _get_arguments: usize,
+        set_arguments: unsafe extern "system" fn(*mut ShellLinkW, *const u16) -> HRESULT,
+        _get_hotkey: usize,
+        _set_hotkey: usize,
+        _get_show_cmd: usize,
+        _set_show_cmd: usize,
+        _get_icon_location: usize,
+        set_icon_location: unsafe extern "system" fn(*mut ShellLinkW, *const u16, i32) -> HRESULT,
+        _set_relative_path: usize,
+        _resolve: usize,
+        set_path: unsafe extern "system" fn(*mut ShellLinkW, *const u16) -> HRESULT,
+    }
+
+    #[repr(C)]
+    struct ShellLinkW {
+        vtbl: *const ShellLinkWVtbl,
+    }
+
+    #[repr(C)]
+    struct PersistFileVtbl {
+        _query_interface: usize,
+        _add_ref: usize,
+        release: unsafe extern "system" fn(*mut PersistFile) -> u32,
+        _get_class_id: usize,
+        _is_dirty: usize,
+        _load: usize,
+        save: unsafe extern "system" fn(*mut PersistFile, *const u16, i32) -> HRESULT,
+    }
+
+    #[repr(C)]
+    struct PersistFile {
+        vtbl: *const PersistFileVtbl,
+    }
+
+    const CLSID_SHELL_LINK: GUID = GUID {
+        data1: 0x00021401,
+        data2: 0x0000,
+        data3: 0x0000,
+        data4: [0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46],
+    };
+    const IID_ISHELL_LINK_W: GUID = GUID {
+        data1: 0x000214F9,
+        data2: 0x0000,
+        data3: 0x0000,
+        data4: [0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46],
+    };
+    const IID_IPERSIST_FILE: GUID = GUID {
+        data1: 0x0000010B,
+        data2: 0x0000,
+        data3: 0x0000,
+        data4: [0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46],
+    };
+
     pub fn create_shortcut(
         lnk_path: &Path,
         target_exe: &Path,
@@ -354,45 +428,79 @@ mod platform {
                 .map_err(|e| format!("Impossibile creare cartella collegamenti: {}", e))?;
         }
 
-        let script = format!(
-            "$ws = New-Object -ComObject WScript.Shell\n\
-             $sc = $ws.CreateShortcut('{}')\n\
-             $sc.TargetPath = '{}'\n\
-             $sc.Arguments = '{}'\n\
-             $sc.WorkingDirectory = '{}'\n\
-             $sc.Description = '{}'\n\
-             $sc.IconLocation = '{},0'\n\
-             $sc.Save()\n",
-            ps_escape(&lnk_path.to_string_lossy()),
-            ps_escape(&target_exe.to_string_lossy()),
-            ps_escape(args),
-            ps_escape(&working_dir.to_string_lossy()),
-            ps_escape(description),
-            ps_escape(&icon_path.to_string_lossy())
-        );
+        unsafe {
+            let co_hr = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+            let should_uninit = co_hr == 0 || co_hr == 1;
+            const RPC_E_CHANGED_MODE: HRESULT = 0x80010106u32 as i32;
+            if co_hr < 0 && co_hr != RPC_E_CHANGED_MODE {
+                return Err(format!("CoInitializeEx fallita (HRESULT 0x{:08X})", co_hr as u32));
+            }
 
-        let encoded = encode_ps_utf16(&script);
-        let status = Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-EncodedCommand",
-                &encoded,
-            ])
-            .creation_flags(CREATE_NO_WINDOW)
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .status()
-            .map_err(|e| format!("Errore avvio PowerShell per collegamento: {}", e))?;
+            let mut link_ptr: *mut core::ffi::c_void = std::ptr::null_mut();
+            let hr = CoCreateInstance(
+                &CLSID_SHELL_LINK,
+                std::ptr::null_mut(),
+                CLSCTX_INPROC_SERVER,
+                &IID_ISHELL_LINK_W,
+                &mut link_ptr,
+            );
+            if hr < 0 || link_ptr.is_null() {
+                if should_uninit {
+                    CoUninitialize();
+                }
+                return Err(format!("CoCreateInstance(ShellLink) fallita (HRESULT 0x{:08X})", hr as u32));
+            }
 
-        if !status.success() {
-            return Err(format!(
-                "Creazione collegamento fallita per {}",
-                lnk_path.display()
-            ));
+            let link = link_ptr as *mut ShellLinkW;
+            let mut op_hr: HRESULT = 0;
+
+            let target_w = to_wide_null(&target_exe.to_string_lossy());
+            op_hr |= ((*(*link).vtbl).set_path)(link, target_w.as_ptr());
+
+            if !args.is_empty() {
+                let args_w = to_wide_null(args);
+                op_hr |= ((*(*link).vtbl).set_arguments)(link, args_w.as_ptr());
+            }
+
+            let work_w = to_wide_null(&working_dir.to_string_lossy());
+            op_hr |= ((*(*link).vtbl).set_working_directory)(link, work_w.as_ptr());
+
+            if !description.is_empty() {
+                let desc_w = to_wide_null(description);
+                op_hr |= ((*(*link).vtbl).set_description)(link, desc_w.as_ptr());
+            }
+
+            let icon_w = to_wide_null(&icon_path.to_string_lossy());
+            op_hr |= ((*(*link).vtbl).set_icon_location)(link, icon_w.as_ptr(), 0);
+
+            let mut pf_ptr: *mut core::ffi::c_void = std::ptr::null_mut();
+            let qi_hr = ((*(*link).vtbl).query_interface)(link, &IID_IPERSIST_FILE, &mut pf_ptr);
+            let save_hr = if op_hr >= 0 && qi_hr >= 0 && !pf_ptr.is_null() {
+                let pf = pf_ptr as *mut PersistFile;
+                let lnk_w = to_wide_null(&lnk_path.to_string_lossy());
+                let res = ((*(*pf).vtbl).save)(pf, lnk_w.as_ptr(), 1);
+                ((*(*pf).vtbl).release)(pf);
+                res
+            } else if qi_hr < 0 {
+                qi_hr
+            } else {
+                op_hr
+            };
+
+            ((*(*link).vtbl).release)(link);
+            if should_uninit {
+                CoUninitialize();
+            }
+
+            if save_hr < 0 {
+                return Err(format!(
+                    "Salvataggio collegamento fallito per {} (HRESULT 0x{:08X})",
+                    lnk_path.display(),
+                    save_hr as u32
+                ));
+            }
         }
+
         Ok(())
     }
 
@@ -489,11 +597,26 @@ mod platform {
         Ok(terminated)
     }
 
+    fn is_legacy_chrono_uninstall_key(key: &RegKey) -> bool {
+        let name: String = key.get_value("DisplayName").unwrap_or_default();
+        let publisher: String = key.get_value("Publisher").unwrap_or_default();
+        name.eq_ignore_ascii_case("Chrono")
+            && (publisher.is_empty() || publisher.to_ascii_lowercase().contains("cristiano bleve"))
+    }
+
     pub fn read_existing_install() -> Option<ExistingInstall> {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let key = hkcu.open_subkey(UNINSTALL_SUBKEY).ok()?;
-        let install_location: String = key.get_value("InstallLocation").ok()?;
-        if install_location.trim().is_empty() {
+        let key = hkcu.open_subkey(UNINSTALL_SUBKEY).ok().or_else(|| {
+            let legacy = hkcu.open_subkey(LEGACY_UNINSTALL_SUBKEY).ok()?;
+            if is_legacy_chrono_uninstall_key(&legacy) {
+                Some(legacy)
+            } else {
+                None
+            }
+        })?;
+        let raw_location: String = key.get_value("InstallLocation").ok()?;
+        let install_location = raw_location.trim().trim_matches('"').trim().to_string();
+        if install_location.is_empty() {
             return None;
         }
         let version: String = key
@@ -627,6 +750,13 @@ mod platform {
         key.set_value("ChronoOfflineDefault", &(offline_default as u32))
             .map_err(|e| format!("Errore scrittura registro: {}", e))?;
 
+        if let Ok(legacy) = hkcu.open_subkey(LEGACY_UNINSTALL_SUBKEY) {
+            if is_legacy_chrono_uninstall_key(&legacy) {
+                drop(legacy);
+                let _ = hkcu.delete_subkey_all(LEGACY_UNINSTALL_SUBKEY);
+            }
+        }
+
         Ok(())
     }
 
@@ -683,6 +813,12 @@ mod platform {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("Errore rimozione chiave Uninstall: {}", e)),
         }
+        if let Ok(legacy) = hkcu.open_subkey(LEGACY_UNINSTALL_SUBKEY) {
+            if is_legacy_chrono_uninstall_key(&legacy) {
+                drop(legacy);
+                let _ = hkcu.delete_subkey_all(LEGACY_UNINSTALL_SUBKEY);
+            }
+        }
         Ok(())
     }
 
@@ -705,11 +841,12 @@ mod platform {
         let dir_escaped = install_dir.to_string_lossy().replace('"', "");
         let exe_escaped = self_exe.to_string_lossy().replace('"', "");
         let cmd_str = format!(
-            "ping -n 3 127.0.0.1 >nul & del /f /q \"{}\" >nul 2>&1 & rmdir /s /q \"{}\" >nul 2>&1",
-            exe_escaped, dir_escaped
+            "ping -n 2 127.0.0.1 >nul & del /f /q \"{exe}\" >nul 2>&1 & ping -n 2 127.0.0.1 >nul & del /f /q \"{exe}\" >nul 2>&1 & rmdir /s /q \"{dir}\" >nul 2>&1",
+            exe = exe_escaped,
+            dir = dir_escaped
         );
         let _ = Command::new("cmd.exe")
-            .args(["/C", &cmd_str])
+            .raw_arg(format!("/C {}", cmd_str))
             .current_dir(std::env::temp_dir())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
