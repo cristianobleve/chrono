@@ -154,6 +154,7 @@ export interface CompactDropdownProps {
   onChange: (value: string) => void;
   placeholder?: string;
   align?: "left" | "right";
+  size?: "sm" | "md" | "lg";
   triggerClassName?: string;
   fullWidth?: boolean;
   showChevron?: boolean;
@@ -167,6 +168,7 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
   onChange,
   placeholder = "Seleziona",
   align = "left",
+  size = "sm",
   triggerClassName,
   fullWidth = false,
   showChevron = true,
@@ -242,6 +244,18 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
     }
   };
 
+  const sizeTriggerCls =
+    size === "lg"
+      ? "min-h-[2.625rem] px-3.5 py-2 text-[0.84375rem]"
+      : size === "md"
+        ? "min-h-[2.375rem] px-3 py-1.5 text-[0.8125rem]"
+        : "min-h-[1.875rem] px-2.5 py-1 text-[0.75rem]";
+
+  const sizeOptionCls =
+    size === "sm"
+      ? "min-h-[1.875rem] px-2.5 py-1.5 text-[0.75rem]"
+      : "min-h-[2.25rem] px-3 py-2 text-[0.8125rem]";
+
   const anchorStyle = { anchorName } as React.CSSProperties;
   const popoverStyle = { positionAnchor: anchorName } as React.CSSProperties;
 
@@ -261,7 +275,8 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
           e.stopPropagation();
         }}
         className={cn(
-          "min-h-[1.75rem] px-2.5 py-1 rw-squircle-control border text-[0.75rem] text-[var(--rw-text-primary)] inline-flex items-center justify-between gap-2 transition-colors cursor-pointer select-none",
+          "rw-squircle-control border text-[var(--rw-text-primary)] inline-flex items-center justify-between gap-2 transition-colors cursor-pointer select-none",
+          sizeTriggerCls,
           open
             ? "bg-[#242730] border-[#3a3e4d]"
             : "bg-[#1c1e25] border-[#262932] hover:bg-[#242730] hover:border-[#323642]",
@@ -307,7 +322,8 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
                 (menuRef.current as (HTMLDivElement & { hidePopover?: () => void }) | null)?.hidePopover?.();
               }}
               className={cn(
-                "w-full min-h-[1.875rem] px-2.5 py-1.5 rw-squircle-control text-left text-[0.75rem] flex items-center justify-between gap-2 cursor-pointer transition-colors",
+                "w-full rw-squircle-control text-left flex items-center justify-between gap-2 cursor-pointer transition-colors",
+                sizeOptionCls,
                 selected
                   ? "bg-[#2a2d38] text-[#f1f3f5] font-medium"
                   : "text-[#9ea4b0] hover:bg-[#242730] hover:text-[#f1f3f5]"
@@ -886,7 +902,7 @@ export const PlaneSectionHeadingTabs: React.FC<PlaneSectionHeadingTabsProps> = (
                   positionAnchor: anchorName,
                 } as React.CSSProperties
               }
-              className="rw-plane-tablist flex items-center gap-5 min-w-0 flex-1"
+              className="rw-plane-tablist flex items-center gap-5 min-w-0 flex-1 overflow-x-auto chrono-rework-scroll"
             >
               {tabs.map((tab, idx) => {
                 const isSelected = tab.id === activeTab;

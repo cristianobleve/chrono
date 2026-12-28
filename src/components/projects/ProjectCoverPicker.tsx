@@ -17,6 +17,8 @@ import { uploadMediaFile } from "@/lib/storage";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import { UnsplashPhotoSkeleton } from "@/components/ui/Skeleton";
 import { RwNativeDialog } from "@/components/rework/SaaSPrimitives";
+import { useOptionalCookieConsent } from "@/components/privacy/ConsentProvider";
+import { dispatchOpenCookiePreferences, hasConsent } from "@/lib/privacy/consent";
 
 export interface SupabaseCoverAsset {
   path: string;
@@ -143,10 +145,14 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
   supabaseAssets = [],
   onSave,
 }) => {
+  const consentCtx = useOptionalCookieConsent();
+  const thirdPartyAllowed = consentCtx
+    ? consentCtx.consent.categories.third_party
+    : hasConsent("third_party");
   const [selectedUrl, setSelectedUrl] = useState<string | null>(currentCoverUrl || null);
   const [selectedGradient, setSelectedGradient] = useState<string | null>(currentCoverGradient || null);
   const [activeTab, setActiveTab] = useState<"supabase" | "unsplash" | "gradients" | "custom">(
-    supabaseAssets.length > 0 ? "supabase" : "unsplash"
+    supabaseAssets.length > 0 ? "supabase" : thirdPartyAllowed ? "unsplash" : "gradients"
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [activeChip, setActiveChip] = useState("Tutti");
@@ -168,15 +174,18 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
       const inSupabase = supabaseAssets.some(
         (a) => a.url === currentCoverUrl || (resolveClientMediaUrl(a.url) || a.url) === normalizedCurrent
       );
-      setActiveTab(inSupabase ? "supabase" : "unsplash");
+      setActiveTab(inSupabase ? "supabase" : thirdPartyAllowed ? "unsplash" : "custom");
     } else if (currentCoverGradient) {
       setActiveTab("gradients");
     } else {
-      setActiveTab(supabaseAssets.length > 0 ? "supabase" : "unsplash");
+      setActiveTab(supabaseAssets.length > 0 ? "supabase" : thirdPartyAllowed ? "unsplash" : "gradients");
     }
-  }, [isOpen, currentCoverUrl, currentCoverGradient, supabaseAssets]);
+  }, [isOpen, currentCoverUrl, currentCoverGradient, supabaseAssets, thirdPartyAllowed]);
 
   const performSearch = async (query: string) => {
+    if (!thirdPartyAllowed) {
+      return;
+    }
     if (!query.trim()) {
       setPhotos(INITIAL_UNSPLASH_COVERS);
       return;
@@ -506,53 +515,79 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
 
         {activeTab === "unsplash" && (
           <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-1">
-              {SEARCH_TOPIC_CHIPS.map((chip) => {
-                const isActive = activeChip === chip.label && !searchQuery;
-                return (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    onClick={() => handleChipClick(chip)}
-                    className={cn(
-                      "px-2.5 py-1 rw-squircle-control text-[11.5px] transition-colors whitespace-nowrap cursor-pointer",
-                      isActive
-                        ? "bg-[#252832] text-[#f1f3f5] font-medium"
-                        : "text-[#8b92a1] hover:text-[#f1f3f5] hover:bg-white/[0.045]"
-                    )}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
+            {!thirdPartyAllowed ? (
+              <div className="p-4 rw-squircle-control bg-[#14161c] border border-[#2c303b] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-medium text-[#f1f3f5]">
+                    Servizio esterno Unsplash bloccato
+                  </div>
+                  <p className="text-[11.5px] text-[#9ea4b0] mt-1 leading-relaxed">
+                    Per caricare anteprime da Unsplash abilita la categoria Servizi terzi nelle preferenze privacy. Puoi comunque usare gradienti locali o file caricati.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (consentCtx) {
+                      consentCtx.openPreferences();
+                    } else {
+                      dispatchOpenCookiePreferences();
+                    }
+                  }}
+                  className="min-h-[36px] px-3 rw-squircle-control bg-[#f1f3f5] text-[#090a0d] text-[12px] font-medium shrink-0 cursor-pointer"
+                >
+                  Gestisci permessi
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-1">
+                  {SEARCH_TOPIC_CHIPS.map((chip) => {
+                    const isActive = activeChip === chip.label && !searchQuery;
+                    return (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() => handleChipClick(chip)}
+                        className={cn(
+                          "px-2.5 py-1 rw-squircle-control text-[11.5px] transition-colors whitespace-nowrap cursor-pointer",
+                          isActive
+                            ? "bg-[#252832] text-[#f1f3f5] font-medium"
+                            : "text-[#8b92a1] hover:text-[#f1f3f5] hover:bg-white/[0.045]"
+                        )}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {isSearching ? (
-                <>
-                  <UnsplashPhotoSkeleton />
-                  <UnsplashPhotoSkeleton />
-                  <UnsplashPhotoSkeleton />
-                  <UnsplashPhotoSkeleton />
-                  <UnsplashPhotoSkeleton />
-                  <UnsplashPhotoSkeleton />
-                  <UnsplashPhotoSkeleton />
-                  <UnsplashPhotoSkeleton />
-                </>
-              ) : (
-                photos.map((item) => {
-                  const isSelected = selectedUrl === item.url;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleSelectImage(item.url)}
-                      className={cn(
-                        "h-28 rw-squircle-control overflow-hidden relative cursor-pointer text-left transition-all bg-[#191b22]",
-                        isSelected
-                          ? "ring-2 ring-[#f1f3f5]"
-                          : "hover:ring-1 hover:ring-[#4c5160]"
-                      )}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {isSearching ? (
+                    <>
+                      <UnsplashPhotoSkeleton />
+                      <UnsplashPhotoSkeleton />
+                      <UnsplashPhotoSkeleton />
+                      <UnsplashPhotoSkeleton />
+                      <UnsplashPhotoSkeleton />
+                      <UnsplashPhotoSkeleton />
+                      <UnsplashPhotoSkeleton />
+                      <UnsplashPhotoSkeleton />
+                    </>
+                  ) : (
+                    photos.map((item) => {
+                      const isSelected = selectedUrl === item.url;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectImage(item.url)}
+                          className={cn(
+                            "h-28 rw-squircle-control overflow-hidden relative cursor-pointer text-left transition-all bg-[#191b22]",
+                            isSelected
+                              ? "ring-2 ring-[#f1f3f5]"
+                              : "hover:ring-1 hover:ring-[#4c5160]"
+                          )}
                     >
                       <img
                         src={item.thumbUrl || item.url}
@@ -578,6 +613,8 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
                 })
               )}
             </div>
+              </>
+            )}
           </div>
         )}
 

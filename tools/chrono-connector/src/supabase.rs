@@ -211,6 +211,14 @@ impl SupabaseClient {
             .clone()
     }
 
+    pub fn is_supabase_configured(&self) -> bool {
+        self.get_config().supabase_configured()
+    }
+
+    pub fn is_offline_mode(&self) -> bool {
+        self.get_config().is_offline_mode()
+    }
+
     pub fn set_config(&self, next: ConnectorConfig) {
         let new_timeout = next.http_timeout_secs.max(3);
         {
@@ -328,6 +336,9 @@ impl SupabaseClient {
         F: FnMut(&ConnectorConfig, &ureq::Agent) -> Result<T, (bool, String)>,
     {
         let cfg = self.get_config();
+        if cfg.is_offline_mode() {
+            return Err("Modalita locale offline attiva: nessuna connessione Supabase configurata o abilitata".to_string());
+        }
         let agent = self.http_agent();
         let max_retries = cfg.max_retry_attempts;
         let base_backoff = cfg.retry_backoff_ms.max(200);
@@ -542,6 +553,9 @@ impl SupabaseClient {
         requested_ws: Option<&str>,
     ) -> Result<AuthContext, String> {
         let cfg = self.get_config();
+        if cfg.is_offline_mode() {
+            return Err("Modalita locale offline attiva: operazioni cloud non disponibili".to_string());
+        }
         let raw_token = if let Some(tok) = bearer_token.map(str::trim).filter(|s| !s.is_empty()) {
             Some(tok.to_string())
         } else if !cfg.local_auth_required {

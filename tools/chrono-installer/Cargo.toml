@@ -1,0 +1,38 @@
+[package]
+name = "chrono-installer"
+version = "3.0.0"
+edition = "2021"
+description = "Custom WebView2 GUI installer and uninstaller for Chrono v3.0.0"
+
+[dependencies]
+tao = "0.37"
+wry = "0.57"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+flate2 = "1.1"
+sha2 = "0.10"
+winreg = "0.55"
+png = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_Console",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging"
+] }
+
+[build-dependencies]
+embed-resource = "3.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

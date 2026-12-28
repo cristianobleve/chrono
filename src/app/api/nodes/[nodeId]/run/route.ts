@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/apiAuth";
 import { executeNodeWorkflow, mapNodeWorkflowRow } from "@/lib/nodes/engine";
+import { normalizeInboundWebhookPayload } from "@/lib/nodes/safety";
 import { getNodePlugin } from "@/lib/nodes/registry";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 
@@ -38,10 +39,11 @@ export async function POST(req: NextRequest, context: RouteContext) {
     const streamMode =
       req.nextUrl.searchParams.get("stream") === "1" || body?.stream === true;
 
-    const payload =
+    const rawPayload =
       body?.payload && typeof body.payload === "object"
-        ? body.payload
-        : triggerDef?.samplePayload || { manualTest: true };
+        ? (body.payload as Record<string, unknown>)
+        : ((triggerDef?.samplePayload || { manualTest: true }) as Record<string, unknown>);
+    const { payload } = normalizeInboundWebhookPayload(rawPayload);
 
     if (streamMode) {
       const encoder = new TextEncoder();

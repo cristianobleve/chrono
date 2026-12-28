@@ -199,9 +199,10 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-[100px_minmax(0,1fr)] items-center gap-y-2.5 text-[12px]">
+          <div className="grid grid-cols-[100px_minmax(0,1fr)] items-center gap-y-2.5 text-[12.5px]">
             <span className="text-[#6c727f]">Stato</span>
             <CompactDropdown
+              size="md"
               options={statusOptions}
               value={issue.status}
               onChange={(v) => onUpdate(issue.id, { status: v as IssueStatus })}
@@ -210,6 +211,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
 
             <span className="text-[#6c727f]">Priorità</span>
             <CompactDropdown
+              size="md"
               options={priorityOptions}
               value={issue.priority}
               onChange={(v) => onUpdate(issue.id, { priority: v as IssuePriority })}
@@ -218,6 +220,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
 
             <span className="text-[#6c727f]">Assegnatario</span>
             <CompactDropdown
+              size="md"
               options={assigneeOptions}
               value={issue.assigneeId || "none"}
               onChange={(v) => onUpdate(issue.id, { assigneeId: v === "none" ? null : v })}
@@ -226,6 +229,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
 
             <span className="text-[#6c727f]">Progetto</span>
             <CompactDropdown
+              size="md"
               options={projectOptions}
               value={issue.projectId || "none"}
               onChange={(v) => onUpdate(issue.id, { projectId: v === "none" ? null : v })}

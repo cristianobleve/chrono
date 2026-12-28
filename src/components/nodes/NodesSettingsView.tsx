@@ -21,7 +21,12 @@ import { CreateNodeModal } from "@/components/nodes/CreateNodeModal";
 import { NodeConnectionModal } from "@/components/nodes/NodeConnectionModal";
 import { useLinearStore } from "@/store/useLinearStore";
 import { cn } from "@/lib/utils";
-import type { NodeConnection, NodeRun, NodeWorkflow } from "@/types";
+import type {
+  GoogleOAuthIdentitySummary,
+  NodeConnection,
+  NodeRun,
+  NodeWorkflow,
+} from "@/types";
 
 type ActiveTab = "workflows" | "plugins" | "runs";
 
@@ -42,6 +47,10 @@ export const NodesSettingsView: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<"all" | NodePluginCategory>("all");
   const [catalog, setCatalog] = useState<NodePluginCatalogEntry[]>([]);
   const [connections, setConnections] = useState<NodeConnection[]>([]);
+  const [googleIdentities, setGoogleIdentities] = useState<GoogleOAuthIdentitySummary[]>([]);
+  const [oauthIdentities, setOAuthIdentities] = useState<GoogleOAuthIdentitySummary[]>([]);
+  const [googleOAuthConfigured, setGoogleOAuthConfigured] = useState(false);
+  const [oauthProvidersConfigured, setOAuthProvidersConfigured] = useState<Record<string, boolean>>({});
   const [nodes, setNodes] = useState<NodeWorkflow[]>([]);
   const [runs, setRuns] = useState<NodeRun[]>([]);
   const [loading, setLoading] = useState(false);
@@ -90,7 +99,25 @@ export const NodesSettingsView: React.FC = () => {
           setDedicatedKeyConfigured(catData.dedicatedEncryptionKeyConfigured);
         }
       }
-      if (connRes.ok) setConnections(connData.connections || []);
+      if (connRes.ok) {
+        setConnections(connData.connections || []);
+        setGoogleIdentities(
+          Array.isArray(connData.googleIdentities) ? connData.googleIdentities : []
+        );
+        setOAuthIdentities(
+          Array.isArray(connData.oauthIdentities)
+            ? connData.oauthIdentities
+            : Array.isArray(connData.googleIdentities)
+              ? connData.googleIdentities
+              : []
+        );
+        setGoogleOAuthConfigured(Boolean(connData.googleOAuthConfigured));
+        setOAuthProvidersConfigured(
+          connData.oauthProvidersConfigured && typeof connData.oauthProvidersConfigured === "object"
+            ? (connData.oauthProvidersConfigured as Record<string, boolean>)
+            : {}
+        );
+      }
       if (nodesRes.ok) setNodes(nodesData.nodes || []);
       if (runsRes.ok) setRuns(runsData.runs || []);
 
@@ -728,6 +755,11 @@ export const NodesSettingsView: React.FC = () => {
         isOpen={Boolean(connectPlugin)}
         plugin={connectPlugin}
         workspaceId={currentWorkspaceId}
+        googleIdentities={googleIdentities}
+        oauthIdentities={oauthIdentities}
+        googleOAuthConfigured={googleOAuthConfigured}
+        oauthProvidersConfigured={oauthProvidersConfigured}
+        onRefreshConnections={loadAll}
         onClose={() => setConnectPlugin(null)}
         onSaved={(conn) => {
           setConnections((prev) => [conn, ...prev]);

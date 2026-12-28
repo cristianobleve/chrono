@@ -1506,9 +1506,10 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
             <aside className="pt-1 flex min-w-0 flex-col gap-4 shrink-0 lg:border-l lg:border-[#20222b] lg:pl-6">
               <div className="text-[12px] font-medium text-[#9ea4b0]">Proprietà</div>
 
-              <div className="grid grid-cols-[90px_minmax(0,1fr)] items-center gap-y-2.5 text-[12px]">
+              <div className="grid grid-cols-[90px_minmax(0,1fr)] items-center gap-y-2.5 text-[12.5px]">
                 <span className="text-[#6c727f]">Stato</span>
                 <CompactDropdown
+                  size="md"
                   options={statusOptions}
                   value={project.status}
                   onChange={(val) =>
@@ -1519,6 +1520,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
 
                 <span className="text-[#6c727f]">Priorità</span>
                 <CompactDropdown
+                  size="md"
                   options={priorityOptions}
                   value={project.priority}
                   onChange={(val) => onUpdateProject({ priority: val as Priority })}
@@ -1527,6 +1529,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
 
                 <span className="text-[#6c727f]">Lead</span>
                 <CompactDropdown
+                  size="md"
                   options={leadOptions}
                   value={project.leadId}
                   onChange={(val) => onUpdateProject({ leadId: val })}
@@ -1553,7 +1556,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   type="date"
                   value={project.startDate ? project.startDate.slice(0, 10) : ""}
                   onChange={(e) => onUpdateProject({ startDate: e.target.value || null })}
-                  className="h-[30px] px-2 rw-squircle-control bg-[#17191f] border border-[#262932] font-mono text-[11.5px] text-[#d4d8e0] outline-none"
+                  className="h-[36px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] font-mono text-[12px] text-[#d4d8e0] outline-none"
                 />
 
                 <label htmlFor="rw-proj-target" className="text-[#6c727f]">
@@ -1564,7 +1567,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   type="date"
                   value={project.targetDate && project.targetDate !== "-" ? project.targetDate.slice(0, 10) : ""}
                   onChange={(e) => onUpdateProject({ targetDate: e.target.value || "-" })}
-                  className="h-[30px] px-2 rw-squircle-control bg-[#17191f] border border-[#262932] font-mono text-[11.5px] text-[#d4d8e0] outline-none"
+                  className="h-[36px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] font-mono text-[12px] text-[#d4d8e0] outline-none"
                 />
 
                 <span className="text-[#6c727f]">Milestone</span>

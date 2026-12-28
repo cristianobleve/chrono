@@ -1,19 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/apiAuth";
 import { MediaRequestError, parseMediaUploadRequest } from "@/lib/mediaRequestParser";
-import { CHRONO_MEDIA_BUCKET, buildPublicMediaUrl } from "@/lib/mediaUrl";
+import {
+  CHRONO_MEDIA_BUCKET,
+  buildPublicMediaUrl,
+  type StoredMediaAssetItem,
+} from "@/lib/mediaUrl";
 import { getSupabaseAdmin, uploadOptimizedMedia } from "@/lib/supabaseStorage";
 
-export interface StoredMediaAssetItem {
-  path: string;
-  name: string;
-  kind: "cover" | "icon" | "attachment" | "other";
-  url: string;
-  size: number | null;
-  mimeType: string | null;
-  updatedAt: string | null;
-  workspaceScoped: boolean;
-}
+export type { StoredMediaAssetItem };
 
 async function listBucketMediaRecursive(
   supabase: ReturnType<typeof getSupabaseAdmin>,

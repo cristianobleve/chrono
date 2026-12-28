@@ -1,14 +1,18 @@
-import React from "react";
+import type { Metadata } from "next";
 import { DownloadPortal } from "@/components/download/DownloadPortal";
 
-export const metadata = {
-  title: "Chrono Desktop Releases",
+export const metadata: Metadata = {
+  title: "Installer Custom Chrono v3.0.0",
+  description:
+    "Installa Chrono v3.0.0 tramite Bundle Unico Windows x64 scegliendo tra Installazione Completa (Dashboard + Connector Locale) o Installazione Parziale (solo Dashboard).",
+  openGraph: {
+    title: "Installer Custom Chrono v3.0.0",
+    description:
+      "Scelta modulare tra Installazione Completa (Dashboard + Connector) e Installazione Parziale (solo Dashboard su SQLite locale).",
+    type: "website",
+  },
 };
 
 export default function InstallerPage() {
-  return (
-    <div className="min-h-screen w-full bg-[#09090b] text-white overflow-y-auto scroll-stable">
-      <DownloadPortal compact />
-    </div>
-  );
+  return <DownloadPortal compact />;
 }

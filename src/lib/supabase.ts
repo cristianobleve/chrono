@@ -2,8 +2,8 @@ import { createBrowserClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDesktopApp } from "./desktop";
 import {
-  getCloudConfig,
   getEffectiveSupabaseCredentials,
+  isOfflineModeActive,
   isSupabaseConfigured,
   subscribeCloudConfig,
 } from "./cloudConfig";
@@ -145,11 +145,10 @@ export function getSupabaseClient(): AnySupabaseClient {
 export const supabase: AnySupabaseClient = new Proxy({} as AnySupabaseClient, {
   get(_target, prop) {
     const client = getSupabaseClient();
-    // In desktop standalone local mode, keep auth active so users can sign in on demand,
-    // but route data and realtime calls to the no-op local stub until cloud mode is active.
+    // In local or offline mode, keep auth available on demand,
+    // and route data and realtime calls to the no-op local stub.
     if (
-      isDesktopApp() &&
-      getCloudConfig().mode === "local" &&
+      isOfflineModeActive() &&
       (prop === "from" || prop === "channel" || prop === "rpc" || prop === "removeChannel")
     ) {
       const localValue = Reflect.get(unconfiguredFallback, prop, unconfiguredFallback);

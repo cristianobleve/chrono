@@ -94,26 +94,27 @@ export const PreferencesView: React.FC = () => {
   ];
 
   return (
-    <div className="flex-1 p-6 md:p-10 w-full max-w-4xl flex flex-col gap-10 text-ink select-none pb-24">
-      <header className="flex flex-col gap-1 border-b border-white/10 pb-5">
-        <h1 className="text-xl md:text-2xl font-semibold text-white tracking-tight">
+    <div className="flex-1 p-5 md:p-8 w-full max-w-4xl flex flex-col gap-8 text-[#f1f3f5] select-none pb-24">
+      <header className="flex flex-col gap-1 pb-2">
+        <h1 className="rw-font-display text-xl md:text-2xl font-semibold text-[#f1f3f5] tracking-tight">
           Preferenze
         </h1>
-        <p className="text-xs text-zinc-400">
-          Personalizza lingua, vista iniziale, calendario, notifiche e aspetto dell'interfaccia.
+        <p className="text-[12.5px] text-[#9ea4b0]">
+          Personalizza lingua, vista iniziale, calendario, notifiche e aspetto dell&apos;interfaccia.
         </p>
       </header>
 
       {/* General Section */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium text-white">Esperienza e Navigazione</h2>
+        <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
+          Esperienza e Navigazione
+        </h2>
 
-        <div className="rounded-[12px] bg-[#101014] border border-white/10 divide-y divide-white/10 text-xs">
-          {/* Language */}
-          <div className="p-4 md:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-white">{t.preferences.languageLabel}</span>
-              <span className="text-xs text-zinc-400">{t.preferences.languageDesc}</span>
+        <div className="rw-squircle-card p-3 flex flex-col gap-1 text-[12.5px]">
+          <div className="p-3 rw-squircle-control hover:bg-white/[0.03] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-medium text-[#f1f3f5]">{t.preferences.languageLabel}</span>
+              <span className="text-[11.5px] text-[#9ea4b0]">{t.preferences.languageDesc}</span>
             </div>
             <LinearSelect
               options={languageOptions}
@@ -127,11 +128,10 @@ export const PreferencesView: React.FC = () => {
             />
           </div>
 
-          {/* Default home view */}
-          <div className="p-4 md:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-white">{t.preferences.defaultHomeView}</span>
-              <span className="text-xs text-zinc-400">{t.preferences.defaultHomeViewDesc}</span>
+          <div className="p-3 rw-squircle-control hover:bg-white/[0.03] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-medium text-[#f1f3f5]">{t.preferences.defaultHomeView}</span>
+              <span className="text-[11.5px] text-[#9ea4b0]">{t.preferences.defaultHomeViewDesc}</span>
             </div>
             <LinearSelect
               options={homeViewOptions}
@@ -144,11 +144,10 @@ export const PreferencesView: React.FC = () => {
             />
           </div>
 
-          {/* First day of the week */}
-          <div className="p-4 md:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-white">{t.preferences.firstDayOfWeek}</span>
-              <span className="text-xs text-zinc-400">{t.preferences.firstDayOfWeekDesc}</span>
+          <div className="p-3 rw-squircle-control hover:bg-white/[0.03] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-medium text-[#f1f3f5]">{t.preferences.firstDayOfWeek}</span>
+              <span className="text-[11.5px] text-[#9ea4b0]">{t.preferences.firstDayOfWeekDesc}</span>
             </div>
             <LinearSelect
               options={firstDayOptions}
@@ -161,11 +160,10 @@ export const PreferencesView: React.FC = () => {
             />
           </div>
 
-          {/* Font size */}
-          <div className="p-4 md:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-white">{t.preferences.fontSize}</span>
-              <span className="text-xs text-zinc-400">{t.preferences.fontSizeDesc}</span>
+          <div className="p-3 rw-squircle-control hover:bg-white/[0.03] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-medium text-[#f1f3f5]">{t.preferences.fontSize}</span>
+              <span className="text-[11.5px] text-[#9ea4b0]">{t.preferences.fontSizeDesc}</span>
             </div>
             <LinearSelect
               options={fontSizeOptions}
@@ -178,11 +176,10 @@ export const PreferencesView: React.FC = () => {
             />
           </div>
 
-          {/* Pointer cursors */}
-          <div className="p-4 md:px-5 flex items-center justify-between gap-4">
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-white">{t.preferences.usePointerCursors}</span>
-              <span className="text-xs text-zinc-400">{t.preferences.usePointerCursorsDesc}</span>
+          <div className="p-3 rw-squircle-control hover:bg-white/[0.03] flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-medium text-[#f1f3f5]">{t.preferences.usePointerCursors}</span>
+              <span className="text-[11.5px] text-[#9ea4b0]">{t.preferences.usePointerCursorsDesc}</span>
             </div>
             <button
               onClick={handleTogglePointerCursors}
@@ -191,14 +188,14 @@ export const PreferencesView: React.FC = () => {
               aria-checked={preferences.usePointerCursors}
               aria-label={t.preferences.usePointerCursors}
               className={cn(
-                "w-11 h-6 rounded-full transition-colors relative flex items-center p-0.5 cursor-pointer shrink-0",
-                preferences.usePointerCursors ? "bg-white" : "bg-zinc-900 border border-white/10"
+                "w-9 h-5 rounded-full p-0.5 flex items-center cursor-pointer transition-colors shrink-0",
+                preferences.usePointerCursors ? "bg-[#f1f3f5]" : "bg-[#2c303b]"
               )}
             >
-              <div
+              <span
                 className={cn(
-                  "w-5 h-5 rounded-full transition-transform duration-200",
-                  preferences.usePointerCursors ? "translate-x-5 bg-zinc-950" : "translate-x-0 bg-white"
+                  "w-4 h-4 rounded-full transition-transform",
+                  preferences.usePointerCursors ? "translate-x-4 bg-[#0c0d10]" : "translate-x-0 bg-[#9ea4b0]"
                 )}
               />
             </button>
@@ -208,31 +205,33 @@ export const PreferencesView: React.FC = () => {
 
       {/* Notifications & Audio */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium text-white">Notifiche e Promemoria</h2>
+        <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
+          Notifiche e Promemoria
+        </h2>
 
-        <div className="rounded-[12px] bg-[#101014] border border-white/10 p-4 md:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
-          <div className="flex flex-col gap-0.5">
-            <span className="font-medium text-white">Avvisi di sistema e segnale acustico</span>
-            <span className="text-xs text-zinc-400">
+        <div className="rw-squircle-tray p-4 md:px-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between text-[12.5px]">
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="font-medium text-[#f1f3f5]">Avvisi di sistema e segnale acustico</span>
+            <span className="text-[11.5px] text-[#9ea4b0]">
               Stato attuale:{" "}
-              <span className="text-zinc-200 font-medium">
+              <span className="text-[#f1f3f5] font-medium">
                 {notifPermission === "granted"
                   ? "Abilitate"
                   : notifPermission === "denied"
-                  ? "Bloccate dal browser"
-                  : notifPermission === "unsupported"
-                  ? "Non supportate in questo browser"
-                  : "Da autorizzare"}
+                    ? "Bloccate dal browser"
+                    : notifPermission === "unsupported"
+                      ? "Non supportate in questo browser"
+                      : "Da autorizzare"}
               </span>
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {notifPermission !== "granted" && notifPermission !== "unsupported" && (
               <button
                 type="button"
                 onClick={handleRequestNotifications}
-                className="h-9 px-3.5 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-10 md:min-h-[34px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] font-semibold text-[12px] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Bell className="w-3.5 h-3.5" />
                 <span>Abilita notifiche</span>
@@ -241,9 +240,9 @@ export const PreferencesView: React.FC = () => {
             <button
               type="button"
               onClick={handleTestNotification}
-              className="h-9 px-3.5 rounded-[8px] bg-[#18191d] hover:bg-[#202227] border border-white/10 text-zinc-200 hover:text-white font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-10 md:min-h-[34px] px-3.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#262932] text-[#d4d8e0] hover:text-[#f1f3f5] font-medium text-[12px] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <Volume2 className="w-3.5 h-3.5 text-zinc-400" />
+              <Volume2 className="w-3.5 h-3.5 text-[#9ea4b0]" />
               <span>Test notifica e audio</span>
             </button>
           </div>
@@ -252,18 +251,20 @@ export const PreferencesView: React.FC = () => {
 
       {/* Onboarding Tour */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium text-white">Guida rapida</h2>
-        <div className="rounded-[12px] bg-[#101014] border border-white/10 p-4 md:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
-          <div className="flex flex-col gap-0.5">
-            <span className="font-medium text-white">Tour introduttivo</span>
-            <span className="text-xs text-zinc-400">
-              Ripercorri navigazione, viste operative e scorciatoie da tastiera (`Cmd/Ctrl+K`, `C`).
+        <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
+          Guida rapida
+        </h2>
+        <div className="rw-squircle-tray p-4 md:px-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between text-[12.5px]">
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="font-medium text-[#f1f3f5]">Tour introduttivo</span>
+            <span className="text-[11.5px] text-[#9ea4b0]">
+              Ripercorri navigazione, viste operative e scorciatoie da tastiera (Cmd/Ctrl+K, C).
             </span>
           </div>
           <button
             type="button"
             onClick={() => startChronoTour({ force: true })}
-            className="h-9 px-3.5 rounded-[8px] bg-[#18191d] hover:bg-[#202227] border border-white/10 text-white font-medium text-xs transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+            className="min-h-10 md:min-h-[34px] px-3.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#262932] text-[#f1f3f5] font-medium text-[12px] transition-colors cursor-pointer shrink-0 self-start md:self-auto"
           >
             Avvia tour
           </button>

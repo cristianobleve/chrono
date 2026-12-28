@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { LogOut, Check, Mail, Loader2, RefreshCw } from "lucide-react";
+import { LogOut, Check, Mail, Loader2, RefreshCw, HardDrive } from "lucide-react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { supabase } from "@/lib/supabase";
 import { performClientSignOut } from "@/lib/authClient";
-import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
+import { apiFetch, hasRemoteApiBackend, isOfflineModeActive, saveCloudConfig } from "@/lib/cloudConfig";
+import { isDesktopApp } from "@/lib/desktop";
 import { CreateWorkspacePage } from "@/components/workspaces/CreateWorkspacePage";
 
 type PendingInvite = {
@@ -16,7 +17,7 @@ type PendingInvite = {
 };
 
 export const NoWorkspaceAccess: React.FC = () => {
-  const { currentUser, pullFromSupabase, addToast } = useLinearStore();
+  const { currentUser, pullFromSupabase, addToast, ensureLocalStandaloneWorkspace } = useLinearStore();
 
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
@@ -25,8 +26,17 @@ export const NoWorkspaceAccess: React.FC = () => {
   const [showCreateWorkspace, setShowCreateWorkspace] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
+  const [isDesktop, setIsDesktop] = useState(false);
 
   useEffect(() => {
+    const desktop = isDesktopApp();
+    setIsDesktop(desktop);
+    if (desktop && isOfflineModeActive()) {
+      ensureLocalStandaloneWorkspace();
+      setIsChecked(true);
+      return;
+    }
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!session?.user) {
         if (typeof window !== "undefined") {
@@ -41,10 +51,14 @@ export const NoWorkspaceAccess: React.FC = () => {
         null;
       setAvatarUrl(idpAvatar);
     });
-  }, []);
+  }, [ensureLocalStandaloneWorkspace]);
 
   const checkPendingInvites = async () => {
     try {
+      if (isOfflineModeActive() || !hasRemoteApiBackend()) {
+        setIsChecked(true);
+        return;
+      }
       setIsRefreshing(true);
       const {
         data: { session },
@@ -54,10 +68,6 @@ export const NoWorkspaceAccess: React.FC = () => {
         return;
       }
 
-      if (!hasRemoteApiBackend()) {
-        setIsChecked(true);
-        return;
-      }
       const res = await apiFetch("/api/notifications", {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
@@ -151,16 +161,16 @@ export const NoWorkspaceAccess: React.FC = () => {
       const json = await res.json();
       if (!res.ok) {
         addToast({
-          title: "Acceptance error",
-          description: json.error || "Failed to accept invite.",
+          title: "Errore accettazione",
+          description: json.error || "Impossibile accettare l'invito.",
           type: "error",
         });
         return;
       }
 
       addToast({
-        title: "Invite accepted",
-        description: "Workspace access granted.",
+        title: "Invito accettato",
+        description: "Accesso al workspace abilitato.",
         type: "success",
       });
 
@@ -168,9 +178,9 @@ export const NoWorkspaceAccess: React.FC = () => {
       window.location.reload();
     } catch (err: unknown) {
       const message =
-        err instanceof Error ? err.message : "Please try again shortly.";
+        err instanceof Error ? err.message : "Riprova tra poco.";
       addToast({
-        title: "Network error",
+        title: "Errore di rete",
         description: message,
         type: "error",
       });
@@ -183,16 +193,20 @@ export const NoWorkspaceAccess: React.FC = () => {
     await performClientSignOut("/login");
   };
 
-  // Loading state while checking for invites
+  const handleUseLocalOffline = () => {
+    saveCloudConfig({ mode: "local", offlineMode: true });
+    useLinearStore.setState({ supabaseStatus: "local" });
+    ensureLocalStandaloneWorkspace();
+  };
+
   if (!isChecked) {
     return (
-      <div className="min-h-screen w-full flex items-center justify-center bg-[#08090a]">
-        <Loader2 className="w-5 h-5 text-zinc-600 animate-spin" />
+      <div className="min-h-screen w-full flex items-center justify-center bg-[#090a0d]">
+        <Loader2 className="w-5 h-5 text-[#6c727f] animate-spin" />
       </div>
     );
   }
 
-  // No invites found - show workspace creation page
   if (showCreateWorkspace || pendingInvites.length === 0) {
     return (
       <CreateWorkspacePage
@@ -203,20 +217,19 @@ export const NoWorkspaceAccess: React.FC = () => {
     );
   }
 
-  // Pending invites view
   const userEmail = sessionEmail || currentUser.email || currentUser.name || "account";
   const userInitial = userEmail.charAt(0).toUpperCase();
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-between bg-[#08090a] text-white select-none">
-      <header className="w-full h-12 px-5 flex items-center justify-between text-[11px] text-zinc-500 border-b border-white/5">
+    <div className="chrono-rework-shell min-h-screen w-full flex flex-col justify-between bg-[#090a0d] text-[#f1f3f5] select-none">
+      <header className="w-full h-12 px-5 flex items-center justify-between text-[12px] text-[#9ea4b0]">
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex items-center gap-1.5 text-zinc-500 hover:text-white transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer"
         >
-          <LogOut className="w-3 h-3" />
-          <span>Sign out</span>
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Esci</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -226,49 +239,49 @@ export const NoWorkspaceAccess: React.FC = () => {
               alt=""
               width={20}
               height={20}
-              className="w-5 h-5 rounded-full object-cover border border-white/10 shrink-0"
+              className="w-5 h-5 rounded-full object-cover border border-[#262932] shrink-0"
               onError={(e) => {
                 (e.target as HTMLImageElement).style.display = "none";
               }}
             />
           ) : (
-            <span className="w-5 h-5 rounded-full bg-zinc-800 border border-white/10 text-[10px] font-medium text-zinc-200 flex items-center justify-center shrink-0">
+            <span className="w-5 h-5 rounded-full bg-[#1c1e25] border border-[#262932] text-[10px] font-medium text-[#f1f3f5] flex items-center justify-center shrink-0">
               {userInitial}
             </span>
           )}
-          <span className="font-mono text-zinc-500 text-[11px] max-w-[200px] truncate">
+          <span className="font-mono text-[#9ea4b0] text-[11px] max-w-[200px] truncate">
             {userEmail}
           </span>
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[480px] mx-auto px-6 py-12 flex flex-col justify-center">
-        <div className="flex flex-col gap-6 text-left">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-white">
-              Pending invitations
+      <main className="flex-1 w-full max-w-[500px] mx-auto px-6 py-12 flex flex-col justify-center">
+        <div className="rw-squircle-card bg-[#121317] p-6 sm:p-7 flex flex-col gap-5 text-left">
+          <div className="flex flex-col gap-1">
+            <h1 className="rw-font-display text-xl font-semibold tracking-tight text-[#f1f3f5]">
+              Inviti in sospeso
             </h1>
-            <p className="mt-1 text-xs text-zinc-400">
-              You have been invited to collaborate on the following workspaces.
+            <p className="text-[12.5px] text-[#9ea4b0]">
+              Hai ricevuto l&apos;accesso per collaborare nei seguenti workspace.
             </p>
           </div>
 
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2.5">
             {pendingInvites.map((inv) => (
               <div
                 key={inv.id}
-                className="w-full rounded-lg border border-white/10 bg-[#121316] p-4 flex items-center justify-between gap-3"
+                className="w-full rw-squircle-tray p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/10 text-white">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rw-squircle-badge bg-[#1c1e25] border border-[#262932] text-[#f1f3f5]">
                     <Mail className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white truncate leading-tight">
+                    <p className="text-[13.5px] font-semibold text-[#f1f3f5] truncate leading-tight">
                       {inv.workspace_name}
                     </p>
-                    <p className="text-[11px] text-zinc-400 font-mono capitalize mt-0.5">
-                      Role: {inv.role}
+                    <p className="text-[11px] text-[#9ea4b0] font-mono capitalize mt-0.5">
+                      Ruolo: {inv.role}
                     </p>
                   </div>
                 </div>
@@ -277,44 +290,57 @@ export const NoWorkspaceAccess: React.FC = () => {
                   type="button"
                   disabled={acceptingId === inv.id}
                   onClick={() => handleAcceptInvite(inv.id)}
-                  className="shrink-0 inline-flex items-center gap-1.5 rounded-md bg-white hover:bg-zinc-200 text-black px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                  className="shrink-0 min-h-10 sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] px-3.5 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {acceptingId === inv.id ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Check className="h-3.5 w-3.5" />
                   )}
-                  <span>Accept invite</span>
+                  <span>Accetta invito</span>
                 </button>
               </div>
             ))}
           </div>
 
-          <div className="pt-2 flex items-center justify-between border-t border-white/5">
+          <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={checkPendingInvites}
               disabled={isRefreshing}
-              className="inline-flex items-center gap-2 text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-2 text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`}
               />
-              <span>Refresh</span>
+              <span>Aggiorna</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setShowCreateWorkspace(true)}
-              className="text-xs text-zinc-500 hover:text-white transition-colors cursor-pointer"
-            >
-              Create a new workspace
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              {isDesktop && (
+                <button
+                  type="button"
+                  onClick={handleUseLocalOffline}
+                  className="inline-flex items-center gap-1.5 text-[12px] text-[#d4d8e0] hover:text-white transition-colors cursor-pointer"
+                >
+                  <HardDrive className="w-3.5 h-3.5" />
+                  <span>Usa modalita locale</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowCreateWorkspace(true)}
+                className="text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer underline underline-offset-4"
+              >
+                Crea un nuovo workspace
+              </button>
+            </div>
           </div>
         </div>
       </main>
 
-      <footer className="w-full h-12 flex items-center justify-center text-[11px] text-zinc-700 border-t border-white/5">
+      <footer className="w-full h-12 flex items-center justify-center text-[11px] font-mono text-[#6c727f]">
         Chrono Platform
       </footer>
     </div>

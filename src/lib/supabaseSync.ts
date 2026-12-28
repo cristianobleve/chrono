@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { apiFetch, getCloudConfig, hasRemoteApiBackend } from "./cloudConfig";
+import { apiFetch, hasRemoteApiBackend, isOfflineModeActive } from "./cloudConfig";
 import { describeCron } from "./cronUtils";
 import { sortMilestones } from "./utils";
 import { normalizeStoredMediaUrl, rewriteLegacyMediaUrlsInText } from "./mediaUrl";
@@ -182,6 +182,9 @@ export const supabaseSync = {
    * Check connection health with Supabase PostgreSQL
    */
   async checkConnection(): Promise<SupabaseHealth> {
+    if (isOfflineModeActive()) {
+      return { connected: false, latencyMs: 0, error: "Modalita locale offline attiva." };
+    }
     const startTime = performance.now();
     try {
       const { data, error } = await supabase
@@ -412,7 +415,7 @@ export const supabaseSync = {
   async callApiSync(action: string, payload: any) {
     if (typeof window !== "undefined") {
       try {
-        if (getCloudConfig().mode === "local" || !hasRemoteApiBackend()) {
+        if (isOfflineModeActive() || !hasRemoteApiBackend()) {
           return null;
         }
 
@@ -444,6 +447,7 @@ export const supabaseSync = {
    * Sync single project to Supabase, including its milestones
    */
   async syncProject(project: Project) {
+    if (isOfflineModeActive()) return;
     const row = this.formatProjectRow(project);
     const apiRes = await this.callApiSync("sync_project_bundle", {
       project: row,
@@ -564,6 +568,7 @@ export const supabaseSync = {
    * Replace all links for a project atomically
    */
   async syncProjectLinks(projectId: string, links: import("@/types").ProjectLink[]) {
+    if (isOfflineModeActive()) return;
     const res = await this.callApiSync("sync_project_links", {
       project_id: projectId,
       links: links.map((l) => ({
@@ -582,6 +587,7 @@ export const supabaseSync = {
    * Delete project from Supabase
    */
   async deleteProject(id: string) {
+    if (isOfflineModeActive()) return;
     const apiRes = await this.callApiSync("delete_project", { id });
     if (apiRes && apiRes.success) return;
 
@@ -599,6 +605,7 @@ export const supabaseSync = {
    * Sync single milestone to Supabase
    */
   async syncMilestone(milestone: Milestone, projectId: string) {
+    if (isOfflineModeActive()) return;
     const row = this.formatMilestoneRow(milestone, projectId);
     const apiRes = await this.callApiSync("upsert_milestone", row);
     if (apiRes && apiRes.success) return;
@@ -617,6 +624,7 @@ export const supabaseSync = {
    * Delete milestone from Supabase
    */
   async deleteMilestone(id: string) {
+    if (isOfflineModeActive()) return;
     const apiRes = await this.callApiSync("delete_milestone", { id });
     if (apiRes && apiRes.success) return;
 
@@ -634,6 +642,7 @@ export const supabaseSync = {
    * Sync single issue to Supabase
    */
   async syncIssue(issue: Issue) {
+    if (isOfflineModeActive()) return;
     const row = this.formatIssueRow(issue);
     const apiRes = await this.callApiSync("upsert_issue", row);
     if (apiRes && apiRes.success) return;
@@ -652,6 +661,7 @@ export const supabaseSync = {
    * Delete issue from Supabase
    */
   async deleteIssue(id: string) {
+    if (isOfflineModeActive()) return;
     const apiRes = await this.callApiSync("delete_issue", { id });
     if (apiRes && apiRes.success) return;
 
@@ -669,6 +679,7 @@ export const supabaseSync = {
    * Sync single habit to Supabase
    */
   async syncHabit(habit: Habit, workspaceId?: string, accountId?: string) {
+    if (isOfflineModeActive()) return;
     const row = this.formatHabitRow(habit, workspaceId, accountId);
     const apiRes = await this.callApiSync("upsert_habit", row);
     if (apiRes && apiRes.success) return;
@@ -687,6 +698,7 @@ export const supabaseSync = {
    * Delete habit from Supabase
    */
   async deleteHabit(id: string) {
+    if (isOfflineModeActive()) return;
     const apiRes = await this.callApiSync("delete_habit", { id });
     if (apiRes && apiRes.success) return;
 
@@ -704,6 +716,7 @@ export const supabaseSync = {
    * Sync single tag to Supabase
    */
   async syncTag(tag: Tag, workspaceId?: string) {
+    if (isOfflineModeActive()) return;
     const row = this.formatTagRow(tag, workspaceId);
     const apiRes = await this.callApiSync("upsert_tag", row);
     if (apiRes && apiRes.success) return;
@@ -722,6 +735,7 @@ export const supabaseSync = {
    * Delete tag from Supabase
    */
   async deleteTag(id: string) {
+    if (isOfflineModeActive()) return;
     const apiRes = await this.callApiSync("delete_tag", { id });
     if (apiRes && apiRes.success) return;
 
@@ -739,6 +753,7 @@ export const supabaseSync = {
    * Sync single project folder to Supabase
    */
   async syncFolder(folder: ProjectFolder, workspaceId?: string) {
+    if (isOfflineModeActive()) return;
     const row = this.formatFolderRow(folder, workspaceId);
     const apiRes = await this.callApiSync("upsert_folder", row);
     if (apiRes && apiRes.success) return;
@@ -757,6 +772,7 @@ export const supabaseSync = {
    * Delete project folder from Supabase
    */
   async deleteFolder(id: string) {
+    if (isOfflineModeActive()) return;
     const apiRes = await this.callApiSync("delete_folder", { id });
     if (apiRes && apiRes.success) return;
 
@@ -774,6 +790,7 @@ export const supabaseSync = {
    * Sync single issue list to Supabase
    */
   async syncIssueList(list: IssueList, workspaceId?: string) {
+    if (isOfflineModeActive()) return;
     const row = this.formatIssueListRow(list, workspaceId);
     const apiRes = await this.callApiSync("upsert_issue_list", row);
     if (apiRes && apiRes.success) return;
@@ -792,6 +809,7 @@ export const supabaseSync = {
    * Delete issue list from Supabase
    */
   async deleteIssueList(id: string) {
+    if (isOfflineModeActive()) return;
     const apiRes = await this.callApiSync("delete_issue_list", { id });
     if (apiRes && apiRes.success) return;
 
@@ -809,6 +827,7 @@ export const supabaseSync = {
    * Sync single pomodoro session to Supabase
    */
   async syncPomodoroSession(session: PomodoroSession, workspaceId?: string, accountId?: string) {
+    if (isOfflineModeActive()) return;
     const row = this.formatPomodoroRow(session, workspaceId, accountId);
     const apiRes = await this.callApiSync("upsert_pomodoro", row);
     if (apiRes && apiRes.success) return;
@@ -827,6 +846,7 @@ export const supabaseSync = {
    * Sync single workspace to Supabase
    */
   async syncWorkspace(workspace: Workspace): Promise<{ success: boolean; error?: string }> {
+    if (isOfflineModeActive()) return { success: true };
     const row = this.formatWorkspaceRow(workspace);
     const apiRes = await this.callApiSync("upsert_workspace", row);
     if (apiRes && apiRes.success) return { success: true };
@@ -851,6 +871,7 @@ export const supabaseSync = {
    * Delete workspace from Supabase
    */
   async deleteWorkspace(id: string) {
+    if (isOfflineModeActive()) return;
     const apiRes = await this.callApiSync("delete_workspace", { id });
     if (apiRes && apiRes.success) return;
 
@@ -868,6 +889,7 @@ export const supabaseSync = {
    * Sync single account profile to Supabase
    */
   async syncAccount(account: Partial<Account> & { id: string }) {
+    if (isOfflineModeActive()) return;
     const row: Record<string, any> = {
       id: account.id,
       name: account.name,
@@ -921,6 +943,7 @@ export const supabaseSync = {
    * Log activity to Supabase activity_logs
    */
   async logActivity(data: { action: string; details?: string; projectId?: string; issueId?: string; userId?: string; workspaceId?: string }) {
+    if (isOfflineModeActive()) return;
     await this.callApiSync("log_activity", {
       workspace_id: data.workspaceId || null,
       action: data.action,
@@ -935,6 +958,7 @@ export const supabaseSync = {
    * Sync a structured project update to Supabase project_updates
    */
   async syncProjectUpdate(update: ProjectUpdate, workspaceId?: string) {
+    if (isOfflineModeActive()) return;
     const row = {
       id: update.id,
       workspace_id: workspaceId || null,
@@ -960,6 +984,7 @@ export const supabaseSync = {
    * Sync an issue comment to Supabase issue_comments
    */
   async syncIssueComment(comment: IssueComment, workspaceId?: string) {
+    if (isOfflineModeActive()) return;
     const normalizedAttachments: IssueAttachment[] = (comment.attachments || []).map((att) => ({
       ...att,
       url: normalizeStoredMediaUrl(att.url) || att.url,
@@ -990,6 +1015,7 @@ export const supabaseSync = {
    * Delete an issue comment from Supabase
    */
   async deleteIssueComment(id: string) {
+    if (isOfflineModeActive()) return;
     const apiRes = await this.callApiSync("delete_issue_comment", { id });
     if (apiRes && apiRes.success) return;
 
@@ -1004,6 +1030,7 @@ export const supabaseSync = {
    * Pull all workspace data from Supabase
    */
   async pullAllFromSupabase(workspaceId?: string) {
+    if (isOfflineModeActive()) return null;
     // 1. Try server sync endpoint first
     const apiRes = await this.callApiSync("pull_all", {
       workspace_id: workspaceId || undefined,
@@ -1476,6 +1503,9 @@ export const supabaseSync = {
     workspaceId: string;
   }) {
     try {
+      if (isOfflineModeActive()) {
+        return { success: false, error: "Modalita locale offline attiva." };
+      }
       const wsRows = data.workspaces.map((w) => this.formatWorkspaceRow(w));
       const projRows = data.projects.map((p) => this.formatProjectRow(p, data.workspaceId));
       const projectClientRows = data.projects.flatMap((project) =>
@@ -1546,6 +1576,9 @@ export const supabaseSync = {
    * General syncRecord helper for backwards compatibility
    */
   async syncRecord(table: string, action: "upsert" | "delete", record: any) {
+    if (isOfflineModeActive()) {
+      return;
+    }
     // Ignore non-existent tables safely
     if (table === "timeline_events" || table === "trash") {
       return;

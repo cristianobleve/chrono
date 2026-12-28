@@ -2,13 +2,14 @@
 
 import React from "react";
 import Link from "next/link";
+import { CookieSettingsTrigger } from "@/components/privacy/CookieSettingsTrigger";
 import { useTranslation } from "@/i18n";
 
 export const ChronoFooter: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <footer className="w-full bg-[#09090b] border-t border-white/[0.07] py-4 px-4 sm:px-6 md:px-10 select-none shrink-0 text-xs text-zinc-500 mt-auto">
+    <footer className="w-full bg-[#090a0d] border-t border-white/[0.07] py-4 px-4 sm:px-6 md:px-10 select-none shrink-0 text-xs text-zinc-500 mt-auto">
       <div className="w-full max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5">
         <Link
           href="/settings/database"
@@ -33,6 +34,10 @@ export const ChronoFooter: React.FC = () => {
           <Link href="/settings/preferences" className="hover:text-white transition-colors">
             {t.preferences.title}
           </Link>
+          <CookieSettingsTrigger
+            variant="link"
+            className="text-[11px] text-zinc-500 hover:text-white transition-colors"
+          />
           <span>{t.footer.copyright}</span>
         </div>
       </div>

@@ -13,35 +13,35 @@ export function MethodContent() {
     ? [
         {
           number: "01",
-          title: "Rendi visibile il lavoro",
-          text: "Un team lavora meglio quando il lavoro attivo è leggibile. Chrono mette in primo piano ciò che è in corso, ciò che attende una decisione e ciò che rischia di rimanere fermo.",
+          title: "Rendi visibile lo stato reale",
+          text: "Ogni progetto espone anelli di avanzamento calcolati automaticamente alla chiusura delle issue, mettendo subito in chiaro ciò che avanza e ciò che richiede decisioni.",
         },
         {
           number: "02",
-          title: "Mantieni il contesto vicino",
-          text: "Una richiesta senza contesto torna indietro. Progetti, persone, scadenze e aggiornamenti restano collegati all'attività a cui appartengono.",
+          title: "Mantieni contesto, costi e clienti insieme",
+          text: "Issue, milestone, righe costo DDT, anagrafiche clienti e allegati restano collegati allo stesso progetto, eliminando dispersione tra fogli e chat esterne.",
         },
         {
           number: "03",
-          title: "Chiudi il cerchio",
-          text: "Il lavoro non finisce quando cambia stato. Gli aggiornamenti e la cronologia aiutano il team a capire cosa è stato deciso e cosa può partire dopo.",
+          title: "Esegui e automatizza senza attrito",
+          text: "Dal focus quotidiano con Eisenhower e Pomodoro fino ai workflow Nodes a 25 connettori e ai 17 tool MCP, il passaggio tra lavoro manuale e automazione resta deterministico.",
         },
       ]
     : [
         {
           number: "01",
-          title: "Make active work visible",
-          text: "A team moves faster when active work is legible. Chrono surfaces what is in progress, what awaits a decision, and what risks stalling.",
+          title: "Keep real delivery visible",
+          text: "Each project computes completion rings directly from closed issues, highlighting forward motion and blocked decisions without manual status reports.",
         },
         {
           number: "02",
-          title: "Keep context close",
-          text: "A request stripped of context always bounces back. Projects, people, deadlines, and updates stay attached to the issue they belong to.",
+          title: "Keep context, costs, and clients unified",
+          text: "Issues, milestones, DDT cost entries, client records, and files remain attached to the project they belong to rather than scattering across spreadsheets.",
         },
         {
           number: "03",
-          title: "Close the loop",
-          text: "Work does not end on a status change. Progress updates and immutable history help the team see what was decided and what can start next.",
+          title: "Execute and automate deterministically",
+          text: "From personal Eisenhower and Pomodoro focus blocks to 25-connector Nodes workflows and 17 MCP tools, handoffs between manual work and automation stay explicit.",
         },
       ];
 
@@ -50,34 +50,34 @@ export function MethodContent() {
         {
           icon: Compass,
           title: "Dove stiamo andando?",
-          text: "Progetti e timeline collegano l'obiettivo al lavoro necessario per raggiungerlo.",
+          text: "Progetti, milestone e timeline collegano l'obiettivo di consegna alle singole attività assegnate.",
         },
         {
           icon: Eye,
-          title: "Cosa richiede attenzione?",
-          text: "Inbox, viste personali e priorità aiutano ogni persona a iniziare dalla cosa giusta.",
+          title: "Cosa richiede attenzione oggi?",
+          text: "Inbox, viste personali, priorità e Matrice di Eisenhower aiutano ogni operatore a partire dalla priorità reale.",
         },
         {
           icon: Route,
-          title: "Qual è il prossimo passo?",
-          text: "Stati, assegnatari e aggiornamenti rendono esplicito ciò che può succedere dopo.",
+          title: "Come si chiude il ciclo?",
+          text: "Workflow Nodes, tracce di esecuzione X/Y, sincronizzazione locale su chrono.db e connector 127.0.0.1:4789 rendono ripetibile ogni rilascio.",
         },
       ]
     : [
         {
           icon: Compass,
-          title: "Where are we going?",
-          text: "Projects and timelines connect high-level objectives to the execution required to reach them.",
+          title: "Where are we heading?",
+          text: "Projects, milestones, and timelines connect delivery targets directly to assigned engineering tasks.",
         },
         {
           icon: Eye,
-          title: "What needs attention?",
-          text: "Inbox, personal views, and priorities help every member start with the right task.",
+          title: "What needs attention today?",
+          text: "Inbox notifications, personal views, priorities, and the Eisenhower matrix surface the next critical action.",
         },
         {
           icon: Route,
-          title: "What happens next?",
-          text: "Statuses, assignees, and updates make the next handoff explicit.",
+          title: "How do we close the loop?",
+          text: "Nodes workflows, X/Y execution traces, local chrono.db persistence, and the 127.0.0.1:4789 connector make delivery repeatable.",
         },
       ];
 
@@ -85,89 +85,87 @@ export function MethodContent() {
     <MarketingChrome fullBleed>
       <section
         aria-labelledby="method-hero-title"
-        className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-24 md:py-36"
+        className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-28"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-          <div className="lg:col-span-9">
-            <h1
-              id="method-hero-title"
-              className="font-heading text-[clamp(3rem,6.5vw,5.75rem)] font-bold tracking-[-0.04em] leading-[0.95] text-[#fafafa]"
-            >
-              {isIt
-                ? "Meno coordinamento. Più lavoro comprensibile."
-                : "Less coordination. More legible work."}
-            </h1>
-          </div>
-          <div className="lg:col-span-7">
-            <p className="text-base md:text-[17px] leading-[1.6] text-[#a1a1aa] max-w-[60ch]">
-              {isIt
-                ? "Chrono non impone una metodologia e non sostituisce il giudizio del team. Fornisce una struttura comune per capire dove si trova il lavoro, chi lo sta portando avanti e quale informazione manca per farlo avanzare."
-                : "Chrono does not enforce a rigid methodology or replace team judgment. It provides a shared structure to see where work stands, who owns it, and what information is missing to move forward."}
-            </p>
-          </div>
+        <div className="flex flex-col gap-8 max-w-4xl min-w-0">
+          <h1
+            id="method-hero-title"
+            className="rw-font-display text-[clamp(2.75rem,6vw,5.5rem)] font-bold tracking-[-0.04em] leading-[0.95] text-[#f1f3f5]"
+          >
+            {isIt
+              ? "Meno coordinamento superfluo. Più esecuzione leggibile."
+              : "Less coordination overhead. More legible execution."}
+          </h1>
+          <p className="text-base md:text-[17px] leading-[1.6] text-[#9ea4b0] max-w-[60ch]">
+            {isIt
+              ? "Chrono non impone rituali rigidi e non sostituisce il giudizio tecnico del team. Offre una struttura unica per sapere dove si trova ogni progetto, quali costi o deliverable sono associati e cosa può partire dopo."
+              : "Chrono does not enforce rigid ceremonies or replace engineering judgment. It provides one structure to see where every project stands, what costs or deliverables belong to it, and what ships next."}
+          </p>
         </div>
       </section>
 
-      <section
-        aria-labelledby="principles-title"
-        className="w-full bg-[#fafafa] text-[#08080a]"
-      >
-        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-24 md:py-36 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
-          <div className="lg:col-span-4">
-            <h2
-              id="principles-title"
-              className="font-heading text-[clamp(2rem,4vw,3.25rem)] font-semibold tracking-[-0.035em] leading-[1.02] text-[#08080a]"
-            >
-              {isIt
-                ? "La chiarezza è una pratica quotidiana."
-                : "Clarity is a daily practice."}
-            </h2>
-          </div>
+      <section aria-labelledby="principles-title" className="w-full py-6 md:py-10">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 md:px-12 lg:px-16">
+          <div className="rw-workbench-sheet bg-[#121317] border border-[#232630] p-6 sm:p-10 md:p-14 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
+            <div className="lg:col-span-4 min-w-0">
+              <h2
+                id="principles-title"
+                className="rw-font-display text-[clamp(1.85rem,3.6vw,3rem)] font-semibold tracking-[-0.035em] leading-[1.04] text-[#f1f3f5]"
+              >
+                {isIt
+                  ? "La chiarezza è una disciplina operativa."
+                  : "Clarity is an operational discipline."}
+              </h2>
+            </div>
 
-          <div className="lg:col-span-8 flex flex-col gap-10">
-            {principles.map((p) => (
-              <article key={p.number} className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-baseline">
-                <span className="sm:col-span-2 font-mono text-xs tabular-nums text-[#52525b]">
-                  {p.number}
-                </span>
-                <div className="sm:col-span-10 flex flex-col gap-3">
-                  <h3 className="font-heading text-2xl font-semibold tracking-[-0.025em] text-[#08080a]">
-                    {p.title}
-                  </h3>
-                  <p className="text-[15px] leading-[1.6] text-[#52525b] max-w-[54ch]">
-                    {p.text}
-                  </p>
-                </div>
-              </article>
-            ))}
+            <div className="lg:col-span-8 flex flex-col gap-5 min-w-0">
+              {principles.map((p) => (
+                <article
+                  key={p.number}
+                  className="rw-squircle-card p-6 md:p-7 grid grid-cols-1 sm:grid-cols-12 gap-4 items-baseline min-w-0"
+                >
+                  <span className="sm:col-span-2 font-mono text-xs tabular-nums text-[#6c727f]">
+                    {p.number}
+                  </span>
+                  <div className="sm:col-span-10 flex flex-col gap-2.5 min-w-0">
+                    <h3 className="rw-font-display text-xl font-semibold tracking-[-0.02em] text-[#f1f3f5]">
+                      {p.title}
+                    </h3>
+                    <p className="text-[15px] leading-[1.6] text-[#9ea4b0] max-w-[54ch]">
+                      {p.text}
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
       <section
         aria-labelledby="method-tools-title"
-        className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-24 md:py-36 flex flex-col gap-16"
+        className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-28 flex flex-col gap-12"
       >
         <h2
           id="method-tools-title"
-          className="font-heading text-[clamp(2rem,4vw,3.25rem)] font-semibold tracking-[-0.035em] leading-[1.02] text-[#fafafa] max-w-[22ch]"
+          className="rw-font-display text-[clamp(1.85rem,3.6vw,3rem)] font-semibold tracking-[-0.035em] leading-[1.04] text-[#f1f3f5] max-w-[22ch]"
         >
-          {isIt ? "Ogni vista risponde a una domanda." : "Every view answers one question."}
+          {isIt ? "Ogni vista risponde a una domanda precisa." : "Every view answers one direct question."}
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {questions.map((item) => {
             const Icon = item.icon;
             return (
-              <div key={item.title} className="p-8 rounded-[6px] bg-[#0d0d11] flex flex-col gap-6">
-                <Icon className="h-5 w-5 text-[#a1a1aa]" />
-                <div className="flex flex-col gap-3">
-                  <h3 className="font-heading text-xl font-semibold tracking-[-0.02em] text-[#fafafa]">
+              <div key={item.title} className="rw-squircle-tray p-7 flex flex-col gap-5 min-w-0">
+                <span className="w-9 h-9 rw-squircle-badge bg-[#1c1e25] border border-[#262932] flex items-center justify-center shrink-0">
+                  <Icon className="h-4 w-4 text-[#f1f3f5]" />
+                </span>
+                <div className="flex flex-col gap-2.5 min-w-0">
+                  <h3 className="rw-font-display text-xl font-semibold tracking-[-0.02em] text-[#f1f3f5]">
                     {item.title}
                   </h3>
-                  <p className="text-[15px] leading-[1.6] text-[#a1a1aa]">
-                    {item.text}
-                  </p>
+                  <p className="text-[14.5px] leading-[1.6] text-[#9ea4b0]">{item.text}</p>
                 </div>
               </div>
             );
@@ -175,31 +173,32 @@ export function MethodContent() {
         </div>
       </section>
 
-      <section className="w-full bg-[#0d0d11]">
-        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-24 md:py-36 grid grid-cols-1 lg:grid-cols-12 gap-10 items-end">
-          <div className="lg:col-span-8 flex flex-col gap-6">
-            <h2 className="font-heading text-[clamp(2rem,4.5vw,3.75rem)] font-bold tracking-[-0.04em] leading-[1.0] text-[#fafafa]">
+      <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 md:px-12 lg:px-16 pb-20 md:pb-28">
+        <div className="rw-squircle-tray p-6 sm:p-10 md:p-12 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div className="flex flex-col gap-5 min-w-0">
+            <h2 className="rw-font-display text-[clamp(1.85rem,3.8vw,3.125rem)] font-bold tracking-[-0.04em] leading-[1.02] text-[#f1f3f5] max-w-[22ch]">
               {isIt
-                ? "Un sistema utile quando il lavoro accelera."
-                : "A system built for when execution accelerates."}
+                ? "Un sistema coerente tra web cloud e desktop offline."
+                : "One coherent system across cloud web and offline desktop."}
             </h2>
-            <div className="flex flex-wrap gap-6 text-sm text-[#a1a1aa]">
+            <div className="flex flex-wrap gap-6 text-sm text-[#9ea4b0]">
               <span className="inline-flex items-center gap-2">
-                <Check className="h-4 w-4 text-[#fafafa]" />
-                {isIt ? "Per team piccoli e distribuiti" : "For small and distributed teams"}
+                <Check className="h-4 w-4 text-[#f1f3f5]" />
+                {isIt ? "Per singoli operatori e team" : "For solo operators and teams"}
               </span>
               <span className="inline-flex items-center gap-2">
-                <Check className="h-4 w-4 text-[#fafafa]" />
-                {isIt ? "Per cicli di lavoro complessi" : "For multi-stage engineering cycles"}
+                <Check className="h-4 w-4 text-[#f1f3f5]" />
+                {isIt ? "Modalità locale SQLite o Cloud RLS" : "Local SQLite or Cloud RLS"}
               </span>
             </div>
           </div>
-          <div className="lg:col-span-4 flex lg:justify-end">
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
             <Link
               href="/login"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[4px] bg-white px-6 text-sm font-semibold text-[#08080a] hover:bg-zinc-200 transition-colors duration-150"
+              className="inline-flex min-h-[44px] items-center gap-2 rw-squircle-control bg-[#f1f3f5] hover:bg-white px-6 text-sm font-semibold text-[#0c0d10] transition-colors duration-150"
             >
-              <span>{isIt ? "Prova Chrono" : "Try Chrono"}</span>
+              <span>{isIt ? "Apri Dashboard" : "Open Dashboard"}</span>
               <ArrowUpRight className="h-4 w-4" />
             </Link>
           </div>

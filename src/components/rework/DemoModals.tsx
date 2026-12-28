@@ -33,12 +33,27 @@ import { apiFetch } from "@/lib/cloudConfig";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import type {
   ClientRecord,
+  GoogleOAuthIdentitySummary,
+  GoogleOAuthServiceId,
   IssuePriority,
   IssueStatus,
   NodeConnection,
   NodeProviderId,
+  OAuthProviderId,
   ProjectStatus,
 } from "@/types";
+import {
+  CloudflareZoneDiscoveryBar,
+  ProviderOAuthAccountPanel,
+} from "@/components/nodes/ProviderOAuthControls";
+import {
+  isProviderOAuthIdClient,
+  PROVIDER_OAUTH_UI_META,
+} from "@/lib/nodes/providerOAuthClient";
+import {
+  GoogleOAuthAccountPanel,
+  GoogleResourceConfigPanel,
+} from "@/components/nodes/GoogleConnectionControls";
 import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
 import {
   DEMO_COVER_PRESETS,
@@ -407,6 +422,73 @@ export const OFFLINE_FALLBACK_CATALOG: NodePluginCatalogEntry[] = [
             ],
           },
           { name: "body", label: "Corpo messaggio", type: "textarea", required: true, defaultValue: "{{issue.title}}" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "google_drive",
+    name: "Google Drive",
+    category: "storage",
+    description: "Crea cartelle progetto e report Markdown su Google Drive via OAuth 2.0 e Google Picker.",
+    authType: "oauth2",
+    credentialFields: [],
+    configFields: [
+      { name: "parentFolderId", label: "Cartella radice", type: "text" },
+      { name: "parentFolderName", label: "Nome cartella selezionata", type: "text" },
+    ],
+    triggers: [
+      { id: "drive.file_uploaded", label: "File caricato su Drive", description: "Scatta quando un webhook Drive notifica un upload", inboundWebhook: true, samplePayload: {} },
+    ],
+    actions: [
+      {
+        id: "create_project_folder",
+        label: "Crea cartella su Google Drive",
+        description: "Crea una nuova cartella per commessa o progetto dentro Drive.",
+        requiresConnection: true,
+        paramFields: [
+          { name: "folderName", label: "Nome cartella", type: "text", required: true, placeholder: "{{project.identifier}} - {{project.name}}" },
+          { name: "parentFolderId", label: "Parent Folder ID (opzionale)", type: "text" },
+        ],
+      },
+      {
+        id: "create_markdown_report",
+        label: "Salva report testuale / README su Drive",
+        description: "Crea un file Markdown dentro Google Drive.",
+        requiresConnection: true,
+        paramFields: [
+          { name: "filename", label: "Nome file", type: "text", required: true, placeholder: "report-{{project.identifier}}.md" },
+          { name: "content", label: "Contenuto testuale", type: "textarea", required: true, placeholder: "{{update.body}}" },
+          { name: "parentFolderId", label: "Parent Folder ID (opzionale)", type: "text" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "google_sheets",
+    name: "Google Sheets",
+    category: "storage",
+    description: "Appende righe su Google Sheets tramite OAuth 2.0, Google Picker e trigger Apps Script HMAC.",
+    authType: "oauth2",
+    credentialFields: [],
+    configFields: [
+      { name: "spreadsheetId", label: "Foglio di calcolo", type: "text" },
+      { name: "spreadsheetTitle", label: "Titolo foglio", type: "text" },
+      { name: "range", label: "Scheda e intervallo", type: "text", defaultValue: "Foglio1!A:F" },
+    ],
+    triggers: [
+      { id: "sheets.row_added", label: "Nuova riga su Google Sheets", description: "Scatta via Apps Script firmato HMAC", inboundWebhook: true, samplePayload: {} },
+    ],
+    actions: [
+      {
+        id: "append_row",
+        label: "Aggiungi riga su Google Sheets",
+        description: "Appende i valori separati da | al foglio selezionato.",
+        requiresConnection: true,
+        paramFields: [
+          { name: "spreadsheetId", label: "Spreadsheet ID (vuoto = predefinito)", type: "text" },
+          { name: "range", label: "Intervallo (es. Costi!A:E)", type: "text", defaultValue: "Foglio1!A:E" },
+          { name: "rowValues", label: "Valori riga (separati da | )", type: "text", required: true },
         ],
       },
     ],
@@ -1139,7 +1221,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
         {builderError && (
           <div
             role="alert"
-            className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/[0.06] px-3 py-2 text-[11.5px] text-rose-200"
+            className="mt-2 rw-squircle-control border border-rose-500/30 bg-rose-500/[0.06] px-3 py-2 text-[11.5px] text-rose-200"
           >
             {builderError}
           </div>
@@ -1180,6 +1262,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                 <span className="text-[11.5px] text-[#9ea4b0]">Sorgente trigger</span>
                 <CompactDropdown
                   fullWidth
+                  size="md"
                   options={triggerProviders.map((tp) => ({
                     value: tp.id,
                     label: tp.name,
@@ -1203,6 +1286,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                 <span className="text-[11.5px] text-[#9ea4b0]">Evento scatenante</span>
                 <CompactDropdown
                   fullWidth
+                  size="md"
                   options={(triggerMeta?.triggers || []).map((ev) => ({
                     value: ev.id,
                     label: ev.label,
@@ -1218,6 +1302,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                 <span className="text-[11.5px] text-[#9ea4b0]">Connessione sorgente</span>
                 <CompactDropdown
                   fullWidth
+                  size="md"
                   options={triggerConnOptions}
                   value={triggerConnectionId || "__none__"}
                   onChange={(v) => setTriggerConnectionId(v === "__none__" ? null : v)}
@@ -1305,6 +1390,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                       <span className="text-[11.5px] text-[#9ea4b0]">Servizio destinazione</span>
                       <CompactDropdown
                         fullWidth
+                        size="md"
                         options={actionProviders.map((ap) => ({
                           value: ap.id,
                           label: ap.name,
@@ -1343,6 +1429,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                       <span className="text-[11.5px] text-[#9ea4b0]">Azione</span>
                       <CompactDropdown
                         fullWidth
+                        size="md"
                         options={(stepProv?.actions || []).map((act) => ({
                           value: act.id,
                           label: act.label,
@@ -1380,6 +1467,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                       {matchingConns.length > 0 ? (
                         <CompactDropdown
                           fullWidth
+                          size="md"
                           options={[
                             ...(!stepAct?.requiresConnection
                               ? [{ value: "__none__", label: "Usa solo parametri manuali dello step" }]
@@ -1761,11 +1849,18 @@ export interface DemoPluginConnectionModalProps {
   cloneFromConnection?: NodeConnection | null;
   existingConnectionsForProvider?: NodeConnection[];
   supabaseMedia?: SupabaseCoverAsset[];
+  workspaceId?: string | null;
+  googleIdentities?: GoogleOAuthIdentitySummary[];
+  oauthIdentities?: GoogleOAuthIdentitySummary[];
+  googleOAuthConfigured?: boolean;
+  oauthProvidersConfigured?: Record<string, boolean>;
+  onRefreshConnections?: () => Promise<void> | void;
   onClose: () => void;
   onTest: (payload: {
     provider: NodeProviderId;
     existingConnectionId?: string;
     cloneFromConnectionId?: string;
+    oauthIdentityId?: string | null;
     config: Record<string, string>;
     credentials: Record<string, string>;
   }) => Promise<{ ok: boolean; message: string }>;
@@ -1776,6 +1871,7 @@ export interface DemoPluginConnectionModalProps {
     name: string;
     config: Record<string, string>;
     credentials: Record<string, string>;
+    oauthIdentityId?: string | null;
   }) => Promise<boolean>;
   onDisconnect?: (connectionId: string) => Promise<void>;
 }
@@ -1787,6 +1883,12 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
   cloneFromConnection = null,
   existingConnectionsForProvider = [],
   supabaseMedia = [],
+  workspaceId = null,
+  googleIdentities = [],
+  oauthIdentities = [],
+  googleOAuthConfigured = false,
+  oauthProvidersConfigured = {},
+  onRefreshConnections,
   onClose,
   onTest,
   onSave,
@@ -1798,6 +1900,10 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
   const [identifierTouched, setIdentifierTouched] = useState(false);
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [config, setConfig] = useState<Record<string, string>>({});
+  const [oauthIdentityId, setOAuthIdentityId] = useState<string | null>(null);
+  const [oauthLinkedConnectionId, setOAuthLinkedConnectionId] = useState<string | null>(null);
+  const [showGmailSmtpFallback, setShowGmailSmtpFallback] = useState(false);
+  const [showProviderManualFallback, setShowProviderManualFallback] = useState(false);
   const [revealedSecrets, setRevealedSecrets] = useState<Record<string, boolean>>({});
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1894,6 +2000,16 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
       typeof existingLogo === "string" ? existingLogo : nextCfg.customLogoUrl || "";
     setCredentials(nextCreds);
     setConfig(nextCfg);
+    setOAuthIdentityId(sourceConn?.oauthIdentityId || null);
+    setOAuthLinkedConnectionId(null);
+    setShowGmailSmtpFallback(false);
+    const providerSupportsMultiOAuth = Boolean(workspaceId && isProviderOAuthIdClient(pluginMeta.id));
+    const providerConfigured = Boolean(oauthProvidersConfigured?.[pluginMeta.id]);
+    const hasOAuthLinked = Boolean(sourceConn?.oauthIdentityId);
+    const hasManualOnlySaved = Boolean(sourceConn?.hasCredentials && !sourceConn?.oauthIdentityId);
+    setShowProviderManualFallback(
+      !providerSupportsMultiOAuth || (!hasOAuthLinked && (!providerConfigured || hasManualOnlySaved))
+    );
     setRevealedSecrets({});
     setTestResult(null);
   }, [
@@ -1902,12 +2018,17 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
     existingConnection,
     cloneFromConnection,
     existingConnectionsForProvider,
+    workspaceId,
+    oauthProvidersConfigured,
   ]);
 
   if (!pluginMeta) return null;
 
+  const activeConnectionId = existingConnection?.id || oauthLinkedConnectionId || null;
   const hasStoredSecrets = Boolean(
-    existingConnection?.hasCredentials || cloneFromConnection?.hasCredentials
+    existingConnection?.hasCredentials ||
+      cloneFromConnection?.hasCredentials ||
+      oauthLinkedConnectionId
   );
   const storedHintText =
     existingConnection?.credentialHint || cloneFromConnection?.credentialHint || null;
@@ -1986,15 +2107,37 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
         onSubmit={async (e) => {
           e.preventDefault();
           if (!name.trim()) return;
+          const isGoogleSvc =
+            pluginMeta.id === "google_drive" ||
+            pluginMeta.id === "google_sheets" ||
+            pluginMeta.id === "gmail";
+          const requiresAuth =
+            isGoogleSvc ||
+            pluginMeta.credentialFields.some((f) => Boolean(f.required));
+          const hasAnySecretInput = pluginMeta.credentialFields.some(
+            (f) => typeof credentials[f.name] === "string" && credentials[f.name].trim().length > 0
+          );
+          if (requiresAuth && !oauthIdentityId && !hasStoredSecrets && !hasAnySecretInput) {
+            if (isProviderOAuthIdClient(pluginMeta.id) && workspaceId) {
+              setShowProviderManualFallback(true);
+            }
+            setTestResult({
+              ok: false,
+              message:
+                "Collega un account OAuth oppure inserisci le credenziali richieste prima di salvare.",
+            });
+            return;
+          }
           setSaving(true);
           try {
             const ok = await onSave({
-              existingConnectionId: existingConnection?.id || null,
-              cloneFromConnectionId: !existingConnection ? cloneFromConnection?.id || null : null,
+              existingConnectionId: activeConnectionId,
+              cloneFromConnectionId: !activeConnectionId ? cloneFromConnection?.id || null : null,
               provider: pluginMeta.id,
               name: name.trim(),
               config: resolvedConfigPayload,
               credentials,
+              ...(oauthIdentityId !== null ? { oauthIdentityId } : {}),
             });
             if (ok) onClose();
           } finally {
@@ -2021,7 +2164,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                 }
               }}
               placeholder={pluginMeta.id === "custom_tool" ? "My Custom Tool #1" : pluginMeta.name}
-              className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12.5px] text-[#f1f3f5] outline-none"
+              className="rw-validated-input h-[38px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[13px] text-[#f1f3f5] outline-none"
             />
           </div>
 
@@ -2043,7 +2186,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                 setIdentifier(slugifySetupIdentifier(e.target.value));
               }}
               placeholder={pluginMeta.id === "custom_tool" ? "my-custom-tool-1" : `${pluginMeta.id}-1`}
-              className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] outline-none"
+              className="rw-validated-input h-[38px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[13px] font-mono text-[#f1f3f5] outline-none"
             />
           </div>
         </div>
@@ -2054,11 +2197,107 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
           </div>
         )}
 
-        {pluginMeta.credentialFields.map((field) => {
+        {(pluginMeta.id === "google_drive" ||
+          pluginMeta.id === "google_sheets" ||
+          pluginMeta.id === "gmail") &&
+          workspaceId && (
+            <GoogleOAuthAccountPanel
+              workspaceId={workspaceId}
+              service={pluginMeta.id as GoogleOAuthServiceId}
+              existingConnection={existingConnection}
+              linkedConnectionId={oauthLinkedConnectionId}
+              googleIdentities={googleIdentities}
+              googleOAuthConfigured={googleOAuthConfigured}
+              selectedIdentityId={oauthIdentityId}
+              onSelectIdentityId={setOAuthIdentityId}
+              onOAuthCompleted={async (res) => {
+                if (res.identityId) setOAuthIdentityId(res.identityId);
+                if (!existingConnection && res.connectionId) {
+                  setOAuthLinkedConnectionId(res.connectionId);
+                } else if (!res.identityId && !res.connectionId) {
+                  setOAuthLinkedConnectionId(null);
+                }
+                await onRefreshConnections?.();
+              }}
+            />
+          )}
+
+        {(pluginMeta.id === "google_drive" || pluginMeta.id === "google_sheets") &&
+          workspaceId && (
+            <GoogleResourceConfigPanel
+              workspaceId={workspaceId}
+              provider={pluginMeta.id}
+              connectionId={activeConnectionId}
+              identityId={oauthIdentityId}
+              config={config}
+              onChangeConfig={(patch) =>
+                setConfig((prev) => ({ ...prev, ...patch }))
+              }
+            />
+          )}
+
+        {workspaceId && isProviderOAuthIdClient(pluginMeta.id) && (
+          <>
+            <ProviderOAuthAccountPanel
+              workspaceId={workspaceId}
+              provider={pluginMeta.id as OAuthProviderId}
+              existingConnection={existingConnection}
+              linkedConnectionId={oauthLinkedConnectionId}
+              identities={oauthIdentities}
+              oauthConfigured={Boolean(oauthProvidersConfigured?.[pluginMeta.id])}
+              selectedIdentityId={oauthIdentityId}
+              config={config}
+              onSelectIdentityId={setOAuthIdentityId}
+              onChangeConfig={(patch) => setConfig((prev) => ({ ...prev, ...patch }))}
+              onOAuthCompleted={async (res) => {
+                if (res.identityId) {
+                  setOAuthIdentityId(res.identityId);
+                  setShowProviderManualFallback(false);
+                }
+                if (!existingConnection && res.connectionId) {
+                  setOAuthLinkedConnectionId(res.connectionId);
+                } else if (!res.identityId && !res.connectionId) {
+                  setOAuthLinkedConnectionId(null);
+                }
+                await onRefreshConnections?.();
+              }}
+            />
+
+            {pluginMeta.credentialFields.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowProviderManualFallback((prev) => !prev)}
+                className="self-start text-[11.5px] text-[#8b92a1] hover:text-[#f1f3f5] cursor-pointer"
+              >
+                {showProviderManualFallback
+                  ? "Nascondi credenziali manuali"
+                  : `Oppure inserisci ${PROVIDER_OAUTH_UI_META[pluginMeta.id as OAuthProviderId].manualFallbackLabel}`}
+              </button>
+            )}
+          </>
+        )}
+
+        {pluginMeta.id === "gmail" && (
+          <button
+            type="button"
+            onClick={() => setShowGmailSmtpFallback((prev) => !prev)}
+            className="self-start text-[11.5px] text-[#8b92a1] hover:text-[#f1f3f5] cursor-pointer"
+          >
+            {showGmailSmtpFallback
+              ? "Nascondi impostazioni SMTP manuali"
+              : "Usa credenziali SMTP personalizzate invece di Gmail OAuth"}
+          </button>
+        )}
+
+        {(pluginMeta.id !== "gmail" || showGmailSmtpFallback) &&
+          (!workspaceId ||
+            !isProviderOAuthIdClient(pluginMeta.id) ||
+            showProviderManualFallback) &&
+          pluginMeta.credentialFields.map((field) => {
           const inputId = `${formIdPrefix}-cred-${field.name}`;
           const isPassword = field.type === "password";
           const revealed = Boolean(revealedSecrets[field.name]);
-          const needsRequired = Boolean(field.required && !hasStoredSecrets);
+          const needsRequired = Boolean(field.required && !hasStoredSecrets && !oauthIdentityId);
           return (
             <div key={field.name} className="flex flex-col gap-1 text-[12px]">
               <label htmlFor={inputId} className="text-[#9ea4b0]">
@@ -2084,7 +2323,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                       : field.placeholder || ""
                   }
                   className={cn(
-                    "rw-validated-input w-full h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none",
+                    "rw-validated-input w-full h-[38px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[13px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none",
                     isPassword && "pr-9"
                   )}
                 />
@@ -2106,8 +2345,29 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
           );
         })}
 
-        {pluginMeta.configFields.map((field) => {
+        {pluginMeta.id === "cloudflare" && workspaceId && (
+          <CloudflareZoneDiscoveryBar
+            workspaceId={workspaceId}
+            connectionId={activeConnectionId}
+            inlineApiToken={credentials.apiToken || ""}
+            selectedZoneId={config.zoneId || ""}
+            onSelectZoneId={(zoneId) => setConfig((prev) => ({ ...prev, zoneId }))}
+          />
+        )}
+
+        {(pluginMeta.id !== "gmail" || showGmailSmtpFallback) &&
+          pluginMeta.configFields.map((field) => {
           if (field.name === "customLogoUrl") return null;
+          if (
+            (pluginMeta.id === "google_drive" &&
+              (field.name === "parentFolderId" || field.name === "parentFolderName")) ||
+            (pluginMeta.id === "google_sheets" &&
+              (field.name === "spreadsheetId" ||
+                field.name === "spreadsheetTitle" ||
+                field.name === "range"))
+          ) {
+            return null;
+          }
           const inputId = `${formIdPrefix}-cfg-${field.name}`;
           if (field.type === "select" && field.options) {
             return (
@@ -2117,6 +2377,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                 </label>
                 <CompactDropdown
                   fullWidth
+                  size="md"
                   options={field.options.map((o) => ({ value: o.value, label: o.label }))}
                   value={config[field.name] || String(field.defaultValue || field.options[0]?.value || "")}
                   onChange={(val) => {
@@ -2193,7 +2454,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                 value={config[field.name] || ""}
                 onChange={(e) => setConfig((prev) => ({ ...prev, [field.name]: e.target.value }))}
                 placeholder={field.placeholder || ""}
-                className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                className="rw-validated-input h-[38px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[13px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
               />
             </div>
           );
@@ -2285,8 +2546,9 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                 try {
                   const res = await onTest({
                     provider: pluginMeta.id,
-                    existingConnectionId: existingConnection?.id,
-                    cloneFromConnectionId: !existingConnection ? cloneFromConnection?.id : undefined,
+                    existingConnectionId: activeConnectionId || undefined,
+                    cloneFromConnectionId: !activeConnectionId ? cloneFromConnection?.id : undefined,
+                    oauthIdentityId,
                     config: resolvedConfigPayload,
                     credentials,
                   });
@@ -2322,7 +2584,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
           >
             {saving
               ? "Salvataggio..."
-              : existingConnection
+              : activeConnectionId
                 ? "Salva configurazione"
                 : cloneFromConnection
                   ? "Duplica configurazione"
@@ -2701,6 +2963,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
   onDelete,
 }) => {
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedRunId, setCopiedRunId] = useState<string | null>(null);
 
   if (!node) return null;
 
@@ -2730,7 +2993,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
               />
               <span>{node.enabled ? "Attivo" : "In pausa"}</span>
             </span>
-            {project ? (
+            {project && (
               <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rw-squircle-badge-sm bg-[#1c1e25] border border-[#2c303b] text-[11px] text-[#d4d8e0]">
                 <ProjectSquircleBadge
                   iconKey={project.iconKey}
@@ -2740,10 +3003,6 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                   size="xs"
                 />
                 <span>{project.name}</span>
-              </span>
-            ) : (
-              <span className="text-[11px] text-[#9ea4b0]">
-                Tutti i progetti
               </span>
             )}
             <span className="text-[11px] font-mono text-[#6c727f]">
@@ -2774,23 +3033,20 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
 
       {/* Section 1: Trigger Ingresso */}
       <div className="rw-squircle-tray p-4 bg-[#17191f] border border-[#262932] flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11.5px] font-medium text-[#9ea4b0]">
-            Trigger iniziale
-          </span>
-          <span className="text-[11px] font-mono text-[#6c727f]">
-            {node.triggerProvider}.{node.triggerEvent}
-          </span>
-        </div>
+        <span className="text-[11.5px] font-medium text-[#9ea4b0]">
+          Trigger iniziale
+        </span>
 
         <div className="flex items-center gap-3.5">
-          <NodeProviderBadge
-            provider={node.triggerProvider}
-            customLogoUrl={node.triggerCustomLogoUrl}
-            size="lg"
-          />
+          <span className="w-12 h-12 rw-squircle-badge bg-[#121317] border border-[#262932] inline-flex items-center justify-center shrink-0">
+            <NodeProviderBadge
+              provider={node.triggerProvider}
+              customLogoUrl={node.triggerCustomLogoUrl}
+              size="lg"
+            />
+          </span>
           <div className="flex flex-col min-w-0">
-            <span className="text-[14px] font-semibold text-[#f1f3f5]">
+            <span className="text-[14.5px] font-semibold text-[#f1f3f5]">
               {node.triggerConnectionName
                 ? `${node.triggerConnectionName} (${getProviderDisplayName(node.triggerProvider)})`
                 : getProviderDisplayName(node.triggerProvider)}: {triggerMeta?.label || node.triggerLabel}
@@ -2816,7 +3072,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                 setCopiedUrl(true);
                 setTimeout(() => setCopiedUrl(false), 1600);
               }}
-              className="h-[26px] px-2.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#262933] border border-[#323642] text-[11px] text-[#f1f3f5] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#262933] border border-[#323642] text-[11px] text-[#f1f3f5] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               {copiedUrl ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
               <span>{copiedUrl ? "Copiato" : "Copia URL"}</span>
@@ -2830,9 +3086,6 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
         <div className="flex items-center justify-between">
           <span className="text-[12.5px] font-medium text-[#f1f3f5]">
             Stack utilizzato ({node.steps.length} {node.steps.length === 1 ? "step" : "step in sequenza"})
-          </span>
-          <span className="text-[11px] font-mono text-[#6c727f]">
-            Latenza media ~{node.avgDurationMs}ms
           </span>
         </div>
 
@@ -2855,11 +3108,13 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                     <span className="w-6 h-6 rw-squircle-badge-sm bg-[#121317] border border-[#2b2e3a] text-[11px] font-mono text-[#9ea4b0] flex items-center justify-center shrink-0">
                       {idx + 2}
                     </span>
-                    <NodeProviderBadge
-                      provider={step.provider}
-                      customLogoUrl={step.customLogoUrl}
-                      size="md"
-                    />
+                    <span className="w-10 h-10 rw-squircle-badge bg-[#121317] border border-[#262932] inline-flex items-center justify-center shrink-0">
+                      <NodeProviderBadge
+                        provider={step.provider}
+                        customLogoUrl={step.customLogoUrl}
+                        size="md"
+                      />
+                    </span>
                     <div className="flex flex-col min-w-0">
                       <span className="text-[13.5px] font-semibold text-[#f1f3f5] truncate">
                         {step.connectionName
@@ -2871,9 +3126,6 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                       </span>
                     </div>
                   </div>
-                  <code className="px-2 py-0.5 rw-squircle-badge-sm bg-[#121317] border border-[#262932] text-[10.5px] font-mono text-[#9ea4b0] shrink-0">
-                    {step.action}
-                  </code>
                 </div>
 
                 {paramEntries.length > 0 && (
@@ -2902,7 +3154,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
         </span>
         {matchingRuns.length === 0 ? (
           <div className="rw-squircle-tray p-4 text-[12px] text-[#6c727f]">
-            Nessuna esecuzione registrata per questo flusso. Premi Testa ora per verificarlo.
+            Nessuna esecuzione registrata per questo flusso. Premi Testa esecuzione per verificarlo.
           </div>
         ) : (
           <div className="flex flex-col gap-1.5">
@@ -2913,13 +3165,30 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                   key={r.id}
                   className="px-3.5 py-2.5 rw-squircle-control bg-[#14151a] border border-[#22252f] flex flex-wrap items-center justify-between gap-2 text-[12px]"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                     <RunProgressIndicator
                       status={r.status}
                       passedCount={passed}
                       totalCount={r.spans.length}
                     />
                     <span className="text-[#f1f3f5] truncate">{r.summary}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(r.id);
+                        setCopiedRunId(r.id);
+                        setTimeout(() => setCopiedRunId((prev) => (prev === r.id ? null : prev)), 1400);
+                      }}
+                      title="Copia Run ID"
+                      className="h-[22px] px-2 rw-squircle-badge-sm bg-[#101115] border border-[#252833] hover:border-[#3e4354] text-[10.5px] font-mono text-[#8a909e] hover:text-[#f1f3f5] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>{r.id}</span>
+                      {copiedRunId === r.id ? (
+                        <Check className="w-2.5 h-2.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-2.5 h-2.5" />
+                      )}
+                    </button>
                   </div>
                   <div className="flex items-center gap-3 text-[11px] font-mono text-[#6c727f] shrink-0">
                     <span>
@@ -2941,7 +3210,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
             <button
               type="button"
               onClick={() => onToggle(node.id)}
-              className="h-[32px] px-3 rw-squircle-control border border-[#2e323d] bg-[#17191f] hover:bg-[#1f222b] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[36px] px-3.5 rw-squircle-control border border-[#2e323d] bg-[#17191f] hover:bg-[#1f222b] text-[12.5px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Pause className="w-3.5 h-3.5" />
               <span>{node.enabled ? "Metti in pausa" : "Attiva flusso"}</span>
@@ -2954,7 +3223,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                 onDelete(node.id);
                 onClose();
               }}
-              className="h-[32px] px-3 rw-squircle-control border border-rose-500/30 text-[12px] text-rose-300 hover:bg-rose-500/10 inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[36px] px-3.5 rw-squircle-control border border-rose-500/30 text-[12.5px] text-rose-300 hover:bg-rose-500/10 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Elimina</span>
@@ -2970,7 +3239,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                 onClose();
                 onEdit(node);
               }}
-              className="h-[32px] px-3.5 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[36px] px-4 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] text-[12.5px] font-medium text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
               <span>Modifica</span>
@@ -2981,7 +3250,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
               type="button"
               disabled={busyRun}
               onClick={() => onTestRun(node.id)}
-              className="h-[32px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-75 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[36px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-75 text-[#0c0d10] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               {busyRun ? (
                 <span

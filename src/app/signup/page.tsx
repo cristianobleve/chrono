@@ -1,13 +1,15 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { hasNetworkConnection } from "@/lib/cloudConfig";
 import { useTranslation } from "@/i18n";
+import { ChronoWordmark } from "@/components/ui/ChronoLogo";
 
-export default function SignupPage() {
+function SignupContent() {
   const searchParams = useSearchParams();
   const { lang } = useTranslation();
   const isIt = lang === "it";
@@ -19,6 +21,7 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [networkOnline, setNetworkOnline] = useState(true);
 
   const [nameError, setNameError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -26,6 +29,18 @@ export default function SignupPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setNetworkOnline(hasNetworkConnection());
+    const onOnline = () => setNetworkOnline(true);
+    const onOffline = () => setNetworkOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
 
   const validateName = (val: string): string | null => {
     if (!val.trim()) {
@@ -54,6 +69,15 @@ export default function SignupPage() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!hasNetworkConnection()) {
+      setError(
+        isIt
+          ? "Connessione internet assente. La registrazione richiede la rete attiva."
+          : "No internet connection. Creating a cloud account requires network access."
+      );
+      return;
+    }
+
     const nErr = validateName(name);
     const eErr = validateEmail(email);
     const pErr = validatePassword(password);
@@ -96,25 +120,31 @@ export default function SignupPage() {
   const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : "/login";
 
   return (
-    <main className="min-h-screen bg-[#09090b] text-white flex items-center justify-center p-6">
-      <section className="w-full max-w-md rounded-[16px] border border-white/10 bg-zinc-950 p-8 shadow-2xl text-left">
-        <div className="mb-6">
-          <Link href="/" className="text-xs font-medium text-zinc-400 hover:text-white transition-colors">
-            Chrono
+    <main className="chrono-rework-shell min-h-screen bg-[#090a0d] text-[#f1f3f5] flex items-center justify-center p-6">
+      <section className="w-full max-w-[440px] rw-squircle-card bg-[#121317] p-7 sm:p-8 text-left flex flex-col gap-5">
+        <div className="flex items-center justify-between">
+          <Link href="/" className="inline-flex items-center gap-2.5 rw-squircle-control" aria-label="Chrono home">
+            <div className="w-7 h-7 rw-squircle-badge bg-[#17191f] border border-[#262932] flex items-center justify-center">
+              <img src="/icon.png" alt="" className="h-4 w-4 object-contain" />
+            </div>
+            <ChronoWordmark logoSize={14} />
           </Link>
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {isIt ? "Crea il tuo account" : "Create your account"}
-        </h1>
-        <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
-          {isIt
-            ? "Registrati con la tua identità reale per accedere ai workspace condivisi."
-            : "Sign up with your verified email address to access shared workspaces."}
-        </p>
 
-        <form onSubmit={handleSubmit} noValidate className="mt-6 flex flex-col gap-3.5 text-xs">
+        <div className="flex flex-col gap-1">
+          <h1 className="rw-font-display text-2xl font-semibold tracking-tight text-[#f1f3f5]">
+            {isIt ? "Crea il tuo account" : "Create your account"}
+          </h1>
+          <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">
+            {isIt
+              ? "Registrati con la tua email per accedere ai workspace condivisi."
+              : "Sign up with your email address to access shared workspaces."}
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3.5 text-[12.5px]">
           <div className="flex flex-col gap-1">
-            <label htmlFor="signup-name" className="text-[11px] font-medium text-zinc-400">
+            <label htmlFor="signup-name" className="text-[11.5px] font-medium text-[#9ea4b0]">
               {isIt ? "Nome completo" : "Full name"}
             </label>
             <input
@@ -129,17 +159,17 @@ export default function SignupPage() {
               autoComplete="name"
               aria-invalid={Boolean(nameError)}
               aria-describedby={nameError ? "signup-name-error" : undefined}
-              className="rounded-lg border border-white/10 bg-zinc-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-white/30"
+              className="h-[38px] rw-squircle-control border border-[#262932] bg-[#14151a] px-3.5 text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
             />
             {nameError && (
-              <p id="signup-name-error" role="alert" className="text-[11px] text-red-400">
+              <p id="signup-name-error" role="alert" className="text-[11px] text-rose-300">
                 {nameError}
               </p>
             )}
           </div>
 
           <div className="flex flex-col gap-1">
-            <label htmlFor="signup-email" className="text-[11px] font-medium text-zinc-400">
+            <label htmlFor="signup-email" className="text-[11.5px] font-medium text-[#9ea4b0]">
               Email
             </label>
             <input
@@ -155,17 +185,17 @@ export default function SignupPage() {
               autoComplete="email"
               aria-invalid={Boolean(emailError)}
               aria-describedby={emailError ? "signup-email-error" : undefined}
-              className="rounded-lg border border-white/10 bg-zinc-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-white/30"
+              className="h-[38px] rw-squircle-control border border-[#262932] bg-[#14151a] px-3.5 text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
             />
             {emailError && (
-              <p id="signup-email-error" role="alert" className="text-[11px] text-red-400">
+              <p id="signup-email-error" role="alert" className="text-[11px] text-rose-300">
                 {emailError}
               </p>
             )}
           </div>
 
           <div className="flex flex-col gap-1">
-            <label htmlFor="signup-password" className="text-[11px] font-medium text-zinc-400">
+            <label htmlFor="signup-password" className="text-[11.5px] font-medium text-[#9ea4b0]">
               Password
             </label>
             <div className="relative">
@@ -182,12 +212,12 @@ export default function SignupPage() {
                 autoComplete="new-password"
                 aria-invalid={Boolean(passwordError)}
                 aria-describedby={passwordError ? "signup-password-error" : undefined}
-                className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3.5 py-2.5 pr-10 text-xs text-white outline-none focus:border-white/30"
+                className="w-full h-[38px] rw-squircle-control border border-[#262932] bg-[#14151a] px-3.5 pr-10 text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((visible) => !visible)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6c727f] hover:text-[#f1f3f5] cursor-pointer"
                 aria-label={
                   showPassword
                     ? isIt
@@ -202,27 +232,27 @@ export default function SignupPage() {
               </button>
             </div>
             {passwordError && (
-              <p id="signup-password-error" role="alert" className="text-[11px] text-red-400">
+              <p id="signup-password-error" role="alert" className="text-[11px] text-rose-300">
                 {passwordError}
               </p>
             )}
           </div>
 
           {error && (
-            <p role="alert" className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+            <p role="alert" className="text-[12px] text-rose-300 bg-rose-500/10 border border-rose-500/25 rw-squircle-control px-3 py-2">
               {error}
             </p>
           )}
           {message && (
-            <p role="status" className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2">
+            <p role="status" className="text-[12px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rw-squircle-control px-3 py-2">
               {message}
             </p>
           )}
 
           <button
             type="submit"
-            disabled={loading}
-            className="mt-2 min-h-[42px] inline-flex items-center justify-center rounded-lg bg-white hover:bg-zinc-200 px-4 py-2.5 text-xs font-semibold text-black disabled:opacity-50 transition-colors cursor-pointer"
+            disabled={loading || !networkOnline}
+            className="mt-1 min-h-[42px] inline-flex items-center justify-center rw-squircle-control bg-[#f1f3f5] hover:bg-white px-4 py-2.5 text-[12.5px] font-semibold text-[#0c0d10] disabled:opacity-45 transition-colors cursor-pointer"
           >
             {loading
               ? isIt
@@ -234,13 +264,21 @@ export default function SignupPage() {
           </button>
         </form>
 
-        <p className="mt-6 text-left text-xs text-zinc-500">
-          {isIt ? "Hai già un account? " : "Already have an account? "}
-          <Link href={loginHref} className="text-white underline underline-offset-4">
+        <p className="text-left text-[12px] text-[#6c727f]">
+          {isIt ? "Hai gia un account? " : "Already have an account? "}
+          <Link href={loginHref} className="text-[#f1f3f5] underline underline-offset-4">
             {isIt ? "Accedi" : "Sign in"}
           </Link>
         </p>
       </section>
     </main>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#090a0d]" />}>
+      <SignupContent />
+    </Suspense>
   );
 }

@@ -1,14 +1,15 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { apiFetch } from "@/lib/cloudConfig";
+import { apiFetch, hasNetworkConnection, isOfflineModeActive } from "@/lib/cloudConfig";
 import { useTranslation } from "@/i18n";
+import { ChronoWordmark } from "@/components/ui/ChronoLogo";
 
-export default function ResetPasswordPage() {
+function ResetPasswordContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { lang } = useTranslation();
@@ -126,6 +127,15 @@ export default function ResetPasswordPage() {
 
   const requestReset = async (event: FormEvent) => {
     event.preventDefault();
+    if (!hasNetworkConnection() || isOfflineModeActive()) {
+      setError(
+        isIt
+          ? "Connessione Cloud non attiva o rete assente."
+          : "Cloud mode is disabled or network is offline."
+      );
+      return;
+    }
+
     const eErr = validateEmail(email);
     setEmailError(eErr);
     setError("");
@@ -146,7 +156,7 @@ export default function ResetPasswordPage() {
       } else {
         setMessage(
           isIt
-            ? "Se l'indirizzo email è registrato, riceverai a breve un collegamento per reimpostare la password."
+            ? "Se l'indirizzo email e registrato, riceverai a breve un collegamento per reimpostare la password."
             : "If this email is registered, you will receive a password reset link shortly."
         );
       }
@@ -192,59 +202,64 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#09090b] text-white flex items-center justify-center p-6">
-      <section className="w-full max-w-md rounded-[16px] border border-white/10 bg-zinc-950 p-8 shadow-2xl text-left">
-        <div className="mb-6">
-          <Link href="/" className="text-xs font-medium text-zinc-400 hover:text-white transition-colors">
-            Chrono
+    <main className="chrono-rework-shell min-h-screen bg-[#090a0d] text-[#f1f3f5] flex items-center justify-center p-6">
+      <section className="w-full max-w-[440px] rw-squircle-card bg-[#121317] p-7 sm:p-8 text-left flex flex-col gap-5">
+        <div className="flex items-center justify-between">
+          <Link href="/" className="inline-flex items-center gap-2.5 rw-squircle-control" aria-label="Chrono home">
+            <div className="w-7 h-7 rw-squircle-badge bg-[#17191f] border border-[#262932] flex items-center justify-center">
+              <img src="/icon.png" alt="" className="h-4 w-4 object-contain" />
+            </div>
+            <ChronoWordmark logoSize={14} />
           </Link>
         </div>
 
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {hasSession
-            ? isIt
-              ? "Imposta nuova password"
-              : "Set a new password"
-            : isIt
-              ? "Reimposta password"
-              : "Reset your password"}
-        </h1>
-        <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
-          {verifyingLink
-            ? isIt
-              ? "Verifica del collegamento in corso..."
-              : "Verifying recovery session..."
-            : hasSession
+        <div className="flex flex-col gap-1">
+          <h1 className="rw-font-display text-2xl font-semibold tracking-tight text-[#f1f3f5]">
+            {hasSession
               ? isIt
-                ? "Inserisci e conferma la nuova password per il tuo account."
-                : "Enter and confirm the new password for your account."
+                ? "Imposta nuova password"
+                : "Set a new password"
               : isIt
-                ? "Inserisci la tua email per ricevere il link di ripristino."
-                : "Enter your email address to receive a password recovery link."}
-        </p>
+                ? "Reimposta password"
+                : "Reset your password"}
+          </h1>
+          <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">
+            {verifyingLink
+              ? isIt
+                ? "Verifica del collegamento in corso..."
+                : "Verifying recovery session..."
+              : hasSession
+                ? isIt
+                  ? "Inserisci e conferma la nuova password per il tuo account."
+                  : "Enter and confirm the new password for your account."
+                : isIt
+                  ? "Inserisci la tua email per ricevere il link di ripristino."
+                  : "Enter your email address to receive a password recovery link."}
+          </p>
+        </div>
 
         {verifyingLink ? (
-          <div className="mt-6 py-6 text-xs text-zinc-400">
+          <div className="py-4 text-[12px] text-[#9ea4b0]">
             {isIt ? "Caricamento sessione di recupero..." : "Loading recovery session..."}
           </div>
         ) : passwordUpdated ? (
-          <div className="mt-6 flex flex-col gap-4">
-            <div className="rounded-lg border border-emerald-500/20 bg-emerald-950/30 p-4 text-xs text-emerald-300 flex items-center gap-2.5">
+          <div className="flex flex-col gap-4">
+            <div className="rw-squircle-control border border-emerald-500/25 bg-emerald-500/10 p-4 text-[12px] text-emerald-300 flex items-center gap-2.5">
               <Check className="h-4 w-4 shrink-0" />
               <span>{message}</span>
             </div>
             <Link
               href="/projects"
-              className="inline-flex min-h-[42px] items-center justify-center rounded-lg bg-white px-4 py-2.5 text-xs font-semibold text-black hover:bg-zinc-200 transition-colors"
+              className="inline-flex min-h-[42px] items-center justify-center rw-squircle-control bg-[#f1f3f5] hover:bg-white px-4 py-2.5 text-[12.5px] font-semibold text-[#0c0d10] transition-colors"
             >
               <span>{isIt ? "Continua su Chrono" : "Continue to Chrono"}</span>
             </Link>
           </div>
         ) : (
-          <form onSubmit={hasSession ? updatePassword : requestReset} noValidate className="mt-6 flex flex-col gap-3.5 text-xs">
+          <form onSubmit={hasSession ? updatePassword : requestReset} noValidate className="flex flex-col gap-3.5 text-[12.5px]">
             {!hasSession ? (
               <div className="flex flex-col gap-1">
-                <label htmlFor="reset-email" className="text-[11px] font-medium text-zinc-400">
+                <label htmlFor="reset-email" className="text-[11.5px] font-medium text-[#9ea4b0]">
                   {isIt ? "Indirizzo email" : "Email address"}
                 </label>
                 <input
@@ -260,10 +275,10 @@ export default function ResetPasswordPage() {
                   autoComplete="email"
                   aria-invalid={Boolean(emailError)}
                   aria-describedby={emailError ? "reset-email-error" : undefined}
-                  className="rounded-lg border border-white/10 bg-zinc-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-white/30"
+                  className="h-[38px] rw-squircle-control border border-[#262932] bg-[#14151a] px-3.5 text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
                 />
                 {emailError && (
-                  <p id="reset-email-error" role="alert" className="text-[11px] text-red-400">
+                  <p id="reset-email-error" role="alert" className="text-[11px] text-rose-300">
                     {emailError}
                   </p>
                 )}
@@ -271,7 +286,7 @@ export default function ResetPasswordPage() {
             ) : (
               <>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="new-password" className="text-[11px] font-medium text-zinc-400">
+                  <label htmlFor="new-password" className="text-[11.5px] font-medium text-[#9ea4b0]">
                     {isIt ? "Nuova password" : "New password"}
                   </label>
                   <div className="relative">
@@ -287,12 +302,12 @@ export default function ResetPasswordPage() {
                       autoComplete="new-password"
                       aria-invalid={Boolean(passwordError)}
                       aria-describedby={passwordError ? "reset-pass-error" : undefined}
-                      className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3.5 py-2.5 pr-10 text-xs text-white outline-none focus:border-white/30"
+                      className="w-full h-[38px] rw-squircle-control border border-[#262932] bg-[#14151a] px-3.5 pr-10 text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6c727f] hover:text-[#f1f3f5] cursor-pointer"
                       aria-label={
                         showPassword
                           ? isIt
@@ -307,14 +322,14 @@ export default function ResetPasswordPage() {
                     </button>
                   </div>
                   {passwordError && (
-                    <p id="reset-pass-error" role="alert" className="text-[11px] text-red-400">
+                    <p id="reset-pass-error" role="alert" className="text-[11px] text-rose-300">
                       {passwordError}
                     </p>
                   )}
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="confirm-password" className="text-[11px] font-medium text-zinc-400">
+                  <label htmlFor="confirm-password" className="text-[11.5px] font-medium text-[#9ea4b0]">
                     {isIt ? "Conferma nuova password" : "Confirm new password"}
                   </label>
                   <input
@@ -329,10 +344,10 @@ export default function ResetPasswordPage() {
                     autoComplete="new-password"
                     aria-invalid={Boolean(confirmError)}
                     aria-describedby={confirmError ? "reset-confirm-error" : undefined}
-                    className="rounded-lg border border-white/10 bg-zinc-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-white/30"
+                    className="h-[38px] rw-squircle-control border border-[#262932] bg-[#14151a] px-3.5 text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
                   />
                   {confirmError && (
-                    <p id="reset-confirm-error" role="alert" className="text-[11px] text-red-400">
+                    <p id="reset-confirm-error" role="alert" className="text-[11px] text-rose-300">
                       {confirmError}
                     </p>
                   )}
@@ -341,12 +356,12 @@ export default function ResetPasswordPage() {
             )}
 
             {error && (
-              <p role="alert" className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+              <p role="alert" className="text-[12px] text-rose-300 bg-rose-500/10 border border-rose-500/25 rw-squircle-control px-3 py-2">
                 {error}
               </p>
             )}
             {message && (
-              <p role="status" className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2">
+              <p role="status" className="text-[12px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rw-squircle-control px-3 py-2">
                 {message}
               </p>
             )}
@@ -354,7 +369,7 @@ export default function ResetPasswordPage() {
             <button
               type="submit"
               disabled={loading}
-              className="mt-2 min-h-[42px] inline-flex items-center justify-center rounded-lg bg-white px-4 py-2.5 text-xs font-semibold text-black hover:bg-zinc-200 transition-colors disabled:opacity-50 cursor-pointer"
+              className="mt-1 min-h-[42px] inline-flex items-center justify-center rw-squircle-control bg-[#f1f3f5] hover:bg-white px-4 py-2.5 text-[12.5px] font-semibold text-[#0c0d10] transition-colors disabled:opacity-45 cursor-pointer"
             >
               <span>
                 {loading
@@ -373,12 +388,20 @@ export default function ResetPasswordPage() {
           </form>
         )}
 
-        <p className="mt-6 text-left text-xs text-zinc-500">
-          <Link href="/login" className="text-white underline underline-offset-4">
+        <p className="text-left text-[12px] text-[#6c727f]">
+          <Link href="/login" className="text-[#f1f3f5] underline underline-offset-4">
             {isIt ? "Torna al login" : "Back to sign in"}
           </Link>
         </p>
       </section>
     </main>
+  );
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#090a0d]" />}>
+      <ResetPasswordContent />
+    </Suspense>
   );
 }

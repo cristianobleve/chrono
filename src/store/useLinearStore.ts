@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage, StateStorage } from "zustand/middleware";
+import { hasConsent } from "@/lib/privacy/consent";
 import {
   Project,
   Issue,
@@ -43,6 +44,7 @@ import {
   saveCloudConfig,
   isSupabaseConfigured,
   hasRemoteApiBackend,
+  isOfflineModeActive,
 } from "@/lib/cloudConfig";
 import {
   LOCAL_USER_ID,
@@ -141,7 +143,7 @@ Come posso supportare il tuo team oggi?
 ];
 
 const getSavedLang = (): "it" | "en" | "de" | "fr" | "es" | "ru" => {
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && (hasConsent("preferences") || isDesktopApp())) {
     try {
       const saved = window.localStorage.getItem("chrono_language");
       if (saved && ["it", "en", "de", "fr", "es", "ru"].includes(saved)) {
@@ -401,7 +403,7 @@ export const useLinearStore = create<LinearState>()(
       accounts: initialAccounts,
       currentAccountId: "",
       supabaseStatus:
-        typeof window !== "undefined" && isDesktopApp() && getCloudConfig().mode === "local"
+        typeof window !== "undefined" && isOfflineModeActive()
           ? "local"
           : "connected",
       team: initialTeam,
@@ -651,7 +653,7 @@ export const useLinearStore = create<LinearState>()(
 
       createWorkspace: async (workspaceData, includeDemoData = false) => {
         const state = get();
-        const isLocalDesktop = isDesktopApp() && getCloudConfig().mode === "local";
+        const isLocalDesktop = isOfflineModeActive();
         const id =
           workspaceData.id || (isLocalDesktop ? "ws-local-" + Date.now() : "ws-" + Date.now());
         const wsCount = state.workspaces.length + 1;
@@ -678,9 +680,8 @@ export const useLinearStore = create<LinearState>()(
 
         const syncResult = await supabaseSync.syncWorkspace(newWorkspace);
         if (syncResult && syncResult.success === false) {
-          const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-          if (isDesktop) {
-            console.warn("[Desktop Local] Supabase sync skipped/failed; continuing with local storage.", syncResult.error);
+          if (isDesktopApp() || isOfflineModeActive()) {
+            console.warn("[Local Mode] Supabase sync skipped; continuing with local storage.", syncResult.error);
           } else {
             throw new Error(syncResult.error || "Impossibile salvare il workspace su Supabase.");
           }
@@ -1033,7 +1034,7 @@ export const useLinearStore = create<LinearState>()(
         if (state.workspaces.length > 0) {
           const existingActive =
             state.workspaces.find((w) => w.id === state.currentWorkspaceId) || state.workspaces[0];
-          const isLocalMode = getCloudConfig().mode === "local";
+          const isLocalMode = isOfflineModeActive();
           const needsRepair =
             state.currentWorkspaceId !== existingActive.id ||
             state.workspace?.id !== existingActive.id ||
@@ -1116,7 +1117,7 @@ export const useLinearStore = create<LinearState>()(
           currentUser: defaultLocalUser,
           accounts: state.accounts.length > 0 ? state.accounts : [localAccount],
           currentAccountId: state.currentAccountId || defaultLocalUser.id,
-          supabaseStatus: getCloudConfig().mode === "local" ? "local" : state.supabaseStatus,
+          supabaseStatus: isOfflineModeActive() ? "local" : state.supabaseStatus,
           isWorkspaceLoading: false,
         });
 
@@ -1308,6 +1309,7 @@ export const useLinearStore = create<LinearState>()(
         if (isDesktopApp()) {
           saveCloudConfig({
             mode: "local",
+            offlineMode: true,
             linkedEmail: null,
           });
           set({ supabaseStatus: "local" });
@@ -1318,6 +1320,11 @@ export const useLinearStore = create<LinearState>()(
             type: "info",
           });
         } else {
+          saveCloudConfig({
+            mode: "local",
+            offlineMode: true,
+            linkedEmail: null,
+          });
           set({
             workspaces: [],
             workspace: emptyWorkspace,
@@ -1334,8 +1341,8 @@ export const useLinearStore = create<LinearState>()(
       },
 
       pushToSupabase: async () => {
-        if (!isSupabaseConfigured() || (isDesktopApp() && getCloudConfig().mode === "local")) {
-          set({ supabaseStatus: isDesktopApp() ? "local" : "offline" });
+        if (!isSupabaseConfigured() || isOfflineModeActive()) {
+          set({ supabaseStatus: isDesktopApp() || getCloudConfig().mode === "local" ? "local" : "offline" });
           get().addToast({
             title: "Modalita locale attiva",
             description: "Collega un account Chrono online per sincronizzare su database remoto.",
@@ -1385,8 +1392,8 @@ export const useLinearStore = create<LinearState>()(
       },
 
       pullFromSupabase: async (force = false) => {
-        if (!isSupabaseConfigured() || (isDesktopApp() && getCloudConfig().mode === "local")) {
-          set({ supabaseStatus: isDesktopApp() ? "local" : "offline" });
+        if (!isSupabaseConfigured() || isOfflineModeActive()) {
+          set({ supabaseStatus: isDesktopApp() || getCloudConfig().mode === "local" ? "local" : "offline" });
           return false;
         }
 
@@ -1424,7 +1431,7 @@ export const useLinearStore = create<LinearState>()(
             if (!data) {
               set({
                 supabaseStatus:
-                  isDesktopApp() && getCloudConfig().mode === "local" ? "local" : "offline",
+                  isDesktopApp() || isOfflineModeActive() ? "local" : "offline",
               });
               return false;
             }
@@ -3108,14 +3115,17 @@ export const useLinearStore = create<LinearState>()(
         }));
 
         if (typeof document !== "undefined") {
-          if (updates.defaultHomeView) {
+          const canPersistPref = hasConsent("preferences") || isDesktopApp();
+          if (updates.defaultHomeView && canPersistPref) {
             document.cookie = `chrono_default_home=${updates.defaultHomeView}; path=/; max-age=31536000; SameSite=Lax`;
           }
           if (updates.language) {
-            try {
-              window.localStorage.setItem("chrono_language", updates.language);
-            } catch (_) {}
-            document.cookie = `chrono_language=${updates.language}; path=/; max-age=31536000; SameSite=Lax`;
+            if (canPersistPref) {
+              try {
+                window.localStorage.setItem("chrono_language", updates.language);
+              } catch (_) {}
+              document.cookie = `chrono_language=${updates.language}; path=/; max-age=31536000; SameSite=Lax`;
+            }
             document.documentElement.lang = updates.language;
           }
         }

@@ -54,6 +54,7 @@ export interface NodeConnectionMaterial {
   name: string;
   config: Record<string, string | number | boolean | null>;
   credentials: Record<string, string>;
+  oauthIdentityId?: string | null;
 }
 
 export interface NodeExecutionContext {

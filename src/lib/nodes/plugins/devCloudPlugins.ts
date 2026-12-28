@@ -2,6 +2,12 @@ import { assertSafeOutboundUrl } from "@/lib/nodes/crypto";
 import type { NodePluginDefinition } from "@/lib/nodes/types";
 import { fetchJsonWithTimeout, readTemplateParam } from "@/lib/nodes/plugins/shared";
 
+function buildLinearAuthHeader(key: string): string {
+  const trimmed = key.trim();
+  if (/^Bearer\s+/i.test(trimmed)) return trimmed;
+  return trimmed.startsWith("lin_api_") ? trimmed : `Bearer ${trimmed}`;
+}
+
 export const linearPlugin: NodePluginDefinition = {
   id: "linear",
   name: "Linear",
@@ -67,7 +73,7 @@ export const linearPlugin: NodePluginDefinition = {
     if (!key) return { ok: false, message: "API Key Linear mancante" };
     const res = await fetchJsonWithTimeout("https://api.linear.app/graphql", {
       method: "POST",
-      headers: { Authorization: key, "Content-Type": "application/json" },
+      headers: { Authorization: buildLinearAuthHeader(key), "Content-Type": "application/json" },
       body: JSON.stringify({ query: "{ viewer { id name email } }" }),
     });
     if (!res.ok || res.data?.errors) {
@@ -89,7 +95,7 @@ export const linearPlugin: NodePluginDefinition = {
 
       const res = await fetchJsonWithTimeout("https://api.linear.app/graphql", {
         method: "POST",
-        headers: { Authorization: key, "Content-Type": "application/json" },
+        headers: { Authorization: buildLinearAuthHeader(key), "Content-Type": "application/json" },
         body: JSON.stringify({
           query:
             "mutation($teamId: String!, $title: String!, $description: String) { issueCreate(input: { teamId: $teamId, title: $title, description: $description }) { success issue { id identifier url } } }",
@@ -109,7 +115,7 @@ export const linearPlugin: NodePluginDefinition = {
 
       const res = await fetchJsonWithTimeout("https://api.linear.app/graphql", {
         method: "POST",
-        headers: { Authorization: key, "Content-Type": "application/json" },
+        headers: { Authorization: buildLinearAuthHeader(key), "Content-Type": "application/json" },
         body: JSON.stringify({
           query:
             "mutation($issueId: String!, $body: String!) { commentCreate(input: { issueId: $issueId, body: $body }) { success comment { id } } }",
@@ -125,6 +131,14 @@ export const linearPlugin: NodePluginDefinition = {
     return { ok: false, error: `Azione Linear non supportata: ${actionId}` };
   },
 };
+
+function buildGitLabAuthHeaders(token: string): Record<string, string> {
+  const trimmed = token.trim();
+  if (trimmed.startsWith("glpat-") || trimmed.startsWith("glptt-")) {
+    return { "PRIVATE-TOKEN": trimmed };
+  }
+  return { Authorization: `Bearer ${trimmed.replace(/^Bearer\s+/i, "")}` };
+}
 
 export const gitlabPlugin: NodePluginDefinition = {
   id: "gitlab",
@@ -195,7 +209,7 @@ export const gitlabPlugin: NodePluginDefinition = {
     assertSafeOutboundUrl(base);
     const res = await fetchJsonWithTimeout(`${base}/api/v4/user`, {
       method: "GET",
-      headers: { "PRIVATE-TOKEN": token },
+      headers: buildGitLabAuthHeaders(token),
     });
     if (!res.ok) return { ok: false, message: `Autenticazione GitLab fallita (HTTP ${res.status})` };
     return { ok: true, message: `GitLab connesso come @${res.data?.username}` };
@@ -218,7 +232,7 @@ export const gitlabPlugin: NodePluginDefinition = {
         `${base}/api/v4/projects/${encodeURIComponent(projectId)}/issues`,
         {
           method: "POST",
-          headers: { "PRIVATE-TOKEN": token, "Content-Type": "application/json" },
+          headers: { ...buildGitLabAuthHeaders(token), "Content-Type": "application/json" },
           body: JSON.stringify({ title, description }),
         }
       );
@@ -230,7 +244,7 @@ export const gitlabPlugin: NodePluginDefinition = {
       const ref = readTemplateParam(params, "ref", ctx, "main") || "main";
       const res = await fetchJsonWithTimeout(
         `${base}/api/v4/projects/${encodeURIComponent(projectId)}/pipeline?ref=${encodeURIComponent(ref)}`,
-        { method: "POST", headers: { "PRIVATE-TOKEN": token } }
+        { method: "POST", headers: buildGitLabAuthHeaders(token) }
       );
       if (!res.ok) return { ok: false, error: `Errore Pipeline GitLab (HTTP ${res.status})` };
       return { ok: true, output: { pipelineId: res.data?.id, status: res.data?.status, webUrl: res.data?.web_url } };
@@ -309,8 +323,20 @@ export const vercelPlugin: NodePluginDefinition = {
         method: "GET",
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) return { ok: false, message: `Token Vercel non valido (HTTP ${res.status})` };
-      return { ok: true, message: `Vercel connesso (${res.data?.user?.username || "account"})` };
+      if (res.ok) {
+        return { ok: true, message: `Vercel connesso (${res.data?.user?.username || "account"})` };
+      }
+      const oidcRes = await fetchJsonWithTimeout("https://api.vercel.com/login/oauth/userinfo", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (oidcRes.ok) {
+        return {
+          ok: true,
+          message: `Vercel OAuth connesso (${oidcRes.data?.email || oidcRes.data?.preferred_username || "account"})`,
+        };
+      }
+      return { ok: false, message: `Token Vercel non valido (HTTP ${res.status})` };
     }
     if (hook) {
       assertSafeOutboundUrl(hook);

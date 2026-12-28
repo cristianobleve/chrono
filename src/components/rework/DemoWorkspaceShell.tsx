@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import "./tokens.css";
-import { LogIn, Menu, PenSquare, RefreshCw, ShieldCheck } from "lucide-react";
+import { LogIn, Menu, PenSquare, RefreshCw } from "lucide-react";
 import type {
   ClientRecord,
   IssueStatus,
@@ -13,7 +13,20 @@ import type {
   ToastMessage,
 } from "@/types";
 import { supabase } from "@/lib/supabase";
+import { signInWithChronoOAuth } from "@/lib/oauth";
 import { useLinearStore } from "@/store/useLinearStore";
+import {
+  hasNetworkConnection,
+  isSupabaseConfigured,
+  saveCloudConfig,
+} from "@/lib/cloudConfig";
+import {
+  checkLocalConnector,
+  getDesktopRuntimeInfo,
+  isDesktopApp,
+  type DesktopRuntimeInfo,
+  type LocalConnectorHealth,
+} from "@/lib/desktop";
 import {
   DEMO_USERS,
   INITIAL_DEMO_CLIENTS,
@@ -162,6 +175,59 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
 
   const live = useLiveWorkspaceData(true);
   const [offlinePreview, setOfflinePreview] = useState(false);
+  const [runtimeInfo, setRuntimeInfo] = useState<DesktopRuntimeInfo | null>(null);
+  const [connectorHealth, setConnectorHealth] = useState<LocalConnectorHealth | null>(null);
+
+  const refreshConnectorStatus = React.useCallback(async () => {
+    if (!isDesktopApp()) return;
+    const [rt, health] = await Promise.all([
+      getDesktopRuntimeInfo(),
+      checkLocalConnector(),
+    ]);
+    setRuntimeInfo(rt);
+    setConnectorHealth(health);
+  }, []);
+
+  useEffect(() => {
+    if (!isDesktopApp()) return;
+    void refreshConnectorStatus();
+  }, [refreshConnectorStatus]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const oauthStatus = params.get("oauth_status");
+    const oauthError = params.get("oauth_error");
+    if (!oauthStatus && !oauthError) return;
+
+    const oauthEmail = params.get("oauth_email");
+    if (oauthError) {
+      addToast({
+        title: "Errore collegamento Google OAuth",
+        description: oauthError,
+        type: "error",
+      });
+    } else if (oauthStatus === "connected") {
+      addToast({
+        title: "Account Google collegato",
+        description: oauthEmail
+          ? `Connesso come ${oauthEmail}.`
+          : "Autorizzazione Google completata.",
+        type: "success",
+      });
+      if (isAppMode || live.isAuthenticated) {
+        void live.reloadConnections();
+      }
+    }
+
+    params.delete("oauth_status");
+    params.delete("oauth_provider");
+    params.delete("oauth_email");
+    params.delete("oauth_error");
+    const nextSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    window.history.replaceState(window.history.state, "", cleanUrl);
+  }, [addToast, isAppMode, live.isAuthenticated, live.reloadConnections]);
 
   // Offline demo fallback states (only active if user explicitly chooses offline preview when logged out)
   const [demoProjects, setDemoProjects] = useState<DemoProject[]>(INITIAL_DEMO_PROJECTS);
@@ -212,6 +278,48 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   const [loginError, setLoginError] = useState<string | null>(null);
 
   const usingLiveBackend = isAppMode || (live.isAuthenticated && !offlinePreview);
+  const isOfflineLocal = usingLiveBackend && live.isOfflineOrLocal;
+
+  const connectionBanner = useMemo(() => {
+    if (!usingLiveBackend) {
+      return {
+        label: "Anteprima locale",
+        tone: "local" as const,
+        connector: null as string | null,
+      };
+    }
+    const desktop = isDesktopApp();
+    let label = "Cloud Connesso (Supabase)";
+    let tone: "cloud" | "local" | "offline" = "cloud";
+    if (!live.connectionState.networkOnline && live.connectionState.mode === "cloud") {
+      label = "Offline (Rete assente - Fallback Locale)";
+      tone = "offline";
+    } else if (live.isOfflineOrLocal) {
+      label = desktop
+        ? "Modalita Locale (Offline - SQLite)"
+        : "Modalita Locale (Offline)";
+      tone = "local";
+    }
+
+    let connector: string | null = null;
+    if (desktop) {
+      if (!runtimeInfo?.connectorInstalled) {
+        connector = "Connector: Non installato";
+      } else if (connectorHealth?.reachable) {
+        connector = "Connector: Attivo su 127.0.0.1:4789";
+      } else {
+        connector = "Connector: Fermo";
+      }
+    }
+    return { label, tone, connector };
+  }, [
+    usingLiveBackend,
+    live.connectionState.networkOnline,
+    live.connectionState.mode,
+    live.isOfflineOrLocal,
+    runtimeInfo,
+    connectorHealth,
+  ]);
 
   useEffect(() => {
     setRoute(initialRoute);
@@ -228,26 +336,6 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   useEffect(() => {
     setEditingBuilderNodeId(initialNodeBuilderId || null);
   }, [initialNodeBuilderId]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (!isAppMode && params.get("offline") === "1") {
-      setOfflinePreview(true);
-    }
-    const tabParam = params.get("tab");
-    if (
-      tabParam === "overview" ||
-      tabParam === "issues" ||
-      tabParam === "milestones" ||
-      tabParam === "costs" ||
-      tabParam === "nodes"
-    ) {
-      setActiveDetailTab(tabParam);
-    } else if (initialRoute === "project_detail") {
-      setActiveDetailTab("overview");
-    }
-  }, [initialRoute, initialProjectSlug]);
 
   const effectiveConnections = usingLiveBackend ? live.rawConnections : demoConnections;
 
@@ -421,6 +509,38 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     notify("Importazione Fatture in Cloud disponibile con backend Supabase attivo.");
   };
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (!isAppMode && params.get("offline") === "1") {
+      setOfflinePreview(true);
+    }
+    const projectParam = params.get("project");
+    if (projectParam && initialRoute === "project_detail") {
+      const matched = projects.find(
+        (p) =>
+          p.slug === projectParam ||
+          p.id === projectParam ||
+          p.identifier.toLowerCase() === projectParam.toLowerCase()
+      );
+      if (matched) {
+        setActiveProjectId(matched.id);
+      }
+    }
+    const tabParam = params.get("tab");
+    if (
+      tabParam === "overview" ||
+      tabParam === "issues" ||
+      tabParam === "milestones" ||
+      tabParam === "costs" ||
+      tabParam === "nodes"
+    ) {
+      setActiveDetailTab(tabParam);
+    } else if (initialRoute === "project_detail") {
+      setActiveDetailTab("overview");
+    }
+  }, [initialRoute, initialProjectSlug, isAppMode, projects]);
+
   // Match slug/id for /project/[id] or ensure valid activeProjectId
   useEffect(() => {
     if (initialProjectSlug && projects.length > 0) {
@@ -587,6 +707,12 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     if (detailTab) setActiveDetailTab(detailTab);
 
     if (isAppMode) {
+      const desktopStaticOnly = isDesktopApp();
+      if (desktopStaticOnly && !externalToolHref) {
+        setRoute(nextRoute);
+        return;
+      }
+
       if (nextRoute === "inbox") {
         router.push("/inbox");
         return;
@@ -612,6 +738,10 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         return;
       }
       if (nextRoute === "node_builder") {
+        if (desktopStaticOnly) {
+          router.push("/nodes/new");
+          return;
+        }
         router.push(
           editingBuilderNodeId && editingBuilderNodeId !== "new"
             ? `/nodes/${encodeURIComponent(editingBuilderNodeId)}`
@@ -626,8 +756,13 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       if (nextRoute === "project_detail") {
         const targetProj = projects.find((p) => p.id === (projectId || activeProjectId));
         const slugOrId = targetProj?.slug || targetProj?.id || projectId || "default";
-        const tabSuffix = detailTab ? `?tab=${detailTab}` : "";
-        router.push(`/project/${slugOrId}${tabSuffix}`);
+        const tabSuffix = detailTab ? `&tab=${detailTab}` : "";
+        if (desktopStaticOnly) {
+          router.push(`/project/default?project=${encodeURIComponent(slugOrId)}${tabSuffix}`);
+          return;
+        }
+        const qs = detailTab ? `?tab=${detailTab}` : "";
+        router.push(`/project/${slugOrId}${qs}`);
         return;
       }
     }
@@ -637,9 +772,43 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
 
   const handleSettingsSectionChange = (section: SettingsSectionId) => {
     setSettingsSection(section);
-    if (isAppMode) {
+    if (isAppMode && (!isDesktopApp() || externalToolHref)) {
       router.push(`/settings/${section}`);
     }
+  };
+
+  const handleSwitchToLocalMode = () => {
+    saveCloudConfig({ mode: "local", offlineMode: true });
+    useLinearStore.setState({ supabaseStatus: "local" });
+    if (isDesktopApp()) {
+      useLinearStore.getState().ensureLocalStandaloneWorkspace();
+    }
+    notify("Modalita Locale (Offline) attivata. I dati vengono salvati in locale.");
+  };
+
+  const handleSwitchToCloudMode = async () => {
+    if (!hasNetworkConnection()) {
+      notify("Connessione internet assente. Impossibile passare al Cloud ora.", "error");
+      return;
+    }
+    if (!isSupabaseConfigured()) {
+      router.push("/login");
+      return;
+    }
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.user) {
+      router.push("/login");
+      return;
+    }
+    saveCloudConfig({
+      mode: "cloud",
+      offlineMode: false,
+      linkedEmail: session.user.email || null,
+    });
+    await live.reloadAll();
+    notify("Modalita Cloud connessa.");
   };
 
   const handleDemoInlineLogin = async (e: React.FormEvent) => {
@@ -669,18 +838,22 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   const handleDemoOAuth = async (provider: "google" | "github" | "discord") => {
     setLoginBusy(true);
     setLoginError(null);
-    const { data, error } = await supabase.auth.signInWithOAuth({
+    const result = await signInWithChronoOAuth({
       provider,
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=/demo` },
+      nextPath: "/demo",
     });
-    if (error) {
-      setLoginError(error.message);
+    if (!result.ok) {
+      setLoginError(result.error || "Accesso OAuth non riuscito.");
       setLoginBusy(false);
       return;
     }
-    if (data.url) {
-      window.location.assign(data.url);
+    if (result.redirected) {
+      return;
     }
+    setOfflinePreview(false);
+    await live.reloadAll();
+    setLoginBusy(false);
+    notify("Accesso effettuato. Workspace reale collegato.");
   };
 
   const connectPluginMeta = useMemo(() => {
@@ -751,7 +924,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
 
   const openNewNodeBuilder = () => {
     setEditingBuilderNodeId("new");
-    if (isAppMode) {
+    if (isAppMode && (!isDesktopApp() || externalToolHref)) {
       router.push("/nodes/new");
       return;
     }
@@ -760,7 +933,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
 
   const openEditNodeBuilder = (node: DemoNodeItem) => {
     setEditingBuilderNodeId(node.id);
-    if (isAppMode) {
+    if (isAppMode && !isDesktopApp()) {
       router.push(`/nodes/${encodeURIComponent(node.id)}`);
       return;
     }
@@ -982,6 +1155,13 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
           onOpenCommand={() => setCmdOpen(true)}
           onOpenNewIssue={() => setNewIssueOpen(true)}
           onOpenProfile={() => openProfile(activeOperator.handle || "me")}
+          connectionModeLabel={connectionBanner.label}
+          connectionTone={connectionBanner.tone}
+          connectorStatusLabel={connectionBanner.connector}
+          onOpenConnectionSettings={() => {
+            setSettingsSection("database");
+            handleNavigate("settings");
+          }}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
         />
@@ -1148,22 +1328,43 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                   {usingLiveBackend && (
                     <button
                       type="button"
-                      onClick={() => void live.reloadAll()}
-                      title={`Stato sync: ${live.supabaseStatus}`}
-                      className="hidden sm:inline-flex h-[26px] px-2 rw-squircle-control text-[11px] text-[#9ea4b0] hover:text-white hover:bg-[#1c1e25] items-center gap-1.5 cursor-pointer"
+                      onClick={() => {
+                        if (isOfflineLocal) {
+                          setSettingsSection("database");
+                          handleNavigate("settings");
+                          return;
+                        }
+                        void live.reloadAll();
+                      }}
+                      title={connectionBanner.label}
+                      className="hidden sm:inline-flex h-[26px] px-2.5 rw-squircle-control text-[11px] text-[#9ea4b0] hover:text-white hover:bg-[#1c1e25] items-center gap-1.5 cursor-pointer"
                     >
-                      <ShieldCheck
+                      <span
+                        aria-hidden="true"
                         className={cn(
-                          "w-3.5 h-3.5",
-                          live.supabaseStatus === "connected" ? "text-emerald-400" : "text-[#9ea4b0]"
+                          "w-1.5 h-1.5 rounded-full shrink-0",
+                          connectionBanner.tone === "cloud"
+                            ? "bg-emerald-400"
+                            : connectionBanner.tone === "offline"
+                              ? "bg-amber-400"
+                              : "bg-[#9ea4b0]"
                         )}
                       />
-                      <RefreshCw
-                        className={cn(
-                          "w-3 h-3",
-                          (live.loadingRemoteExtras || live.revalidatingExtras) && "animate-spin"
-                        )}
-                      />
+                      <span>
+                        {isOfflineLocal
+                          ? "Locale"
+                          : live.supabaseStatus === "connected"
+                            ? "Cloud"
+                            : "Offline"}
+                      </span>
+                      {!isOfflineLocal && (
+                        <RefreshCw
+                          className={cn(
+                            "w-3 h-3",
+                            (live.loadingRemoteExtras || live.revalidatingExtras) && "animate-spin"
+                          )}
+                        />
+                      )}
                     </button>
                   )}
 
@@ -1606,7 +1807,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     onOpenProject={(pid) => handleNavigate("project_detail", pid, "overview")}
                     selectedClientId={isAppMode ? initialClientId || null : selectedClientId}
                     onOpenClient={(clientId) => {
-                      if (isAppMode) {
+                      if (isAppMode && !isDesktopApp()) {
                         router.push(
                           clientId
                             ? `/clients/${encodeURIComponent(clientId)}`
@@ -1729,6 +1930,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       projects={projects}
                       connections={effectiveConnections}
                       catalog={live.catalog}
+                      workspaceId={usingLiveBackend ? live.activeWorkspaceId : null}
                       onBack={() => handleNavigate("nodes")}
                       onSave={async (draft, isNew) => {
                         if (usingLiveBackend) {
@@ -1839,6 +2041,11 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     preloadedApiKeys={usingLiveBackend ? live.preloadedApiKeys : null}
                     preloadedDbLatencyMs={usingLiveBackend ? live.preloadedDbLatencyMs : null}
                     preloadedEnrichmentHints={usingLiveBackend ? live.preloadedEnrichmentHints : null}
+                    onSwitchToLocalMode={handleSwitchToLocalMode}
+                    onSwitchToCloudMode={() => void handleSwitchToCloudMode()}
+                    runtimeInfo={runtimeInfo}
+                    connectorHealth={connectorHealth}
+                    onRefreshConnector={() => void refreshConnectorStatus()}
                   />
                 ) : (
                   <div className="p-8 text-[13px] text-[#6c727f]">
@@ -1941,6 +2148,18 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         cloneFromConnection={connectionModalState?.cloneFrom || null}
         existingConnectionsForProvider={connectProviderConnections}
         supabaseMedia={usingLiveBackend ? live.supabaseMedia : []}
+        workspaceId={usingLiveBackend ? live.activeWorkspaceId : null}
+        googleIdentities={usingLiveBackend ? live.googleIdentities : []}
+        oauthIdentities={usingLiveBackend ? live.oauthIdentities : []}
+        googleOAuthConfigured={usingLiveBackend ? live.googleOAuthConfigured : false}
+        oauthProvidersConfigured={usingLiveBackend ? live.oauthProvidersConfigured : {}}
+        onRefreshConnections={
+          usingLiveBackend
+            ? async () => {
+                await live.reloadConnections();
+              }
+            : undefined
+        }
         onClose={() => setConnectionModalState(null)}
         onTest={async (payload) => {
           if (usingLiveBackend) {

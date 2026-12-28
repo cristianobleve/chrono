@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   ArrowUpRight,
   Check,
   Copy,
   Download,
   HardDrive,
+  Layers,
   ShieldCheck,
   Terminal,
 } from "lucide-react";
@@ -15,12 +17,13 @@ import { getClientPlatform } from "@/lib/desktop";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-const RELEASE_VERSION = "2.1.0";
+const RELEASE_VERSION = "3.0.0";
 const RELEASE_TAG = `v${RELEASE_VERSION}`;
 const RELEASE_BASE_URL = `https://github.com/cristianobleve/chrono/releases/download/${RELEASE_TAG}`;
 const RELEASES_PAGE_URL = `https://github.com/cristianobleve/chrono/releases/tag/${RELEASE_TAG}`;
 
 type PlatformTab = "windows" | "macos" | "linux";
+type BundleInstallMode = "complete" | "partial";
 
 interface ReleaseArtifact {
   id: string;
@@ -28,50 +31,66 @@ interface ReleaseArtifact {
   labelIt: string;
   labelEn: string;
   format: string;
-  size: string;
   noteIt: string;
   noteEn: string;
-  sha256: string;
+  primary?: boolean;
 }
 
 const WINDOWS_ARTIFACTS: ReleaseArtifact[] = [
   {
-    id: "win-setup",
-    filename: "Chrono_2.1.0_x64-setup.exe",
-    labelIt: "Installer",
-    labelEn: "Installer",
-    format: "NSIS .exe",
-    size: "6.04 MB",
-    noteIt: "Installazione per utente corrente con aggiornamenti automatici e collegamenti.",
-    noteEn: "Per-user installation with automatic updates and desktop shortcuts.",
-    sha256: "c068f800f45841ac6304e7db8481c58134866ad0788f71e62357a854300d8000",
+    id: "win-unified",
+    filename: `Chrono_${RELEASE_VERSION}_x64-setup.exe`,
+    labelIt: "Bundle Unico (Installer Custom)",
+    labelEn: "Unified Bundle (Custom Installer)",
+    format: "Bundle .exe",
+    noteIt:
+      "Installer guidato con scelta modulare tra Installazione completa (Dashboard + Connector Locale) e Installazione parziale (solo Dashboard).",
+    noteEn:
+      "Custom GUI installer with modular selection between Complete setup (Dashboard + Local Connector) and Partial setup (Dashboard only).",
+    primary: true,
   },
   {
-    id: "win-portable",
+    id: "win-desktop",
     filename: "chrono_desktop.exe",
-    labelIt: "Portatile",
-    labelEn: "Portable",
+    labelIt: "Client Desktop Standalone",
+    labelEn: "Standalone Desktop Client",
     format: "Portable .exe",
-    size: "17.8 MB",
-    noteIt: "Binario singolo pronto all'esecuzione senza installazione.",
-    noteEn: "Single standalone binary ready to run without installation.",
-    sha256: "23a3a377006f2bfce6e9c65946e7ebfe7863f47dc81a34948b5c809e69fec630",
+    noteIt:
+      "Eseguibile singolo Tauri 2 pronto all'avvio senza installazione, con persistenza SQLite locale su chrono.db.",
+    noteEn:
+      "Single Tauri 2 portable executable ready to run without setup, backed by local SQLite storage in chrono.db.",
+  },
+  {
+    id: "win-connector",
+    filename: "chrono-connector.exe",
+    labelIt: "Connector Locale Rust",
+    labelEn: "Local Rust Connector",
+    format: "Daemon .exe",
+    noteIt:
+      "Servizio tray su 127.0.0.1:4789 per coda offline persistente, sync diretto Supabase Postgres e compressione WebP lossless.",
+    noteEn:
+      "Local tray service on 127.0.0.1:4789 handling disk-backed offline queues, direct Supabase Postgres sync, and lossless WebP encoding.",
   },
   {
     id: "win-msi",
-    filename: "Chrono_2.1.0_x64_en-US.msi",
-    labelIt: "Installer MSI",
-    labelEn: "MSI Installer",
+    filename: `Chrono_${RELEASE_VERSION}_x64_en-US.msi`,
+    labelIt: "Pacchetto MSI Windows",
+    labelEn: "Windows MSI Package",
     format: "Installer .msi",
-    size: "8.88 MB",
-    noteIt: "Pacchetto standard Windows Installer per distribuzioni gestite.",
-    noteEn: "Standard Windows Installer package for managed deployments.",
-    sha256: "a06f65bb71701b43dd3ce707aead29955aec8be2f24e901cc0b844be667f81fb",
+    noteIt: "Pacchetto Windows Installer standard per distribuzioni aziendali gestite.",
+    noteEn: "Standard Windows Installer package for managed enterprise deployments.",
   },
 ];
 
 const WINGET_COMMAND = "winget install Cristiano.Chrono";
-const BUILD_COMMANDS = [
+const BUILD_COMMANDS_MAC = [
+  "git clone https://github.com/cristianobleve/chrono.git",
+  "cd chrono",
+  "npm install",
+  "npm run desktop:build:mac",
+].join("\n");
+
+const BUILD_COMMANDS_LINUX = [
   "git clone https://github.com/cristianobleve/chrono.git",
   "cd chrono",
   "npm install",
@@ -82,10 +101,11 @@ export interface DownloadPortalProps {
   compact?: boolean;
 }
 
-export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
+export const DownloadPortal: React.FC<DownloadPortalProps> = ({ compact = false }) => {
   const { lang } = useTranslation();
   const isIt = lang === "it";
   const [platform, setPlatform] = useState<PlatformTab>("windows");
+  const [bundleMode, setBundleMode] = useState<BundleInstallMode>("complete");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -103,58 +123,79 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
         setCopiedId((curr) => (curr === id ? null : curr));
       }, 1800);
     } catch {
-      // Clipboard unavailable
+      // Clipboard unavailable in restricted browser contexts
     }
   };
+
+  const buildCommand = platform === "macos" ? BUILD_COMMANDS_MAC : BUILD_COMMANDS_LINUX;
+  const verifyPowershellCmd = `Get-FileHash .\\Chrono_${RELEASE_VERSION}_x64-setup.exe -Algorithm SHA256`;
 
   return (
     <MarketingChrome fullBleed>
       <section
         aria-labelledby="download-hero-title"
-        className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-32"
+        className={cn(
+          "w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16",
+          compact ? "py-14 md:py-24" : "py-20 md:py-28"
+        )}
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
-          {/* Left Sticky Header */}
-          <div className="lg:col-span-5 lg:sticky lg:top-28 flex flex-col gap-6">
-            <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-[#71717a]">
-              <span>{RELEASE_TAG}</span>
-              <span>Tauri 2.12</span>
-              <span>SQLite</span>
-              <span>45 MB RAM</span>
-            </div>
+          {/* Left Sticky Summary */}
+          <div className="lg:col-span-5 lg:sticky lg:top-28 flex flex-col gap-6 min-w-0">
+            <dl className="flex flex-wrap items-center gap-4 text-xs font-mono text-[#6c727f]">
+              <div className="flex items-center gap-1.5">
+                <dt className="sr-only">Version</dt>
+                <dd className="text-[#f1f3f5]">{RELEASE_TAG}</dd>
+              </div>
+              <div>Tauri 2.12</div>
+              <div>SQLite chrono.db</div>
+              <div>127.0.0.1:4789</div>
+            </dl>
 
             <h1
               id="download-hero-title"
-              className="font-heading text-[clamp(3rem,6vw,5.25rem)] font-bold tracking-[-0.04em] leading-[0.95] text-[#fafafa]"
+              className="rw-font-display text-[clamp(2.75rem,5.5vw,4.75rem)] font-bold tracking-[-0.04em] leading-[0.95] text-[#f1f3f5]"
             >
-              Chrono Desktop
+              {compact
+                ? isIt
+                  ? "Installer Chrono v3.0.0"
+                  : "Chrono v3.0.0 Installer"
+                : "Chrono Desktop v3.0.0"}
             </h1>
 
-            <p className="text-base md:text-[17px] text-[#a1a1aa] leading-[1.6] max-w-[46ch]">
+            <p className="text-base md:text-[17px] text-[#9ea4b0] leading-[1.6] max-w-[46ch]">
               {isIt
-                ? "Client nativo per gestire progetti, issue, milestone e sessioni focus in locale su SQLite, con esportazione portabile e sincronizzazione opzionale verso il web."
-                : "Native client to manage projects, issues, milestones, and focus sessions locally on SQLite, with portable export and optional cloud sync."}
+                ? "Scarica il Bundle Unico Windows per installare la Dashboard Desktop su SQLite locale e il servizio Rust chrono-connector in un solo passaggio guidato."
+                : "Download the Windows Unified Bundle to install the local SQLite Desktop Dashboard and the Rust chrono-connector service in one guided flow."}
             </p>
 
-            <div
-              role="note"
-              className="p-5 rounded-[6px] bg-[#0d0d11] text-[13px] leading-[1.6] text-[#a1a1aa]"
-            >
-              <strong className="text-[#fafafa] font-semibold block mb-1">
-                {isIt ? "Nota sulla firma Windows" : "Windows code-signing note"}
+            <div className="rw-squircle-tray p-5 flex flex-col gap-3 text-[13px] leading-[1.6] text-[#9ea4b0]">
+              <h2 className="text-sm font-semibold text-[#f1f3f5]">
+                {isIt ? "Scelta modulare nell'installer GUI" : "Modular choice inside the GUI installer"}
+              </h2>
+              <p>
+                {isIt
+                  ? "Durante l'esecuzione di Chrono_3.0.0_x64-setup.exe puoi selezionare Installazione completa (Dashboard + Connector Locale) oppure Installazione parziale (solo Dashboard)."
+                  : "When running Chrono_3.0.0_x64-setup.exe, choose between Complete installation (Dashboard + Local Connector) or Partial installation (Dashboard only)."}
+              </p>
+            </div>
+
+            <div role="note" className="rw-squircle-tray p-5 text-[13px] leading-[1.6] text-[#9ea4b0]">
+              <strong className="text-[#f1f3f5] font-semibold block mb-1">
+                {isIt ? "Nota su firma Windows SmartScreen" : "Windows SmartScreen note"}
               </strong>
               {isIt
-                ? `I pacchetti ${RELEASE_TAG} non includono ancora una firma Authenticode commerciale. Se Windows mostra SmartScreen seleziona Ulteriori informazioni > Esegui comunque, oppure installa tramite Winget e verifica l'hash SHA256.`
-                : `${RELEASE_TAG} binaries do not yet include a commercial Authenticode signature. If Windows SmartScreen appears, choose More info > Run anyway, or install via Winget and verify the SHA256 checksum.`}
+                ? `I pacchetti ${RELEASE_TAG} non includono una firma Authenticode commerciale. Se appare SmartScreen seleziona Ulteriori informazioni > Esegui comunque, oppure installa da Winget e verifica l'impronta con SHA256SUMS.txt.`
+                : `${RELEASE_TAG} binaries do not include a commercial Authenticode certificate yet. If SmartScreen prompts, choose More info > Run anyway, or install via Winget and verify against SHA256SUMS.txt.`}
             </div>
           </div>
 
           {/* Right Platform Panels */}
-          <div className="lg:col-span-7 flex flex-col gap-10">
+          <div className="lg:col-span-7 flex flex-col gap-10 min-w-0">
             <div
               role="tablist"
               aria-label={isIt ? "Seleziona piattaforma" : "Select platform"}
-              className="flex items-center gap-2 border-b border-[#222227]"
+              className="rw-plane-tablist"
             >
               {(
                 [
@@ -172,10 +213,8 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
                     type="button"
                     onClick={() => setPlatform(tab.id)}
                     className={cn(
-                      "min-h-[44px] px-4 text-sm font-medium border-b-2 -mb-px transition-colors duration-150 cursor-pointer",
-                      active
-                        ? "border-white text-[#fafafa]"
-                        : "border-transparent text-[#a1a1aa] hover:text-[#fafafa]"
+                      "min-h-[44px] px-2 text-sm font-medium transition-colors duration-150 cursor-pointer",
+                      active ? "text-[#f1f3f5]" : "text-[#9ea4b0] hover:text-[#f1f3f5]"
                     )}
                   >
                     {tab.label}
@@ -185,36 +224,159 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
             </div>
 
             {platform === "windows" ? (
-              <div className="flex flex-col gap-12">
-                {/* Step 1: Winget */}
-                <section className="flex flex-col gap-4">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="font-heading text-xl font-semibold tracking-[-0.02em] text-[#fafafa]">
-                      {isIt ? "Installa da terminale con Winget" : "Install from terminal with Winget"}
-                    </h2>
-                    <span className="font-mono text-xs text-[#71717a]">
-                      {isIt ? "Consigliato" : "Recommended"}
-                    </span>
+              <div className="flex flex-col gap-10">
+                {/* Featured Unified Bundle Workbench Block */}
+                <section
+                  aria-labelledby="unified-bundle-heading"
+                  className="rw-workbench-sheet bg-[#121317] border border-[#232630] p-6 md:p-8 flex flex-col gap-6"
+                >
+                  <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between min-w-0">
+                    <div className="flex flex-col gap-2 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                        <h2
+                          id="unified-bundle-heading"
+                          className="rw-font-display text-xl md:text-2xl font-semibold tracking-[-0.025em] text-[#f1f3f5]"
+                        >
+                          {isIt ? "Bundle Unico Windows x64" : "Windows x64 Unified Bundle"}
+                        </h2>
+                        <span className="font-mono text-xs px-2.5 py-1 rw-squircle-badge-sm bg-[#17191f] border border-[#262932] text-[#f1f3f5]">
+                          {RELEASE_VERSION}
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#9ea4b0] leading-[1.6] max-w-[54ch]">
+                        {isIt
+                          ? "Un solo eseguibile con interfaccia custom per installare l'intero ecosistema locale o il solo client desktop."
+                          : "A single installer executable with a custom setup wizard to install the full local stack or the desktop client alone."}
+                      </p>
+                    </div>
+
+                    <a
+                      href={`${RELEASE_BASE_URL}/Chrono_${RELEASE_VERSION}_x64-setup.exe`}
+                      download={`Chrono_${RELEASE_VERSION}_x64-setup.exe`}
+                      className="min-h-[44px] px-5 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-sm font-semibold text-[#0c0d10] inline-flex items-center justify-center gap-2 shrink-0 transition-colors duration-150 self-start"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{isIt ? "Scarica Bundle Unico" : "Download Unified Bundle"}</span>
+                    </a>
                   </div>
 
-                  <p className="text-sm text-[#a1a1aa] leading-[1.6]">
-                    {isIt
-                      ? "Disponibile nel repository ufficiale Windows Package Manager con ID "
-                      : "Available in the official Windows Package Manager repository under ID "}
-                    <code className="font-mono text-[#fafafa]">Cristiano.Chrono</code>.
-                  </p>
+                  {/* Interactive Bundle Mode Breakdown */}
+                  <div className="flex flex-col gap-3">
+                    <div
+                      role="group"
+                      aria-label={isIt ? "Modalità di installazione" : "Installation mode"}
+                      className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setBundleMode("complete")}
+                        aria-pressed={bundleMode === "complete"}
+                        className={cn(
+                          "min-h-[44px] p-4 rw-squircle-card text-left flex flex-col gap-1.5 cursor-pointer transition-colors duration-150",
+                          bundleMode === "complete"
+                            ? "bg-[#242730] border-[#323642]"
+                            : "bg-[#17191f] border-[#20222b] hover:bg-[#1c1e25]"
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <span className="text-sm font-semibold text-[#f1f3f5]">
+                            {isIt ? "Installazione completa" : "Complete installation"}
+                          </span>
+                          <Layers className="w-4 h-4 text-[#9ea4b0] shrink-0" />
+                        </div>
+                        <span className="text-xs text-[#9ea4b0]">
+                          {isIt ? "Dashboard + Connector Locale" : "Dashboard + Local Connector"}
+                        </span>
+                      </button>
 
-                  <div className="rounded-[6px] bg-[#0d0d11] px-4 py-3 flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setBundleMode("partial")}
+                        aria-pressed={bundleMode === "partial"}
+                        className={cn(
+                          "min-h-[44px] p-4 rw-squircle-card text-left flex flex-col gap-1.5 cursor-pointer transition-colors duration-150",
+                          bundleMode === "partial"
+                            ? "bg-[#242730] border-[#323642]"
+                            : "bg-[#17191f] border-[#20222b] hover:bg-[#1c1e25]"
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <span className="text-sm font-semibold text-[#f1f3f5]">
+                            {isIt ? "Installazione parziale" : "Partial installation"}
+                          </span>
+                          <HardDrive className="w-4 h-4 text-[#9ea4b0] shrink-0" />
+                        </div>
+                        <span className="text-xs text-[#9ea4b0]">
+                          {isIt ? "Solo Dashboard" : "Dashboard only"}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="rw-squircle-tray p-4 text-xs text-[#9ea4b0] leading-[1.6]">
+                      {bundleMode === "complete" ? (
+                        <ul className="flex flex-col gap-1.5">
+                          <li className="flex items-center gap-2 text-[#f1f3f5]">
+                            <Check className="w-3.5 h-3.5 text-[#9ea4b0] shrink-0" />
+                            <span>
+                              {isIt
+                                ? "Client desktop chrono_desktop.exe con SQLite locale chrono.db"
+                                : "Desktop client chrono_desktop.exe with local SQLite chrono.db"}
+                            </span>
+                          </li>
+                          <li className="flex items-center gap-2 text-[#f1f3f5]">
+                            <Check className="w-3.5 h-3.5 text-[#9ea4b0] shrink-0" />
+                            <span>
+                              {isIt
+                                ? "Demone Rust chrono-connector.exe attivo su 127.0.0.1:4789 per coda offline e WebP"
+                                : "Rust chrono-connector.exe daemon on 127.0.0.1:4789 for offline queue and WebP"}
+                            </span>
+                          </li>
+                        </ul>
+                      ) : (
+                        <ul className="flex flex-col gap-1.5">
+                          <li className="flex items-center gap-2 text-[#f1f3f5]">
+                            <Check className="w-3.5 h-3.5 text-[#9ea4b0] shrink-0" />
+                            <span>
+                              {isIt
+                                ? "Solo client desktop chrono_desktop.exe e database locale chrono.db"
+                                : "Standalone chrono_desktop.exe client and local SQLite chrono.db only"}
+                            </span>
+                          </li>
+                          <li className="flex items-center gap-2 text-[#f1f3f5]">
+                            <Check className="w-3.5 h-3.5 text-[#9ea4b0] shrink-0" />
+                            <span>
+                              {isIt
+                                ? "Nessun processo tray aggiuntivo installato in background"
+                                : "No additional background tray service installed"}
+                            </span>
+                          </li>
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </section>
+
+                {/* Winget Command */}
+                <section className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+                    <h2 className="rw-font-display text-xl font-semibold tracking-[-0.02em] text-[#f1f3f5]">
+                      {isIt ? "Installa da terminale con Winget" : "Install from terminal with Winget"}
+                    </h2>
+                    <span className="font-mono text-xs text-[#6c727f]">Cristiano.Chrono</span>
+                  </div>
+
+                  <div className="rw-squircle-tray px-4 py-3 flex items-center justify-between gap-3 min-w-0">
                     <div className="flex items-center gap-3 min-w-0">
-                      <Terminal className="w-4 h-4 text-[#71717a] shrink-0" />
-                      <code className="text-sm font-mono text-[#fafafa] whitespace-nowrap overflow-x-auto select-all">
+                      <Terminal className="w-4 h-4 text-[#6c727f] shrink-0" />
+                      <code className="text-sm font-mono text-[#f1f3f5] whitespace-nowrap overflow-x-auto select-all">
                         {WINGET_COMMAND}
                       </code>
                     </div>
                     <button
                       type="button"
                       onClick={() => void copyText("winget", WINGET_COMMAND)}
-                      className="min-h-[36px] px-3 rounded-[4px] bg-[#16161b] hover:bg-[#1f1f26] text-xs font-medium text-[#fafafa] inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors duration-150"
+                      aria-label={isIt ? "Copia comando Winget" : "Copy Winget command"}
+                      className="min-h-[44px] min-w-[44px] px-3 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#262932] text-xs font-medium text-[#f1f3f5] inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors duration-150"
                     >
                       {copiedId === "winget" ? (
                         <>
@@ -223,7 +385,7 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-[#a1a1aa]" />
+                          <Copy className="w-3.5 h-3.5 text-[#9ea4b0]" />
                           <span>{isIt ? "Copia" : "Copy"}</span>
                         </>
                       )}
@@ -231,17 +393,17 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
                   </div>
                 </section>
 
-                {/* Step 2: Direct Binaries */}
+                {/* All Windows Artifacts */}
                 <section className="flex flex-col gap-4">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="font-heading text-xl font-semibold tracking-[-0.02em] text-[#fafafa]">
-                      {isIt ? "Pacchetti diretti" : "Direct packages"}
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+                    <h2 className="rw-font-display text-xl font-semibold tracking-[-0.02em] text-[#f1f3f5]">
+                      {isIt ? "Tutti i pacchetti Windows v3.0.0" : "All Windows v3.0.0 packages"}
                     </h2>
                     <a
                       href={RELEASES_PAGE_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs text-[#a1a1aa] hover:text-[#fafafa] inline-flex items-center gap-1 transition-colors duration-150"
+                      className="min-h-[44px] text-xs text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center gap-1 transition-colors duration-150 self-start sm:self-auto"
                     >
                       <span>GitHub Releases</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
@@ -249,25 +411,25 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
                   </div>
 
                   <div className="flex flex-col gap-3">
-                    {WINDOWS_ARTIFACTS.map((item, idx) => (
-                      <div
+                    {WINDOWS_ARTIFACTS.map((item) => (
+                      <article
                         key={item.id}
-                        className="p-5 rounded-[6px] bg-[#0d0d11] hover:bg-[#121217] transition-colors duration-150 flex flex-col gap-3"
+                        className="rw-squircle-card p-5 md:p-6 flex flex-col gap-4 min-w-0"
                       >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                          <div className="flex flex-col gap-1 min-w-0">
-                            <div className="flex items-center gap-2.5 flex-wrap">
-                              <span className="text-sm font-semibold text-[#fafafa]">
+                        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between min-w-0">
+                          <div className="flex flex-col gap-1.5 min-w-0">
+                            <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                              <h3 className="text-base font-semibold text-[#f1f3f5]">
                                 {isIt ? item.labelIt : item.labelEn}
-                              </span>
-                              <span className="font-mono text-xs text-[#a1a1aa]">
+                              </h3>
+                              <span className="font-mono text-xs px-2 py-0.5 rw-squircle-badge-sm bg-[#17191f] border border-[#262932] text-[#9ea4b0]">
                                 {item.format}
                               </span>
-                              <span className="font-mono text-xs text-[#71717a]">
-                                {item.size}
-                              </span>
                             </div>
-                            <p className="text-[13px] text-[#a1a1aa]">
+                            <p className="text-xs font-mono text-[#6c727f] break-all">
+                              {item.filename}
+                            </p>
+                            <p className="text-[13.5px] text-[#9ea4b0] leading-[1.55] max-w-[54ch]">
                               {isIt ? item.noteIt : item.noteEn}
                             </p>
                           </div>
@@ -276,76 +438,53 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
                             href={`${RELEASE_BASE_URL}/${item.filename}`}
                             download={item.filename}
                             className={cn(
-                              "min-h-[44px] px-4 rounded-[4px] text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition-colors duration-150 self-start sm:self-auto",
-                              idx === 0
-                                ? "bg-white text-[#08080a] hover:bg-zinc-200"
-                                : "border border-[#222227] hover:border-[#52525b] text-[#fafafa]"
+                              "min-h-[44px] px-4 rw-squircle-control text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition-colors duration-150 self-start",
+                              item.primary
+                                ? "bg-[#f1f3f5] text-[#0c0d10] hover:bg-white"
+                                : "border border-[#262932] bg-[#17191f] hover:bg-[#242730] hover:border-[#323642] text-[#f1f3f5]"
                             )}
                           >
-                            {idx === 1 ? (
-                              <HardDrive className="w-3.5 h-3.5" />
-                            ) : (
-                              <Download className="w-3.5 h-3.5" />
-                            )}
+                            <Download className="w-3.5 h-3.5" />
                             <span>{isIt ? "Scarica" : "Download"}</span>
                           </a>
                         </div>
-
-                        <div className="flex items-center justify-between gap-3 pt-1 text-[11px] font-mono text-[#71717a]">
-                          <span className="truncate">SHA256: {item.sha256}</span>
-                          <button
-                            type="button"
-                            onClick={() => void copyText(item.id, item.sha256)}
-                            className="text-[#a1a1aa] hover:text-[#fafafa] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors duration-150"
-                          >
-                            {copiedId === item.id ? (
-                              <>
-                                <Check className="w-3 h-3 text-emerald-400" />
-                                <span className="text-emerald-400">{isIt ? "Copiato" : "Copied"}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3 h-3" />
-                                <span>{isIt ? "Copia hash" : "Copy hash"}</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
+                      </article>
                     ))}
                   </div>
                 </section>
 
-                {/* Step 3: Integrity Verification */}
-                <section className="flex flex-col gap-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-heading text-xl font-semibold tracking-[-0.02em] text-[#fafafa]">
-                      {isIt ? "Verifica crittografica (PowerShell)" : "Checksum verification (PowerShell)"}
+                {/* SHA256 Verification */}
+                <section id="sha256" className="flex flex-col gap-4 scroll-mt-28">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <h2 className="rw-font-display text-xl font-semibold tracking-[-0.02em] text-[#f1f3f5]">
+                      {isIt ? "Verifica integrità SHA256 (PowerShell)" : "SHA256 integrity check (PowerShell)"}
                     </h2>
                     <a
                       href={`${RELEASE_BASE_URL}/SHA256SUMS.txt`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs font-mono text-[#a1a1aa] hover:text-[#fafafa] inline-flex items-center gap-1.5 transition-colors duration-150"
+                      className="min-h-[44px] text-xs font-mono text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center gap-1.5 transition-colors duration-150 self-start sm:self-auto"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>SHA256SUMS.txt</span>
                     </a>
                   </div>
 
-                  <div className="rounded-[6px] bg-[#0d0d11] px-4 py-3 flex items-center justify-between gap-3">
-                    <code className="text-xs font-mono text-[#a1a1aa] whitespace-nowrap overflow-x-auto select-all">
-                      {`Get-FileHash .\\Chrono_${RELEASE_VERSION}_x64-setup.exe -Algorithm SHA256`}
+                  <p className="text-sm text-[#9ea4b0] leading-[1.6]">
+                    {isIt
+                      ? "Confronta il digest SHA256 calcolato sul file scaricato con il manifesto ufficiale SHA256SUMS.txt pubblicato nella release v3.0.0."
+                      : "Compare the computed SHA256 digest of your downloaded binary with the official SHA256SUMS.txt manifest published with release v3.0.0."}
+                  </p>
+
+                  <div className="rw-squircle-tray px-4 py-3 flex items-center justify-between gap-3 min-w-0">
+                    <code className="text-xs font-mono text-[#f1f3f5] whitespace-nowrap overflow-x-auto select-all">
+                      {verifyPowershellCmd}
                     </code>
                     <button
                       type="button"
-                      onClick={() =>
-                        void copyText(
-                          "ps-hash",
-                          `Get-FileHash .\\Chrono_${RELEASE_VERSION}_x64-setup.exe -Algorithm SHA256`
-                        )
-                      }
-                      className="min-h-[36px] px-3 rounded-[4px] bg-[#16161b] hover:bg-[#1f1f26] text-xs font-medium text-[#fafafa] inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors duration-150"
+                      onClick={() => void copyText("ps-hash", verifyPowershellCmd)}
+                      aria-label={isIt ? "Copia comando Get-FileHash" : "Copy Get-FileHash command"}
+                      className="min-h-[44px] min-w-[44px] px-3 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#262932] text-xs font-medium text-[#f1f3f5] inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors duration-150"
                     >
                       {copiedId === "ps-hash" ? (
                         <>
@@ -354,7 +493,7 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-[#a1a1aa]" />
+                          <Copy className="w-3.5 h-3.5 text-[#9ea4b0]" />
                           <span>{isIt ? "Copia" : "Copy"}</span>
                         </>
                       )}
@@ -363,36 +502,37 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
                 </section>
               </div>
             ) : (
-              <section className="flex flex-col gap-5">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="font-heading text-xl font-semibold tracking-[-0.02em] text-[#fafafa]">
+              <section className="rw-workbench-sheet bg-[#121317] border border-[#232630] p-6 md:p-8 flex flex-col gap-6">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <h2 className="rw-font-display text-xl md:text-2xl font-semibold tracking-[-0.02em] text-[#f1f3f5]">
                     {platform === "macos" ? "macOS (Apple Silicon / Intel)" : "Linux (AppImage / deb)"}
                   </h2>
                   <a
                     href={RELEASES_PAGE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-xs text-[#a1a1aa] hover:text-[#fafafa] inline-flex items-center gap-1 transition-colors duration-150"
+                    className="min-h-[44px] text-xs text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center gap-1 transition-colors duration-150 self-start sm:self-auto"
                   >
                     <span>GitHub Releases</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </a>
                 </div>
 
-                <p className="text-sm text-[#a1a1aa] leading-[1.6]">
+                <p className="text-sm text-[#9ea4b0] leading-[1.6]">
                   {isIt
-                    ? `I binari precompilati della versione ${RELEASE_TAG} sono pubblicati per Windows x64. Su ${platform === "macos" ? "macOS" : "Linux"} puoi compilare il client Tauri 2 dal codice sorgente:`
-                    : `Prebuilt binaries for ${RELEASE_TAG} target Windows x64. On ${platform === "macos" ? "macOS" : "Linux"}, build the Tauri 2 client directly from source:`}
+                    ? `Il Bundle Unico precompilato della release ${RELEASE_TAG} è destinato a Windows x64. Su ${platform === "macos" ? "macOS" : "Linux"} puoi compilare il client desktop Tauri 2 e il connettore Rust direttamente dal repository sorgente:`
+                    : `The prebuilt Unified Bundle for ${RELEASE_TAG} targets Windows x64. On ${platform === "macos" ? "macOS" : "Linux"}, build the Tauri 2 desktop client and Rust connector from source:`}
                 </p>
 
-                <div className="rounded-[6px] bg-[#0d0d11] p-5 flex items-start justify-between gap-4">
-                  <pre className="text-xs font-mono text-[#fafafa] leading-[1.7] overflow-x-auto select-all">
-                    {BUILD_COMMANDS}
+                <div className="rw-squircle-tray p-5 flex items-start justify-between gap-4 min-w-0">
+                  <pre className="text-xs font-mono text-[#f1f3f5] leading-[1.75] overflow-x-auto select-all min-w-0">
+                    {buildCommand}
                   </pre>
                   <button
                     type="button"
-                    onClick={() => void copyText("build-src", BUILD_COMMANDS)}
-                    className="min-h-[36px] px-3 rounded-[4px] bg-[#16161b] hover:bg-[#1f1f26] text-xs font-medium text-[#fafafa] inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors duration-150"
+                    onClick={() => void copyText("build-src", buildCommand)}
+                    aria-label={isIt ? "Copia comandi di build" : "Copy build commands"}
+                    className="min-h-[44px] min-w-[44px] px-3 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#262932] text-xs font-medium text-[#f1f3f5] inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors duration-150"
                   >
                     {copiedId === "build-src" ? (
                       <>
@@ -401,14 +541,38 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = () => {
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5 text-[#a1a1aa]" />
+                        <Copy className="w-3.5 h-3.5 text-[#9ea4b0]" />
                         <span>{isIt ? "Copia" : "Copy"}</span>
                       </>
                     )}
                   </button>
                 </div>
+
+                <div className="rw-squircle-tray p-4 flex flex-col gap-2 text-xs text-[#9ea4b0]">
+                  <span className="font-medium text-[#f1f3f5]">
+                    {isIt ? "Compilazione opzionale chrono-connector" : "Optional chrono-connector build"}
+                  </span>
+                  <code className="font-mono text-[#f1f3f5] overflow-x-auto whitespace-nowrap">
+                    cargo build --release --manifest-path tools/chrono-connector/Cargo.toml
+                  </code>
+                </div>
               </section>
             )}
+
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#6c727f]">
+              <Link
+                href="/"
+                className="min-h-[44px] inline-flex items-center text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors duration-150"
+              >
+                {isIt ? "Torna alla home" : "Back to home"}
+              </Link>
+              <Link
+                href="/security"
+                className="min-h-[44px] inline-flex items-center text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors duration-150"
+              >
+                {isIt ? "Architettura e sicurezza" : "Architecture and security"}
+              </Link>
+            </div>
           </div>
         </div>
       </section>

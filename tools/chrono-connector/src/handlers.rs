@@ -125,6 +125,9 @@ fn sanitized_settings_json(cfg: &ConnectorConfig) -> Value {
     m.insert("autostart".into(), json!(cfg.autostart));
     m.insert("startupPriority".into(), json!(cfg.startup_priority));
     m.insert("strictLocalOnly".into(), json!(cfg.strict_local_only));
+    m.insert("localOfflineMode".into(), json!(cfg.local_offline_mode));
+    m.insert("supabaseConfigured".into(), json!(cfg.supabase_configured()));
+    m.insert("offlineMode".into(), json!(cfg.is_offline_mode()));
     m.insert("enableLocalWebUi".into(), json!(cfg.enable_local_web_ui));
     m.insert("pauseSync".into(), json!(cfg.pause_sync));
     m.insert("autoFlushEnabled".into(), json!(cfg.auto_flush_enabled));
@@ -243,6 +246,9 @@ fn match_project_visuals(name: &str, summary: Option<&str>) -> (&'static str, &'
 
 pub fn flush_queue_now(state: &AppState, force: bool) -> Result<usize, String> {
     let cfg = state.sb.get_config();
+    if cfg.is_offline_mode() {
+        return Ok(0);
+    }
     if !force && cfg.pause_sync {
         return Ok(0);
     }
@@ -1191,9 +1197,14 @@ pub fn handle_request(
 
     if method == "GET" && (path == "/health" || path == "/connector/health") {
         let cfg = state.sb.get_config();
+        let offline = cfg.is_offline_mode();
         return HttpReply::ok(json!({
             "ok": true,
-            "mode": "rust-connector",
+            "mode": if offline { "offline" } else { "rust-connector" },
+            "engine": "rust-connector",
+            "offlineMode": offline,
+            "localOfflineMode": cfg.local_offline_mode,
+            "supabaseConfigured": cfg.supabase_configured(),
             "pauseSync": cfg.pause_sync,
             "uptimeSecs": state.started_at.elapsed().as_secs(),
             "queuePending": state.queue.pending_len(),
@@ -1211,9 +1222,15 @@ pub fn handle_request(
 
     if method == "GET" && path == "/connector/stats" {
         let cfg = state.sb.get_config();
+        let offline = cfg.is_offline_mode();
         return HttpReply::ok(json!({
             "ok": true,
-            "mode": "rust-connector",
+            "mode": if offline { "offline" } else { "rust-connector" },
+            "engine": "rust-connector",
+            "offlineMode": offline,
+            "localOfflineMode": cfg.local_offline_mode,
+            "supabaseConfigured": cfg.supabase_configured(),
+            "defaultWorkspaceId": cfg.default_workspace_id,
             "pid": std::process::id(),
             "listenAddr": cfg.listen_addr,
             "dashboardUrl": cfg.dashboard_url,
@@ -1262,8 +1279,15 @@ pub fn handle_request(
             if let Some(s) = patch["publicMediaBaseUrl"].as_str().map(|v| v.trim().trim_end_matches('/')).filter(|v| !v.is_empty()) {
                 c.public_media_base_url = s.to_string();
             }
-            if let Some(s) = patch["supabaseUrl"].as_str().map(|v| v.trim().trim_end_matches('/')).filter(|v| !v.is_empty()) {
+            if let Some(s) = patch["supabaseUrl"].as_str().map(|v| v.trim().trim_end_matches('/')) {
                 c.supabase_url = s.to_string();
+                cache_needs_clear = true;
+            }
+            if let Some(s) = patch["supabaseSecretKey"].as_str().map(str::trim).filter(|v| !v.is_empty()) {
+                c.supabase_secret_key = s.to_string();
+                cache_needs_clear = true;
+            } else if patch["clearSupabaseSecretKey"].as_bool() == Some(true) {
+                c.supabase_secret_key.clear();
                 cache_needs_clear = true;
             }
             if let Some(s) = patch["supabaseRestPath"].as_str() {
@@ -1288,6 +1312,9 @@ pub fn handle_request(
             }
             if let Some(b) = patch["strictLocalOnly"].as_bool() {
                 c.strict_local_only = b;
+            }
+            if let Some(b) = patch["localOfflineMode"].as_bool() {
+                c.local_offline_mode = b;
             }
             if let Some(b) = patch["enableLocalWebUi"].as_bool() {
                 c.enable_local_web_ui = b;
@@ -1395,6 +1422,9 @@ pub fn handle_request(
                 if cache_needs_clear {
                     state.sb.clear_all_caches();
                 }
+                if cfg.is_offline_mode() {
+                    state.sb.set_last_error(None);
+                }
                 state.sb.log("INFO", "Updated connector settings via HTTP");
                 HttpReply::ok(sanitized_settings_json(&cfg))
             }
@@ -1459,6 +1489,16 @@ pub fn handle_request(
     }
 
     if method == "POST" && path == "/connector/flush" {
+        let cfg = state.sb.get_config();
+        if cfg.is_offline_mode() {
+            return HttpReply::ok(json!({
+                "success": true,
+                "flushed": 0,
+                "offlineMode": true,
+                "queuePending": state.queue.pending_len(),
+                "message": "Modalita locale offline attiva: gli eventi restano in coda su disco."
+            }));
+        }
         return match flush_queue_now(state, true) {
             Ok(flushed) => HttpReply::ok(json!({ "success": true, "flushed": flushed })),
             Err(err) => HttpReply::err(502, err),
@@ -1467,7 +1507,7 @@ pub fn handle_request(
 
     if method == "POST" && path == "/connector/shutdown" {
         let cfg = state.sb.get_config();
-        let flushed = if cfg.pause_sync {
+        let flushed = if cfg.pause_sync || cfg.is_offline_mode() {
             0
         } else {
             flush_queue_now(state, true).unwrap_or(0)
@@ -1475,6 +1515,18 @@ pub fn handle_request(
         state.sb.log("INFO", "Connector shutdown requested via HTTP");
         state.running.store(false, Ordering::SeqCst);
         return HttpReply::ok(json!({ "success": true, "flushed": flushed, "stopping": true }));
+    }
+
+    if method == "GET" && path == "/api/v1/health" && state.sb.is_offline_mode() {
+        let cfg = state.sb.get_config();
+        return HttpReply::ok(json!({
+            "ok": true,
+            "connector": "rust-connector",
+            "mode": "offline",
+            "offlineMode": true,
+            "supabaseConfigured": cfg.supabase_configured(),
+            "queuePending": state.queue.pending_len(),
+        }));
     }
 
     let auth = match state.sb.authenticate_request(bearer_token, requested_ws) {

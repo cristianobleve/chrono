@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { ImportProjectModal } from "@/components/projects/ImportProjectModal";
 import { ToastContainer } from "@/components/ui/ToastContainer";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { NewWorkspaceModal } from "@/components/workspaces/NewWorkspaceModal";
 import { NewAccountModal } from "@/components/accounts/NewAccountModal";
 import { TimelineDrawer } from "@/components/timeline/TimelineDrawer";
@@ -15,7 +15,7 @@ import type { SettingsSectionId } from "@/components/rework/DemoSettingsView";
 import { ChronoLogo } from "@/components/ui/ChronoLogo";
 import { useTranslation } from "@/i18n";
 import { isDesktopApp } from "@/lib/desktop";
-import { getCloudConfig } from "@/lib/cloudConfig";
+import { getCloudConfig, isOfflineModeActive } from "@/lib/cloudConfig";
 
 const TOOL_TITLES: Record<string, string> = {
   "/agent": "Chrono Agent",
@@ -42,8 +42,22 @@ function resolveSettingsSection(pathname: string): SettingsSectionId {
   return "general";
 }
 
+function resolvePreferredHomePath(defaultHomeView?: string): string {
+  switch (defaultHomeView) {
+    case "my_issues":
+      return "/my-issues";
+    case "all_issues":
+      return "/issues";
+    case "inbox":
+      return "/inbox";
+    default:
+      return "/projects";
+  }
+}
+
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { t } = useTranslation();
+  const router = useRouter();
   const isWorkspaceLoading = useLinearStore((state) => state.isWorkspaceLoading);
   const _hasHydrated = useLinearStore((state) => state._hasHydrated);
   const _desktopStorageReady = useLinearStore((state) => state._desktopStorageReady);
@@ -53,7 +67,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   );
   const workspace = useLinearStore((state) => state.workspace);
   const workspaces = useLinearStore((state) => state.workspaces);
+  const defaultHomeView = useLinearStore((state) => state.preferences?.defaultHomeView);
   const pathname = usePathname() || "/";
+  const [desktopClient, setDesktopClient] = useState(false);
 
   const isLogin =
     pathname === "/login" ||
@@ -76,35 +92,51 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const isStandalone = isHome || isLogin || isMarketing || isAsciiGenerator || isDemo;
 
   useEffect(() => {
-    if (isDesktopApp()) {
-      void bootstrapDesktopStorage();
-    }
+    setDesktopClient(isDesktopApp());
+    void bootstrapDesktopStorage();
   }, [bootstrapDesktopStorage]);
 
   useEffect(() => {
-    if (
-      isDesktopApp() &&
-      !isStandalone &&
-      _hasHydrated &&
-      _desktopStorageReady &&
-      !isWorkspaceLoading &&
-      workspaces.length === 0 &&
-      getCloudConfig().mode === "local"
-    ) {
+    if (!isDesktopApp() || !_hasHydrated || !_desktopStorageReady) return;
+
+    const cfg = getCloudConfig();
+    const localActive = isOfflineModeActive() || cfg.mode === "local";
+
+    if (isHome) {
+      if (localActive) {
+        ensureLocalStandaloneWorkspace();
+      }
+      const targetHome = resolvePreferredHomePath(defaultHomeView);
+      router.replace(targetHome);
+      return;
+    }
+
+    if (!isStandalone && !isWorkspaceLoading && workspaces.length === 0 && localActive) {
       ensureLocalStandaloneWorkspace();
     }
   }, [
+    isHome,
     isStandalone,
     _hasHydrated,
     _desktopStorageReady,
     isWorkspaceLoading,
     workspaces.length,
+    defaultHomeView,
     ensureLocalStandaloneWorkspace,
+    router,
   ]);
+
+  if (desktopClient && isHome) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-[#090a0d] text-[#9ea4b0] text-[12.5px]">
+        <ToastContainer />
+      </div>
+    );
+  }
 
   if (isStandalone) {
     return (
-      <div className="min-h-screen w-full flex flex-col bg-[#09090b] text-ink overflow-x-hidden">
+      <div className="min-h-screen w-full flex flex-col bg-[#090a0d] text-[#f1f3f5] overflow-x-hidden">
         {children}
         <ToastContainer />
       </div>
@@ -112,8 +144,16 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }
 
   if (workspaces.length === 0 && !isWorkspaceLoading) {
+    if (desktopClient && (isOfflineModeActive() || getCloudConfig().mode === "local")) {
+      return (
+        <div className="h-screen w-screen bg-[#090a0d] flex items-center justify-center text-[12.5px] text-[#9ea4b0]">
+          Inizializzazione workspace locale...
+          <ToastContainer />
+        </div>
+      );
+    }
     return (
-      <div className="h-screen min-h-screen w-full flex flex-col bg-[#08090a] text-white overflow-y-auto">
+      <div className="h-screen min-h-screen w-full flex flex-col bg-[#090a0d] text-[#f1f3f5] overflow-y-auto">
         <NoWorkspaceAccess />
         <ToastContainer />
       </div>
@@ -148,6 +188,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       } catch {
         initialClientId = rawClientId;
       }
+      if (initialClientId === "default") {
+        initialClientId = undefined;
+      }
     }
   } else if (pathname === "/costs") {
     initialRoute = "costs";
@@ -162,7 +205,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     } catch {
       decodedNodeId = rawNodeId;
     }
-    if (decodedNodeId) {
+    if (decodedNodeId && decodedNodeId !== "default") {
       initialRoute = "node_builder";
       initialNodeBuilderId = decodedNodeId;
     } else {
@@ -172,7 +215,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     initialRoute = "nodes";
   } else if (pathname.startsWith("/project/")) {
     initialRoute = "project_detail";
-    initialProjectSlug = pathname.replace("/project/", "");
+    const slugSeg = pathname.replace("/project/", "");
+    initialProjectSlug = slugSeg === "default" ? undefined : slugSeg;
   } else if (
     pathname === "/u" ||
     pathname.startsWith("/u/") ||
@@ -222,7 +266,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <ToastContainer />
 
       {isWorkspaceLoading && (
-        <div className="fixed inset-0 z-[999] bg-[#0c0d10]/95 flex flex-col items-center justify-center gap-3.5 select-none">
+        <div className="fixed inset-0 z-[999] bg-[#090a0d]/95 flex flex-col items-center justify-center gap-3.5 select-none">
           <div className="w-12 h-12 rw-squircle-badge bg-[#17191f] border border-[#262932] flex items-center justify-center">
             <ChronoLogo size={24} glow={false} />
           </div>

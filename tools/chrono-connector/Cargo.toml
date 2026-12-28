@@ -1,6 +1,6 @@
 [package]
 name = "chrono-connector"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Lightweight pure-Rust Windows tray connector daemon for Chrono DB and Storage sync"
 

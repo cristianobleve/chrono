@@ -3,6 +3,7 @@ import { Geist, DM_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
+import { ConsentProvider } from "@/components/privacy/ConsentProvider";
 import { SupabaseRealtimeProvider } from "@/components/providers/SupabaseRealtimeProvider";
 import { NotificationSchedulerProvider } from "@/components/providers/NotificationSchedulerProvider";
 
@@ -66,12 +67,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`dark h-full ${geist.variable} ${dmMono.variable} ${interDisplay.variable}`}>
-      <body className="chrono-app bg-[#09090b] text-ink h-full w-full overflow-x-hidden antialiased font-sans">
-        <SupabaseRealtimeProvider>
-          <NotificationSchedulerProvider>
-            <AppShell>{children}</AppShell>
-          </NotificationSchedulerProvider>
-        </SupabaseRealtimeProvider>
+      <body className="chrono-app bg-[#090a0d] text-ink h-full w-full overflow-x-hidden antialiased font-sans">
+        <ConsentProvider>
+          <SupabaseRealtimeProvider>
+            <NotificationSchedulerProvider>
+              <AppShell>{children}</AppShell>
+            </NotificationSchedulerProvider>
+          </SupabaseRealtimeProvider>
+        </ConsentProvider>
       </body>
     </html>
   );

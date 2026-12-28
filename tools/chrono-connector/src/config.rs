@@ -35,6 +35,8 @@ pub struct ConnectorConfig {
     pub startup_priority: String,
     #[serde(default = "default_true")]
     pub strict_local_only: bool,
+    #[serde(default)]
+    pub local_offline_mode: bool,
     #[serde(default = "default_true")]
     pub enable_local_web_ui: bool,
 
@@ -260,6 +262,7 @@ impl Default for ConnectorConfig {
             autostart: true,
             startup_priority: default_priority(),
             strict_local_only: true,
+            local_offline_mode: false,
             enable_local_web_ui: true,
             pause_sync: false,
             auto_flush_enabled: true,
@@ -327,7 +330,7 @@ impl ConnectorConfig {
             if !v.trim().is_empty() {
                 cfg.supabase_url = v.trim().to_string();
             }
-        } else if cfg.supabase_url.trim().is_empty() {
+        } else if cfg.supabase_url.trim().is_empty() && fallback_env.exists() {
             cfg.supabase_url = load_env_value_from_file(&fallback_env, "SUPABASE_URL")
                 .or_else(|| load_env_value_from_file(&fallback_env, "NEXT_PUBLIC_SUPABASE_URL"))
                 .unwrap_or_default();
@@ -336,7 +339,7 @@ impl ConnectorConfig {
             if !v.trim().is_empty() {
                 cfg.supabase_secret_key = v.trim().to_string();
             }
-        } else if cfg.supabase_secret_key.trim().is_empty() {
+        } else if cfg.supabase_secret_key.trim().is_empty() && fallback_env.exists() {
             cfg.supabase_secret_key =
                 load_env_value_from_file(&fallback_env, "SUPABASE_SECRET_KEY").unwrap_or_default();
         }
@@ -355,20 +358,14 @@ impl ConnectorConfig {
             cfg.default_api_key = chrono_cfg.api_key;
         }
 
-        if cfg.supabase_url.trim().is_empty() {
-            return Err("Missing SUPABASE_URL in ~/.gemini/config/chrono-connector.json".to_string());
-        }
-        if cfg.supabase_secret_key.trim().is_empty() {
-            return Err("Missing SUPABASE_SECRET_KEY in ~/.gemini/config/chrono-connector.json".to_string());
-        }
-
         cfg.dashboard_url = cfg.dashboard_url.trim_end_matches('/').to_string();
         if cfg.public_media_base_url.trim().is_empty() {
             cfg.public_media_base_url = cfg.dashboard_url.clone();
         } else {
             cfg.public_media_base_url = cfg.public_media_base_url.trim_end_matches('/').to_string();
         }
-        cfg.supabase_url = cfg.supabase_url.trim_end_matches('/').to_string();
+        cfg.supabase_url = cfg.supabase_url.trim().trim_end_matches('/').to_string();
+        cfg.supabase_secret_key = cfg.supabase_secret_key.trim().to_string();
         cfg.supabase_rest_path = normalize_subpath(&cfg.supabase_rest_path, "/rest/v1");
         cfg.supabase_storage_path = normalize_subpath(&cfg.supabase_storage_path, "/storage/v1");
         if cfg.supabase_bucket.trim().is_empty() {
@@ -392,6 +389,14 @@ impl ConnectorConfig {
         cfg.log_file_path = cfg_dir.join("chrono-connector.log");
 
         Ok(cfg)
+    }
+
+    pub fn supabase_configured(&self) -> bool {
+        !self.supabase_url.trim().is_empty() && !self.supabase_secret_key.trim().is_empty()
+    }
+
+    pub fn is_offline_mode(&self) -> bool {
+        self.local_offline_mode || !self.supabase_configured()
     }
 
     pub fn save(&self) -> Result<(), String> {

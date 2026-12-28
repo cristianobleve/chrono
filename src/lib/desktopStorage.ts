@@ -7,6 +7,15 @@ export const APP_STORE_STORAGE_KEY = "chrono_app_store_v8";
 export const LOCAL_WORKSPACE_ID = "ws-local-personal";
 export const LOCAL_USER_ID = "usr-local-owner";
 
+export const LOCAL_STORAGE_KEYS = {
+  clients: "chrono_local_clients_v1",
+  costs: "chrono_local_costs_v1",
+  nodes: "chrono_local_nodes_v1",
+  nodeConnections: "chrono_local_node_connections_v1",
+  nodeRuns: "chrono_local_node_runs_v1",
+  inbox: "chrono_local_inbox_v1",
+} as const;
+
 export interface StandaloneBootstrapMeta {
   bootstrapped: boolean;
   primaryWorkspaceId: string;
@@ -163,6 +172,31 @@ export function saveCloudConfigToSqlite(serializedConfig: string): void {
   enqueueSqliteWrite(CLOUD_CONFIG_KEY, serializedConfig);
 }
 
+export function readLocalCollection<T>(key: string, fallback: T[] = []): T[] {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeLocalCollection<T>(key: string, items: T[]): void {
+  if (typeof window === "undefined") return;
+  const serialized = JSON.stringify(items);
+  try {
+    window.localStorage.setItem(key, serialized);
+  } catch {
+    // Ignore storage quota errors
+  }
+  if (isDesktopApp()) {
+    enqueueSqliteWrite(key, serialized);
+  }
+}
+
 /**
  * Ensures desktop SQLite and localStorage stay synchronized before any store mutations run.
  * If SQLite holds state (e.g. from a previous launch) and localStorage is empty, SQLite restores it.
@@ -183,7 +217,18 @@ export async function syncDesktopStorageOnBoot(): Promise<{
 
   let restoredFromSqlite = false;
 
-  const keysToSync = [APP_STORE_STORAGE_KEY, STANDALONE_META_KEY, CLOUD_CONFIG_KEY];
+  const keysToSync = [
+    APP_STORE_STORAGE_KEY,
+    STANDALONE_META_KEY,
+    CLOUD_CONFIG_KEY,
+    LOCAL_STORAGE_KEYS.clients,
+    LOCAL_STORAGE_KEYS.costs,
+    LOCAL_STORAGE_KEYS.nodes,
+    LOCAL_STORAGE_KEYS.nodeConnections,
+    LOCAL_STORAGE_KEYS.nodeRuns,
+    LOCAL_STORAGE_KEYS.inbox,
+  ];
+
   for (const key of keysToSync) {
     const sqlVal = await readSqliteValue(key);
     let localVal: string | null = null;

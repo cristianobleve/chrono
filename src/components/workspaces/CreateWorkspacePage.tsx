@@ -4,12 +4,14 @@ import React, { useState, useEffect, useRef } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { supabase } from "@/lib/supabase";
 import { performClientSignOut } from "@/lib/authClient";
+import { isOfflineModeActive, saveCloudConfig } from "@/lib/cloudConfig";
+import { isDesktopApp } from "@/lib/desktop";
 import { WorkspaceIcon } from "@/components/workspaces/WorkspaceIcon";
 import {
   WorkspaceIconPicker,
   WORKSPACE_COLOR_PALETTES,
 } from "@/components/workspaces/WorkspaceIconPicker";
-import { LogOut, Loader2, ChevronLeft } from "lucide-react";
+import { LogOut, Loader2, ChevronLeft, HardDrive } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface CreateWorkspacePageProps {
@@ -17,7 +19,13 @@ interface CreateWorkspacePageProps {
 }
 
 export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack }) => {
-  const { createWorkspace, pullFromSupabase, currentUser, addToast } = useLinearStore();
+  const {
+    createWorkspace,
+    pullFromSupabase,
+    currentUser,
+    addToast,
+    ensureLocalStandaloneWorkspace,
+  } = useLinearStore();
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -30,11 +38,12 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [isDesktop, setIsDesktop] = useState(false);
 
   const pickerRef = useRef<HTMLDivElement>(null);
 
-  // Close picker on click outside
   useEffect(() => {
+    setIsDesktop(isDesktopApp());
     const handleClickOutside = (e: MouseEvent) => {
       if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
         setShowPicker(false);
@@ -49,6 +58,7 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
   }, [showPicker]);
 
   useEffect(() => {
+    if (isOfflineModeActive()) return;
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!session?.user) {
         setSessionEmail(null);
@@ -83,12 +93,14 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
     setFormError(null);
     setIsSubmitting(true);
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.user) {
-        window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
-        return;
+      if (!isOfflineModeActive()) {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session?.user) {
+          window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+          return;
+        }
       }
 
       await createWorkspace(
@@ -102,7 +114,9 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
         },
         false
       );
-      await pullFromSupabase();
+      if (!isOfflineModeActive()) {
+        await pullFromSupabase();
+      }
     } catch (err: unknown) {
       const rawMsg = err instanceof Error ? err.message : "";
       const friendlyMsg =
@@ -124,35 +138,38 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
     await performClientSignOut("/login");
   };
 
+  const handleSwitchLocal = () => {
+    saveCloudConfig({ mode: "local", offlineMode: true });
+    useLinearStore.setState({ supabaseStatus: "local" });
+    ensureLocalStandaloneWorkspace();
+  };
+
   const userDisplay = sessionEmail || currentUser.email || currentUser.name || "account";
   const userInitial = userDisplay.charAt(0).toUpperCase();
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-[#08090a] text-white select-none">
-      {/* Minimal top bar */}
-      <header className="w-full h-12 px-5 flex items-center justify-between text-[11px] text-zinc-500">
-        {/* Left: back or sign out */}
+    <div className="chrono-rework-shell min-h-screen w-full flex flex-col bg-[#090a0d] text-[#f1f3f5] select-none">
+      <header className="w-full h-12 px-5 flex items-center justify-between text-[12px] text-[#9ea4b0]">
         {onBack ? (
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-zinc-500 hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
-            <span>Back</span>
+            <span>Indietro</span>
           </button>
         ) : (
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 text-zinc-500 hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer"
           >
-            <LogOut className="w-3 h-3" />
-            <span>Sign out</span>
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Esci</span>
           </button>
         )}
 
-        {/* Right: avatar + email */}
         <div className="flex items-center gap-2">
           {avatarUrl ? (
             <img
@@ -160,38 +177,40 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
               alt=""
               width={20}
               height={20}
-              className="w-5 h-5 rounded-full object-cover border border-white/10 shrink-0"
+              className="w-5 h-5 rounded-full object-cover border border-[#262932] shrink-0"
               onError={(e) => {
                 (e.target as HTMLImageElement).style.display = "none";
               }}
             />
           ) : (
-            <span className="w-5 h-5 rounded-full bg-zinc-800 border border-white/10 text-[10px] font-medium text-zinc-200 flex items-center justify-center shrink-0">
+            <span className="w-5 h-5 rounded-full bg-[#1c1e25] border border-[#262932] text-[10px] font-medium text-[#f1f3f5] flex items-center justify-center shrink-0">
               {userInitial}
             </span>
           )}
-          <span className="font-mono text-zinc-500 text-[11px] max-w-[200px] truncate">
+          <span className="font-mono text-[#9ea4b0] text-[11px] max-w-[200px] truncate">
             {userDisplay}
           </span>
         </div>
       </header>
 
-      {/* Main centered form */}
       <main className="flex-1 flex flex-col items-center justify-center px-6 py-12">
-        <form onSubmit={handleCreate} className="w-full max-w-[480px] flex flex-col gap-6">
-          <h1 className="text-xl font-semibold text-white tracking-tight">
-            Create your workspace
-          </h1>
+        <form onSubmit={handleCreate} className="w-full max-w-[480px] rw-squircle-card bg-[#121317] p-6 sm:p-7 flex flex-col gap-5">
+          <div className="flex flex-col gap-1">
+            <h1 className="rw-font-display text-xl font-semibold text-[#f1f3f5] tracking-tight">
+              Crea il tuo workspace
+            </h1>
+            <p className="text-[12.5px] text-[#9ea4b0]">
+              Imposta nome, icona e identificativo URL del workspace.
+            </p>
+          </div>
 
-          {/* Icon + Name row */}
           <div className="flex items-start gap-3">
-            {/* Full Icon / Custom Image Picker Button & Popover */}
             <div className="relative shrink-0" ref={pickerRef}>
               <button
                 type="button"
                 onClick={() => setShowPicker((v) => !v)}
-                title="Change workspace icon or logo"
-                className="rounded-lg hover:ring-1 hover:ring-white/30 transition-all cursor-pointer"
+                title="Cambia icona o logo workspace"
+                className="rw-squircle-control hover:ring-1 hover:ring-white/30 transition-all cursor-pointer"
               >
                 <WorkspaceIcon
                   icon={icon}
@@ -224,27 +243,25 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
               )}
             </div>
 
-            {/* Name field */}
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <input
                 type="text"
                 autoFocus
-                placeholder="Workspace name"
+                placeholder="Nome workspace"
                 value={name}
                 onChange={(e) => handleNameChange(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-lg bg-zinc-900 border border-white/10 text-white text-sm placeholder:text-zinc-600 focus:outline-none focus:border-white/25 transition-colors"
+                className="w-full h-11 px-3.5 rw-squircle-control bg-[#14151a] border border-[#262932] text-[#f1f3f5] text-[13px] placeholder:text-[#6c727f] focus:outline-none focus:border-[#323642] transition-colors"
               />
             </div>
           </div>
 
-          {/* URL slug */}
           <div
             className={cn(
-              "h-11 px-3.5 rounded-lg bg-zinc-900 border border-white/10 flex items-center text-sm focus-within:border-white/25 transition-colors",
-              !slug && "opacity-50"
+              "h-11 px-3.5 rw-squircle-control bg-[#14151a] border border-[#262932] flex items-center text-[13px] focus-within:border-[#323642] transition-colors",
+              !slug && "opacity-60"
             )}
           >
-            <span className="shrink-0 text-zinc-500 text-xs font-mono select-none">
+            <span className="shrink-0 text-[#6c727f] text-[12px] font-mono select-none">
               chrono.cristianobleve.com/
             </span>
             <input
@@ -252,30 +269,41 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
               placeholder="slug"
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
-              className="flex-1 bg-transparent text-white text-sm focus:outline-none pl-1 min-w-0"
+              className="flex-1 bg-transparent text-[#f1f3f5] font-mono text-[12.5px] focus:outline-none pl-1 min-w-0"
             />
           </div>
 
-          {/* Submit button */}
           {formError && (
-            <p role="alert" className="text-xs text-red-400">
+            <p role="alert" className="text-[12px] text-rose-300 bg-rose-500/10 border border-rose-500/25 rw-squircle-control px-3 py-2">
               {formError}
             </p>
           )}
+
           <button
             type="submit"
             disabled={!name.trim() || isSubmitting}
-            className="w-full h-11 rounded-lg bg-white hover:bg-zinc-100 disabled:opacity-40 text-black font-semibold text-sm transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full min-h-[42px] rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] font-semibold text-[13px] transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {isSubmitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Creating workspace...</span>
+                <span>Creazione in corso...</span>
               </>
             ) : (
-              <span>Confirm and create</span>
+              <span>Conferma e crea</span>
             )}
           </button>
+
+          {isDesktop && (
+            <button
+              type="button"
+              onClick={handleSwitchLocal}
+              className="w-full min-h-[40px] rw-squircle-control bg-[#17191f] hover:bg-[#1c1e25] border border-[#262932] text-[#d4d8e0] hover:text-white text-[12.5px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <HardDrive className="w-3.5 h-3.5" />
+              <span>Usa Chrono in modalita locale (Offline)</span>
+            </button>
+          )}
         </form>
       </main>
     </div>

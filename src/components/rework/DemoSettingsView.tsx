@@ -32,10 +32,18 @@ import {
   Users,
   Volume2,
 } from "lucide-react";
+import { CookieSettingsTrigger } from "@/components/privacy/CookieSettingsTrigger";
 import { useLinearStore } from "@/store/useLinearStore";
 import { useTranslation, type SupportedLanguage } from "@/i18n";
 import { AVAILABLE_AI_MODELS } from "@/lib/aiModels";
-import { apiFetch, getCloudConfig, hasRemoteApiBackend } from "@/lib/cloudConfig";
+import {
+  apiFetch,
+  getCloudConfig,
+  hasNetworkConnection,
+  hasRemoteApiBackend,
+  isOfflineModeActive,
+  saveCloudConfig,
+} from "@/lib/cloudConfig";
 import { supabase } from "@/lib/supabase";
 import { supabaseSync } from "@/lib/supabaseSync";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
@@ -58,7 +66,12 @@ import {
   type NotificationPermissionState,
 } from "@/lib/notificationService";
 import { startChronoTour } from "@/lib/onboarding/chronoTour";
-import { isDesktopApp } from "@/lib/desktop";
+import {
+  isDesktopApp,
+  type DesktopRuntimeInfo,
+  type LocalConnectorHealth,
+} from "@/lib/desktop";
+import { DesktopSettingsSection } from "@/components/settings/DesktopSettingsSection";
 import { cn } from "@/lib/utils";
 import { WorkspaceIcon } from "@/components/workspaces/WorkspaceIcon";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
@@ -95,6 +108,11 @@ export interface DemoSettingsViewProps {
   preloadedApiKeys?: PreloadedApiKeyRow[] | null;
   preloadedDbLatencyMs?: number | null;
   preloadedEnrichmentHints?: Record<string, string> | null;
+  onSwitchToLocalMode?: () => void;
+  onSwitchToCloudMode?: () => void;
+  runtimeInfo?: DesktopRuntimeInfo | null;
+  connectorHealth?: LocalConnectorHealth | null;
+  onRefreshConnector?: () => void;
 }
 
 interface WorkspaceInvitationRow {
@@ -172,6 +190,11 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
   preloadedApiKeys = null,
   preloadedDbLatencyMs = null,
   preloadedEnrichmentHints = null,
+  onSwitchToLocalMode,
+  onSwitchToCloudMode,
+  runtimeInfo = null,
+  connectorHealth = null,
+  onRefreshConnector,
 }) => {
   const {
     workspace,
@@ -1096,7 +1119,13 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 <div className="flex flex-col">
                   <span className="text-[12.5px] font-semibold text-[#f1f3f5]">Sessione</span>
                   <span className="text-[11.5px] text-[#6c727f]">
-                    {isLiveBackend ? "Connessa a Supabase" : "Anteprima locale"}
+                    {isOfflineModeActive()
+                      ? isDesktopApp()
+                        ? "Modalita Locale (SQLite)"
+                        : "Modalita Locale (Offline)"
+                      : isLiveBackend
+                        ? "Connessa a Supabase"
+                        : "Anteprima locale"}
                   </span>
                 </div>
                 <button
@@ -1293,6 +1322,22 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 <Compass className="w-3.5 h-3.5" />
                 <span>Riavvia tour</span>
               </button>
+            </div>
+
+            <div className="rw-squircle-tray p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-medium text-[#f1f3f5]">
+                  Preferenze privacy e cookie
+                </div>
+                <div className="text-[11.5px] text-[#6c727f]">
+                  Modifica o revoca il consenso per cookie funzionali, diagnostica e media esterni.
+                </div>
+              </div>
+              <CookieSettingsTrigger
+                variant="button"
+                showStatus
+                className="shrink-0 bg-[#242730] hover:bg-[#2d313d] border-[#323642] text-[#f1f3f5]"
+              />
             </div>
           </div>
         )}
@@ -2214,10 +2259,85 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
         {/* SECTION: DATI E BACKUP */}
         {activeSection === "database" && (
           <div className="flex flex-col gap-5">
-            <div className="rw-squircle-card p-5 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <HardDrive className="w-5 h-5 text-[#9ea4b0]" />
-                <div className="flex flex-col">
+            {/* Connessione & Modalita */}
+            <div className="rw-squircle-card p-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+              <div className="flex items-start gap-3 min-w-0">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "mt-1.5 w-2.5 h-2.5 rounded-full shrink-0",
+                    !hasNetworkConnection()
+                      ? "bg-amber-400"
+                      : isOfflineModeActive()
+                        ? "bg-[#9ea4b0]"
+                        : "bg-emerald-400"
+                  )}
+                />
+                <div className="flex flex-col gap-1 min-w-0">
+                  <span className="text-[13.5px] font-semibold text-[#f1f3f5]">
+                    Connessione e Modalita
+                  </span>
+                  <span className="text-[12px] text-[#9ea4b0]">
+                    {!hasNetworkConnection()
+                      ? "Offline (Rete assente - Fallback Locale)"
+                      : isOfflineModeActive()
+                        ? isDesktopApp()
+                          ? "Modalita Locale (Offline - SQLite)"
+                          : "Modalita Locale (Offline)"
+                        : "Cloud Connesso (Supabase)"}
+                  </span>
+                  {isDesktopApp() && (
+                    <span className="text-[11.5px] font-mono text-[#6c727f]">
+                      Connector 127.0.0.1:4789:{" "}
+                      {!runtimeInfo?.connectorInstalled
+                        ? "Non installato"
+                        : connectorHealth?.reachable
+                          ? `Attivo (${connectorHealth.offlineMode ? "Offline" : "Cloud"})`
+                          : "Fermo"}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isOfflineModeActive() ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onSwitchToCloudMode) {
+                        onSwitchToCloudMode();
+                      } else {
+                        saveCloudConfig({ mode: "cloud", offlineMode: false });
+                        onNotify("Modalita Cloud attivata.");
+                      }
+                    }}
+                    className="min-h-10 md:min-h-[32px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
+                  >
+                    Passa a Modalita Cloud
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onSwitchToLocalMode) {
+                        onSwitchToLocalMode();
+                      } else {
+                        saveCloudConfig({ mode: "local", offlineMode: true });
+                        onNotify("Modalita Locale (Offline) attiva.");
+                      }
+                    }}
+                    className="min-h-10 md:min-h-[32px] px-3.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#323642] text-[12px] text-[#f1f3f5] font-medium cursor-pointer"
+                  >
+                    Passa a Modalita Locale (Offline)
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="rw-squircle-card p-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+              <div className="flex items-center gap-3 min-w-0">
+                <HardDrive className="w-5 h-5 text-[#9ea4b0] shrink-0" />
+                <div className="flex flex-col min-w-0">
                   <span className="text-[13px] font-semibold text-[#f1f3f5]">
                     Stato PostgreSQL e Sincronizzazione
                   </span>
@@ -2230,10 +2350,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  disabled={syncingDb || !isLiveBackend}
+                  disabled={syncingDb || !isLiveBackend || isOfflineModeActive()}
                   onClick={async () => {
                     setSyncingDb(true);
                     try {
@@ -2244,7 +2364,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                       setSyncingDb(false);
                     }
                   }}
-                  className="h-[30px] px-3 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:bg-[#242730] disabled:opacity-45 text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-10 md:min-h-[30px] px-3 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:bg-[#242730] disabled:opacity-45 text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Pull da Cloud</span>
@@ -2252,7 +2372,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
 
                 <button
                   type="button"
-                  disabled={syncingDb || !isLiveBackend}
+                  disabled={syncingDb || !isLiveBackend || isOfflineModeActive()}
                   onClick={async () => {
                     setSyncingDb(true);
                     try {
@@ -2262,13 +2382,20 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                       setSyncingDb(false);
                     }
                   }}
-                  className="h-[30px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-10 md:min-h-[30px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Push su Cloud</span>
                 </button>
               </div>
             </div>
+
+            {isDesktopApp() && (
+              <DesktopSettingsSection
+                onNotify={onNotify}
+                onConnectorStateChange={onRefreshConnector}
+              />
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="rw-squircle-tray p-4 flex flex-col gap-3">

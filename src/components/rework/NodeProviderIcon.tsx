@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 import type { NodeProviderId } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -150,6 +150,8 @@ export const ProviderMark: React.FC<{ provider: NodeProviderId; size?: number }>
   provider,
   size = 16,
 }) => {
+  const uid = useId().replace(/:/g, "");
+
   switch (provider) {
     case "chrono":
       return (
@@ -226,11 +228,10 @@ export const ProviderMark: React.FC<{ provider: NodeProviderId; size?: number }>
     case "gmail":
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M3 7.5V17.5C3 18.33 3.67 19 4.5 19H7V11.3L3 8.2V7.5Z" fill="#4285F4" />
-          <path d="M21 7.5V17.5C21 18.33 20.33 19 19.5 19H17V11.3L21 8.2V7.5Z" fill="#34A853" />
-          <path d="M17 11.3V19H7V11.3L12 15.1L17 11.3Z" fill="#18181f" fillOpacity="0.45" />
-          <path d="M3 7.5L12 14.3L21 7.5V6.6C21 5.38 19.62 4.68 18.64 5.42L12 10.4L5.36 5.42C4.38 4.68 3 5.38 3 6.6V7.5Z" fill="#EA4335" />
-          <path d="M17 11.3L21 8.2V6.6C21 5.38 19.62 4.68 18.64 5.42L17 6.65V11.3Z" fill="#FBBC04" />
+          <path d="M3.2 7.6V17.4C3.2 18.28 3.92 19 4.8 19H7.2V11.3L3.2 8.2V7.6Z" fill="#4285F4" />
+          <path d="M20.8 7.6V17.4C20.8 18.28 20.08 19 19.2 19H16.8V11.3L20.8 8.2V7.6Z" fill="#34A853" />
+          <path d="M3.2 7.6L12 14.2L20.8 7.6V6.7C20.8 5.46 19.42 4.74 18.42 5.48L12 10.3L5.58 5.48C4.58 4.74 3.2 5.46 3.2 6.7V7.6Z" fill="#EA4335" />
+          <path d="M16.8 11.3L20.8 8.2V6.7C20.8 5.46 19.42 4.74 18.42 5.48L16.8 6.7V11.3Z" fill="#FBBC04" />
         </svg>
       );
 
@@ -386,14 +387,38 @@ export const ProviderMark: React.FC<{ provider: NodeProviderId; size?: number }>
         </svg>
       );
 
-    case "google_drive":
+    case "google_drive": {
+      const clipId = `gd-clip-${uid}`;
+      const greenCyanId = `gd-gc-${uid}`;
+      const blueIndigoId = `gd-bi-${uid}`;
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M9.1 4.5L3.2 14.8L6.2 20L12.1 9.7L9.1 4.5Z" fill="#0F9D58" />
-          <path d="M9.1 4.5H14.9L20.8 14.8H15L9.1 4.5Z" fill="#FBBC04" />
-          <path d="M6.2 20H17.8L20.8 14.8H9.2L6.2 20Z" fill="#4285F4" />
+          <defs>
+            <clipPath id={clipId} clipRule="evenodd">
+              <path
+                fillRule="evenodd"
+                d="M9.15 3.65C10.42 1.45 13.58 1.45 14.85 3.65L21.95 15.95C23.22 18.15 21.63 21.45 19.09 21.45H4.91C2.37 21.45 0.78 18.15 2.05 15.95L9.15 3.65ZM8.65 13.45H15.4L12.0 18.65L8.65 13.45Z"
+              />
+            </clipPath>
+            <linearGradient id={greenCyanId} x1="14.5" y1="3.5" x2="4.2" y2="12.8" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#0DA960" />
+              <stop offset="56%" stopColor="#0DA960" />
+              <stop offset="100%" stopColor="#65C3F4" />
+            </linearGradient>
+            <linearGradient id={blueIndigoId} x1="2.8" y1="18.2" x2="13.2" y2="19.6" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#1E7AF4" />
+              <stop offset="48%" stopColor="#2684FC" />
+              <stop offset="100%" stopColor="#7D96FC" />
+            </linearGradient>
+          </defs>
+          <g clipPath={`url(#${clipId})`}>
+            <path d="M0 0H24.2L15.4 13.45H0V0Z" fill={`url(#${greenCyanId})`} />
+            <path d="M0 13.45H8.65L15.4 24H0V13.45Z" fill={`url(#${blueIndigoId})`} />
+            <path d="M24.2 0V24H15.4L12.0 18.65L15.4 13.45L24.2 0Z" fill="#FCBF07" />
+          </g>
         </svg>
       );
+    }
 
     case "google_sheets":
       return (
@@ -418,38 +443,45 @@ export const NodeProviderBadge: React.FC<NodeProviderBadgeProps> = ({
   };
 
   const dims: Record<NonNullable<NodeProviderBadgeProps["size"]>, { box: string; icon: number; shape: string }> = {
-    xs: { box: "w-5 h-5", icon: 12, shape: "rw-squircle-badge-sm" },
-    sm: { box: "w-7 h-7", icon: 15, shape: "rw-squircle-badge-sm" },
-    md: { box: "w-9 h-9", icon: 18, shape: "rw-squircle-badge" },
-    lg: { box: "w-11 h-11", icon: 22, shape: "rw-squircle-badge" },
+    xs: { box: "w-5 h-5", icon: 18, shape: "rw-squircle-badge-sm" },
+    sm: { box: "w-6 h-6", icon: 22, shape: "rw-squircle-badge-sm" },
+    md: { box: "w-8 h-8", icon: 28, shape: "rw-squircle-badge" },
+    lg: { box: "w-10 h-10", icon: 34, shape: "rw-squircle-badge" },
   };
 
   const cfg = dims[size];
 
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center justify-center shrink-0 border select-none overflow-hidden",
-        cfg.box,
-        cfg.shape,
-        className
-      )}
-      style={{
-        backgroundColor: meta.bg,
-        borderColor: meta.border,
-        boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.08)",
-      }}
-      title={meta.label}
-    >
-      {customLogoUrl ? (
+  if (customLogoUrl) {
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center justify-center shrink-0 border border-white/15 bg-[#15171d] select-none overflow-hidden",
+          cfg.box,
+          cfg.shape,
+          className
+        )}
+        title={meta.label}
+      >
         <img
           src={customLogoUrl}
           alt={meta.label}
           className="w-full h-full object-cover"
         />
-      ) : (
-        <ProviderMark provider={provider} size={cfg.icon} />
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center justify-center shrink-0 select-none",
+        cfg.box,
+        cfg.shape,
+        className
       )}
+      title={meta.label}
+    >
+      <ProviderMark provider={provider} size={cfg.icon} />
     </span>
   );
 };

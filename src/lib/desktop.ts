@@ -1,6 +1,6 @@
 /**
  * Desktop integration layer for Chrono (Tauri 2.0).
- * Gracefully no-ops when running in standard web / browser environments.
+ * Gracefully no-ops when running in standard web or browser environments.
  */
 
 export function isDesktopApp(): boolean {
@@ -24,6 +24,130 @@ export interface DesktopUpdateInfo {
   version?: string;
   body?: string;
   date?: string;
+}
+
+export interface DesktopRuntimeInfo {
+  appVersion: string;
+  installMode: "full" | "dashboard_only";
+  connectorInstalled: boolean;
+  connectorPath: string | null;
+  connectorUrl: string;
+}
+
+export interface LocalConnectorHealth {
+  reachable: boolean;
+  mode?: string | null;
+  offlineMode?: boolean | null;
+  supabaseConfigured?: boolean | null;
+  queuePending?: number | null;
+}
+
+export interface DesktopOAuthLoopbackSession {
+  sessionId: string;
+  redirectUrl: string;
+  port: number;
+}
+
+export interface DesktopOAuthLoopbackResult {
+  ok: boolean;
+  code?: string | null;
+  error?: string | null;
+  errorDescription?: string | null;
+}
+
+export async function beginDesktopOAuthLoopback(): Promise<DesktopOAuthLoopbackSession> {
+  if (!isDesktopApp()) {
+    throw new Error("Loopback OAuth disponibile solo su Chrono Desktop.");
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<DesktopOAuthLoopbackSession>("begin_oauth_loopback");
+}
+
+export async function completeDesktopOAuthLoopback(
+  sessionId: string,
+  authUrl: string
+): Promise<DesktopOAuthLoopbackResult> {
+  if (!isDesktopApp()) {
+    throw new Error("Loopback OAuth disponibile solo su Chrono Desktop.");
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<DesktopOAuthLoopbackResult>("complete_oauth_loopback", {
+    sessionId,
+    authUrl,
+  });
+}
+
+export async function cancelDesktopOAuthLoopback(): Promise<void> {
+  if (!isDesktopApp()) return;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke<void>("cancel_oauth_loopback");
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+export async function getDesktopRuntimeInfo(): Promise<DesktopRuntimeInfo | null> {
+  if (!isDesktopApp()) return null;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke<DesktopRuntimeInfo>("get_desktop_runtime_info");
+  } catch (err) {
+    console.warn("[Desktop] Failed reading runtime info:", err);
+    return null;
+  }
+}
+
+export async function checkLocalConnector(addr?: string): Promise<LocalConnectorHealth> {
+  if (isDesktopApp()) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<LocalConnectorHealth>("check_local_connector", {
+        addr: addr || null,
+      });
+    } catch {
+      return { reachable: false };
+    }
+  }
+  return { reachable: false };
+}
+
+export async function startLocalConnector(): Promise<{ ok: boolean; error?: string }> {
+  if (!isDesktopApp()) {
+    return { ok: false, error: "Disponibile solo nella app Desktop." };
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke<boolean>("start_local_connector");
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Avvio connettore locale non riuscito.",
+    };
+  }
+}
+
+export async function stopLocalConnector(): Promise<{ ok: boolean; error?: string }> {
+  if (!isDesktopApp()) {
+    return { ok: false, error: "Disponibile solo nella app Desktop." };
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke<boolean>("stop_local_connector");
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Arresto connettore locale non riuscito.",
+    };
+  }
+}
+
+export function openLocalConnectorUi(connectorUrl = "http://127.0.0.1:4789"): void {
+  if (typeof window === "undefined") return;
+  const cleanBase = connectorUrl.replace(/\/+$/, "");
+  window.open(`${cleanBase}/ui`, "_blank", "noopener,noreferrer");
 }
 
 /**

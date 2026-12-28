@@ -6,6 +6,7 @@ import type {
   IssueStatus,
   NodeConnection,
   NodeProviderId,
+  NodeStepCondition,
   ProjectLink,
   ProjectMember,
   ProjectStatus,
@@ -123,6 +124,11 @@ export interface DemoNodeStep {
   connectionName?: string | null;
   customLogoUrl?: string | null;
   params?: Record<string, string | number | boolean | null>;
+  continueOnError?: boolean;
+  retryCount?: number;
+  retryDelayMs?: number;
+  timeoutMs?: number;
+  condition?: NodeStepCondition | null;
 }
 
 export interface DemoNodeItem {
@@ -137,6 +143,7 @@ export interface DemoNodeItem {
   triggerConnectionId?: string | null;
   triggerConnectionName?: string | null;
   triggerCustomLogoUrl?: string | null;
+  triggerConfig?: Record<string, unknown>;
   steps: DemoNodeStep[];
   runCount: number;
   avgDurationMs: number;

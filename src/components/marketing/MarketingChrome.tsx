@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
-import { motion, useScroll, useSpring } from "motion/react";
+import { motion, useReducedMotion, useScroll, useSpring } from "motion/react";
+import "@/components/rework/tokens.css";
+import { CompactDropdown, type CompactOption } from "@/components/rework/SaaSPrimitives";
 import { useTranslation, SupportedLanguage, MARKETING_LANGUAGES } from "@/i18n";
-import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
+import { CookieSettingsTrigger } from "@/components/privacy/CookieSettingsTrigger";
+import { cn } from "@/lib/utils";
 
 interface MarketingChromeProps {
   children: React.ReactNode;
@@ -14,7 +18,9 @@ interface MarketingChromeProps {
 
 export function MarketingChrome({ children, fullBleed = false }: MarketingChromeProps) {
   const { t, lang, setLanguage } = useTranslation();
+  const pathname = usePathname() || "/";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
   const isIt = lang === "it";
 
   const { scrollYProgress } = useScroll();
@@ -25,46 +31,50 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
   });
 
   const activeMarketingLang = lang === "it" ? "it" : "en";
-  const languageOptions: SelectOption[] = MARKETING_LANGUAGES.map((l) => ({
+  const languageOptions: CompactOption[] = MARKETING_LANGUAGES.map((l) => ({
     value: l.code,
     label: l.nativeName,
+    hint: l.badge,
   }));
 
   const navLinks = [
     { href: "/product", label: t.nav.product },
     { href: "/method", label: t.nav.method },
     { href: "/security", label: t.nav.security },
+    { href: "/resources", label: t.nav.resources },
     { href: "/download", label: "Download" },
   ];
 
   return (
-    <div className="min-h-screen bg-[#08080a] text-[#fafafa] flex flex-col selection:bg-white selection:text-[#08080a]">
-      <motion.div
-        aria-hidden="true"
-        className="fixed top-0 left-0 right-0 h-[1px] bg-white origin-left z-50 pointer-events-none"
-        style={{ scaleX }}
-      />
+    <div className="chrono-rework-shell min-h-screen bg-[#090a0d] text-[#f1f3f5] flex flex-col">
+      {!prefersReducedMotion && (
+        <motion.div
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 h-[1px] bg-[#f1f3f5]/80 origin-left z-50 pointer-events-none"
+          style={{ scaleX }}
+        />
+      )}
 
-      <header className="sticky top-0 z-40 bg-[#08080a]/95 backdrop-blur-sm border-b border-[#222227]">
-        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 h-20 flex items-center justify-between gap-6">
+      <header className="sticky top-0 z-40 bg-[#090a0d]/92 backdrop-blur-md">
+        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 h-20 flex items-center justify-between gap-4">
           <Link
             href="/"
             aria-label="Chrono home"
-            className="inline-flex items-center gap-2.5 hover:opacity-80 transition-opacity duration-150 shrink-0 min-h-[44px]"
+            className="inline-flex items-center gap-2.5 px-2 -ml-2 rw-squircle-control hover:bg-white/[0.045] transition-colors duration-150 shrink-0 min-h-[44px]"
           >
             <img
               src="/chrono-icon.svg"
               alt=""
-              width={24}
-              height={24}
-              className="w-6 h-6 shrink-0"
+              width={22}
+              height={22}
+              className="w-[22px] h-[22px] shrink-0 block"
             />
             <img
               src="/chrono-wordmark.svg"
               alt="Chrono"
               width={82}
               height={14}
-              className="h-[14px] w-auto shrink-0"
+              className="h-[14px] w-auto shrink-0 block"
             />
           </Link>
 
@@ -72,35 +82,45 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
             className="hidden md:flex items-center gap-1"
             aria-label={isIt ? "Navigazione principale" : "Main navigation"}
           >
-            {navLinks.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="min-h-[44px] px-3.5 inline-flex items-center text-[13px] font-medium text-[#a1a1aa] hover:text-[#fafafa] transition-colors duration-150"
-              >
-                {item.label}
-              </Link>
-            ))}
+            {navLinks.map((item) => {
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "min-h-[44px] px-3.5 rw-squircle-control inline-flex items-center text-[13px] font-medium transition-colors duration-150",
+                    active
+                      ? "bg-[#1c1e25] text-[#f1f3f5]"
+                      : "text-[#9ea4b0] hover:text-[#f1f3f5] hover:bg-white/[0.045]"
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <Link
               href="/login"
-              className="hidden md:inline-flex min-h-[44px] px-3 items-center text-[13px] font-medium text-[#a1a1aa] hover:text-[#fafafa] transition-colors duration-150"
+              className="hidden md:inline-flex min-h-[44px] px-3.5 rw-squircle-control items-center text-[13px] font-medium text-[#9ea4b0] hover:text-[#f1f3f5] hover:bg-white/[0.045] transition-colors duration-150"
             >
               {t.nav.login}
             </Link>
             <Link
               href="/login"
-              className="inline-flex min-h-[44px] items-center rounded-[4px] bg-white px-4 text-[13px] font-semibold text-[#08080a] hover:bg-zinc-200 transition-colors duration-150"
+              className="inline-flex min-h-[44px] items-center rw-squircle-control bg-[#f1f3f5] hover:bg-white px-4 text-[13px] font-semibold text-[#0c0d10] transition-colors duration-150"
             >
-              {t.nav.getStarted}
+              {isIt ? "Apri Dashboard" : "Open Dashboard"}
             </Link>
 
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
+              aria-controls="marketing-mobile-nav"
               aria-label={
                 mobileMenuOpen
                   ? isIt
@@ -110,7 +130,7 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
                     ? "Apri menu"
                     : "Open menu"
               }
-              className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-[4px] border border-[#222227] bg-[#101014] text-[#fafafa] hover:border-[#34343c] transition-colors duration-150"
+              className="md:hidden inline-flex items-center justify-center w-11 h-11 rw-squircle-control border border-[#262932] bg-[#17191f] text-[#f1f3f5] hover:bg-[#242730] hover:border-[#323642] transition-colors duration-150 cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
@@ -119,26 +139,38 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
 
         {mobileMenuOpen && (
           <nav
+            id="marketing-mobile-nav"
             aria-label={isIt ? "Navigazione mobile" : "Mobile navigation"}
-            className="md:hidden border-t border-[#222227] bg-[#08080a] px-6 py-4 flex flex-col gap-1"
+            className="md:hidden px-6 pb-4"
           >
-            {navLinks.map((item) => (
+            <div className="rw-squircle-tray p-2 flex flex-col gap-1">
+              {navLinks.map((item) => {
+                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "min-h-[44px] px-3 rw-squircle-control flex items-center text-sm font-medium transition-colors duration-150",
+                      active
+                        ? "bg-[#242730] text-[#f1f3f5]"
+                        : "text-[#9ea4b0] hover:bg-[#1c1e25] hover:text-[#f1f3f5]"
+                    )}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
               <Link
-                key={item.href}
-                href={item.href}
+                href="/login"
                 onClick={() => setMobileMenuOpen(false)}
-                className="min-h-[44px] flex items-center text-sm font-medium text-[#fafafa]"
+                className="min-h-[44px] px-3 rw-squircle-control flex items-center text-sm font-medium text-[#9ea4b0] hover:bg-[#1c1e25] hover:text-[#f1f3f5] transition-colors duration-150"
               >
-                {item.label}
+                {t.nav.login}
               </Link>
-            ))}
-            <Link
-              href="/login"
-              onClick={() => setMobileMenuOpen(false)}
-              className="min-h-[44px] flex items-center text-sm font-medium text-[#a1a1aa]"
-            >
-              {t.nav.login}
-            </Link>
+            </div>
           </nav>
         )}
       </header>
@@ -153,54 +185,79 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
         )}
       </main>
 
-      <footer className="border-t border-[#222227] bg-[#08080a]">
-        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-10 flex flex-col md:flex-row md:items-center justify-between gap-6 text-[13px] text-[#a1a1aa]">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
-            <Link href="/" aria-label="Chrono home" className="inline-flex items-center gap-2 shrink-0 hover:opacity-80 transition-opacity duration-150">
-              <img
-                src="/chrono-icon.svg"
-                alt=""
-                width={20}
-                height={20}
-                className="w-5 h-5 shrink-0"
-              />
-              <img
-                src="/chrono-wordmark.svg"
-                alt="Chrono"
-                width={70}
-                height={12}
-                className="h-[12px] w-auto shrink-0"
-              />
-            </Link>
-            <span className="text-[#71717a]">{t.footer.copyright}</span>
-          </div>
+      <footer className="bg-[#090a0d] pt-8 pb-10">
+        <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16">
+          <div className="rw-squircle-tray px-6 py-7 md:px-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 text-[13px] text-[#9ea4b0]">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6 min-w-0">
+              <Link
+                href="/"
+                aria-label="Chrono home"
+                className="inline-flex items-center gap-2 shrink-0 min-h-[44px] hover:opacity-85 transition-opacity duration-150"
+              >
+                <img
+                  src="/chrono-icon.svg"
+                  alt=""
+                  width={20}
+                  height={20}
+                  className="w-5 h-5 shrink-0 block"
+                />
+                <img
+                  src="/chrono-wordmark.svg"
+                  alt="Chrono"
+                  width={70}
+                  height={12}
+                  className="h-[12px] w-auto shrink-0 block"
+                />
+              </Link>
+              <span className="text-[#6c727f] min-w-0">{t.footer.copyright}</span>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-5">
-            <Link href="/privacy" className="min-h-[44px] inline-flex items-center hover:text-[#fafafa] transition-colors duration-150">
-              {t.footer.privacy}
-            </Link>
-            <Link href="/terms" className="min-h-[44px] inline-flex items-center hover:text-[#fafafa] transition-colors duration-150">
-              {t.footer.terms}
-            </Link>
-            <Link href="/download" className="min-h-[44px] inline-flex items-center hover:text-[#fafafa] transition-colors duration-150">
-              Download
-            </Link>
-            <a
-              href="https://github.com/cristianobleve/chrono"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[44px] inline-flex items-center hover:text-[#fafafa] transition-colors duration-150"
-            >
-              GitHub
-            </a>
-            <LinearSelect
-              options={languageOptions}
-              value={activeMarketingLang}
-              onChange={(val) => setLanguage(val as SupportedLanguage)}
-              searchable={false}
-              align="right"
-              triggerClassName="bg-[#101014] border border-[#222227] hover:border-[#34343c] text-[#a1a1aa] hover:text-[#fafafa] px-3 min-h-[36px] text-xs rounded-[4px]"
-            />
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0">
+              <Link
+                href="/download"
+                className="min-h-[44px] inline-flex items-center hover:text-[#f1f3f5] transition-colors duration-150"
+              >
+                Download v3.0.0
+              </Link>
+              <Link
+                href="/installer"
+                className="min-h-[44px] inline-flex items-center hover:text-[#f1f3f5] transition-colors duration-150"
+              >
+                Installer
+              </Link>
+              <Link
+                href="/privacy"
+                className="min-h-[44px] inline-flex items-center hover:text-[#f1f3f5] transition-colors duration-150"
+              >
+                {t.footer.privacy}
+              </Link>
+              <CookieSettingsTrigger
+                variant="link"
+                className="min-h-[44px] inline-flex items-center text-[13px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors duration-150"
+              />
+              <Link
+                href="/terms"
+                className="min-h-[44px] inline-flex items-center hover:text-[#f1f3f5] transition-colors duration-150"
+              >
+                {t.footer.terms}
+              </Link>
+              <a
+                href="https://github.com/cristianobleve/chrono"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center hover:text-[#f1f3f5] transition-colors duration-150"
+              >
+                GitHub
+              </a>
+              <CompactDropdown
+                options={languageOptions}
+                value={activeMarketingLang}
+                onChange={(val) => setLanguage(val as SupportedLanguage)}
+                align="right"
+                ariaLabel={t.footer.language}
+                triggerClassName="min-h-[44px] px-3 bg-[#1c1e25] border-[#262932] hover:bg-[#242730] hover:border-[#323642] text-[#f1f3f5] text-[12px]"
+              />
+            </div>
           </div>
         </div>
       </footer>

@@ -7,6 +7,8 @@ import { supabase } from "@/lib/supabase";
 import { isDesktopApp } from "@/lib/desktop";
 import {
   getCloudConfig,
+  hasNetworkConnection,
+  isOfflineModeActive,
   isSupabaseConfigured,
   subscribeCloudConfig,
 } from "@/lib/cloudConfig";
@@ -37,8 +39,13 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
     void (async () => {
       await useLinearStore.getState().bootstrapDesktopStorage();
       const cfg = getCloudConfig();
-      if ((isDesktopApp() && cfg.mode === "local") || !isSupabaseConfigured()) {
-        useLinearStore.setState({ supabaseStatus: "local", isWorkspaceLoading: false });
+      if (isOfflineModeActive() || !isSupabaseConfigured()) {
+        const offlineStatus =
+          isDesktopApp() || cfg.mode === "local" || cfg.offlineMode ? "local" : "offline";
+        useLinearStore.setState({ supabaseStatus: offlineStatus, isWorkspaceLoading: false });
+        if (isDesktopApp() && cfg.mode === "local") {
+          useLinearStore.getState().ensureLocalStandaloneWorkspace();
+        }
         return;
       }
 
@@ -179,8 +186,7 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
 
     const attachRealtime = () => {
       if (realtimeUnsubscribe) return;
-      const cfg = getCloudConfig();
-      if ((isDesktopApp() && cfg.mode === "local") || !isSupabaseConfigured()) {
+      if (isOfflineModeActive() || !isSupabaseConfigured()) {
         return;
       }
       realtimeUnsubscribe = supabaseSync.subscribeToRealtime(
@@ -440,23 +446,40 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
 
     attachRealtime();
 
-    const unsubscribeCloudCfg = subscribeCloudConfig((nextCfg) => {
-      if (nextCfg.mode === "local") {
+    const syncRealtimeConnection = () => {
+      const cfg = getCloudConfig();
+      if (isOfflineModeActive() || !isSupabaseConfigured()) {
         if (realtimeUnsubscribe) {
           realtimeUnsubscribe();
           realtimeUnsubscribe = null;
         }
         setIsSubscribed(false);
-        useLinearStore.setState({ supabaseStatus: "local" });
-      } else if (nextCfg.mode === "cloud" && isSupabaseConfigured()) {
+        useLinearStore.setState({
+          supabaseStatus:
+            isDesktopApp() || cfg.mode === "local" || cfg.offlineMode ? "local" : "offline",
+        });
+        if (isDesktopApp() && cfg.mode === "local") {
+          useLinearStore.getState().ensureLocalStandaloneWorkspace();
+        }
+      } else if (cfg.mode === "cloud" && !cfg.offlineMode && hasNetworkConnection()) {
         attachRealtime();
         void pullFromSupabase();
       }
-    });
+    };
+
+    const unsubscribeCloudCfg = subscribeCloudConfig(syncRealtimeConnection);
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", syncRealtimeConnection);
+      window.addEventListener("offline", syncRealtimeConnection);
+    }
 
     return () => {
       authSubscription.unsubscribe();
       unsubscribeCloudCfg();
+      if (typeof window !== "undefined") {
+        window.removeEventListener("online", syncRealtimeConnection);
+        window.removeEventListener("offline", syncRealtimeConnection);
+      }
       if (realtimePullTimer) {
         clearTimeout(realtimePullTimer);
       }

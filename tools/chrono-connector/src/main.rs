@@ -117,7 +117,12 @@ fn run_tray_and_server(wait_replace: bool, headless: bool) -> Result<(), String>
         requests_served: AtomicU64::new(0),
         running: AtomicBool::new(true),
     });
-    state.sb.log("INFO", &format!("chrono-connector started on http://{}", listen_addr));
+    let startup_msg = if state.sb.is_offline_mode() {
+        format!("chrono-connector started on http://{} (local offline mode)", listen_addr)
+    } else {
+        format!("chrono-connector started on http://{}", listen_addr)
+    };
+    state.sb.log("INFO", &startup_msg);
 
     // Background coalescing batch flusher
     let flusher_state = Arc::clone(&state);
@@ -131,7 +136,11 @@ fn run_tray_and_server(wait_replace: bool, headless: bool) -> Result<(), String>
                 }
                 thread::sleep(Duration::from_secs(1));
             }
-            if live_cfg.auto_flush_enabled && !live_cfg.pause_sync && flusher_state.queue.pending_len() > 0 {
+            if live_cfg.auto_flush_enabled
+                && !live_cfg.pause_sync
+                && !live_cfg.is_offline_mode()
+                && flusher_state.queue.pending_len() > 0
+            {
                 let _ = flush_queue_now(&flusher_state, false);
             }
         }
@@ -204,7 +213,7 @@ fn run_tray_and_server(wait_replace: bool, headless: bool) -> Result<(), String>
     for w in workers {
         let _ = w.join();
     }
-    if !state.sb.get_config().pause_sync {
+    if !state.sb.get_config().pause_sync && !state.sb.is_offline_mode() {
         let _ = flush_queue_now(&state, true);
     }
     state.sb.log("INFO", "chrono-connector stopped cleanly");

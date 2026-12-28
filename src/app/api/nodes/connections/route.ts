@@ -4,8 +4,18 @@ import { authenticateApiRequest } from "@/lib/apiAuth";
 import { isMissingRelationError } from "@/lib/costService";
 import { buildCredentialHint, decryptSecrets, encryptSecrets } from "@/lib/nodes/crypto";
 import { mapNodeConnectionRow } from "@/lib/nodes/engine";
+import {
+  getGooglePickerPublicConfig,
+  isGoogleOAuthConfigured,
+  mapOAuthIdentityRow,
+} from "@/lib/nodes/googleOAuth";
+import {
+  getConfiguredOAuthProvidersMap,
+  mapProviderOAuthIdentityRow,
+} from "@/lib/nodes/providerOAuth";
 import { getNodePlugin } from "@/lib/nodes/registry";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
+import type { GoogleOAuthIdentitySummary } from "@/types";
 
 export async function GET(req: NextRequest) {
   try {
@@ -20,12 +30,22 @@ export async function GET(req: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
-      .from("node_connections")
-      .select("*")
-      .eq("workspace_id", auth.workspaceId)
-      .neq("provider", "_workspace_enrichment")
-      .order("created_at", { ascending: false });
+    const [{ data, error }, { data: idRows, error: idErr }] = await Promise.all([
+      supabase
+        .from("node_connections")
+        .select("*")
+        .eq("workspace_id", auth.workspaceId)
+        .neq("provider", "_workspace_enrichment")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("node_oauth_identities")
+        .select(
+          "id, workspace_id, provider_family, email, display_name, granted_scopes, provider_metadata, status, last_error, token_expires_at, updated_at"
+        )
+        .eq("workspace_id", auth.workspaceId)
+        .neq("status", "revoked")
+        .order("updated_at", { ascending: false }),
+    ]);
 
     if (error) {
       if (isMissingRelationError(error)) {
@@ -34,19 +54,43 @@ export async function GET(req: NextRequest) {
           workspaceId: auth.workspaceId,
           missingTable: true,
           connections: [],
+          googleIdentities: [],
+          oauthIdentities: [],
+          googleOAuthConfigured: isGoogleOAuthConfigured(),
+          oauthProvidersConfigured: getConfiguredOAuthProvidersMap(),
+          googlePickerConfig: getGooglePickerPublicConfig(),
         });
       }
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    const oauthIdentities: GoogleOAuthIdentitySummary[] =
+      !idErr && Array.isArray(idRows)
+        ? idRows.map((row) =>
+            row.provider_family === "google"
+              ? mapOAuthIdentityRow(row)
+              : mapProviderOAuthIdentityRow(row)
+          )
+        : [];
+    const googleIdentities = oauthIdentities.filter(
+      (idRow) => (idRow.providerFamily || "google") === "google"
+    );
+    const identitiesById = new Map(oauthIdentities.map((idRow) => [idRow.id, idRow]));
+
     return NextResponse.json({
       success: true,
       workspaceId: auth.workspaceId,
-      connections: (data || []).map(mapNodeConnectionRow),
+      connections: (data || []).map((row) => mapNodeConnectionRow(row, identitiesById)),
+      googleIdentities,
+      oauthIdentities,
+      googleOAuthConfigured: isGoogleOAuthConfigured(),
+      oauthProvidersConfigured: getConfiguredOAuthProvidersMap(),
+      googlePickerConfig: getGooglePickerPublicConfig(),
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Impossibile caricare le connessioni";
     return NextResponse.json(
-      { error: err?.message || "Impossibile caricare le connessioni" },
+      { error: msg },
       { status: 500 }
     );
   }
@@ -92,6 +136,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const manualGoogleToken = cleanSecrets.accessToken || cleanSecrets.oauthAccessToken || "";
+    if (
+      manualGoogleToken &&
+      (plugin.id === "google_drive" || plugin.id === "google_sheets" || plugin.id === "gmail")
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "I token manuali Google (ya29... / AIza...) non sono più accettati nei nuovi setup. Usa il pulsante Collega account Google OAuth.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const requestedOAuthIdentityId =
+      typeof body?.oauthIdentityId === "string" && body.oauthIdentityId.trim()
+        ? body.oauthIdentityId.trim()
+        : null;
+
     const hasCredentials = Object.keys(cleanSecrets).length > 0;
     const credentialHint = hasCredentials ? buildCredentialHint(cleanSecrets) : null;
     const cloneFromConnectionId =
@@ -109,6 +172,23 @@ export async function POST(req: NextRequest) {
     const id = `nconn-${Date.now()}-${randomBytes(2).toString("hex")}`;
     const now = new Date().toISOString();
     const supabase = getSupabaseAdmin();
+
+    let linkedIdentityEmail: string | null = null;
+    if (requestedOAuthIdentityId) {
+      const { data: idCheck } = await supabase
+        .from("node_oauth_identities")
+        .select("id, email")
+        .eq("id", requestedOAuthIdentityId)
+        .eq("workspace_id", auth.workspaceId)
+        .maybeSingle();
+      if (!idCheck) {
+        return NextResponse.json(
+          { error: "Identita OAuth non trovata nel workspace." },
+          { status: 404 }
+        );
+      }
+      linkedIdentityEmail = String(idCheck.email || "");
+    }
 
     let clonedEncrypted: string | null = null;
     let clonedHint: string | null = null;
@@ -137,8 +217,15 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const effectiveHasCredentials = hasCredentials || Boolean(clonedEncrypted);
-    const effectiveCredentialHint = hasCredentials ? credentialHint : clonedHint;
+    const effectiveHasCredentials =
+      hasCredentials || Boolean(clonedEncrypted) || Boolean(requestedOAuthIdentityId);
+    const effectiveCredentialHint = linkedIdentityEmail
+      ? linkedIdentityEmail
+      : hasCredentials
+        ? credentialHint
+        : clonedHint;
+
+    const effectiveAuthType = requestedOAuthIdentityId ? "oauth2" : plugin.authType;
 
     const { data: created, error: connErr } = await supabase
       .from("node_connections")
@@ -148,10 +235,11 @@ export async function POST(req: NextRequest) {
         provider: plugin.id,
         name,
         status: "active",
-        auth_type: plugin.authType,
+        auth_type: effectiveAuthType,
         config,
         has_credentials: effectiveHasCredentials,
         credential_hint: effectiveCredentialHint,
+        oauth_identity_id: requestedOAuthIdentityId,
         created_by: auth.accountId,
         created_at: now,
         updated_at: now,
@@ -195,9 +283,10 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Errore durante salvataggio connessione";
     return NextResponse.json(
-      { error: err?.message || "Errore durante salvataggio connessione" },
+      { error: msg },
       { status: 500 }
     );
   }
@@ -229,10 +318,55 @@ export async function PATCH(req: NextRequest) {
     const rawSecrets =
       body?.credentials && typeof body.credentials === "object" ? body.credentials : null;
 
+    if (typeof body?.oauthIdentityId === "string" && body.oauthIdentityId.trim()) {
+      const oid = body.oauthIdentityId.trim();
+      const { data: idCheck } = await supabase
+        .from("node_oauth_identities")
+        .select("id, email")
+        .eq("id", oid)
+        .eq("workspace_id", auth.workspaceId)
+        .maybeSingle();
+      if (!idCheck) {
+        return NextResponse.json(
+          { error: "Identita OAuth non trovata nel workspace." },
+          { status: 404 }
+        );
+      }
+      updates.oauth_identity_id = oid;
+      updates.auth_type = "oauth2";
+      updates.has_credentials = true;
+      updates.credential_hint = String(idCheck.email || "OAuth");
+      updates.status = "active";
+      updates.last_error = null;
+    } else if (body?.oauthIdentityId === null) {
+      updates.oauth_identity_id = null;
+    }
+
     if (rawSecrets) {
+      const { data: existingTarget } = await supabase
+        .from("node_connections")
+        .select("provider")
+        .eq("id", id)
+        .eq("workspace_id", auth.workspaceId)
+        .maybeSingle();
+      const targetProvider = String(existingTarget?.provider || "");
+      const isGoogleTarget =
+        targetProvider === "google_drive" ||
+        targetProvider === "google_sheets" ||
+        targetProvider === "gmail";
+
       const cleanSecrets: Record<string, string> = {};
       for (const [k, v] of Object.entries(rawSecrets)) {
         if (typeof v === "string" && v.trim()) cleanSecrets[k] = v.trim();
+      }
+      if (isGoogleTarget && (cleanSecrets.accessToken || cleanSecrets.oauthAccessToken)) {
+        return NextResponse.json(
+          {
+            error:
+              "L'aggiornamento manuale di token Google statici non è consentito. Usa Collega account Google OAuth.",
+          },
+          { status: 400 }
+        );
       }
       if (Object.keys(cleanSecrets).length > 0) {
         const { data: existingSec } = await supabase
@@ -271,8 +405,9 @@ export async function PATCH(req: NextRequest) {
     if (!data) return NextResponse.json({ error: "Connessione non trovata" }, { status: 404 });
 
     return NextResponse.json({ success: true, connection: mapNodeConnectionRow(data) });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || "Aggiornamento fallito" }, { status: 500 });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Aggiornamento fallito";
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
 
@@ -299,7 +434,8 @@ export async function DELETE(req: NextRequest) {
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || "Eliminazione fallita" }, { status: 500 });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Eliminazione fallita";
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

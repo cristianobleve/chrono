@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { hasConsent } from "@/lib/privacy/consent";
 import { useLinearStore } from "@/store/useLinearStore";
 
 const VIEW_TO_PATH: Record<string, string> = {
@@ -29,7 +30,9 @@ export function ClientHomeRedirect() {
           if (pref && VIEW_TO_PATH[pref]) {
             target = VIEW_TO_PATH[pref];
             const safePref = pref === "agent" ? "projects" : pref;
-            document.cookie = `chrono_default_home=${safePref}; path=/; max-age=31536000; SameSite=Lax`;
+            if (hasConsent("preferences")) {
+              document.cookie = `chrono_default_home=${safePref}; path=/; max-age=31536000; SameSite=Lax`;
+            }
           }
         }
       }

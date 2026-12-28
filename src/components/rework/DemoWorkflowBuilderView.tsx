@@ -8,11 +8,13 @@ import {
   Bold,
   Braces,
   Check,
+  ChevronDown,
   Code2,
   Copy,
   Download,
   Eye,
   FileJson,
+  FolderOpen,
   Heading2,
   Italic,
   Link2,
@@ -20,20 +22,38 @@ import {
   Pause,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
+  ShieldCheck,
+  Table2,
   Trash2,
   Upload,
   Webhook,
   Workflow,
 } from "lucide-react";
 import {
+  fetchGoogleSheetsMetadata,
+  openGoogleResourcePicker,
+  type GoogleSheetTabInfo,
+} from "@/lib/nodes/googlePickerClient";
+import {
   escapeHtml,
   markdownToEmailHtml,
   markdownToTelegramHtml,
   sanitizeEmailHtml,
 } from "@/lib/nodes/plugins/richText";
-import type { NodeConnection, NodeProviderId } from "@/types";
+import type {
+  NodeConditionOperator,
+  NodeConnection,
+  NodeProviderId,
+  NodeStepCondition,
+} from "@/types";
 import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
+import {
+  sanitizeCondition,
+  sanitizeStepSafetyConfig,
+  sanitizeTriggerFilter,
+} from "@/lib/nodes/safety";
 import {
   buildAvailableVariablesForStep,
   type WorkflowVariableHint,
@@ -56,6 +76,7 @@ export interface DemoWorkflowBuilderViewProps {
   projects: DemoProject[];
   connections: NodeConnection[];
   catalog: NodePluginCatalogEntry[];
+  workspaceId?: string | null;
   onBack: () => void;
   onSave: (draft: DemoNodeItem, isNew: boolean) => Promise<void> | void;
   onTestRun?: (nodeId: string) => Promise<void> | void;
@@ -69,7 +90,36 @@ interface DraftStep {
   actionId: string;
   connectionId: string | null;
   params: Record<string, string | number | boolean | null>;
+  continueOnError?: boolean;
+  retryCount?: number;
+  retryDelayMs?: number;
+  timeoutMs?: number;
+  condition?: NodeStepCondition | null;
 }
+
+const CONDITION_OPERATOR_OPTIONS: CompactOption[] = [
+  { value: "equals", label: "Uguale a" },
+  { value: "not_equals", label: "Diverso da" },
+  { value: "contains", label: "Contiene" },
+  { value: "not_contains", label: "Non contiene" },
+  { value: "exists", label: "Esiste / Non vuoto" },
+  { value: "not_exists", label: "Assente / Vuoto" },
+  { value: "gt", label: "Maggiore di (>)" },
+  { value: "lt", label: "Minore di (<)" },
+];
+
+const RETRY_COUNT_OPTIONS: CompactOption[] = [
+  { value: "0", label: "Nessun retry (0)" },
+  { value: "1", label: "1 retry automatico" },
+  { value: "2", label: "2 retry (backoff)" },
+  { value: "3", label: "3 retry (max)" },
+];
+
+const TIMEOUT_OPTIONS: CompactOption[] = [
+  { value: "5000", label: "5 secondi" },
+  { value: "15000", label: "15 secondi (default)" },
+  { value: "30000", label: "30 secondi" },
+];
 
 interface FocusedFieldCursor {
   fieldName: string;
@@ -96,20 +146,6 @@ function getConnectionHintText(conn: NodeConnection): string | undefined {
     return `${ident} - ${conn.credentialHint}`;
   }
   return ident || conn.credentialHint || undefined;
-}
-
-function formatTriggerTechnicalSlug(provider: NodeProviderId, event: string): string {
-  const cleanEvent = (event || "").trim();
-  if (!cleanEvent) return provider;
-  if (cleanEvent.startsWith(`${provider}.`)) return cleanEvent;
-  return `${provider}.${cleanEvent}`;
-}
-
-function formatActionTechnicalSlug(provider: NodeProviderId, actionId: string): string {
-  const cleanAction = (actionId || "").trim();
-  if (!cleanAction) return provider;
-  if (cleanAction.startsWith(`${provider}.`)) return cleanAction;
-  return `${provider}.${cleanAction}`;
 }
 
 function buildDefaultParamsForAction(
@@ -232,23 +268,31 @@ const BlockVariableTray: React.FC<BlockVariableTrayProps> = ({
   actionFeedbackText,
   onSelectToken,
 }) => {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const grouped = useMemo(() => groupVariablesBySource(variables), [variables]);
 
   if (variables.length === 0) return null;
 
   return (
-    <div className="rw-squircle-control bg-[#111216] border border-[#22252f] p-3 flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div
+      data-open={expanded ? "true" : "false"}
+      className="t-acc rw-squircle-control bg-[#111216] border border-[#22252f] flex flex-col"
+    >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((prev) => !prev)}
+        className="w-full px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer hover:bg-white/[0.02] transition-colors"
+      >
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#d4d8e0]">
-            <Braces className="w-3.5 h-3.5 text-[#9ea4b0] shrink-0" />
-            <span>Variabili disponibili</span>
+          <Braces className="w-3.5 h-3.5 text-[#9ea4b0] shrink-0" />
+          <span className="text-[12px] font-medium text-[#d4d8e0]">
+            Indici disponibili
           </span>
-          <span className="text-[11px] font-mono tabular-nums text-[#6c727f]">
+          <span className="px-1.5 py-0.5 rw-squircle-badge-sm bg-[#17191f] border border-[#262932] text-[10.5px] font-mono tabular-nums text-[#8a909e]">
             {variables.length}
           </span>
-          {targetHintLabel && (
+          {expanded && targetHintLabel && (
             <span className="text-[11px] text-[#7c8290] truncate">
               Campo attivo: {targetHintLabel}
             </span>
@@ -265,67 +309,65 @@ const BlockVariableTray: React.FC<BlockVariableTrayProps> = ({
               {actionFeedbackText}
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            className="text-[11px] text-[#9ea4b0] hover:text-[#f1f3f5] cursor-pointer transition-colors motion-reduce:transition-none"
-          >
-            {expanded ? "Comprimi" : "Mostra"}
-          </button>
+          <span className="t-acc-chevron text-[#8a909e]">
+            <ChevronDown className="w-3.5 h-3.5" />
+          </span>
+        </div>
+      </button>
+
+      <div className="t-acc-panel">
+        <div className="t-acc-panel-inner">
+          <div className="px-3.5 pb-3 pt-1 flex flex-col gap-2 max-h-52 overflow-y-auto chrono-rework-scroll">
+            {grouped.map((group) => (
+              <div key={group.key} className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span className="text-[11px] font-semibold text-[#f1f3f5]">
+                    {group.heading}
+                  </span>
+                  {group.detail && (
+                    <span className="text-[11px] text-[#6c727f] truncate">
+                      {group.detail}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {group.items.map((item) => {
+                    const key = `${blockId}:${item.token}`;
+                    const isJustPicked = copiedTokenKey === key;
+                    const titleText = item.sample
+                      ? `${item.label} (es. ${item.sample})`
+                      : item.label;
+
+                    return (
+                      <button
+                        key={item.token}
+                        type="button"
+                        title={titleText}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                        }}
+                        onClick={() => onSelectToken(item.token)}
+                        className={cn(
+                          "h-[26px] px-2.5 rw-squircle-badge-sm border text-[11px] font-mono inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none",
+                          isJustPicked
+                            ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
+                            : "bg-[#17191f] border-[#262932] hover:border-[#3e4352] hover:bg-[#1e2129] text-[#d4d8e0] hover:text-white"
+                        )}
+                      >
+                        {isJustPicked && (
+                          <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                        )}
+                        <span>{item.token}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
-
-      {expanded && (
-        <div className="flex flex-col gap-2 max-h-48 overflow-y-auto chrono-rework-scroll pr-1">
-          {grouped.map((group) => (
-            <div key={group.key} className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <span className="text-[11px] font-semibold text-[#f1f3f5]">
-                  {group.heading}
-                </span>
-                {group.detail && (
-                  <span className="text-[11px] text-[#6c727f] truncate">
-                    {group.detail}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {group.items.map((item) => {
-                  const key = `${blockId}:${item.token}`;
-                  const isJustPicked = copiedTokenKey === key;
-                  const titleText = item.sample
-                    ? `${item.label} (es. ${item.sample})`
-                    : item.label;
-
-                  return (
-                    <button
-                      key={item.token}
-                      type="button"
-                      title={titleText}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                      }}
-                      onClick={() => onSelectToken(item.token)}
-                      className={cn(
-                        "h-[24px] px-2 rw-squircle-badge-sm border text-[11px] font-mono inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none",
-                        isJustPicked
-                          ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
-                          : "bg-[#17191f] border-[#262932] hover:border-[#3e4352] hover:bg-[#1e2129] text-[#d4d8e0] hover:text-white"
-                      )}
-                    >
-                      {isJustPicked && (
-                        <Check className="w-3 h-3 text-emerald-400 shrink-0" />
-                      )}
-                      <span>{item.token}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 };
@@ -336,6 +378,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
   projects,
   connections,
   catalog,
+  workspaceId = null,
   onBack,
   onSave,
   onTestRun,
@@ -384,6 +427,17 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
   const [activeFieldByStep, setActiveFieldByStep] = useState<Record<string, string>>({});
   const [quickAddProvider, setQuickAddProvider] = useState<NodeProviderId>("discord");
   const [previewFieldKeys, setPreviewFieldKeys] = useState<Record<string, boolean>>({});
+  const [builderPickerKey, setBuilderPickerKey] = useState<string | null>(null);
+  const [sheetTabsByStep, setSheetTabsByStep] = useState<
+    Record<string, { title?: string; tabs: GoogleSheetTabInfo[] }>
+  >({});
+  const [loadingTabsStepKey, setLoadingTabsStepKey] = useState<string | null>(null);
+  const [triggerFilterField, setTriggerFilterField] = useState("");
+  const [triggerFilterOperator, setTriggerFilterOperator] =
+    useState<NodeConditionOperator>("contains");
+  const [triggerFilterValue, setTriggerFilterValue] = useState("");
+  const [triggerFilterOpen, setTriggerFilterOpen] = useState(false);
+  const [openSafetyByStep, setOpenSafetyByStep] = useState<Record<string, boolean>>({});
 
   const hydratedKeyRef = useRef<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -417,18 +471,35 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
       setTriggerProvider(initialNode.triggerProvider);
       setTriggerEvent(initialNode.triggerEvent);
       setTriggerConnectionId(initialNode.triggerConnectionId || null);
+      const parsedTriggerFilter = sanitizeTriggerFilter(initialNode.triggerConfig);
+      setTriggerFilterField(parsedTriggerFilter?.field || "");
+      setTriggerFilterOperator(parsedTriggerFilter?.operator || "contains");
+      setTriggerFilterValue(
+        parsedTriggerFilter?.value !== undefined && parsedTriggerFilter?.value !== null
+          ? String(parsedTriggerFilter.value)
+          : ""
+      );
+      setTriggerFilterOpen(Boolean(parsedTriggerFilter));
       setSteps(
         initialNode.steps.length > 0
-          ? initialNode.steps.map((st, idx) => ({
-              id: st.id || `step-${idx + 1}`,
-              provider: st.provider,
-              actionId: st.action,
-              connectionId: st.connectionId || null,
-              params: {
-                ...buildDefaultParamsForAction(effectiveCatalog, st.provider, st.action),
-                ...(st.params || {}),
-              },
-            }))
+          ? initialNode.steps.map((st, idx) => {
+              const safety = sanitizeStepSafetyConfig(st);
+              return {
+                id: st.id || `step-${idx + 1}`,
+                provider: st.provider,
+                actionId: st.action,
+                connectionId: st.connectionId || null,
+                params: {
+                  ...buildDefaultParamsForAction(effectiveCatalog, st.provider, st.action),
+                  ...(st.params || {}),
+                },
+                continueOnError: safety.continueOnError,
+                retryCount: safety.retryCount,
+                retryDelayMs: safety.retryDelayMs,
+                timeoutMs: safety.timeoutMs,
+                condition: safety.condition,
+              };
+            })
           : [
               {
                 id: `step-${Date.now()}`,
@@ -468,6 +539,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
       setProjectScope("all");
       setTriggerProvider(defaultTriggerProv);
       setTriggerEvent(defaultTriggerEv);
+      setTriggerFilterField("");
+      setTriggerFilterOperator("contains");
+      setTriggerFilterValue("");
+      setTriggerFilterOpen(false);
+      setOpenSafetyByStep({});
       setTriggerConnectionId(
         connections.find(
           (c) => c.provider === defaultTriggerProv && c.status === "active"
@@ -642,8 +718,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
   );
 
   const workflowCode = useMemo(
-    () =>
-      JSON.stringify(
+    () => {
+      const activeTriggerFilter = sanitizeCondition({
+        field: triggerFilterField,
+        operator: triggerFilterOperator,
+        value: triggerFilterValue,
+      });
+      return JSON.stringify(
         {
           format: "chrono.workflow",
           version: 1,
@@ -659,26 +740,36 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
               connectionId: triggerConnectionId,
               connectionName:
                 connections.find((c) => c.id === triggerConnectionId)?.name || null,
+              ...(activeTriggerFilter ? { filter: activeTriggerFilter } : {}),
             },
-            steps: steps.map((step) => ({
-              id: step.id,
-              provider: step.provider,
-              action: step.actionId,
-              label:
-                effectiveCatalog
-                  .find((plugin) => plugin.id === step.provider)
-                  ?.actions.find((action) => action.id === step.actionId)?.label ||
-                step.actionId,
-              connectionId: step.connectionId,
-              connectionName:
-                connections.find((c) => c.id === step.connectionId)?.name || null,
-              params: step.params,
-            })),
+            steps: steps.map((step) => {
+              const safety = sanitizeStepSafetyConfig(step);
+              return {
+                id: step.id,
+                provider: step.provider,
+                action: step.actionId,
+                label:
+                  effectiveCatalog
+                    .find((plugin) => plugin.id === step.provider)
+                    ?.actions.find((action) => action.id === step.actionId)?.label ||
+                  step.actionId,
+                connectionId: step.connectionId,
+                connectionName:
+                  connections.find((c) => c.id === step.connectionId)?.name || null,
+                ...(safety.continueOnError ? { continueOnError: true } : {}),
+                ...(safety.retryCount > 0 ? { retryCount: safety.retryCount } : {}),
+                ...(safety.retryCount > 0 ? { retryDelayMs: safety.retryDelayMs } : {}),
+                ...(safety.timeoutMs !== 15000 ? { timeoutMs: safety.timeoutMs } : {}),
+                ...(safety.condition ? { condition: safety.condition } : {}),
+                params: step.params,
+              };
+            }),
           },
         },
         null,
         2
-      ),
+      );
+    },
     [
       name,
       description,
@@ -688,6 +779,9 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
       triggerEvent,
       triggerEventMeta?.label,
       triggerConnectionId,
+      triggerFilterField,
+      triggerFilterOperator,
+      triggerFilterValue,
       connections,
       steps,
       effectiveCatalog,
@@ -819,6 +913,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
         ...readWorkflowParams(item.params),
       };
       const connId = resolveConn(provMeta.id, item.connectionId, item.connectionName);
+      const safety = sanitizeStepSafetyConfig(item);
 
       nextSteps.push({
         id:
@@ -828,6 +923,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
         actionId: actMeta.id,
         connectionId: connId,
         params,
+        continueOnError: safety.continueOnError,
+        retryCount: safety.retryCount,
+        retryDelayMs: safety.retryDelayMs,
+        timeoutMs: safety.timeoutMs,
+        condition: safety.condition,
       });
     }
 
@@ -835,6 +935,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
       trigProvMeta.id,
       rawTrigger.connectionId ?? source.triggerConnectionId,
       rawTrigger.connectionName ?? source.triggerConnectionName
+    );
+    const parsedTrigFilter = sanitizeTriggerFilter(
+      isRecord(rawTrigger.filter)
+        ? { filter: rawTrigger.filter }
+        : rawTrigger.triggerConfig ?? source.triggerConfig
     );
 
     setName(nextName);
@@ -844,6 +949,14 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
     setTriggerProvider(trigProvMeta.id);
     setTriggerEvent(trigEvMeta.id);
     setTriggerConnectionId(trigConnId);
+    setTriggerFilterField(parsedTrigFilter?.field || "");
+    setTriggerFilterOperator(parsedTrigFilter?.operator || "contains");
+    setTriggerFilterValue(
+      parsedTrigFilter?.value !== undefined && parsedTrigFilter?.value !== null
+        ? String(parsedTrigFilter.value)
+        : ""
+    );
+    setTriggerFilterOpen(Boolean(parsedTrigFilter));
     setSteps(nextSteps);
     setJsonDirty(false);
     setJsonError(null);
@@ -1286,6 +1399,12 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
             (c) => c.provider === triggerProvider && c.status === "active"
           );
 
+      const cleanTriggerFilter = sanitizeCondition({
+        field: triggerFilterField,
+        operator: triggerFilterOperator,
+        value: triggerFilterValue,
+      });
+
       const payload: DemoNodeItem = {
         id:
           mode === "edit" && initialNode
@@ -1305,6 +1424,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
             : null),
         triggerConnectionName: resolvedTrigConn?.name || null,
         triggerCustomLogoUrl: getConnectionLogoUrl(resolvedTrigConn),
+        triggerConfig: cleanTriggerFilter
+          ? {
+              filterField: cleanTriggerFilter.field,
+              filterOperator: cleanTriggerFilter.operator,
+              filterValue: cleanTriggerFilter.value ?? "",
+            }
+          : {},
         steps: steps.map((s) => {
           const stAct = effectiveCatalog
             .find((p) => p.id === s.provider)
@@ -1317,6 +1443,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
           const resolvedStepConn = resolvedStepConnId
             ? connections.find((c) => c.id === resolvedStepConnId)
             : undefined;
+          const safety = sanitizeStepSafetyConfig(s);
           return {
             id: s.id,
             provider: s.provider,
@@ -1326,6 +1453,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
             connectionName: resolvedStepConn?.name || null,
             customLogoUrl: getConnectionLogoUrl(resolvedStepConn),
             params: s.params,
+            continueOnError: safety.continueOnError,
+            retryCount: safety.retryCount,
+            retryDelayMs: safety.retryDelayMs,
+            timeoutMs: safety.timeoutMs,
+            condition: safety.condition,
           };
         }),
         runCount: initialNode?.runCount || 0,
@@ -1477,18 +1609,19 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                 <button
                   type="button"
                   onClick={onBack}
-                  className="min-h-[30px] px-2.5 rw-squircle-control border border-[#262932] bg-[#17191f] hover:bg-[#242730] text-[12px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none"
+                  className="min-h-[38px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] hover:bg-[#242730] text-[12.5px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Torna ai flussi</span>
                 </button>
 
                 <CompactDropdown
+                  size="md"
                   options={projectOptions}
                   value={projectScope}
                   onChange={setProjectScope}
                   ariaLabel="Progetto target"
-                  triggerClassName="min-h-[30px] max-w-[190px] bg-[#17191f]"
+                  triggerClassName="max-w-[210px] bg-[#17191f]"
                 />
 
                 <button
@@ -1497,16 +1630,16 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                   aria-checked={enabled}
                   onClick={() => setEnabled((v) => !v)}
                   className={cn(
-                    "min-h-[30px] px-2.5 rw-squircle-control border text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none",
+                    "min-h-[38px] px-3 rw-squircle-control border text-[12.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none",
                     enabled
                       ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
                       : "border-[#262932] bg-[#17191f] text-[#9ea4b0] hover:text-[#f1f3f5]"
                   )}
                 >
                   {enabled ? (
-                    <Play className="w-3 h-3" />
+                    <Play className="w-3.5 h-3.5" />
                   ) : (
-                    <Pause className="w-3 h-3" />
+                    <Pause className="w-3.5 h-3.5" />
                   )}
                   <span>{enabled ? "Attivo" : "In pausa"}</span>
                 </button>
@@ -1516,7 +1649,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                     type="button"
                     disabled={testing || submitting}
                     onClick={() => void handleTestRun()}
-                    className="min-h-[30px] px-3 rw-squircle-control border border-[#2d303c] bg-[#17191f] hover:bg-[#242730] disabled:opacity-50 text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait transition-colors motion-reduce:transition-none"
+                    className="min-h-[38px] px-3.5 rw-squircle-control border border-[#2d303c] bg-[#17191f] hover:bg-[#242730] disabled:opacity-50 text-[12.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait transition-colors motion-reduce:transition-none"
                   >
                     {testing ? (
                       <svg
@@ -1541,7 +1674,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                         />
                       </svg>
                     ) : (
-                      <Play className="w-3 h-3 text-emerald-400" />
+                      <Play className="w-3.5 h-3.5 text-emerald-400" />
                     )}
                     <span>{testing ? "Esecuzione..." : "Testa"}</span>
                   </button>
@@ -1551,7 +1684,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                   type="button"
                   disabled={submitting || !name.trim() || steps.length === 0}
                   onClick={() => void handleSave()}
-                  className="min-h-[30px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-40 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none"
+                  className="min-h-[38px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-40 text-[#0c0d10] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none"
                 >
                   <span>{submitting ? "Salvataggio..." : "Salva flusso"}</span>
                 </button>
@@ -1613,49 +1746,35 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                   aria-label="Blocco trigger iniziale"
                   className="rw-squircle-card bg-[#14151a] p-4 sm:p-5 flex flex-col gap-3.5"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <NodeProviderBadge
                         provider={triggerProvider}
                         customLogoUrl={getConnectionLogoUrl(selectedTriggerConn)}
-                        size="md"
+                        size="lg"
                       />
                       <div className="flex flex-col min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[11px] font-mono text-[#7c8290]">
                             Trigger
                           </span>
-                          <span className="text-[14px] font-semibold text-[#f1f3f5] truncate">
+                          <span className="text-[14.5px] font-semibold text-[#f1f3f5] truncate">
                             {getProviderDisplayName(triggerProvider)}
                           </span>
-                          <span className="text-[12.5px] text-[#9ea4b0] truncate">
-                            {triggerEventMeta?.label || triggerEvent}
-                          </span>
                         </div>
-                        <p className="text-[12px] text-[#7c8290] truncate">
-                          {triggerEventMeta?.description ||
-                            "Seleziona sorgente ed evento iniziale."}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {triggerEventMeta?.inboundWebhook && (
-                        <span className="text-[11px] font-mono text-[#9ea4b0]">
-                          Webhook inbound
+                        <span className="text-[12.5px] text-[#9ea4b0] truncate">
+                          {triggerEventMeta?.label || triggerEvent}
                         </span>
-                      )}
-                      <code className="px-2.5 py-1 rw-squircle-badge-sm bg-[#17191f] border border-[#262932] text-[11px] font-mono text-[#f1f3f5]">
-                        {formatTriggerTechnicalSlug(triggerProvider, triggerEvent)}
-                      </code>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                    <div className="flex flex-col gap-1">
-                      <span className="text-[11.5px] text-[#9ea4b0]">Provider</span>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[12px] text-[#9ea4b0]">Provider</span>
                       <CompactDropdown
                         fullWidth
+                        size="md"
                         ariaLabel="Provider trigger"
                         options={triggerProviderOptions}
                         value={triggerProvider}
@@ -1674,10 +1793,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       />
                     </div>
 
-                    <div className="flex flex-col gap-1">
-                      <span className="text-[11.5px] text-[#9ea4b0]">Evento</span>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[12px] text-[#9ea4b0]">Evento</span>
                       <CompactDropdown
                         fullWidth
+                        size="md"
                         ariaLabel="Evento trigger"
                         options={triggerEventOptions}
                         value={triggerEvent}
@@ -1686,12 +1806,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       />
                     </div>
 
-                    <div className="flex flex-col gap-1">
-                      <span className="text-[11.5px] text-[#9ea4b0]">
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[12px] text-[#9ea4b0]">
                         Setup connessione
                       </span>
                       <CompactDropdown
                         fullWidth
+                        size="md"
                         ariaLabel="Setup connessione trigger"
                         options={triggerConnOptions}
                         value={triggerConnectionId || "__none__"}
@@ -1740,6 +1861,71 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                         URL webhook inbound e Bearer Token verranno generati al salvataggio del flusso.
                       </p>
                     )}
+
+                  <div className="pt-1 flex flex-col gap-2">
+                    <button
+                      type="button"
+                      aria-expanded={triggerFilterOpen}
+                      onClick={() => setTriggerFilterOpen((prev) => !prev)}
+                      className="self-start h-[28px] px-2.5 rw-squircle-control bg-[#17191f] hover:bg-[#1e212a] border border-[#262932] text-[11.5px] text-[#aeb5c2] hover:text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>
+                        {triggerFilterField.trim()
+                          ? `Filtro attivo: ${triggerFilterField.trim()}`
+                          : "Filtro payload trigger (opzionale)"}
+                      </span>
+                    </button>
+
+                    {triggerFilterOpen && (
+                      <div className="p-3 rw-squircle-control bg-[#111216] border border-[#262932] grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[11px] text-[#9ea4b0]">
+                            Campo payload
+                          </label>
+                          <input
+                            type="text"
+                            value={triggerFilterField}
+                            onChange={(e) => setTriggerFilterField(e.target.value)}
+                            placeholder="payload.callback_query.data"
+                            className="h-[38px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <span className="text-[11px] text-[#9ea4b0]">
+                            Operatore
+                          </span>
+                          <CompactDropdown
+                            fullWidth
+                            size="md"
+                            ariaLabel="Operatore filtro trigger"
+                            options={CONDITION_OPERATOR_OPTIONS}
+                            value={triggerFilterOperator}
+                            triggerClassName="bg-[#17191f]"
+                            onChange={(v) =>
+                              setTriggerFilterOperator(v as NodeConditionOperator)
+                            }
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[11px] text-[#9ea4b0]">
+                            Valore atteso
+                          </label>
+                          <input
+                            type="text"
+                            value={triggerFilterValue}
+                            disabled={
+                              triggerFilterOperator === "exists" ||
+                              triggerFilterOperator === "not_exists"
+                            }
+                            onChange={(e) => setTriggerFilterValue(e.target.value)}
+                            placeholder="approve_"
+                            className="h-[38px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] disabled:opacity-45 outline-none"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
                   <BlockVariableTray
                     blockId="trigger"
@@ -1867,37 +2053,29 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                         aria-label={`Blocco Step ${index + 1}`}
                         className="rw-squircle-card bg-[#14151a] p-4 sm:p-5 flex flex-col gap-3.5"
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
                             <NodeProviderBadge
                               provider={step.provider}
                               customLogoUrl={getConnectionLogoUrl(selectedStepConn)}
-                              size="md"
+                              size="lg"
                             />
                             <div className="flex flex-col min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-[11px] font-mono text-[#7c8290]">
                                   Step {index + 1}
                                 </span>
-                                <span className="text-[14px] font-semibold text-[#f1f3f5] truncate">
+                                <span className="text-[14.5px] font-semibold text-[#f1f3f5] truncate">
                                   {getProviderDisplayName(step.provider)}
                                 </span>
-                                <span className="text-[12.5px] text-[#9ea4b0] truncate">
-                                  {stepAct?.label || step.actionId}
-                                </span>
                               </div>
-                              <p className="text-[12px] text-[#7c8290] truncate">
-                                {stepAct?.description ||
-                                  "Operazione eseguita in sequenza."}
-                              </p>
+                              <span className="text-[12.5px] text-[#9ea4b0] truncate">
+                                {stepAct?.label || step.actionId}
+                              </span>
                             </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                            <code className="px-2.5 py-1 rw-squircle-badge-sm bg-[#17191f] border border-[#262932] text-[11px] font-mono text-[#f1f3f5]">
-                              {formatActionTechnicalSlug(step.provider, step.actionId)}
-                            </code>
-
                             <button
                               type="button"
                               disabled={index === 0}
@@ -1938,13 +2116,14 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[11.5px] text-[#9ea4b0]">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          <div className="flex flex-col gap-1.5">
+                            <span className="text-[12px] text-[#9ea4b0]">
                               Provider
                             </span>
                             <CompactDropdown
                               fullWidth
+                              size="md"
                               ariaLabel={`Provider Step ${index + 1}`}
                               options={stepProviderOptions}
                               value={step.provider}
@@ -1980,12 +2159,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                             />
                           </div>
 
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[11.5px] text-[#9ea4b0]">
+                          <div className="flex flex-col gap-1.5">
+                            <span className="text-[12px] text-[#9ea4b0]">
                               Operazione
                             </span>
                             <CompactDropdown
                               fullWidth
+                              size="md"
                               ariaLabel={`Operazione Step ${index + 1}`}
                               options={stepActionOptions}
                               value={step.actionId}
@@ -2013,13 +2193,14 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                             />
                           </div>
 
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[11.5px] text-[#9ea4b0]">
+                          <div className="flex flex-col gap-1.5">
+                            <span className="text-[12px] text-[#9ea4b0]">
                               Setup connessione
                             </span>
                             {stepConnOptions.length > 0 ? (
                               <CompactDropdown
                                 fullWidth
+                                size="md"
                                 ariaLabel={`Setup connessione Step ${index + 1}`}
                                 options={stepConnOptions}
                                 value={
@@ -2054,7 +2235,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                 }}
                               />
                             ) : (
-                              <div className="h-[30px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12px] text-[#7c8290] flex items-center">
+                              <div className="min-h-[38px] px-3 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12.5px] text-[#7c8290] flex items-center">
                                 Nessun setup richiesto
                               </div>
                             )}
@@ -2062,7 +2243,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                         </div>
 
                         {stepAct?.requiresConnection && matchingConns.length === 0 && (
-                          <div className="px-3 py-2 rw-squircle-control bg-amber-500/10 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-amber-200">
+                          <div className="px-3.5 py-2.5 rw-squircle-control bg-amber-500/10 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-[12px] text-amber-200">
                             <span>
                               Questo blocco richiede una connessione attiva per {getProviderDisplayName(step.provider)}.
                             </span>
@@ -2075,10 +2256,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                     step.provider
                                   )
                                 }
-                                className="h-[24px] px-2.5 rw-squircle-control bg-[#17191f] border border-amber-400/35 hover:border-amber-300 text-[11px] text-amber-100 inline-flex items-center gap-1 cursor-pointer"
+                                className="min-h-[36px] px-3.5 rw-squircle-control bg-[#17191f] border border-amber-400/35 hover:border-amber-300 text-[12.5px] font-medium text-amber-100 inline-flex items-center gap-1.5 cursor-pointer"
                               >
-                                <Plus className="w-3 h-3" />
-                                <span>Configura setup</span>
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>Aggiungi setup</span>
                               </button>
                             )}
                           </div>
@@ -2106,6 +2287,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                     </label>
                                     <CompactDropdown
                                       fullWidth
+                                      size="md"
                                       ariaLabel={field.label}
                                       options={field.options.map((o) => ({
                                         value: o.value,
@@ -2450,9 +2632,310 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                           )
                                         );
                                       }}
-                                      className="rw-validated-input h-[34px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                                      className="rw-validated-input h-[38px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] text-[13px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                                     />
                                   )}
+                                  {step.provider === "google_drive" &&
+                                    field.name === "parentFolderId" && (
+                                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                        <button
+                                          type="button"
+                                          disabled={builderPickerKey === `${step.id}:folder`}
+                                          onClick={() => {
+                                            if (!workspaceId || !selectedStepConn) {
+                                              onNotify(
+                                                "Collega e seleziona una connessione Google Drive per usare Google Picker.",
+                                                "error"
+                                              );
+                                              return;
+                                            }
+                                            setBuilderPickerKey(`${step.id}:folder`);
+                                            void openGoogleResourcePicker({
+                                              workspaceId,
+                                              connectionId: selectedStepConn.id,
+                                              identityId: selectedStepConn.oauthIdentityId || null,
+                                              mode: "folder",
+                                            })
+                                              .then((pickRes) => {
+                                                if (pickRes.error) {
+                                                  onNotify(pickRes.error, "error");
+                                                  return;
+                                                }
+                                                if (pickRes.picked && pickRes.id) {
+                                                  const pickedId = pickRes.id;
+                                                  setSteps((prev) =>
+                                                    prev.map((s) =>
+                                                      s.id === step.id
+                                                        ? {
+                                                            ...s,
+                                                            params: {
+                                                              ...s.params,
+                                                              parentFolderId: pickedId,
+                                                            },
+                                                          }
+                                                        : s
+                                                    )
+                                                  );
+                                                  onNotify(
+                                                    `Cartella selezionata: ${pickRes.name || pickedId}`
+                                                  );
+                                                }
+                                              })
+                                              .finally(() => setBuilderPickerKey(null));
+                                          }}
+                                          className="h-[26px] px-2 rw-squircle-control bg-[#17191f] hover:bg-[#232632] border border-[#2a2e39] text-[11px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+                                        >
+                                          <FolderOpen className="w-3 h-3" />
+                                          <span>
+                                            {builderPickerKey === `${step.id}:folder`
+                                              ? "Apertura Picker..."
+                                              : "Scegli cartella da Drive"}
+                                          </span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  {step.provider === "google_sheets" &&
+                                    field.name === "spreadsheetId" && (
+                                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                        <button
+                                          type="button"
+                                          disabled={builderPickerKey === `${step.id}:sheet`}
+                                          onClick={() => {
+                                            if (!workspaceId || !selectedStepConn) {
+                                              onNotify(
+                                                "Collega e seleziona una connessione Google Sheets per aprire il selettore.",
+                                                "error"
+                                              );
+                                              return;
+                                            }
+                                            setBuilderPickerKey(`${step.id}:sheet`);
+                                            void openGoogleResourcePicker({
+                                              workspaceId,
+                                              connectionId: selectedStepConn.id,
+                                              identityId: selectedStepConn.oauthIdentityId || null,
+                                              mode: "spreadsheet",
+                                            })
+                                              .then(async (pickRes) => {
+                                                if (pickRes.error) {
+                                                  onNotify(pickRes.error, "error");
+                                                  return;
+                                                }
+                                                if (pickRes.picked && pickRes.id) {
+                                                  const pickedId = pickRes.id;
+                                                  setSteps((prev) =>
+                                                    prev.map((s) =>
+                                                      s.id === step.id
+                                                        ? {
+                                                            ...s,
+                                                            params: {
+                                                              ...s.params,
+                                                              spreadsheetId: pickedId,
+                                                            },
+                                                          }
+                                                        : s
+                                                    )
+                                                  );
+                                                  onNotify(
+                                                    `Foglio selezionato: ${pickRes.name || pickedId}`
+                                                  );
+                                                  const meta = await fetchGoogleSheetsMetadata({
+                                                    workspaceId,
+                                                    connectionId: selectedStepConn.id,
+                                                    identityId:
+                                                      selectedStepConn.oauthIdentityId || null,
+                                                    spreadsheetId: pickedId,
+                                                  });
+                                                  if (meta.ok && meta.sheets) {
+                                                    const loadedTabs = meta.sheets;
+                                                    setSheetTabsByStep((prev) => ({
+                                                      ...prev,
+                                                      [step.id]: {
+                                                        title: meta.title,
+                                                        tabs: loadedTabs,
+                                                      },
+                                                    }));
+                                                  }
+                                                }
+                                              })
+                                              .finally(() => setBuilderPickerKey(null));
+                                          }}
+                                          className="h-[26px] px-2 rw-squircle-control bg-[#17191f] hover:bg-[#232632] border border-[#2a2e39] text-[11px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+                                        >
+                                          <Table2 className="w-3 h-3" />
+                                          <span>
+                                            {builderPickerKey === `${step.id}:sheet`
+                                              ? "Apertura Picker..."
+                                              : "Scegli foglio"}
+                                          </span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={loadingTabsStepKey === step.id}
+                                          onClick={() => {
+                                            const effectiveSheetId = String(
+                                              step.params.spreadsheetId ||
+                                                selectedStepConn?.config?.spreadsheetId ||
+                                                ""
+                                            ).trim();
+                                            if (!workspaceId || !selectedStepConn || !effectiveSheetId) {
+                                              onNotify(
+                                                "Inserisci o seleziona uno Spreadsheet ID e collega l'account Google.",
+                                                "error"
+                                              );
+                                              return;
+                                            }
+                                            setLoadingTabsStepKey(step.id);
+                                            void fetchGoogleSheetsMetadata({
+                                              workspaceId,
+                                              connectionId: selectedStepConn.id,
+                                              identityId: selectedStepConn.oauthIdentityId || null,
+                                              spreadsheetId: effectiveSheetId,
+                                            })
+                                              .then((meta) => {
+                                                if (!meta.ok) {
+                                                  onNotify(
+                                                    meta.error || "Impossibile caricare i tab.",
+                                                    "error"
+                                                  );
+                                                  return;
+                                                }
+                                                const loadedTabs = meta.sheets || [];
+                                                setSheetTabsByStep((prev) => ({
+                                                  ...prev,
+                                                  [step.id]: {
+                                                    title: meta.title,
+                                                    tabs: loadedTabs,
+                                                  },
+                                                }));
+                                                onNotify(
+                                                  loadedTabs.length > 0
+                                                    ? `Caricati ${loadedTabs.length} tab del foglio.`
+                                                    : "Nessun tab trovato nel foglio."
+                                                );
+                                              })
+                                              .finally(() => setLoadingTabsStepKey(null));
+                                          }}
+                                          className="h-[26px] px-2 rw-squircle-control bg-[#17191f] hover:bg-[#232632] border border-[#2a2e39] text-[11px] text-[#aeb5c2] inline-flex items-center gap-1.5 cursor-pointer"
+                                        >
+                                          <RefreshCw
+                                            className={cn(
+                                              "w-3 h-3",
+                                              loadingTabsStepKey === step.id && "animate-spin"
+                                            )}
+                                          />
+                                          <span>Carica tab</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  {step.provider === "google_sheets" &&
+                                    field.name === "range" && (
+                                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                        {sheetTabsByStep[step.id]?.tabs?.map((tabInfo) => {
+                                          const currentRangeStr = String(
+                                            step.params.range ||
+                                              selectedStepConn?.config?.range ||
+                                              "Foglio1!A:F"
+                                          );
+                                          const bangIdx = currentRangeStr.indexOf("!");
+                                          const colsSuffix =
+                                            bangIdx !== -1
+                                              ? currentRangeStr.slice(bangIdx + 1).trim() || "A:F"
+                                              : "A:F";
+                                          const quotedTab = /[\s'!]/.test(tabInfo.title)
+                                            ? `'${tabInfo.title.replace(/'/g, "''")}'`
+                                            : tabInfo.title;
+                                          const nextRangeVal = `${quotedTab}!${colsSuffix}`;
+                                          const isActiveTab =
+                                            currentRangeStr.startsWith(`${quotedTab}!`) ||
+                                            currentRangeStr.startsWith(`${tabInfo.title}!`);
+                                          return (
+                                            <button
+                                              key={tabInfo.sheetId}
+                                              type="button"
+                                              onClick={() =>
+                                                setSteps((prev) =>
+                                                  prev.map((s) =>
+                                                    s.id === step.id
+                                                      ? {
+                                                          ...s,
+                                                          params: {
+                                                            ...s.params,
+                                                            range: nextRangeVal,
+                                                          },
+                                                        }
+                                                      : s
+                                                  )
+                                                )
+                                              }
+                                              className={cn(
+                                                "h-[24px] px-2 rw-squircle-badge-sm border text-[11px] font-mono cursor-pointer transition-colors motion-reduce:transition-none",
+                                                isActiveTab
+                                                  ? "bg-[#262934] border-[#42485b] text-[#f1f3f5]"
+                                                  : "bg-[#17191f] border-[#262932] text-[#9ea4b0] hover:text-white"
+                                              )}
+                                            >
+                                              {tabInfo.title}
+                                            </button>
+                                          );
+                                        })}
+                                        {(!sheetTabsByStep[step.id] ||
+                                          sheetTabsByStep[step.id].tabs.length === 0) && (
+                                          <button
+                                            type="button"
+                                            disabled={loadingTabsStepKey === step.id}
+                                            onClick={() => {
+                                              const effectiveSheetId = String(
+                                                step.params.spreadsheetId ||
+                                                  selectedStepConn?.config?.spreadsheetId ||
+                                                  ""
+                                              ).trim();
+                                              if (!workspaceId || !selectedStepConn || !effectiveSheetId) {
+                                                onNotify(
+                                                  "Configura prima lo Spreadsheet ID sullo step o sulla connessione Google Sheets.",
+                                                  "error"
+                                                );
+                                                return;
+                                              }
+                                              setLoadingTabsStepKey(step.id);
+                                              void fetchGoogleSheetsMetadata({
+                                                workspaceId,
+                                                connectionId: selectedStepConn.id,
+                                                identityId:
+                                                  selectedStepConn.oauthIdentityId || null,
+                                                spreadsheetId: effectiveSheetId,
+                                              })
+                                                .then((meta) => {
+                                                  if (!meta.ok) {
+                                                    onNotify(
+                                                      meta.error || "Impossibile leggere i tab.",
+                                                      "error"
+                                                    );
+                                                    return;
+                                                  }
+                                                  const loadedTabs = meta.sheets || [];
+                                                  setSheetTabsByStep((prev) => ({
+                                                    ...prev,
+                                                    [step.id]: {
+                                                      title: meta.title,
+                                                      tabs: loadedTabs,
+                                                    },
+                                                  }));
+                                                })
+                                                .finally(() => setLoadingTabsStepKey(null));
+                                            }}
+                                            className="h-[24px] px-2 rw-squircle-control bg-[#17191f] hover:bg-[#232632] border border-[#2a2e39] text-[11px] text-[#9ea4b0] inline-flex items-center gap-1 cursor-pointer"
+                                          >
+                                            <RefreshCw
+                                              className={cn(
+                                                "w-3 h-3",
+                                                loadingTabsStepKey === step.id && "animate-spin"
+                                              )}
+                                            />
+                                            <span>Suggerisci tab del foglio</span>
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
                                   {field.helpText && (
                                     <span className="text-[11px] text-[#6c727f]">
                                       {field.helpText}
@@ -2463,6 +2946,239 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                             })}
                           </div>
                         )}
+
+                        {(() => {
+                          const safetyOpen = Boolean(openSafetyByStep[step.id]);
+                          const stepSafety = sanitizeStepSafetyConfig(step);
+                          const hasCustomSafety =
+                            stepSafety.continueOnError ||
+                            stepSafety.retryCount > 0 ||
+                            stepSafety.timeoutMs !== 15000 ||
+                            Boolean(stepSafety.condition);
+                          const safetyTags: string[] = [];
+                          if (stepSafety.continueOnError) safetyTags.push("Continua su errore");
+                          if (stepSafety.retryCount > 0) safetyTags.push(`Retry x${stepSafety.retryCount}`);
+                          if (stepSafety.condition) safetyTags.push(`Se ${stepSafety.condition.field}`);
+                          return (
+                            <div className="pt-1 flex flex-col gap-2">
+                              <button
+                                type="button"
+                                aria-expanded={safetyOpen}
+                                onClick={() =>
+                                  setOpenSafetyByStep((prev) => ({
+                                    ...prev,
+                                    [step.id]: !prev[step.id],
+                                  }))
+                                }
+                                className={cn(
+                                  "self-start h-[28px] px-2.5 rw-squircle-control border text-[11.5px] inline-flex items-center gap-1.5 cursor-pointer transition-colors",
+                                  hasCustomSafety
+                                    ? "bg-[#1c1e25] border-[#3d4254] text-[#f1f3f5]"
+                                    : "bg-[#17191f] hover:bg-[#1e212a] border-[#262932] text-[#9ea4b0] hover:text-[#f1f3f5]"
+                                )}
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5" />
+                                <span>
+                                  {safetyTags.length > 0
+                                    ? safetyTags.join(", ")
+                                    : "Sicurezza e condizione step"}
+                                </span>
+                              </button>
+
+                              {safetyOpen && (
+                                <div className="p-3 rw-squircle-control bg-[#111216] border border-[#262932] flex flex-col gap-3">
+                                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-1">
+                                    <div className="min-w-0">
+                                      <div className="text-[12px] font-medium text-[#f1f3f5]">
+                                        Continua in caso di errore
+                                      </div>
+                                      <div className="text-[11px] text-[#7c8290]">
+                                        Se attivo, un guasto di questo blocco non ferma gli step successivi.
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={stepSafety.continueOnError}
+                                      onClick={() =>
+                                        setSteps((prev) =>
+                                          prev.map((s) =>
+                                            s.id === step.id
+                                              ? {
+                                                  ...s,
+                                                  continueOnError: !stepSafety.continueOnError,
+                                                }
+                                              : s
+                                          )
+                                        )
+                                      }
+                                      className={cn(
+                                        "w-9 h-5 rounded-full p-0.5 flex items-center cursor-pointer transition-colors shrink-0",
+                                        stepSafety.continueOnError ? "bg-[#f1f3f5]" : "bg-[#2c303b]"
+                                      )}
+                                    >
+                                      <span
+                                        className={cn(
+                                          "w-4 h-4 rounded-full transition-transform",
+                                          stepSafety.continueOnError
+                                            ? "translate-x-4 bg-[#0c0d10]"
+                                            : "translate-x-0 bg-[#9ea4b0]"
+                                        )}
+                                      />
+                                    </button>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div className="flex flex-col gap-1">
+                                      <span className="text-[11px] text-[#9ea4b0]">
+                                        Retry automatici su errore transiente
+                                      </span>
+                                      <CompactDropdown
+                                        fullWidth
+                                        size="md"
+                                        ariaLabel={`Retry Step ${index + 1}`}
+                                        options={RETRY_COUNT_OPTIONS}
+                                        value={String(stepSafety.retryCount)}
+                                        triggerClassName="bg-[#17191f]"
+                                        onChange={(val) =>
+                                          setSteps((prev) =>
+                                            prev.map((s) =>
+                                              s.id === step.id
+                                                ? { ...s, retryCount: Number(val) }
+                                                : s
+                                            )
+                                          )
+                                        }
+                                      />
+                                    </div>
+                                    <div className="flex flex-col gap-1">
+                                      <span className="text-[11px] text-[#9ea4b0]">
+                                        Timeout massimo blocco
+                                      </span>
+                                      <CompactDropdown
+                                        fullWidth
+                                        size="md"
+                                        ariaLabel={`Timeout Step ${index + 1}`}
+                                        options={TIMEOUT_OPTIONS}
+                                        value={String(stepSafety.timeoutMs)}
+                                        triggerClassName="bg-[#17191f]"
+                                        onChange={(val) =>
+                                          setSteps((prev) =>
+                                            prev.map((s) =>
+                                              s.id === step.id
+                                                ? { ...s, timeoutMs: Number(val) }
+                                                : s
+                                            )
+                                          )
+                                        }
+                                      />
+                                    </div>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <div className="flex flex-col gap-1">
+                                      <label className="text-[11px] text-[#9ea4b0]">
+                                        Condizione campo (opzionale)
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={stepSafety.condition?.field || ""}
+                                        onChange={(e) => {
+                                          const nextField = e.target.value;
+                                          setSteps((prev) =>
+                                            prev.map((s) =>
+                                              s.id === step.id
+                                                ? {
+                                                    ...s,
+                                                    condition: nextField.trim()
+                                                      ? {
+                                                          field: nextField,
+                                                          operator:
+                                                            s.condition?.operator || "exists",
+                                                          value: s.condition?.value ?? "",
+                                                        }
+                                                      : null,
+                                                  }
+                                                : s
+                                            )
+                                          );
+                                        }}
+                                        placeholder="steps.entities.vatNumbers"
+                                        className="h-[38px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                                      />
+                                    </div>
+                                    <div className="flex flex-col gap-1">
+                                      <span className="text-[11px] text-[#9ea4b0]">
+                                        Operatore condizione
+                                      </span>
+                                      <CompactDropdown
+                                        fullWidth
+                                        size="md"
+                                        ariaLabel={`Operatore condizione Step ${index + 1}`}
+                                        options={CONDITION_OPERATOR_OPTIONS}
+                                        value={stepSafety.condition?.operator || "exists"}
+                                        triggerClassName="bg-[#17191f]"
+                                        onChange={(val) =>
+                                          setSteps((prev) =>
+                                            prev.map((s) =>
+                                              s.id === step.id
+                                                ? {
+                                                    ...s,
+                                                    condition: {
+                                                      field: s.condition?.field || "",
+                                                      operator: val as NodeConditionOperator,
+                                                      value: s.condition?.value ?? "",
+                                                    },
+                                                  }
+                                                : s
+                                            )
+                                          )
+                                        }
+                                      />
+                                    </div>
+                                    <div className="flex flex-col gap-1">
+                                      <label className="text-[11px] text-[#9ea4b0]">
+                                        Valore confronto
+                                      </label>
+                                      <input
+                                        type="text"
+                                        disabled={
+                                          (stepSafety.condition?.operator || "exists") === "exists" ||
+                                          stepSafety.condition?.operator === "not_exists"
+                                        }
+                                        value={
+                                          stepSafety.condition?.value !== undefined &&
+                                          stepSafety.condition?.value !== null
+                                            ? String(stepSafety.condition.value)
+                                            : ""
+                                        }
+                                        onChange={(e) => {
+                                          const nextVal = e.target.value;
+                                          setSteps((prev) =>
+                                            prev.map((s) =>
+                                              s.id === step.id
+                                                ? {
+                                                    ...s,
+                                                    condition: {
+                                                      field: s.condition?.field || "",
+                                                      operator: s.condition?.operator || "equals",
+                                                      value: nextVal,
+                                                    },
+                                                  }
+                                                : s
+                                            )
+                                          );
+                                        }}
+                                        placeholder="approve_"
+                                        className="h-[38px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] disabled:opacity-45 outline-none"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         <BlockVariableTray
                           blockId={step.id}
@@ -2491,17 +3207,18 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                     <button
                       type="button"
                       onClick={() => addStepWithAction(quickAddProvider)}
-                      className="min-h-[32px] px-3.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#323642] text-[12px] font-medium text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none"
+                      className="min-h-[38px] px-4 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#323642] text-[13px] font-medium text-[#f1f3f5] inline-flex items-center gap-2 cursor-pointer transition-colors motion-reduce:transition-none"
                     >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Plus className="w-4 h-4" />
                       <span>Aggiungi blocco</span>
                     </button>
 
                     <CompactDropdown
+                      size="md"
                       options={quickProviderOptions}
                       value={quickAddProvider}
                       ariaLabel="Scegli servizio da aggiungere"
-                      triggerClassName="min-h-[32px] bg-[#17191f]"
+                      triggerClassName="bg-[#17191f]"
                       onChange={(val) => {
                         const prov = val as NodeProviderId;
                         setQuickAddProvider(prov);

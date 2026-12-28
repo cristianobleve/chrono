@@ -5,6 +5,8 @@ export type ChronoConnectionMode = "local" | "cloud";
 
 export interface ChronoCloudConfig {
   mode: ChronoConnectionMode;
+  offlineMode: boolean;
+  connectorUrl: string;
   serverUrl: string;
   supabaseUrl: string;
   supabaseAnonKey: string;
@@ -12,7 +14,19 @@ export interface ChronoCloudConfig {
   lastSyncedAt: string | null;
 }
 
+export interface ConnectionSnapshot {
+  mode: ChronoConnectionMode;
+  offlineMode: boolean;
+  networkOnline: boolean;
+  isOffline: boolean;
+  supabaseConfigured: boolean;
+  linkedEmail: string | null;
+  connectorUrl: string;
+  reason: "local_mode" | "network_offline" | "unconfigured" | "cloud";
+}
+
 const CLOUD_CONFIG_STORAGE_KEY = "chrono_cloud_config_v1";
+const DEFAULT_CONNECTOR_URL = "http://127.0.0.1:4789";
 
 const ENV_SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
 const ENV_SUPABASE_ANON_KEY = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
@@ -20,6 +34,8 @@ const ENV_CHRONO_API_URL = (process.env.NEXT_PUBLIC_CHRONO_API_URL || "").trim()
 
 const DEFAULT_CONFIG: ChronoCloudConfig = {
   mode: "local",
+  offlineMode: true,
+  connectorUrl: DEFAULT_CONNECTOR_URL,
   serverUrl: "",
   supabaseUrl: "",
   supabaseAnonKey: "",
@@ -42,9 +58,12 @@ export function normalizeServerUrl(raw: string): string {
 
 export function getCloudConfig(): ChronoCloudConfig {
   if (typeof window === "undefined") {
+    const hasEnvCloud = Boolean(ENV_SUPABASE_URL && ENV_SUPABASE_ANON_KEY);
     return {
       ...DEFAULT_CONFIG,
-      mode: ENV_SUPABASE_URL && ENV_SUPABASE_ANON_KEY ? "cloud" : "local",
+      mode: hasEnvCloud ? "cloud" : "local",
+      offlineMode: !hasEnvCloud,
+      connectorUrl: DEFAULT_CONNECTOR_URL,
       serverUrl: normalizeServerUrl(ENV_CHRONO_API_URL),
       supabaseUrl: ENV_SUPABASE_URL,
       supabaseAnonKey: ENV_SUPABASE_ANON_KEY,
@@ -55,8 +74,13 @@ export function getCloudConfig(): ChronoCloudConfig {
     const raw = window.localStorage.getItem(CLOUD_CONFIG_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<ChronoCloudConfig>;
+      const mode: ChronoConnectionMode = parsed.mode === "cloud" ? "cloud" : "local";
+      const offlineMode =
+        typeof parsed.offlineMode === "boolean" ? parsed.offlineMode : mode === "local";
       return {
-        mode: parsed.mode === "cloud" ? "cloud" : "local",
+        mode: offlineMode ? "local" : mode,
+        offlineMode,
+        connectorUrl: normalizeServerUrl(parsed.connectorUrl || DEFAULT_CONNECTOR_URL) || DEFAULT_CONNECTOR_URL,
         serverUrl: normalizeServerUrl(parsed.serverUrl || ""),
         supabaseUrl: (parsed.supabaseUrl || "").trim(),
         supabaseAnonKey: (parsed.supabaseAnonKey || "").trim(),
@@ -71,9 +95,12 @@ export function getCloudConfig(): ChronoCloudConfig {
   // On web, default to cloud mode when Supabase env vars are configured.
   // On desktop standalone builds, stay plug-and-play in local mode until the user connects an account.
   const desktop = isDesktopApp();
+  const webCloudReady = !desktop && Boolean(ENV_SUPABASE_URL && ENV_SUPABASE_ANON_KEY);
   return {
     ...DEFAULT_CONFIG,
-    mode: !desktop && ENV_SUPABASE_URL && ENV_SUPABASE_ANON_KEY ? "cloud" : "local",
+    mode: webCloudReady ? "cloud" : "local",
+    offlineMode: !webCloudReady,
+    connectorUrl: DEFAULT_CONNECTOR_URL,
     serverUrl: normalizeServerUrl(ENV_CHRONO_API_URL),
     supabaseUrl: ENV_SUPABASE_URL,
     supabaseAnonKey: ENV_SUPABASE_ANON_KEY,
@@ -82,9 +109,24 @@ export function getCloudConfig(): ChronoCloudConfig {
 
 export function saveCloudConfig(updates: Partial<ChronoCloudConfig>): ChronoCloudConfig {
   const current = getCloudConfig();
+  let nextMode: ChronoConnectionMode = updates.mode ?? current.mode;
+  let nextOffline = updates.offlineMode ?? current.offlineMode;
+
+  if (updates.mode !== undefined && updates.offlineMode === undefined) {
+    nextOffline = updates.mode === "local";
+  } else if (updates.offlineMode !== undefined && updates.mode === undefined) {
+    nextMode = updates.offlineMode ? "local" : "cloud";
+  }
+
   const next: ChronoCloudConfig = {
     ...current,
     ...updates,
+    mode: nextMode,
+    offlineMode: nextOffline,
+    connectorUrl:
+      updates.connectorUrl !== undefined
+        ? normalizeServerUrl(updates.connectorUrl) || DEFAULT_CONNECTOR_URL
+        : current.connectorUrl,
     serverUrl:
       updates.serverUrl !== undefined ? normalizeServerUrl(updates.serverUrl) : current.serverUrl,
     supabaseUrl:
@@ -130,6 +172,60 @@ export function isSupabaseConfigured(): boolean {
   return getEffectiveSupabaseCredentials() !== null;
 }
 
+export function hasNetworkConnection(): boolean {
+  if (typeof navigator === "undefined") return true;
+  return navigator.onLine !== false;
+}
+
+export function isOfflineModeActive(): boolean {
+  const cfg = getCloudConfig();
+  if (cfg.mode === "local" || cfg.offlineMode) return true;
+  if (!hasNetworkConnection()) return true;
+  return false;
+}
+
+export function getConnectionSnapshot(): ConnectionSnapshot {
+  const cfg = getCloudConfig();
+  const networkOnline = hasNetworkConnection();
+  const supabaseConfigured = isSupabaseConfigured();
+  const isOffline = cfg.mode === "local" || cfg.offlineMode || !networkOnline;
+  let reason: ConnectionSnapshot["reason"] = "cloud";
+  if (cfg.mode === "local" || cfg.offlineMode) {
+    reason = "local_mode";
+  } else if (!networkOnline) {
+    reason = "network_offline";
+  } else if (!supabaseConfigured) {
+    reason = "unconfigured";
+  }
+
+  return {
+    mode: cfg.mode,
+    offlineMode: cfg.offlineMode,
+    networkOnline,
+    isOffline,
+    supabaseConfigured,
+    linkedEmail: cfg.linkedEmail,
+    connectorUrl: cfg.connectorUrl || DEFAULT_CONNECTOR_URL,
+    reason,
+  };
+}
+
+export function subscribeConnectionState(listener: (snap: ConnectionSnapshot) => void): () => void {
+  const emit = () => listener(getConnectionSnapshot());
+  const unsubConfig = subscribeCloudConfig(emit);
+  if (typeof window !== "undefined") {
+    window.addEventListener("online", emit);
+    window.addEventListener("offline", emit);
+  }
+  return () => {
+    unsubConfig();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("online", emit);
+      window.removeEventListener("offline", emit);
+    }
+  };
+}
+
 export function getChronoApiBaseUrl(): string {
   if (typeof window === "undefined") {
     return normalizeServerUrl(ENV_CHRONO_API_URL);
@@ -143,6 +239,7 @@ export function getChronoApiBaseUrl(): string {
 
 export function hasRemoteApiBackend(): boolean {
   if (typeof window === "undefined") return false;
+  if (isOfflineModeActive()) return false;
   if (!isDesktopApp()) return true;
   return Boolean(getChronoApiBaseUrl());
 }
@@ -155,8 +252,11 @@ export function buildApiUrl(path: string): string {
 }
 
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  if (typeof window !== "undefined" && isOfflineModeActive()) {
+    throw new Error("Modalita locale offline attiva: chiamate di rete disabilitate.");
+  }
   if (typeof window !== "undefined" && isDesktopApp() && !hasRemoteApiBackend()) {
-    throw new Error("Nessun server Chrono remoto configurato per questa azione online");
+    throw new Error("Nessun server Chrono remoto configurato per questa azione online.");
   }
   const url = buildApiUrl(path);
   return fetch(url, init);
@@ -175,6 +275,9 @@ export async function probeChronoServer(rawUrl: string): Promise<RemoteChronoSer
   const serverUrl = normalizeServerUrl(rawUrl);
   if (!serverUrl) {
     return { ok: false, serverUrl: "", error: "Inserisci un indirizzo server Chrono valido." };
+  }
+  if (!hasNetworkConnection()) {
+    return { ok: false, serverUrl, error: "Connessione internet assente." };
   }
 
   const started = typeof performance !== "undefined" ? performance.now() : Date.now();

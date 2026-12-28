@@ -3,7 +3,6 @@
 import React, { useId, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  ArrowRight,
   BookOpen,
   Check,
   ChevronDown,
@@ -30,6 +29,10 @@ import {
 } from "lucide-react";
 import type { NodeConnection, NodeProviderId } from "@/types";
 import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
+import {
+  sanitizeStepSafetyConfig,
+  sanitizeTriggerFilter,
+} from "@/lib/nodes/safety";
 import type {
   DemoNodeItem,
   DemoNodeRunItem,
@@ -233,8 +236,12 @@ function parseWorkflowImport(
       rawStep.connectionId,
       rawStep.connectionName
     );
+    const safety = sanitizeStepSafetyConfig(rawStep);
     return {
-      id: `step-import-${Date.now()}-${stepIndex}-${Math.random().toString(36).slice(2, 7)}`,
+      id:
+        typeof rawStep.id === "string" && rawStep.id.trim()
+          ? rawStep.id.trim()
+          : `step-import-${Date.now()}-${stepIndex}-${Math.random().toString(36).slice(2, 7)}`,
       provider: provider.id,
       action: action.id,
       label: action.label,
@@ -245,8 +252,24 @@ function parseWorkflowImport(
           ? connection.config.customLogoUrl
           : null,
       params,
+      continueOnError: safety.continueOnError,
+      retryCount: safety.retryCount,
+      retryDelayMs: safety.retryDelayMs,
+      timeoutMs: safety.timeoutMs,
+      condition: safety.condition,
     };
   });
+
+  const triggerFilter = sanitizeTriggerFilter(
+    isRecord(rawTrigger.filter) ? { filter: rawTrigger.filter } : rawTrigger.triggerConfig ?? source.triggerConfig
+  );
+  const triggerConfig: Record<string, unknown> = triggerFilter
+    ? {
+        filterField: triggerFilter.field,
+        filterOperator: triggerFilter.operator,
+        filterValue: triggerFilter.value ?? "",
+      }
+    : {};
 
   const enabled = typeof source.enabled === "boolean" ? source.enabled : true;
   return {
@@ -265,6 +288,7 @@ function parseWorkflowImport(
         typeof triggerConnection?.config?.customLogoUrl === "string"
           ? triggerConnection.config.customLogoUrl
           : null,
+      triggerConfig,
       steps,
       runCount: 0,
       avgDurationMs: 0,
@@ -302,6 +326,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
   const workflowCatalog = catalog.length > 0 ? catalog : OFFLINE_FALLBACK_CATALOG;
   const [tab, setTab] = useState<"workflows" | "plugins" | "runs" | "guide">("workflows");
   const [selectedRunId, setSelectedRunId] = useState<string>(runs[0]?.id || "");
+  const [runQuery, setRunQuery] = useState("");
   const [detailNodeId, setDetailNodeId] = useState<string | null>(null);
   const [pluginQuery, setPluginQuery] = useState("");
   const [pluginCatFilter, setPluginCatFilter] = useState<string>("all");
@@ -320,7 +345,39 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
   } | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
 
-  const selectedRun = runs.find((r) => r.id === selectedRunId) || runs[0];
+  const filteredRuns = useMemo(() => {
+    const q = runQuery.trim().toLowerCase();
+    if (!q) return runs;
+    return runs.filter((run) => {
+      if (
+        run.id.toLowerCase().includes(q) ||
+        run.nodeName.toLowerCase().includes(q) ||
+        run.summary.toLowerCase().includes(q) ||
+        run.status.toLowerCase().includes(q) ||
+        run.executedAt.toLowerCase().includes(q)
+      ) {
+        return true;
+      }
+      if (
+        run.providers.some(
+          (p) =>
+            p.toLowerCase().includes(q) ||
+            getProviderDisplayName(p).toLowerCase().includes(q)
+        )
+      ) {
+        return true;
+      }
+      return run.spans.some(
+        (sp) =>
+          sp.operation.toLowerCase().includes(q) ||
+          sp.detail.toLowerCase().includes(q) ||
+          (sp.error || "").toLowerCase().includes(q)
+      );
+    });
+  }, [runs, runQuery]);
+
+  const selectedRun =
+    filteredRuns.find((r) => r.id === selectedRunId) || filteredRuns[0] || null;
   const detailNode = detailNodeId ? nodes.find((n) => n.id === detailNodeId) || null : null;
   const activeRunByNodeId = useMemo(() => {
     const map = new Map<string, DemoNodeRunItem>();
@@ -561,9 +618,16 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
       />
 
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto chrono-rework-scroll px-5 md:px-7 pb-10">
+      <div
+        className={cn(
+          "flex-1 min-h-0 px-5 md:px-7",
+          tab === "runs"
+            ? "flex flex-col pb-5 overflow-y-auto lg:overflow-hidden chrono-rework-scroll"
+            : "overflow-y-auto chrono-rework-scroll pb-10"
+        )}
+      >
         {dedicatedKeyConfigured === false && (
-          <div className="w-full max-w-[1260px] mb-4 rw-squircle-tray px-3.5 py-2 flex items-center gap-2 text-[12px] text-amber-300 border-amber-500/30">
+          <div className="w-full max-w-[1260px] mb-4 rw-squircle-tray px-3.5 py-2 flex items-center gap-2 text-[12px] text-amber-300 border-amber-500/30 shrink-0">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>
               Imposta NODES_ENCRYPTION_KEY nel file env per separare la cifratura credenziali dei plugin.
@@ -572,7 +636,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
         )}
 
         {createdInboundInfo && (
-          <div className="w-full max-w-[1260px] mb-4 rw-squircle-card p-4 border-emerald-500/35 bg-emerald-500/[0.06] flex flex-col gap-2">
+          <div className="w-full max-w-[1260px] mb-4 rw-squircle-card p-4 border-emerald-500/35 bg-emerald-500/[0.06] flex flex-col gap-2 shrink-0">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[12.5px] font-semibold text-emerald-300">
                 Webhook in ingresso pronto per &quot;{createdInboundInfo.nodeName}&quot;
@@ -602,7 +666,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
           <div
             role={importFeedback.type === "error" ? "alert" : "status"}
             className={cn(
-              "w-full max-w-[1260px] mb-4 rounded-lg border px-3 py-2 text-[12px]",
+              "w-full max-w-[1260px] mb-4 rw-squircle-control border px-3 py-2 text-[12px] shrink-0",
               importFeedback.type === "error"
                 ? "border-rose-500/30 bg-rose-500/[0.06] text-rose-200"
                 : "border-emerald-500/30 bg-emerald-500/[0.06] text-emerald-200"
@@ -612,8 +676,11 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
           </div>
         )}
 
-        <TabPanelTransition tabKey={tab}>
-          {/* TAB 1: WORKFLOWS WITH EXPANDED STACK & DETAIL MODAL */}
+        <TabPanelTransition
+          tabKey={tab}
+          className={tab === "runs" ? "flex-1 min-h-0 flex flex-col" : undefined}
+        >
+          {/* TAB 1: WORKFLOWS WITH CLEAN LOGO-ONLY PIPELINE & FAST DETAIL POPUP */}
           {tab === "workflows" && (
           <div className="flex flex-col gap-3 w-full max-w-[1260px]">
             {nodes.length === 0 ? (
@@ -644,44 +711,45 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                         setDetailNodeId(node.id);
                       }
                     }}
-                    className="rw-squircle-card p-4 sm:p-5 flex flex-col gap-4 cursor-pointer hover:border-[#3c4152] text-left transition-colors"
+                    className="rw-squircle-card px-5 py-4 flex flex-col gap-3.5 cursor-pointer hover:border-[#3c4152] text-left transition-colors"
                   >
-                    {/* Top Row: Name + Metadata + Actions */}
-                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div className="flex flex-col gap-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0">
                           {isNodeRunning || latestRunIsActive ? (
                             <span
                               title="In esecuzione"
                               aria-hidden="true"
-                              className="w-2.5 h-2.5 rounded-full border-[1.75px] border-amber-400/30 border-t-amber-400 animate-spin motion-reduce:animate-none shrink-0"
+                              className="w-2.5 h-2.5 mt-1.5 rounded-full border-[1.75px] border-amber-400/30 border-t-amber-400 animate-spin motion-reduce:animate-none shrink-0"
                             />
                           ) : (
                             <span
                               className={cn(
-                                "w-2 h-2 rounded-full shrink-0",
+                                "w-2 h-2 mt-2 rounded-full shrink-0",
                                 node.enabled ? "bg-emerald-400" : "bg-[#525663]"
                               )}
                             />
                           )}
-                          <h2 className="rw-font-display text-[15px] font-semibold text-[#f1f3f5] truncate">
-                            {node.name}
-                          </h2>
-                          {proj && (
-                            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#9ea4b0]">
-                              <ProjectSquircleBadge
-                                iconKey={proj.iconKey}
-                                icon={proj.icon}
-                                iconBg={proj.iconBg}
-                                iconColor={proj.iconColor}
-                                size="xs"
-                              />
-                              <span>{proj.name}</span>
-                            </span>
-                          )}
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+                            <h2 className="rw-font-display text-[15.5px] font-semibold text-[#f1f3f5] min-w-0 break-words">
+                              {node.name}
+                            </h2>
+                            {proj && (
+                              <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#9ea4b0] shrink-0">
+                                <ProjectSquircleBadge
+                                  iconKey={proj.iconKey}
+                                  icon={proj.icon}
+                                  iconBg={proj.iconBg}
+                                  iconColor={proj.iconColor}
+                                  size="xs"
+                                />
+                                <span>{proj.name}</span>
+                              </span>
+                            )}
+                          </div>
                         </div>
                         {node.description && (
-                          <p className="text-[12.5px] text-[#9ea4b0] line-clamp-1 pl-4">
+                          <p className="text-[12.5px] text-[#9ea4b0] line-clamp-2 sm:line-clamp-1 pl-4.5">
                             {node.description}
                           </p>
                         )}
@@ -691,7 +759,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                         className="flex flex-wrap items-center gap-2 shrink-0"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {latestNodeRun && (
+                        {latestRunIsActive && latestNodeRun && (
                           <button
                             type="button"
                             onClick={() => {
@@ -699,10 +767,10 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                               setTab("runs");
                             }}
                             title="Apri traccia esecuzione"
-                            className="h-[28px] px-2.5 rw-squircle-control bg-[#14151a] border border-[#262932] hover:border-[#3c4150] inline-flex items-center gap-1.5 cursor-pointer"
+                            className="min-h-[34px] px-2.5 rw-squircle-control bg-[#14151a] border border-[#262932] hover:border-[#3c4150] inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <RunProgressIndicator
-                              status={isNodeRunning ? "running" : latestNodeRun.status}
+                              status="running"
                               passedCount={
                                 latestNodeRun.spans.filter((s) => s.status === "success").length
                               }
@@ -711,24 +779,20 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                           </button>
                         )}
 
-                        <span className="text-[11px] font-mono text-[#6c727f] mr-1">
-                          {node.runCount} run, {node.lastRun}
-                        </span>
-
                         {onTestRunNode && (
                           <button
                             type="button"
                             disabled={isNodeRunning}
                             onClick={() => onTestRunNode(node.id)}
-                            className="h-[28px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#2b2e3a] hover:border-[#3c4150] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait"
+                            className="min-h-[34px] px-3.5 rw-squircle-control bg-[#17191f] border border-[#2b2e3a] hover:border-[#3c4150] text-[12px] font-medium text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait"
                           >
                             {isNodeRunning ? (
                               <span
                                 aria-hidden="true"
-                                className="w-3 h-3 rounded-full border-[1.75px] border-amber-400/30 border-t-amber-400 animate-spin motion-reduce:animate-none"
+                                className="w-3.5 h-3.5 rounded-full border-[1.75px] border-amber-400/30 border-t-amber-400 animate-spin motion-reduce:animate-none"
                               />
                             ) : (
-                              <Play className="w-3 h-3 text-emerald-400" />
+                              <Play className="w-3.5 h-3.5 text-emerald-400" />
                             )}
                             <span className={isNodeRunning ? "text-amber-300" : ""}>
                               {isNodeRunning ? "In corso" : "Testa"}
@@ -736,102 +800,79 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                           </button>
                         )}
 
-                        {onEditNode && (
-                          <button
-                            type="button"
-                            onClick={() => onEditNode(node)}
-                            className="h-[28px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#2b2e3a] hover:border-[#3c4150] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Pencil className="w-3 h-3 text-[#9ea4b0]" />
-                            <span>Modifica</span>
-                          </button>
-                        )}
-
                         <button
                           type="button"
                           aria-label={node.enabled ? "Metti in pausa" : "Attiva"}
+                          title={node.enabled ? "Metti in pausa" : "Attiva"}
                           onClick={() => onToggleNode(node.id)}
-                          className="w-7 h-7 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
+                          className="w-[34px] h-[34px] rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
                         >
-                          {node.enabled ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                          {node.enabled ? (
+                            <Pause className="w-3.5 h-3.5" />
+                          ) : (
+                            <Play className="w-3.5 h-3.5" />
+                          )}
                         </button>
-
-                        {onDeleteNode && (
-                          <button
-                            type="button"
-                            aria-label="Elimina flusso"
-                            onClick={() => onDeleteNode(node.id)}
-                            className="w-7 h-7 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-rose-500/40 text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
                       </div>
                     </div>
 
-                    {/* Clear Readable Stack Used Pipeline */}
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rw-squircle-control bg-[#14151a] border border-[#262932]">
-                        <NodeProviderBadge
-                          provider={node.triggerProvider}
-                          customLogoUrl={triggerLogo}
-                          size="sm"
-                        />
-                        <div className="flex flex-col leading-tight pr-1">
-                          <span className="text-[11px] font-medium text-[#f1f3f5]">
-                            {node.triggerConnectionName || getProviderDisplayName(node.triggerProvider)}
-                          </span>
-                          <span className="text-[10.5px] text-[#9ea4b0] max-w-[190px] truncate">
-                            {node.triggerLabel}
-                          </span>
-                        </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          title={`Trigger: ${node.triggerConnectionName || getProviderDisplayName(node.triggerProvider)} - ${node.triggerLabel}`}
+                          className="w-10 h-10 rw-squircle-badge bg-[#14151a] border border-[#252833] inline-flex items-center justify-center"
+                        >
+                          <NodeProviderBadge
+                            provider={node.triggerProvider}
+                            customLogoUrl={triggerLogo}
+                            size="md"
+                          />
+                        </span>
+
+                        {node.steps.map((st, idx) => {
+                          const liveStepSpan = latestRunIsActive
+                            ? latestNodeRun?.spans[idx + 1]
+                            : undefined;
+                          const chipRunning = liveStepSpan?.status === "running";
+                          const chipDone = liveStepSpan?.status === "success";
+                          const chipFailed = liveStepSpan?.status === "failed";
+
+                          return (
+                            <React.Fragment key={st.id}>
+                              <ChevronRight className="w-3.5 h-3.5 text-[#5c6270] shrink-0" />
+                              <span
+                                title={`Step ${idx + 1}: ${st.connectionName || getProviderDisplayName(st.provider)} - ${st.label}`}
+                                className={cn(
+                                  "w-10 h-10 rw-squircle-badge border inline-flex items-center justify-center transition-colors",
+                                  chipRunning
+                                    ? "bg-amber-500/[0.08] border-amber-400/60"
+                                    : chipFailed
+                                      ? "bg-rose-500/[0.07] border-rose-500/45"
+                                      : chipDone
+                                        ? "bg-[#15171d] border-emerald-500/35"
+                                        : "bg-[#15171d] border-[#262932]"
+                                )}
+                              >
+                                <NodeProviderBadge
+                                  provider={st.provider}
+                                  customLogoUrl={
+                                    st.customLogoUrl ||
+                                    customLogoByProvider.get(st.provider) ||
+                                    null
+                                  }
+                                  size="md"
+                                />
+                              </span>
+                            </React.Fragment>
+                          );
+                        })}
                       </div>
 
-                      {node.steps.map((st, idx) => {
-                        const liveStepSpan =
-                          latestRunIsActive ? latestNodeRun?.spans[idx + 1] : undefined;
-                        const chipRunning = liveStepSpan?.status === "running";
-                        const chipDone = liveStepSpan?.status === "success";
-                        const chipFailed = liveStepSpan?.status === "failed";
-
-                        return (
-                          <React.Fragment key={st.id}>
-                            <ArrowRight className="w-3.5 h-3.5 text-[#5c6270] shrink-0" />
-                            <div
-                              className={cn(
-                                "inline-flex items-center gap-2 px-2.5 py-1.5 rw-squircle-control border transition-colors",
-                                chipRunning
-                                  ? "bg-amber-500/[0.08] border-amber-400/60"
-                                  : chipFailed
-                                    ? "bg-rose-500/[0.07] border-rose-500/45"
-                                    : chipDone
-                                      ? "bg-[#17191f] border-emerald-500/35"
-                                      : "bg-[#17191f] border-[#282b36]"
-                              )}
-                            >
-                              <NodeProviderBadge
-                                provider={st.provider}
-                                customLogoUrl={st.customLogoUrl || customLogoByProvider.get(st.provider) || null}
-                                size="sm"
-                              />
-                              <div className="flex flex-col leading-tight pr-1">
-                                <span className="text-[11px] font-medium text-[#f1f3f5] inline-flex items-center gap-1.5">
-                                  <span>{st.connectionName || getProviderDisplayName(st.provider)}</span>
-                                  {chipRunning && (
-                                    <span
-                                      aria-hidden="true"
-                                      className="w-2.5 h-2.5 rounded-full border-[1.5px] border-amber-400/30 border-t-amber-400 animate-spin motion-reduce:animate-none"
-                                    />
-                                  )}
-                                </span>
-                                <span className="text-[10.5px] text-[#9ea4b0] max-w-[190px] truncate">
-                                  {st.label}
-                                </span>
-                              </div>
-                            </div>
-                          </React.Fragment>
-                        );
-                      })}
+                      <div className="inline-flex items-center gap-2 text-[11.5px] font-mono text-[#6c727f] shrink-0">
+                        <span>{node.steps.length + 1} nodi</span>
+                        {node.runCount > 0 && <span>{node.runCount} run</span>}
+                        <ChevronRight className="w-3.5 h-3.5 text-[#5c6270]" />
+                      </div>
                     </div>
                   </div>
                 );
@@ -1021,8 +1062,11 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                       typeof conn.config?.identifier === "string" && conn.config.identifier.trim()
                         ? conn.config.identifier.trim()
                         : conn.id;
-                    const metaSummary =
-                      typeof conn.config?.baseUrl === "string" && conn.config.baseUrl.trim()
+                    const metaSummary = conn.oauthEmail
+                      ? typeof conn.config?.projectId === "string" && conn.config.projectId.trim()
+                        ? `${conn.oauthEmail} (${conn.config.projectId.trim()})`
+                        : conn.oauthEmail
+                      : typeof conn.config?.baseUrl === "string" && conn.config.baseUrl.trim()
                         ? conn.config.baseUrl.trim()
                         : typeof conn.config?.projectId === "string" && conn.config.projectId.trim()
                           ? `Progetto ${conn.config.projectId.trim()}`
@@ -1081,8 +1125,20 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                           </div>
                         )}
 
+                        {conn.oauthStatus === "needs_reconnect" && (
+                          <div className="text-[11px] text-rose-300">
+                            Autorizzazione OAuth revocata o scaduta. Apri Configura per ricollegare.
+                          </div>
+                        )}
+
+                        {conn.legacyStaticToken && (
+                          <div className="text-[11px] text-amber-300">
+                            Token statico deprecato (scade in 60 min). Passa a Google OAuth gestito.
+                          </div>
+                        )}
+
                         <div className="flex items-center justify-between gap-2 pt-0.5">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() =>
@@ -1090,9 +1146,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                                   ? onConfigureConnection(conn)
                                   : onConnectPlugin(conn.provider)
                               }
-                              className="h-[27px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#2d303c] hover:border-[#43485a] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[34px] px-3 rw-squircle-control bg-[#17191f] border border-[#2d303c] hover:border-[#43485a] text-[12px] font-medium text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                              <Pencil className="w-3 h-3" />
+                              <Pencil className="w-3.5 h-3.5" />
                               <span>Configura</span>
                             </button>
 
@@ -1103,9 +1159,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                                   ? onDuplicateConnection(conn)
                                   : onAddPluginConnection?.(conn.provider)
                               }
-                              className="h-[27px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#2d303c] hover:border-[#43485a] text-[11.5px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[34px] px-3 rw-squircle-control bg-[#17191f] border border-[#2d303c] hover:border-[#43485a] text-[12px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                              <Copy className="w-3 h-3" />
+                              <Copy className="w-3.5 h-3.5" />
                               <span>Duplica</span>
                             </button>
                           </div>
@@ -1115,7 +1171,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                               type="button"
                               aria-label={`Elimina ${conn.name}`}
                               onClick={() => onDeleteConnection(conn.id)}
-                              className="w-7 h-7 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-rose-500/40 text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer"
+                              className="w-[34px] h-[34px] rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-rose-500/40 text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1130,12 +1186,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
             {/* Full 25-Provider Catalog (add unlimited setups per tool) */}
             <section className="flex flex-col gap-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
+                <h2 className="rw-font-display text-[14.5px] font-semibold text-[#f1f3f5]">
                   Catalogo connettori ({filteredPlugins.length})
                 </h2>
-                <span className="text-[11.5px] text-[#7c8290]">
-                  Puoi aggiungere più varianti dello stesso connettore o nuovi Custom Tool.
-                </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
@@ -1147,28 +1200,29 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                   return (
                     <div
                       key={pl.id}
-                      className="rw-squircle-card p-4 flex flex-col justify-between gap-3.5"
+                      className="rw-squircle-card p-4 sm:p-5 flex flex-col justify-between gap-4"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           <NodeProviderBadge
                             provider={pl.provider}
                             customLogoUrl={pl.customLogoUrl}
-                            size="md"
+                            size="lg"
                           />
-                          <div className="flex flex-col min-w-0">
-                            <span className="text-[13.5px] font-semibold text-[#f1f3f5] truncate">
+                          <div className="flex flex-col min-w-0 gap-0.5">
+                            <span className="text-[14.5px] font-semibold text-[#f1f3f5] truncate">
                               {pl.name}
                             </span>
-                            <span className="text-[11px] font-mono text-[#6c727f]">
-                              {pl.category}
-                              {instanceCount > 0 ? `, ${instanceCount} setup` : ""}
-                            </span>
+                            {instanceCount > 0 && (
+                              <span className="text-[11px] font-mono text-[#7c8290]">
+                                {instanceCount} {instanceCount === 1 ? "setup attivo" : "setup attivi"}
+                              </span>
+                            )}
                           </div>
                         </div>
 
                         <span
-                          title={pl.connected ? "Attivo" : "Nessuna configurazione attiva"}
+                          title={pl.connected ? "Attivo" : "Non collegato"}
                           className={cn(
                             "w-2 h-2 rounded-full shrink-0 mt-1.5",
                             pl.connected ? "bg-emerald-400" : "bg-[#3c404d]"
@@ -1176,13 +1230,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                         />
                       </div>
 
-                      <p className="text-[12px] text-[#9ea4b0] leading-relaxed">{pl.detail}</p>
+                      <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">{pl.detail}</p>
 
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <span className="text-[11px] font-mono text-[#6c727f]">
-                          {pl.triggersCount} trigger, {pl.actionsCount} azioni
-                        </span>
-
+                      <div className="flex items-center justify-end pt-1">
                         <button
                           type="button"
                           onClick={() =>
@@ -1190,9 +1240,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                               ? onAddPluginConnection(pl.provider)
                               : onConnectPlugin(pl.provider)
                           }
-                          className="h-[28px] px-3 rw-squircle-control bg-[#17191f] border border-[#2d303c] hover:border-[#43485a] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[38px] px-4 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:border-[#4b5164] hover:bg-[#242730] text-[13px] font-medium text-[#f1f3f5] inline-flex items-center gap-2 cursor-pointer transition-colors"
                         >
-                          <Plus className="w-3 h-3" />
+                          <Plus className="w-4 h-4" />
                           <span>Aggiungi setup</span>
                         </button>
                       </div>
@@ -1204,291 +1254,369 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
           </div>
         )}
 
-        {/* TAB 3: GITHUB-STYLE LIVE SEQUENCE TRACES & STEP LOGS */}
+        {/* TAB 3: INDEPENDENT 2-PANE LIVE TRACES & SEARCHABLE LOG VIEWER */}
         {tab === "runs" && (
-          <div className="w-full max-w-[1260px]">
+          <div className="w-full max-w-[1260px] flex-1 min-h-0 flex flex-col">
             {runs.length === 0 ? (
               <div className="rw-squircle-tray p-8 text-[12.5px] text-[#9ea4b0]">
                 Nessuna esecuzione registrata per i Nodes attivi.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-5 w-full">
-                <div className="flex flex-col gap-2">
-                  {runs.map((run) => {
-                    const active = selectedRun?.id === run.id;
-                    const passedCount = run.spans.filter((s) => s.status === "success").length;
-                    const isRunning = run.status === "running" || run.status === "pending";
-
-                    return (
-                      <button
-                        key={run.id}
-                        type="button"
-                        onClick={() => setSelectedRunId(run.id)}
-                        className={cn(
-                          "w-full p-3 rw-squircle-control border text-left flex flex-col gap-2 cursor-pointer transition-colors",
-                          active
-                            ? "bg-[#21242d] border-[#3c4152]"
-                            : isRunning
-                              ? "bg-[#1a1917] border-amber-500/35 hover:border-amber-400/55"
-                              : "bg-[#17191f] border-[#242731] hover:border-[#323642]"
-                        )}
-                      >
-                        <div className="flex items-center justify-between gap-2 text-[12px]">
-                          <span className="inline-flex items-center gap-2 font-medium text-[#f1f3f5] min-w-0">
-                            <RunProgressIndicator
-                              status={run.status}
-                              passedCount={passedCount}
-                              totalCount={run.spans.length}
-                            />
-                            <span className="truncate">{run.nodeName}</span>
-                          </span>
-                          <span
-                            className={cn(
-                              "text-[11px] font-mono shrink-0",
-                              isRunning ? "text-amber-300" : "text-[#6c727f]"
-                            )}
-                          >
-                            {isRunning ? "In corso" : `${run.durationMs}ms`}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1">
-                            {run.providers.map((p) => (
-                              <NodeProviderBadge
-                                key={p}
-                                provider={p}
-                                customLogoUrl={customLogoByProvider.get(p) || null}
-                                size="xs"
-                              />
-                            ))}
-                          </div>
-                          <span className="text-[11px] text-[#6c727f]">{run.executedAt}</span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {selectedRun && (
-                  <div className="rw-squircle-card p-5 flex flex-col gap-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="flex flex-col gap-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <h3 className="rw-font-display text-[15px] font-semibold text-[#f1f3f5]">
-                            {selectedRun.nodeName}
-                          </h3>
-                          <RunProgressIndicator
-                            status={selectedRun.status}
-                            passedCount={
-                              selectedRun.spans.filter((s) => s.status === "success").length
-                            }
-                            totalCount={selectedRun.spans.length}
-                          />
-                        </div>
-                        <span
-                          className={cn(
-                            "text-[12px]",
-                            selectedRun.status === "failed"
-                              ? "text-rose-300"
-                              : selectedRun.status === "running" || selectedRun.status === "pending"
-                                ? "text-amber-300"
-                                : "text-[#9ea4b0]"
-                          )}
+              <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-5 w-full flex-1 min-h-0">
+                {/* Left Sidebar: Fixed Search + Independent Scroll */}
+                <div className="flex flex-col min-h-0 lg:h-full gap-2.5">
+                  <div className="shrink-0 flex flex-col gap-1.5">
+                    <div className="relative flex items-center">
+                      <Search className="w-3.5 h-3.5 text-[#6c727f] absolute left-3 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={runQuery}
+                        onChange={(e) => setRunQuery(e.target.value)}
+                        placeholder="Cerca per Run ID, flusso o errore..."
+                        aria-label="Cerca tra le esecuzioni"
+                        className="h-[38px] w-full pl-9 pr-8 rw-squircle-control border border-[#2a2e39] bg-[#17191f] text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
+                      />
+                      {runQuery.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setRunQuery("")}
+                          aria-label="Pulisci ricerca"
+                          className="absolute right-2 w-6 h-6 rw-squircle-control text-[#7c8290] hover:text-white flex items-center justify-center cursor-pointer"
                         >
-                          {selectedRun.summary}
-                        </span>
-                      </div>
-                      <span className="text-[12px] font-mono text-[#d4d8e0]">
-                        {selectedRun.status === "running" || selectedRun.status === "pending"
-                          ? "Sequenza attiva"
-                          : `Totale ${selectedRun.durationMs}ms`}
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between px-0.5 text-[11px] font-mono text-[#6c727f]">
+                      <span>
+                        {filteredRuns.length === runs.length
+                          ? `${runs.length} esecuzioni`
+                          : `${filteredRuns.length} su ${runs.length} trovate`}
                       </span>
                     </div>
+                  </div>
 
-                    <div className="flex flex-col gap-2.5">
-                      {selectedRun.spans.map((sp) => {
-                        const totalDur = Math.max(1, selectedRun.durationMs);
-                        const leftPct = Math.min(90, Math.round((sp.startMs / totalDur) * 100));
-                        const widthPct =
-                          sp.status === "pending" || sp.status === "skipped"
-                            ? 0
-                            : sp.status === "running"
-                              ? Math.max(18, 100 - leftPct)
-                              : Math.max(
-                                  6,
-                                  Math.min(100 - leftPct, Math.round((sp.durationMs / totalDur) * 100))
-                                );
-
-                        const isExpanded =
-                          expandedSpanIds[sp.id] !== undefined
-                            ? expandedSpanIds[sp.id]
-                            : sp.status === "failed";
-                        const hasOutput = sp.output !== undefined && sp.output !== null;
-                        const logLines =
-                          sp.logs && sp.logs.length > 0
-                            ? sp.logs
-                            : [`[+${sp.startMs}ms] ${sp.operation} - ${sp.detail}`];
-                        const fullLogDump = [
-                          sp.error ? `ERRORE: ${sp.error}` : null,
-                          ...logLines,
-                          hasOutput ? `OUTPUT:\n${formatStepOutputJson(sp.output)}` : null,
-                        ]
-                          .filter(Boolean)
-                          .join("\n");
+                  <div className="max-h-[280px] lg:max-h-none lg:flex-1 min-h-0 overflow-y-auto chrono-rework-scroll pr-1 flex flex-col gap-2">
+                    {filteredRuns.length === 0 ? (
+                      <div className="rw-squircle-tray p-4 text-[12px] text-[#9ea4b0] flex flex-col gap-2">
+                        <span>Nessuna run trovata per &quot;{runQuery}&quot;.</span>
+                        <button
+                          type="button"
+                          onClick={() => setRunQuery("")}
+                          className="self-start h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[11.5px] text-[#f1f3f5] cursor-pointer"
+                        >
+                          Mostra tutte
+                        </button>
+                      </div>
+                    ) : (
+                      filteredRuns.map((run) => {
+                        const active = selectedRun?.id === run.id;
+                        const passedCount = run.spans.filter((s) => s.status === "success").length;
+                        const isRunning = run.status === "running" || run.status === "pending";
 
                         return (
-                          <div
-                            key={sp.id}
+                          <button
+                            key={run.id}
+                            type="button"
+                            onClick={() => setSelectedRunId(run.id)}
                             className={cn(
-                              "rw-squircle-control border flex flex-col gap-2 p-3 transition-colors",
-                              sp.status === "running"
-                                ? "bg-[#1a1814] border-amber-500/45"
-                                : sp.status === "failed"
-                                  ? "bg-[#191416] border-rose-500/40"
-                                  : "bg-[#14151a] border-[#23262f]"
+                              "w-full p-3.5 rw-squircle-control border text-left flex flex-col gap-2 cursor-pointer transition-colors shrink-0",
+                              active
+                                ? "bg-[#21242d] border-[#43495c]"
+                                : isRunning
+                                  ? "bg-[#1a1917] border-amber-500/35 hover:border-amber-400/55"
+                                  : "bg-[#17191f] border-[#242731] hover:border-[#323642]"
                             )}
                           >
+                            <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                              <span className="inline-flex items-center gap-2 font-medium text-[#f1f3f5] min-w-0">
+                                <RunProgressIndicator
+                                  status={run.status}
+                                  passedCount={passedCount}
+                                  totalCount={run.spans.length}
+                                />
+                                <span className="truncate">{run.nodeName}</span>
+                              </span>
+                              <span
+                                className={cn(
+                                  "text-[11px] font-mono shrink-0",
+                                  isRunning ? "text-amber-300" : "text-[#6c727f]"
+                                )}
+                              >
+                                {isRunning ? "In corso" : `${run.durationMs}ms`}
+                              </span>
+                            </div>
+                            <code className="text-[10.5px] font-mono text-[#7c8290] truncate">
+                              {run.id}
+                            </code>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                {run.providers.map((p) => (
+                                  <NodeProviderBadge
+                                    key={p}
+                                    provider={p}
+                                    customLogoUrl={customLogoByProvider.get(p) || null}
+                                    size="xs"
+                                  />
+                                ))}
+                              </div>
+                              <span className="text-[11px] text-[#6c727f]">{run.executedAt}</span>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                {/* Right Pane: Independently Scrollable Run Detail + Copyable Run ID */}
+                <div className="min-h-0 lg:h-full lg:overflow-y-auto chrono-rework-scroll pr-1">
+                  {selectedRun ? (
+                    <div className="rw-squircle-card p-5 flex flex-col gap-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex flex-col gap-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <h3 className="rw-font-display text-[15.5px] font-semibold text-[#f1f3f5]">
+                              {selectedRun.nodeName}
+                            </h3>
+                            <RunProgressIndicator
+                              status={selectedRun.status}
+                              passedCount={
+                                selectedRun.spans.filter((s) => s.status === "success").length
+                              }
+                              totalCount={selectedRun.spans.length}
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
-                              onClick={() =>
-                                setExpandedSpanIds((prev) => ({
-                                  ...prev,
-                                  [sp.id]: !isExpanded,
-                                }))
-                              }
-                              className="w-full flex items-center justify-between gap-2 text-[12px] text-left cursor-pointer"
+                              onClick={() => copyText(`run-id-${selectedRun.id}`, selectedRun.id)}
+                              title="Copia ID esecuzione"
+                              className="h-[26px] px-2.5 rw-squircle-badge-sm bg-[#121317] border border-[#2a2e39] hover:border-[#42485a] text-[11px] font-mono text-[#c7cdd9] inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                              <div className="flex items-center gap-2 min-w-0">
-                                {sp.status === "running" ? (
-                                  <span
-                                    aria-hidden="true"
-                                    className="w-3.5 h-3.5 rounded-full border-2 border-amber-400/30 border-t-amber-400 animate-spin motion-reduce:animate-none shrink-0"
-                                  />
-                                ) : sp.status === "failed" ? (
-                                  <X className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                                ) : sp.status === "skipped" ? (
-                                  <MinusCircle className="w-3.5 h-3.5 text-[#6c727f] shrink-0" />
-                                ) : sp.status === "pending" ? (
-                                  <Circle className="w-3.5 h-3.5 text-[#525663] shrink-0" />
-                                ) : (
-                                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                                )}
-
-                                <NodeProviderBadge
-                                  provider={sp.provider}
-                                  customLogoUrl={customLogoByProvider.get(sp.provider) || null}
-                                  size="xs"
-                                />
-                                <code className="font-mono text-[#f1f3f5] truncate">
-                                  {sp.operation}
-                                </code>
-                              </div>
-
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span
-                                  className={cn(
-                                    "text-[11px] font-mono",
-                                    sp.status === "running"
-                                      ? "text-amber-300"
-                                      : sp.status === "failed"
-                                        ? "text-rose-300"
-                                        : "text-[#9ea4b0]"
-                                  )}
-                                >
-                                  {sp.status === "running"
-                                    ? "In esecuzione..."
-                                    : sp.status === "pending"
-                                      ? "In coda"
-                                      : sp.status === "skipped"
-                                        ? "Saltato"
-                                        : `${sp.durationMs}ms`}
-                                </span>
-                                {isExpanded ? (
-                                  <ChevronDown className="w-3.5 h-3.5 text-[#7c8290]" />
-                                ) : (
-                                  <ChevronRight className="w-3.5 h-3.5 text-[#7c8290]" />
-                                )}
-                              </div>
+                              <span>ID: {selectedRun.id}</span>
+                              {copiedId === `run-id-${selectedRun.id}` ? (
+                                <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                              ) : (
+                                <Copy className="w-3 h-3 text-[#7c8290] shrink-0" />
+                              )}
                             </button>
+                            <span className="text-[11px] text-[#7c8290]">
+                              {selectedRun.executedAt}
+                            </span>
+                          </div>
 
-                            <div className="h-1.5 w-full rounded-full bg-[#1e212a] relative overflow-hidden">
-                              {widthPct > 0 && (
-                                <div
-                                  className={cn(
-                                    "h-full rounded-full absolute top-0 transition-[width,left] duration-200",
-                                    sp.status === "failed"
-                                      ? "bg-rose-500"
-                                      : sp.status === "running"
-                                        ? "bg-amber-400"
-                                        : "bg-[#f1f3f5]"
+                          <span
+                            className={cn(
+                              "text-[12.5px]",
+                              selectedRun.status === "failed"
+                                ? "text-rose-300"
+                                : selectedRun.status === "running" || selectedRun.status === "pending"
+                                  ? "text-amber-300"
+                                  : "text-[#9ea4b0]"
+                            )}
+                          >
+                            {selectedRun.summary}
+                          </span>
+                        </div>
+                        <span className="text-[12px] font-mono text-[#d4d8e0] shrink-0">
+                          {selectedRun.status === "running" || selectedRun.status === "pending"
+                            ? "Sequenza attiva"
+                            : `Totale ${selectedRun.durationMs}ms`}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-2.5">
+                        {selectedRun.spans.map((sp) => {
+                          const totalDur = Math.max(1, selectedRun.durationMs);
+                          const leftPct = Math.min(90, Math.round((sp.startMs / totalDur) * 100));
+                          const widthPct =
+                            sp.status === "pending" || sp.status === "skipped"
+                              ? 0
+                              : sp.status === "running"
+                                ? Math.max(18, 100 - leftPct)
+                                : Math.max(
+                                    6,
+                                    Math.min(100 - leftPct, Math.round((sp.durationMs / totalDur) * 100))
+                                  );
+
+                          const isExpanded =
+                            expandedSpanIds[sp.id] !== undefined
+                              ? expandedSpanIds[sp.id]
+                              : sp.status === "failed";
+                          const hasOutput = sp.output !== undefined && sp.output !== null;
+                          const logLines =
+                            sp.logs && sp.logs.length > 0
+                              ? sp.logs
+                              : [`[+${sp.startMs}ms] ${sp.operation} - ${sp.detail}`];
+                          const fullLogDump = [
+                            `RUN ID: ${selectedRun.id}`,
+                            sp.error ? `ERRORE: ${sp.error}` : null,
+                            ...logLines,
+                            hasOutput ? `OUTPUT:\n${formatStepOutputJson(sp.output)}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join("\n");
+
+                          return (
+                            <div
+                              key={sp.id}
+                              className={cn(
+                                "rw-squircle-control border flex flex-col gap-2 p-3.5 transition-colors",
+                                sp.status === "running"
+                                  ? "bg-[#1a1814] border-amber-500/45"
+                                  : sp.status === "failed"
+                                    ? "bg-[#191416] border-rose-500/40"
+                                    : "bg-[#14151a] border-[#23262f]"
+                              )}
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedSpanIds((prev) => ({
+                                    ...prev,
+                                    [sp.id]: !isExpanded,
+                                  }))
+                                }
+                                className="w-full flex items-center justify-between gap-2 text-[12.5px] text-left cursor-pointer"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  {sp.status === "running" ? (
+                                    <span
+                                      aria-hidden="true"
+                                      className="w-3.5 h-3.5 rounded-full border-2 border-amber-400/30 border-t-amber-400 animate-spin motion-reduce:animate-none shrink-0"
+                                    />
+                                  ) : sp.status === "failed" ? (
+                                    <X className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                                  ) : sp.status === "skipped" ? (
+                                    <MinusCircle className="w-3.5 h-3.5 text-[#6c727f] shrink-0" />
+                                  ) : sp.status === "pending" ? (
+                                    <Circle className="w-3.5 h-3.5 text-[#525663] shrink-0" />
+                                  ) : (
+                                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                                   )}
-                                  style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                                />
+
+                                  <NodeProviderBadge
+                                    provider={sp.provider}
+                                    customLogoUrl={customLogoByProvider.get(sp.provider) || null}
+                                    size="sm"
+                                  />
+                                  <code className="font-mono text-[#f1f3f5] truncate">
+                                    {sp.operation}
+                                  </code>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span
+                                    className={cn(
+                                      "text-[11px] font-mono",
+                                      sp.status === "running"
+                                        ? "text-amber-300"
+                                        : sp.status === "failed"
+                                          ? "text-rose-300"
+                                          : "text-[#9ea4b0]"
+                                    )}
+                                  >
+                                    {sp.status === "running"
+                                      ? "In esecuzione..."
+                                      : sp.status === "pending"
+                                        ? "In coda"
+                                        : sp.status === "skipped"
+                                          ? "Saltato"
+                                          : `${sp.durationMs}ms`}
+                                  </span>
+                                  {isExpanded ? (
+                                    <ChevronDown className="w-3.5 h-3.5 text-[#7c8290]" />
+                                  ) : (
+                                    <ChevronRight className="w-3.5 h-3.5 text-[#7c8290]" />
+                                  )}
+                                </div>
+                              </button>
+
+                              <div className="h-1.5 w-full rounded-full bg-[#1e212a] relative overflow-hidden">
+                                {widthPct > 0 && (
+                                  <div
+                                    className={cn(
+                                      "h-full rounded-full absolute top-0 transition-[width,left] duration-200",
+                                      sp.status === "failed"
+                                        ? "bg-rose-500"
+                                        : sp.status === "running"
+                                          ? "bg-amber-400"
+                                          : "bg-[#f1f3f5]"
+                                    )}
+                                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                                  />
+                                )}
+                              </div>
+
+                              <span
+                                className={cn(
+                                  "text-[12px]",
+                                  sp.status === "failed"
+                                    ? "text-rose-300"
+                                    : sp.status === "running"
+                                      ? "text-amber-200"
+                                      : "text-[#9ea4b0]"
+                                )}
+                              >
+                                {sp.detail}
+                              </span>
+
+                              {isExpanded && (
+                                <div className="mt-1 p-3.5 rw-squircle-control bg-[#0d0e12] border border-[#22252f] flex flex-col gap-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-mono text-[#7c8290]">
+                                      Log step ({logLines.length})
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => copyText(`span-${sp.id}`, fullLogDump)}
+                                      className="h-[26px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#2b2e3a] hover:border-[#3c4150] text-[11px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      {copiedId === `span-${sp.id}` ? (
+                                        <Check className="w-3 h-3 text-emerald-400" />
+                                      ) : (
+                                        <Copy className="w-3 h-3" />
+                                      )}
+                                      <span>
+                                        {copiedId === `span-${sp.id}` ? "Copiato" : "Copia log"}
+                                      </span>
+                                    </button>
+                                  </div>
+
+                                  {sp.error && (
+                                    <div className="px-2.5 py-2 rw-squircle-control bg-rose-500/10 border border-rose-500/25 font-mono text-[11.5px] text-rose-200 break-words">
+                                      {sp.error}
+                                    </div>
+                                  )}
+
+                                  <div className="flex flex-col gap-1 font-mono text-[11.5px] text-[#c7cdd9]">
+                                    {logLines.map((line, lineIdx) => (
+                                      <div key={lineIdx} className="leading-relaxed break-words">
+                                        {line}
+                                      </div>
+                                    ))}
+                                  </div>
+
+                                  {hasOutput && (
+                                    <pre className="p-2.5 rw-squircle-control bg-[#121318] border border-[#1f222c] font-mono text-[11px] text-[#9aa2b1] max-h-60 overflow-auto chrono-rework-scroll">
+                                      {formatStepOutputJson(sp.output)}
+                                    </pre>
+                                  )}
+                                </div>
                               )}
                             </div>
-
-                            <span
-                              className={cn(
-                                "text-[11.5px]",
-                                sp.status === "failed"
-                                  ? "text-rose-300"
-                                  : sp.status === "running"
-                                    ? "text-amber-200"
-                                    : "text-[#9ea4b0]"
-                              )}
-                            >
-                              {sp.detail}
-                            </span>
-
-                            {isExpanded && (
-                              <div className="mt-1 p-3 rw-squircle-control bg-[#0d0e12] border border-[#22252f] flex flex-col gap-2">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[11px] font-mono text-[#7c8290]">
-                                    Log step ({logLines.length})
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => copyText(`span-${sp.id}`, fullLogDump)}
-                                    className="h-[24px] px-2 rw-squircle-control bg-[#17191f] border border-[#2b2e3a] hover:border-[#3c4150] text-[10.5px] text-[#d4d8e0] inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    {copiedId === `span-${sp.id}` ? (
-                                      <Check className="w-3 h-3 text-emerald-400" />
-                                    ) : (
-                                      <Copy className="w-3 h-3" />
-                                    )}
-                                    <span>
-                                      {copiedId === `span-${sp.id}` ? "Copiato" : "Copia log"}
-                                    </span>
-                                  </button>
-                                </div>
-
-                                {sp.error && (
-                                  <div className="px-2.5 py-2 rw-squircle-control bg-rose-500/10 border border-rose-500/25 font-mono text-[11.5px] text-rose-200 break-words">
-                                    {sp.error}
-                                  </div>
-                                )}
-
-                                <div className="flex flex-col gap-1 font-mono text-[11.5px] text-[#c7cdd9]">
-                                  {logLines.map((line, lineIdx) => (
-                                    <div key={lineIdx} className="leading-relaxed break-words">
-                                      {line}
-                                    </div>
-                                  ))}
-                                </div>
-
-                                {hasOutput && (
-                                  <pre className="p-2.5 rw-squircle-control bg-[#121318] border border-[#1f222c] font-mono text-[11px] text-[#9aa2b1] max-h-52 overflow-auto chrono-rework-scroll">
-                                    {formatStepOutputJson(sp.output)}
-                                  </pre>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="rw-squircle-tray p-6 text-[12.5px] text-[#9ea4b0]">
+                      Seleziona una run nella lista a sinistra per ispezionarne i dettagli.
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>

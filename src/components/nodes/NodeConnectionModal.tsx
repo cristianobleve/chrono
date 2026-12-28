@@ -5,12 +5,34 @@ import { CheckCircle2, AlertCircle, Loader2, X, Plug } from "lucide-react";
 import { apiFetch } from "@/lib/cloudConfig";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
-import type { NodeConnection } from "@/types";
+import type {
+  GoogleOAuthIdentitySummary,
+  GoogleOAuthServiceId,
+  NodeConnection,
+  OAuthProviderId,
+} from "@/types";
+import {
+  GoogleOAuthAccountPanel,
+  GoogleResourceConfigPanel,
+} from "@/components/nodes/GoogleConnectionControls";
+import {
+  CloudflareZoneDiscoveryBar,
+  ProviderOAuthAccountPanel,
+} from "@/components/nodes/ProviderOAuthControls";
+import {
+  isProviderOAuthIdClient,
+  PROVIDER_OAUTH_UI_META,
+} from "@/lib/nodes/providerOAuthClient";
 
 export interface NodeConnectionModalProps {
   isOpen: boolean;
   plugin: NodePluginCatalogEntry | null;
   workspaceId: string;
+  googleIdentities?: GoogleOAuthIdentitySummary[];
+  oauthIdentities?: GoogleOAuthIdentitySummary[];
+  googleOAuthConfigured?: boolean;
+  oauthProvidersConfigured?: Record<string, boolean>;
+  onRefreshConnections?: () => Promise<void> | void;
   onClose: () => void;
   onSaved: (connection: NodeConnection) => void;
 }
@@ -19,12 +41,21 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
   isOpen,
   plugin,
   workspaceId,
+  googleIdentities = [],
+  oauthIdentities = [],
+  googleOAuthConfigured = false,
+  oauthProvidersConfigured = {},
+  onRefreshConnections,
   onClose,
   onSaved,
 }) => {
   const [name, setName] = useState("");
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [config, setConfig] = useState<Record<string, string>>({});
+  const [oauthIdentityId, setOAuthIdentityId] = useState<string | null>(null);
+  const [oauthLinkedConnectionId, setOAuthLinkedConnectionId] = useState<string | null>(null);
+  const [showGmailSmtpFallback, setShowGmailSmtpFallback] = useState(false);
+  const [showProviderManualFallback, setShowProviderManualFallback] = useState(false);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -43,9 +74,15 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
     }
     setCredentials(initialCreds);
     setConfig(initialCfg);
+    setOAuthIdentityId(null);
+    setOAuthLinkedConnectionId(null);
+    setShowGmailSmtpFallback(false);
+    const supportsMulti = isProviderOAuthIdClient(plugin.id);
+    const configured = Boolean(oauthProvidersConfigured?.[plugin.id]);
+    setShowProviderManualFallback(!supportsMulti || !configured);
     setTestResult(null);
     setErrorMsg(null);
-  }, [isOpen, plugin]);
+  }, [isOpen, plugin, oauthProvidersConfigured]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -69,7 +106,9 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
         headers,
         body: JSON.stringify({
           workspaceId,
+          existingConnectionId: oauthLinkedConnectionId || undefined,
           provider: plugin.id,
+          oauthIdentityId: oauthIdentityId || null,
           config,
           credentials,
         }),
@@ -89,20 +128,46 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const isGoogleSvc =
+      plugin.id === "google_drive" || plugin.id === "google_sheets" || plugin.id === "gmail";
+    const requiresAuth = isGoogleSvc || plugin.credentialFields.some((f) => Boolean(f.required));
+    const hasAnySecret = plugin.credentialFields.some(
+      (f) => typeof credentials[f.name] === "string" && credentials[f.name].trim().length > 0
+    );
+    if (requiresAuth && !oauthIdentityId && !oauthLinkedConnectionId && !hasAnySecret) {
+      if (isProviderOAuthIdClient(plugin.id)) {
+        setShowProviderManualFallback(true);
+      }
+      setErrorMsg("Collega un account OAuth oppure inserisci le credenziali richieste.");
+      return;
+    }
     setSaving(true);
     setErrorMsg(null);
     try {
       const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
       const res = await apiFetch("/api/nodes/connections", {
-        method: "POST",
+        method: oauthLinkedConnectionId ? "PATCH" : "POST",
         headers,
-        body: JSON.stringify({
-          workspaceId,
-          provider: plugin.id,
-          name: name.trim(),
-          config,
-          credentials,
-        }),
+        body: JSON.stringify(
+          oauthLinkedConnectionId
+            ? {
+                id: oauthLinkedConnectionId,
+                workspaceId,
+                provider: plugin.id,
+                name: name.trim(),
+                config,
+                credentials,
+                ...(oauthIdentityId ? { oauthIdentityId } : {}),
+              }
+            : {
+                workspaceId,
+                provider: plugin.id,
+                name: name.trim(),
+                config,
+                credentials,
+                ...(oauthIdentityId ? { oauthIdentityId } : {}),
+              }
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -167,33 +232,145 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
             />
           </div>
 
-          {plugin.credentialFields.map((field) => {
-            const inputId = `cred-${field.name}`;
-            return (
-              <div key={field.name} className="flex flex-col gap-1.5">
-                <label htmlFor={inputId} className="text-xs font-medium text-zinc-300">
-                  {field.label}
-                  {field.required && <span className="text-zinc-500 ml-1">*</span>}
-                </label>
-                <input
-                  id={inputId}
-                  type={field.type === "password" ? "password" : "text"}
-                  required={field.required}
-                  value={credentials[field.name] || ""}
-                  onChange={(e) =>
-                    setCredentials((prev) => ({ ...prev, [field.name]: e.target.value }))
-                  }
-                  placeholder={field.placeholder}
-                  className="h-9 px-3 rounded-[8px] bg-[#141519] border border-white/10 focus:border-white/30 text-xs font-mono text-white focus:outline-none"
-                />
-                {field.helpText && (
-                  <span className="text-[11px] text-zinc-500">{field.helpText}</span>
-                )}
-              </div>
-            );
-          })}
+          {(plugin.id === "google_drive" ||
+            plugin.id === "google_sheets" ||
+            plugin.id === "gmail") && (
+            <GoogleOAuthAccountPanel
+              workspaceId={workspaceId}
+              service={plugin.id as GoogleOAuthServiceId}
+              existingConnection={null}
+              linkedConnectionId={oauthLinkedConnectionId}
+              googleIdentities={googleIdentities}
+              googleOAuthConfigured={googleOAuthConfigured}
+              selectedIdentityId={oauthIdentityId}
+              onSelectIdentityId={setOAuthIdentityId}
+              onOAuthCompleted={async (res) => {
+                if (res.identityId) setOAuthIdentityId(res.identityId);
+                if (res.connectionId) {
+                  setOAuthLinkedConnectionId(res.connectionId);
+                } else if (!res.identityId) {
+                  setOAuthLinkedConnectionId(null);
+                }
+                await onRefreshConnections?.();
+              }}
+            />
+          )}
 
-          {plugin.configFields.map((field) => {
+          {(plugin.id === "google_drive" || plugin.id === "google_sheets") && (
+            <GoogleResourceConfigPanel
+              workspaceId={workspaceId}
+              provider={plugin.id}
+              connectionId={oauthLinkedConnectionId}
+              identityId={oauthIdentityId}
+              config={config}
+              onChangeConfig={(patch) => setConfig((prev) => ({ ...prev, ...patch }))}
+            />
+          )}
+
+          {isProviderOAuthIdClient(plugin.id) && (
+            <>
+              <ProviderOAuthAccountPanel
+                workspaceId={workspaceId}
+                provider={plugin.id as OAuthProviderId}
+                existingConnection={null}
+                linkedConnectionId={oauthLinkedConnectionId}
+                identities={oauthIdentities}
+                oauthConfigured={Boolean(oauthProvidersConfigured?.[plugin.id])}
+                selectedIdentityId={oauthIdentityId}
+                config={config}
+                onSelectIdentityId={setOAuthIdentityId}
+                onChangeConfig={(patch) => setConfig((prev) => ({ ...prev, ...patch }))}
+                onOAuthCompleted={async (res) => {
+                  if (res.identityId) {
+                    setOAuthIdentityId(res.identityId);
+                    setShowProviderManualFallback(false);
+                  }
+                  if (res.connectionId) {
+                    setOAuthLinkedConnectionId(res.connectionId);
+                  } else if (!res.identityId) {
+                    setOAuthLinkedConnectionId(null);
+                  }
+                  await onRefreshConnections?.();
+                }}
+              />
+
+              {plugin.credentialFields.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowProviderManualFallback((prev) => !prev)}
+                  className="self-start text-[11.5px] text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  {showProviderManualFallback
+                    ? "Nascondi credenziali manuali"
+                    : `Oppure inserisci ${PROVIDER_OAUTH_UI_META[plugin.id as OAuthProviderId].manualFallbackLabel}`}
+                </button>
+              )}
+            </>
+          )}
+
+          {plugin.id === "gmail" && (
+            <button
+              type="button"
+              onClick={() => setShowGmailSmtpFallback((prev) => !prev)}
+              className="self-start text-[11.5px] text-zinc-400 hover:text-white cursor-pointer"
+            >
+              {showGmailSmtpFallback
+                ? "Nascondi impostazioni SMTP manuali"
+                : "Usa credenziali SMTP personalizzate invece di Gmail OAuth"}
+            </button>
+          )}
+
+          {(plugin.id !== "gmail" || showGmailSmtpFallback) &&
+            (!isProviderOAuthIdClient(plugin.id) || showProviderManualFallback) &&
+            plugin.credentialFields.map((field) => {
+              const inputId = `cred-${field.name}`;
+              const isRequired = Boolean(field.required && !oauthIdentityId);
+              return (
+                <div key={field.name} className="flex flex-col gap-1.5">
+                  <label htmlFor={inputId} className="text-xs font-medium text-zinc-300">
+                    {field.label}
+                    {isRequired && <span className="text-zinc-500 ml-1">*</span>}
+                  </label>
+                  <input
+                    id={inputId}
+                    type={field.type === "password" ? "password" : "text"}
+                    required={isRequired}
+                    value={credentials[field.name] || ""}
+                    onChange={(e) =>
+                      setCredentials((prev) => ({ ...prev, [field.name]: e.target.value }))
+                    }
+                    placeholder={field.placeholder}
+                    className="h-9 px-3 rounded-[8px] bg-[#141519] border border-white/10 focus:border-white/30 text-xs font-mono text-white focus:outline-none"
+                  />
+                  {field.helpText && (
+                    <span className="text-[11px] text-zinc-500">{field.helpText}</span>
+                  )}
+                </div>
+              );
+            })}
+
+          {plugin.id === "cloudflare" && (
+            <CloudflareZoneDiscoveryBar
+              workspaceId={workspaceId}
+              connectionId={null}
+              inlineApiToken={credentials.apiToken || ""}
+              selectedZoneId={config.zoneId || ""}
+              onSelectZoneId={(zoneId) => setConfig((prev) => ({ ...prev, zoneId }))}
+            />
+          )}
+
+          {(plugin.id !== "gmail" || showGmailSmtpFallback) &&
+            plugin.configFields.map((field) => {
+            if (
+              (plugin.id === "google_drive" &&
+                (field.name === "parentFolderId" || field.name === "parentFolderName")) ||
+              (plugin.id === "google_sheets" &&
+                (field.name === "spreadsheetId" ||
+                  field.name === "spreadsheetTitle" ||
+                  field.name === "range"))
+            ) {
+              return null;
+            }
             const inputId = `cfg-${field.name}`;
             return (
               <div key={field.name} className="flex flex-col gap-1.5">

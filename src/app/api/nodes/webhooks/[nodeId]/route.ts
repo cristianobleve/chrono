@@ -9,6 +9,7 @@ import {
   loadConnectionMaterial,
   mapNodeWorkflowRow,
 } from "@/lib/nodes/engine";
+import { normalizeInboundWebhookPayload } from "@/lib/nodes/safety";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 
 type RouteContext = { params: Promise<{ nodeId: string }> };
@@ -86,22 +87,13 @@ export async function POST(req: NextRequest, context: RouteContext) {
       }
     }
 
-    // Flatten common text fields for easier {{text}} templates across Gmail/Discord/Telegram
-    if (typeof payload.text !== "string") {
-      const msg = payload.message as Record<string, unknown> | undefined;
-      if (msg && typeof msg.text === "string") {
-        payload.text = msg.text;
-      } else if (typeof payload.body === "string") {
-        payload.text = payload.body;
-      } else if (typeof payload.content === "string") {
-        payload.text = payload.content;
-      }
-    }
+    const { payload: normalizedPayload, derivedIdempotencyKey } =
+      normalizeInboundWebhookPayload(payload);
 
     const idempotencyKey =
       req.headers.get("x-idempotency-key")?.trim() ||
       req.headers.get("x-github-delivery")?.trim() ||
-      (typeof payload.externalId === "string" ? payload.externalId.trim() : null);
+      derivedIdempotencyKey;
 
     const accountId =
       typeof nodeRow.created_by === "string" && nodeRow.created_by
@@ -111,7 +103,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
     const run = await executeNodeWorkflow({
       node,
       accountId,
-      inputPayload: payload,
+      inputPayload: normalizedPayload,
       idempotencyKey,
     });
 

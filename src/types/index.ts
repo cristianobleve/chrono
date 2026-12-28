@@ -515,6 +515,42 @@ export type NodeProviderId =
   | "extpackets_media"
   | "ai_parser";
 
+export type GoogleOAuthServiceId = "google_drive" | "google_sheets" | "gmail";
+
+export type OAuthProviderId =
+  | "vercel"
+  | "github"
+  | "gitlab"
+  | "linear"
+  | "notion"
+  | "supabase"
+  | "fatture_in_cloud"
+  | "slack"
+  | "discord";
+
+export type OAuthProviderFamily = "google" | OAuthProviderId;
+
+export interface GoogleOAuthIdentitySummary {
+  id: string;
+  workspaceId: string;
+  providerFamily?: string;
+  email: string;
+  displayName?: string | null;
+  grantedScopes: string[];
+  status: "active" | "needs_reconnect" | "revoked";
+  lastError?: string | null;
+  tokenExpiresAt?: string | null;
+  metadata?: Record<string, string | null>;
+  updatedAt: string;
+}
+
+export interface ProviderResourceOption {
+  id: string;
+  label: string;
+  hint?: string | null;
+  extra?: Record<string, string>;
+}
+
 export interface NodeConnection {
   id: string;
   workspaceId: string;
@@ -525,10 +561,31 @@ export interface NodeConnection {
   config: Record<string, string | number | boolean | null>;
   hasCredentials: boolean;
   credentialHint?: string | null;
+  oauthIdentityId?: string | null;
+  oauthEmail?: string | null;
+  oauthStatus?: "active" | "needs_reconnect" | "revoked" | null;
+  oauthScopes?: string[] | null;
+  legacyStaticToken?: boolean;
   lastTestedAt?: string | null;
   lastError?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type NodeConditionOperator =
+  | "equals"
+  | "not_equals"
+  | "contains"
+  | "not_contains"
+  | "exists"
+  | "not_exists"
+  | "gt"
+  | "lt";
+
+export interface NodeStepCondition {
+  field: string;
+  operator: NodeConditionOperator;
+  value?: string | number | boolean | null;
 }
 
 export interface NodeStepConfig {
@@ -537,6 +594,11 @@ export interface NodeStepConfig {
   action: string;
   connectionId?: string | null;
   params: Record<string, string | number | boolean | null>;
+  continueOnError?: boolean;
+  retryCount?: number;
+  retryDelayMs?: number;
+  timeoutMs?: number;
+  condition?: NodeStepCondition | null;
 }
 
 export interface NodeWorkflow {

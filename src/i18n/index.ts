@@ -1,6 +1,8 @@
 "use client";
 
 import { useLinearStore } from "@/store/useLinearStore";
+import { hasConsent } from "@/lib/privacy/consent";
+import { isDesktopApp } from "@/lib/desktop";
 import { SupportedLanguage, LanguageInfo, TranslationDictionary } from "./types";
 import { it } from "./locales/it";
 import { en } from "./locales/en";
@@ -36,6 +38,9 @@ export const SUPPORTED_LANGUAGES: LanguageInfo[] = [
 
 export function getStoredLanguage(): SupportedLanguage {
   if (typeof window === "undefined") return "en";
+  if (!hasConsent("preferences") && !isDesktopApp()) {
+    return "en";
+  }
   try {
     const local = window.localStorage.getItem("chrono_language");
     if (local && local in translations) {
@@ -81,10 +86,12 @@ export function useTranslation() {
 
   const setLanguage = (lang: SupportedLanguage) => {
     if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem("chrono_language", lang);
-      } catch (_) {}
-      document.cookie = `chrono_language=${lang}; path=/; max-age=31536000; SameSite=Lax`;
+      if (hasConsent("preferences") || isDesktopApp()) {
+        try {
+          window.localStorage.setItem("chrono_language", lang);
+        } catch (_) {}
+        document.cookie = `chrono_language=${lang}; path=/; max-age=31536000; SameSite=Lax`;
+      }
       document.documentElement.lang = lang;
     }
     updatePreferences({ language: lang });

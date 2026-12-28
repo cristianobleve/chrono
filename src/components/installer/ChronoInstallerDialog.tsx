@@ -3,31 +3,46 @@
 import React, { useState, useEffect } from "react";
 import { ChronoLogo } from "@/components/ui/ChronoLogo";
 import { cn } from "@/lib/utils";
-import { Info, Check, Folder, ChevronRight, ArrowLeft, Laptop } from "lucide-react";
-import { getClientPlatform, DesktopPlatform } from "@/lib/desktop";
+import { Check, Folder, ArrowLeft, Download } from "lucide-react";
+import { getClientPlatform } from "@/lib/desktop";
 
 export type PackageType = "win-setup" | "win-portable" | "mac-arm64" | "mac-x64";
+export type WindowsInstallMode = "full" | "dashboard_only";
 
 interface ChronoInstallerDialogProps {
   onClose?: () => void;
   isStandaloneWindow?: boolean;
 }
 
+const RELEASE_VERSION = "3.0.0";
+const RELEASE_BASE_URL = `https://github.com/cristianobleve/chrono/releases/download/v${RELEASE_VERSION}`;
+
+const INSTALL_STEPS = [
+  "Arresto processi attivi",
+  "Estrazione binari selezionati",
+  "Verifica integrita SHA256",
+  "Inizializzazione configurazione locale",
+  "Registrazione Windows e collegamenti",
+];
+
 export const ChronoInstallerDialog: React.FC<ChronoInstallerDialogProps> = ({
   onClose,
   isStandaloneWindow = false,
 }) => {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [platform, setPlatform] = useState<"windows" | "macos">("windows");
   const [packageType, setPackageType] = useState<PackageType>("win-setup");
+  const [installMode, setInstallMode] = useState<WindowsInstallMode>("full");
 
-  const [installPath, setInstallPath] = useState("C:\\Users\\User\\AppData\\Local\\Programs\\Chrono");
+  const [installPath, setInstallPath] = useState("%LOCALAPPDATA%\\Programs\\Chrono");
   const [createDesktopShortcut, setCreateDesktopShortcut] = useState(true);
   const [createStartMenuShortcut, setCreateStartMenuShortcut] = useState(true);
-  const [enableAutostart, setEnableAutostart] = useState(true);
+  const [autostartDashboard, setAutostartDashboard] = useState(false);
+  const [autostartConnector, setAutostartConnector] = useState(true);
+  const [offlineDefault, setOfflineDefault] = useState(true);
 
   const [progress, setProgress] = useState(0);
-  const [progressStatus, setProgressStatus] = useState("Inizializzazione...");
+  const [activeTaskIndex, setActiveTaskIndex] = useState(0);
 
   useEffect(() => {
     const clientOs = getClientPlatform();
@@ -38,7 +53,7 @@ export const ChronoInstallerDialog: React.FC<ChronoInstallerDialogProps> = ({
     } else {
       setPlatform("windows");
       setPackageType("win-setup");
-      setInstallPath("C:\\Users\\User\\AppData\\Local\\Programs\\Chrono");
+      setInstallPath("%LOCALAPPDATA%\\Programs\\Chrono");
     }
   }, []);
 
@@ -46,11 +61,48 @@ export const ChronoInstallerDialog: React.FC<ChronoInstallerDialogProps> = ({
     setPlatform(nextPlatform);
     if (nextPlatform === "windows") {
       setPackageType("win-setup");
-      setInstallPath("C:\\Users\\User\\AppData\\Local\\Programs\\Chrono");
+      setInstallPath("%LOCALAPPDATA%\\Programs\\Chrono");
     } else {
       setPackageType("mac-arm64");
       setInstallPath("/Applications/Chrono.app");
     }
+  };
+
+  const handleSelectMode = (nextMode: WindowsInstallMode) => {
+    setInstallMode(nextMode);
+    if (nextMode === "dashboard_only") {
+      setAutostartConnector(false);
+    } else {
+      setAutostartConnector(true);
+    }
+  };
+
+  const startSimulation = (pkg: PackageType) => {
+    setStep(4);
+    setProgress(12);
+    setActiveTaskIndex(0);
+
+    let current = 12;
+    const timer = setInterval(() => {
+      current += 22;
+      if (current >= 100) {
+        clearInterval(timer);
+        setProgress(100);
+        setActiveTaskIndex(INSTALL_STEPS.length);
+        setTimeout(() => {
+          setStep(5);
+        }, 420);
+        return;
+      }
+      setProgress(current);
+      const idx = Math.min(
+        INSTALL_STEPS.length - 1,
+        Math.floor((current / 100) * INSTALL_STEPS.length)
+      );
+      setActiveTaskIndex(idx);
+    }, 340);
+
+    void pkg;
   };
 
   const handleNext = () => {
@@ -58,441 +110,579 @@ export const ChronoInstallerDialog: React.FC<ChronoInstallerDialogProps> = ({
       if (packageType === "win-setup") {
         setStep(2);
       } else {
-        startInstallation(packageType);
+        startSimulation(packageType);
       }
     } else if (step === 2) {
-      startInstallation(packageType);
+      setStep(3);
+    } else if (step === 3) {
+      startSimulation(packageType);
     }
   };
 
-  const startInstallation = (pkg: PackageType) => {
-    setStep(3);
-    setProgress(15);
-
-    let initMsg = "Scaricamento pacchetto Chrono v2.1.0...";
-    if (pkg === "win-portable") initMsg = "Preparazione eseguibile portatile Windows...";
-    if (pkg === "mac-arm64") initMsg = "Scaricamento immagine disco Apple Silicon (.dmg)...";
-    if (pkg === "mac-x64") initMsg = "Scaricamento immagine disco Intel Mac (.dmg)...";
-    setProgressStatus(initMsg);
-
-    const interval = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 95) {
-          clearInterval(interval);
-          setProgress(100);
-          setProgressStatus("Operazione completata con successo.");
-          setTimeout(() => {
-            setStep(4);
-          }, 600);
-          return 100;
-        }
-        if (prev === 40) {
-          if (pkg === "win-portable") {
-            setProgressStatus("Estrazione chrono_desktop.exe...");
-          } else if (pkg.startsWith("mac")) {
-            setProgressStatus("Verifica integrità SHA256 del volume DMG...");
-          } else {
-            setProgressStatus("Copia file in AppData\\Local\\Programs\\Chrono...");
-          }
-        } else if (prev === 75) {
-          if (pkg === "win-portable") {
-            setProgressStatus("Verifica binaria completata.");
-          } else if (pkg.startsWith("mac")) {
-            setProgressStatus("Montaggio volume e predisposizione Chrono.app...");
-          } else {
-            setProgressStatus("Creazione collegamenti Desktop e registro di sistema...");
-          }
-        }
-        return prev + 15;
-      });
-    }, 380);
+  const resolveDownloadInfo = () => {
+    if (packageType === "win-setup") {
+      return {
+        filename: `Chrono_${RELEASE_VERSION}_x64-setup.exe`,
+        url: `${RELEASE_BASE_URL}/Chrono_${RELEASE_VERSION}_x64-setup.exe`,
+      };
+    }
+    if (packageType === "win-portable") {
+      return {
+        filename: "chrono_desktop.exe",
+        url: `${RELEASE_BASE_URL}/chrono_desktop.exe`,
+      };
+    }
+    if (packageType === "mac-arm64") {
+      return {
+        filename: `Chrono_${RELEASE_VERSION}_aarch64.dmg`,
+        url: `${RELEASE_BASE_URL}/Chrono_${RELEASE_VERSION}_aarch64.dmg`,
+      };
+    }
+    return {
+      filename: `Chrono_${RELEASE_VERSION}_x64.dmg`,
+      url: `${RELEASE_BASE_URL}/Chrono_${RELEASE_VERSION}_x64.dmg`,
+    };
   };
 
-  const handleLaunch = () => {
+  const handleDownload = () => {
+    const info = resolveDownloadInfo();
     if (typeof window !== "undefined") {
       const link = document.createElement("a");
-      if (packageType === "win-setup") {
-        link.href = "#";
-        link.setAttribute("download", "Chrono_2.1.0_x64-setup.exe");
-      } else if (packageType === "win-portable") {
-        link.href = "#";
-        link.setAttribute("download", "chrono_desktop.exe");
-      } else if (packageType === "mac-arm64") {
-        link.href = "#";
-        link.setAttribute("download", "Chrono_2.1.0_aarch64.dmg");
-      } else {
-        link.href = "#";
-        link.setAttribute("download", "Chrono_2.1.0_x64.dmg");
-      }
+      link.href = info.url;
+      link.setAttribute("download", info.filename);
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
       link.click();
+      document.body.removeChild(link);
     }
     if (onClose) onClose();
   };
 
+  const railSteps =
+    packageType === "win-setup"
+      ? ["Panoramica", "Componenti", "Destinazione", "Installazione", "Download"]
+      : ["Panoramica", "Preparazione", "Download"];
+
+  const mappedRailIndex =
+    packageType === "win-setup"
+      ? step
+      : step === 1
+      ? 1
+      : step === 4
+      ? 2
+      : 3;
+
   return (
     <div
       className={cn(
-        "w-full max-w-[720px] rounded-[18px] bg-[#0c0d10] border border-white/10 text-white shadow-2xl overflow-hidden flex flex-col font-sans select-none animate-fade-in",
+        "w-full max-w-[780px] rounded-[16px] bg-[#090a0d] border border-[#262932] text-[#f1f3f5] shadow-2xl overflow-hidden flex flex-col select-none",
         isStandaloneWindow ? "h-screen max-w-none rounded-none border-0" : "my-auto"
       )}
     >
       <div
         data-tauri-drag-region
-        className="h-11 px-4 border-b border-white/5 flex items-center justify-between bg-black/40"
+        className="h-11 px-4 flex items-center justify-between bg-[#090a0d]"
       >
         <div className="flex items-center gap-2.5">
           <ChronoLogo size={16} glow={false} />
-          <span className="text-xs font-semibold tracking-tight text-zinc-200">
-            Chrono Setup v2.1.0
+          <span className="text-[13px] font-semibold tracking-tight text-[#f1f3f5]">
+            Chrono
           </span>
+          <span className="text-[11px] font-mono text-[#6c727f]">{RELEASE_VERSION}</span>
         </div>
 
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-[6px] text-zinc-400 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer"
+            className="w-8 h-7 rounded-[7px] text-[#9ea4b0] hover:text-[#f1f3f5] hover:bg-[#1c1e25] flex items-center justify-center transition-colors cursor-pointer"
             aria-label="Chiudi finestra"
           >
-            <span className="text-sm font-light leading-none">✕</span>
+            <span className="text-sm font-light leading-none">×</span>
           </button>
         )}
       </div>
 
-      <div className="flex-1 p-6 md:p-8 flex flex-col justify-center min-h-[360px]">
-        {step === 1 && (
-          <div className="flex flex-col gap-6">
-            <div className="flex items-center justify-between pb-1">
-              <div>
-                <h2 className="text-sm font-bold text-white tracking-tight">
-                  Seleziona pacchetto di distribuzione
-                </h2>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Scegli la versione ottimizzata per il tuo sistema operativo.
-                </p>
+      <div className="px-3 pb-3 flex-1 grid grid-cols-1 md:grid-cols-[180px_1fr] gap-3 min-h-[430px]">
+        <aside className="hidden md:flex flex-col justify-between px-1 py-2">
+          <div className="flex flex-col gap-1">
+            {railSteps.map((label, idx) => {
+              const num = idx + 1;
+              const isActive = mappedRailIndex === num;
+              const isDone = mappedRailIndex > num;
+              return (
+                <div
+                  key={label}
+                  className={cn(
+                    "flex items-center gap-2.5 px-2.5 py-2 rounded-[8px] text-[12.5px] font-medium transition-colors",
+                    isActive
+                      ? "bg-[#17191f] text-[#f1f3f5]"
+                      : isDone
+                      ? "text-[#9ea4b0]"
+                      : "text-[#6c727f]"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "w-[18px] h-[18px] rounded-[6px] border text-[10.5px] font-mono flex items-center justify-center shrink-0",
+                      isActive
+                        ? "bg-[#f1f3f5] border-[#f1f3f5] text-[#090a0d] font-bold"
+                        : isDone
+                        ? "bg-[#1c1e25] border-[#323642] text-emerald-300"
+                        : "bg-[#17191f] border-[#262932] text-[#6c727f]"
+                    )}
+                  >
+                    {isDone ? "OK" : num}
+                  </span>
+                  <span>{label}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="p-2.5 rounded-[10px] bg-[#121317] border border-[#262932] flex flex-col gap-1.5">
+            <span className="text-[11px] text-[#6c727f]">Distribuzione</span>
+            <span className="text-[11px] font-mono text-[#9ea4b0]">
+              {platform === "windows" ? "Windows x64" : "macOS"}
+            </span>
+          </div>
+        </aside>
+
+        <div className="rounded-[14px] bg-[#121317] border border-[#262932] p-6 flex flex-col justify-between gap-5">
+          <div className="flex-1 flex flex-col gap-4">
+            {step === 1 && (
+              <div className="flex flex-col gap-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold text-[#f1f3f5] tracking-tight">
+                      Seleziona pacchetto Chrono {RELEASE_VERSION}
+                    </h2>
+                    <p className="text-[12.5px] text-[#9ea4b0] mt-1">
+                      Anteprima interattiva del flusso di installazione desktop.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center rounded-[9px] border border-[#262932] bg-[#17191f] p-0.5 text-xs font-medium self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => handlePlatformChange("windows")}
+                      className={cn(
+                        "min-h-[34px] px-3 rounded-[7px] transition-colors cursor-pointer",
+                        platform === "windows"
+                          ? "bg-[#f1f3f5] text-[#090a0d] font-semibold"
+                          : "text-[#9ea4b0] hover:text-[#f1f3f5]"
+                      )}
+                    >
+                      Windows
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePlatformChange("macos")}
+                      className={cn(
+                        "min-h-[34px] px-3 rounded-[7px] transition-colors cursor-pointer",
+                        platform === "macos"
+                          ? "bg-[#f1f3f5] text-[#090a0d] font-semibold"
+                          : "text-[#9ea4b0] hover:text-[#f1f3f5]"
+                      )}
+                    >
+                      macOS
+                    </button>
+                  </div>
+                </div>
+
+                {platform === "windows" ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPackageType("win-setup")}
+                      className={cn(
+                        "p-4 rounded-[12px] text-left transition-colors border flex flex-col justify-between gap-3 cursor-pointer",
+                        packageType === "win-setup"
+                          ? "bg-[#1c1e25] border-[#f1f3f5]"
+                          : "bg-[#17191f] border-[#262932] hover:border-[#323642]"
+                      )}
+                    >
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-[#f1f3f5]">
+                            Installer Unico
+                          </span>
+                          <span className="text-[11px] font-mono text-[#9ea4b0]">
+                            x64-setup.exe
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#9ea4b0] leading-relaxed">
+                          Configurazione modulare per installare Dashboard e Connector Locale oppure solo Dashboard.
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-mono text-[#6c727f]">
+                        Winget e disinstallazione integrata
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPackageType("win-portable")}
+                      className={cn(
+                        "p-4 rounded-[12px] text-left transition-colors border flex flex-col justify-between gap-3 cursor-pointer",
+                        packageType === "win-portable"
+                          ? "bg-[#1c1e25] border-[#f1f3f5]"
+                          : "bg-[#17191f] border-[#262932] hover:border-[#323642]"
+                      )}
+                    >
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-[#f1f3f5]">
+                            Portatile Standalone
+                          </span>
+                          <span className="text-[11px] font-mono text-[#9ea4b0]">
+                            chrono_desktop.exe
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#9ea4b0] leading-relaxed">
+                          Eseguibile singolo pronto all'avvio senza scrittura sul registro di Windows.
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-mono text-[#6c727f]">
+                        SQLite locale integrato
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPackageType("mac-arm64")}
+                      className={cn(
+                        "p-4 rounded-[12px] text-left transition-colors border flex flex-col justify-between gap-3 cursor-pointer",
+                        packageType === "mac-arm64"
+                          ? "bg-[#1c1e25] border-[#f1f3f5]"
+                          : "bg-[#17191f] border-[#262932] hover:border-[#323642]"
+                      )}
+                    >
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-[#f1f3f5]">
+                            Apple Silicon
+                          </span>
+                          <span className="text-[11px] font-mono text-[#9ea4b0]">
+                            aarch64 .dmg
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#9ea4b0] leading-relaxed">
+                          Compilazione nativa ARM64 per Mac con chip serie M.
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-mono text-[#6c727f]">
+                        macOS 10.15 o successivo
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPackageType("mac-x64")}
+                      className={cn(
+                        "p-4 rounded-[12px] text-left transition-colors border flex flex-col justify-between gap-3 cursor-pointer",
+                        packageType === "mac-x64"
+                          ? "bg-[#1c1e25] border-[#f1f3f5]"
+                          : "bg-[#17191f] border-[#262932] hover:border-[#323642]"
+                      )}
+                    >
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-[#f1f3f5]">
+                            Intel Mac
+                          </span>
+                          <span className="text-[11px] font-mono text-[#9ea4b0]">
+                            x64 .dmg
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#9ea4b0] leading-relaxed">
+                          Pacchetto universale compatibile con architettura x86_64.
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-mono text-[#6c727f]">
+                        macOS 10.15 o successivo
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
+            )}
 
-              <div className="flex items-center rounded-lg border border-white/10 bg-zinc-950 p-0.5 text-xs font-medium">
-                <button
-                  type="button"
-                  onClick={() => handlePlatformChange("windows")}
-                  className={cn(
-                    "px-3 py-1 rounded-[6px] transition-colors cursor-pointer",
-                    platform === "windows"
-                      ? "bg-white text-zinc-950 font-semibold shadow-sm"
-                      : "text-zinc-400 hover:text-white"
-                  )}
-                >
-                  Windows
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handlePlatformChange("macos")}
-                  className={cn(
-                    "px-3 py-1 rounded-[6px] transition-colors cursor-pointer",
-                    platform === "macos"
-                      ? "bg-white text-zinc-950 font-semibold shadow-sm"
-                      : "text-zinc-400 hover:text-white"
-                  )}
-                >
-                  macOS
-                </button>
+            {step === 2 && (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="text-lg font-semibold text-[#f1f3f5] tracking-tight">
+                    Installazione personalizzata
+                  </h2>
+                  <p className="text-[12.5px] text-[#9ea4b0] mt-1">
+                    Scegli i componenti da installare sul sistema Windows.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-2.5" role="radiogroup" aria-label="Componenti">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={installMode === "full"}
+                    onClick={() => handleSelectMode("full")}
+                    className={cn(
+                      "p-4 rounded-[12px] text-left border transition-colors cursor-pointer flex flex-col gap-2",
+                      installMode === "full"
+                        ? "bg-[#1c1e25] border-[#f1f3f5]"
+                        : "bg-[#17191f] border-[#262932] hover:border-[#323642]"
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-[#f1f3f5]">
+                        Installazione completa (Dashboard + Connector Locale)
+                      </span>
+                      <span className="text-[11px] font-mono text-[#9ea4b0]">21.4 MB</span>
+                    </div>
+                    <p className="text-xs text-[#9ea4b0] leading-relaxed">
+                      Installa chrono_desktop.exe (client Tauri 2 con SQLite offline) e chrono-connector.exe (demone tray su 127.0.0.1:4789 per coda offline, WebP e sync agenti).
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={installMode === "dashboard_only"}
+                    onClick={() => handleSelectMode("dashboard_only")}
+                    className={cn(
+                      "p-4 rounded-[12px] text-left border transition-colors cursor-pointer flex flex-col gap-2",
+                      installMode === "dashboard_only"
+                        ? "bg-[#1c1e25] border-[#f1f3f5]"
+                        : "bg-[#17191f] border-[#262932] hover:border-[#323642]"
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-[#f1f3f5]">
+                        Installazione parziale (solo Dashboard)
+                      </span>
+                      <span className="text-[11px] font-mono text-[#9ea4b0]">18.6 MB</span>
+                    </div>
+                    <p className="text-xs text-[#9ea4b0] leading-relaxed">
+                      Installa solo chrono_desktop.exe per uso autonomo con SQLite locale o cloud workspace, senza servizio connector in background.
+                    </p>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
-            {platform === "windows" ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <button
-                  type="button"
-                  onClick={() => setPackageType("win-setup")}
-                  className={cn(
-                    "p-5 rounded-[14px] text-left transition-all border flex flex-col justify-between gap-4 cursor-pointer group",
-                    packageType === "win-setup"
-                      ? "bg-white/[0.04] border-white ring-1 ring-white/20 shadow-lg"
-                      : "bg-[#101115]/60 border-white/5 hover:border-white/20 hover:bg-[#101115]"
-                  )}
-                >
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-base font-bold text-white tracking-tight">
-                        Installazione guidata
-                      </span>
-                      <span className="text-[10px] font-mono text-zinc-400 px-2 py-0.5 rounded bg-white/5 border border-white/5">
-                        Setup .exe
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      Installa Chrono nel percorso locale con integrazione nel Menu Start, icona desktop e avvio automatico con Windows.
-                    </p>
-                  </div>
+            {step === 3 && (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="text-lg font-semibold text-[#f1f3f5] tracking-tight">
+                    Destinazione e servizi
+                  </h2>
+                  <p className="text-[12.5px] text-[#9ea4b0] mt-1">
+                    Percorso locale, collegamenti di sistema e avvio automatico.
+                  </p>
+                </div>
 
-                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 font-medium">
-                    <span>Consigliato per Windows 10/11</span>
-                    <ChevronRight size={13} className="text-zinc-500" />
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="preview-path" className="text-xs text-[#9ea4b0]">
+                    Cartella di destinazione
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="preview-path"
+                      type="text"
+                      value={installPath}
+                      onChange={(e) => setInstallPath(e.target.value)}
+                      className="flex-1 h-10 px-3 rounded-[9px] bg-[#17191f] border border-[#262932] text-xs text-[#f1f3f5] font-mono focus:outline-none focus:border-[#f1f3f5]"
+                    />
+                    <span className="h-10 px-3 rounded-[9px] border border-[#262932] bg-[#17191f] text-xs text-[#9ea4b0] inline-flex items-center gap-1.5">
+                      <Folder size={13} />
+                      <span>Sfoglia</span>
+                    </span>
                   </div>
-                </button>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => setPackageType("win-portable")}
-                  className={cn(
-                    "p-5 rounded-[14px] text-left transition-all border flex flex-col justify-between gap-4 cursor-pointer group",
-                    packageType === "win-portable"
-                      ? "bg-white/[0.04] border-white ring-1 ring-white/20 shadow-lg"
-                      : "bg-[#101115]/60 border-white/5 hover:border-white/20 hover:bg-[#101115]"
-                  )}
-                >
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-base font-bold text-white tracking-tight">
-                        Portatile Standalone
-                      </span>
-                      <span className="text-[10px] font-mono text-zinc-400 px-2 py-0.5 rounded bg-white/5 border border-white/5">
-                        chrono_desktop.exe
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      Eseguibile singolo pronto all'uso. Non richiede permessi di amministratore e non scrive nel registro di configurazione.
-                    </p>
-                  </div>
+                <div className="flex flex-col gap-1.5 text-xs">
+                  <label className="flex items-center gap-2.5 p-2 rounded-[8px] bg-[#17191f] cursor-pointer text-[#f1f3f5]">
+                    <input
+                      type="checkbox"
+                      checked={createDesktopShortcut}
+                      onChange={(e) => setCreateDesktopShortcut(e.target.checked)}
+                      className="accent-[#f1f3f5] cursor-pointer"
+                    />
+                    <span>Crea collegamento sul Desktop (Chrono.lnk)</span>
+                  </label>
 
-                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 font-medium">
-                    <span>Uso immediato senza installer</span>
-                    <ChevronRight size={13} className="text-zinc-500" />
-                  </div>
-                </button>
+                  <label className="flex items-center gap-2.5 p-2 rounded-[8px] bg-[#17191f] cursor-pointer text-[#f1f3f5]">
+                    <input
+                      type="checkbox"
+                      checked={createStartMenuShortcut}
+                      onChange={(e) => setCreateStartMenuShortcut(e.target.checked)}
+                      className="accent-[#f1f3f5] cursor-pointer"
+                    />
+                    <span>Aggiungi al Menu Start</span>
+                  </label>
+
+                  <label className="flex items-center gap-2.5 p-2 rounded-[8px] bg-[#17191f] cursor-pointer text-[#f1f3f5]">
+                    <input
+                      type="checkbox"
+                      checked={autostartDashboard}
+                      onChange={(e) => setAutostartDashboard(e.target.checked)}
+                      className="accent-[#f1f3f5] cursor-pointer"
+                    />
+                    <span>Avvia Dashboard con Windows</span>
+                  </label>
+
+                  <label
+                    className={cn(
+                      "flex items-center gap-2.5 p-2 rounded-[8px] bg-[#17191f] text-[#f1f3f5]",
+                      installMode !== "full" ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={installMode !== "full"}
+                      checked={installMode === "full" && autostartConnector}
+                      onChange={(e) => setAutostartConnector(e.target.checked)}
+                      className="accent-[#f1f3f5]"
+                    />
+                    <span>Avvia Connector Locale all'accesso</span>
+                  </label>
+
+                  <label className="flex items-center gap-2.5 p-2 rounded-[8px] bg-[#17191f] cursor-pointer text-[#f1f3f5]">
+                    <input
+                      type="checkbox"
+                      checked={offlineDefault}
+                      onChange={(e) => setOfflineDefault(e.target.checked)}
+                      className="accent-[#f1f3f5] cursor-pointer"
+                    />
+                    <span>Avvio predefinito in Modalita Locale Offline</span>
+                  </label>
+                </div>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <button
-                  type="button"
-                  onClick={() => setPackageType("mac-arm64")}
-                  className={cn(
-                    "p-5 rounded-[14px] text-left transition-all border flex flex-col justify-between gap-4 cursor-pointer group",
-                    packageType === "mac-arm64"
-                      ? "bg-white/[0.04] border-white ring-1 ring-white/20 shadow-lg"
-                      : "bg-[#101115]/60 border-white/5 hover:border-white/20 hover:bg-[#101115]"
-                  )}
-                >
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-base font-bold text-white tracking-tight">
-                        Apple Silicon
-                      </span>
-                      <span className="text-[10px] font-mono text-zinc-400 px-2 py-0.5 rounded bg-white/5 border border-white/5">
-                        aarch64 .dmg
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      Compilazione nativa ARM64 ad alte prestazioni e basso consumo RAM per Mac con processori Apple M1, M2, M3 o M4.
-                    </p>
-                  </div>
+            )}
 
-                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 font-medium">
-                    <span>Nativo per Mac moderni</span>
-                    <ChevronRight size={13} className="text-zinc-500" />
-                  </div>
-                </button>
+            {step === 4 && (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="text-lg font-semibold text-[#f1f3f5] tracking-tight">
+                    Preparazione pacchetto {RELEASE_VERSION}
+                  </h2>
+                  <p className="text-[12.5px] text-[#9ea4b0] mt-1">
+                    Simulazione della sequenza eseguita dall'installer nativo su Windows.
+                  </p>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => setPackageType("mac-x64")}
-                  className={cn(
-                    "p-5 rounded-[14px] text-left transition-all border flex flex-col justify-between gap-4 cursor-pointer group",
-                    packageType === "mac-x64"
-                      ? "bg-white/[0.04] border-white ring-1 ring-white/20 shadow-lg"
-                      : "bg-[#101115]/60 border-white/5 hover:border-white/20 hover:bg-[#101115]"
-                  )}
-                >
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-base font-bold text-white tracking-tight">
-                        Intel Mac
-                      </span>
-                      <span className="text-[10px] font-mono text-zinc-400 px-2 py-0.5 rounded bg-white/5 border border-white/5">
-                        x64 .dmg
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      Pacchetto compatibile con computer Mac basati su architettura Intel a 64 bit con macOS 10.15 Catalina o superiore.
-                    </p>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#9ea4b0]">
+                      {INSTALL_STEPS[Math.min(activeTaskIndex, INSTALL_STEPS.length - 1)]}
+                    </span>
+                    <span className="font-mono text-[#f1f3f5]">{progress}%</span>
                   </div>
+                  <div className="w-full h-1.5 rounded-full bg-[#1c1e25] overflow-hidden">
+                    <div
+                      className="h-full bg-[#f1f3f5] transition-all duration-200 rounded-full"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                </div>
 
-                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 font-medium">
-                    <span>Compatibile con Mac Intel</span>
-                    <ChevronRight size={13} className="text-zinc-500" />
-                  </div>
-                </button>
+                <div className="flex flex-col gap-1.5">
+                  {INSTALL_STEPS.map((label, idx) => {
+                    const done = activeTaskIndex > idx || progress === 100;
+                    const active = activeTaskIndex === idx && progress < 100;
+                    return (
+                      <div
+                        key={label}
+                        className={cn(
+                          "px-3 py-2 rounded-[8px] text-xs flex items-center justify-between",
+                          active
+                            ? "bg-[#1c1e25] text-[#f1f3f5]"
+                            : "bg-[#17191f] text-[#9ea4b0]"
+                        )}
+                      >
+                        <span>{label}</span>
+                        <span className={cn("font-mono text-[11px]", done && "text-emerald-300")}>
+                          {done ? "Completato" : active ? "In corso" : "In attesa"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {step === 5 && (
+              <div className="flex flex-col items-start justify-center gap-4 py-4">
+                <div className="w-10 h-10 rounded-[10px] bg-[#17191f] border border-[#323642] flex items-center justify-center text-emerald-300">
+                  <Check size={18} strokeWidth={2.2} />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <h2 className="text-lg font-semibold text-[#f1f3f5] tracking-tight">
+                    Chrono {RELEASE_VERSION} pronto al download
+                  </h2>
+                  <p className="text-[12.5px] text-[#9ea4b0] max-w-md leading-relaxed">
+                    {packageType === "win-setup"
+                      ? `Pacchetto Windows unico con scelta ${
+                          installMode === "full"
+                            ? "Completa (Dashboard + Connector Locale)"
+                            : "Parziale (solo Dashboard)"
+                        }.`
+                      : packageType === "win-portable"
+                      ? "Eseguibile portatile singolo pronto per l'avvio immediato."
+                      : "Immagine disco macOS pronta per il trasferimento in Applicazioni."}
+                  </p>
+                </div>
+
+                <div className="w-full p-3 rounded-[10px] bg-[#17191f] border border-[#262932] text-[11px] font-mono text-[#9ea4b0] break-all">
+                  {resolveDownloadInfo().url}
+                </div>
               </div>
             )}
           </div>
-        )}
 
-        {step === 2 && (
-          <div className="flex flex-col gap-5">
+          <div className="flex items-center justify-between gap-3 pt-2">
             <div>
-              <h2 className="text-sm font-bold text-white tracking-tight">
-                Opzioni di Installazione
-              </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Configura la cartella di destinazione e i collegamenti di sistema.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-medium text-zinc-400">
-                Percorso di installazione
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={installPath}
-                  onChange={(e) => setInstallPath(e.target.value)}
-                  className="flex-1 px-3 py-2 rounded-[8px] bg-zinc-900 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-white/30"
-                />
+              {step > 1 && step < 4 && (
                 <button
                   type="button"
-                  className="px-3 py-2 rounded-[8px] border border-white/10 hover:border-white/20 bg-zinc-900 text-xs text-zinc-300 hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+                  onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
+                  className="min-h-[40px] px-3.5 rounded-[9px] border border-[#262932] bg-[#17191f] hover:bg-[#1c1e25] text-[#f1f3f5] transition-colors inline-flex items-center gap-1.5 cursor-pointer text-xs font-medium"
                 >
-                  <Folder size={13} />
-                  <span>Sfoglia</span>
+                  <ArrowLeft size={13} />
+                  <span>Indietro</span>
                 </button>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2.5 pt-2">
-              <label className="flex items-center gap-2.5 cursor-pointer text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={createDesktopShortcut}
-                  onChange={(e) => setCreateDesktopShortcut(e.target.checked)}
-                  className="rounded border-white/20 bg-zinc-900 text-white accent-white cursor-pointer"
-                />
-                <span>Crea icona sul Desktop</span>
-              </label>
-
-              <label className="flex items-center gap-2.5 cursor-pointer text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={createStartMenuShortcut}
-                  onChange={(e) => setCreateStartMenuShortcut(e.target.checked)}
-                  className="rounded border-white/20 bg-zinc-900 text-white accent-white cursor-pointer"
-                />
-                <span>Aggiungi al Menu Start di Windows</span>
-              </label>
-
-              <label className="flex items-center gap-2.5 cursor-pointer text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={enableAutostart}
-                  onChange={(e) => setEnableAutostart(e.target.checked)}
-                  className="rounded border-white/20 bg-zinc-900 text-white accent-white cursor-pointer"
-                />
-                <span>Avvia automaticamente all'accesso di Windows (ridotto a icona nella barra di sistema)</span>
-              </label>
-            </div>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div className="flex flex-col items-center justify-center gap-5 py-6 text-center">
-            <div className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center animate-spin">
-              <div className="w-2.5 h-2.5 rounded-full bg-white" />
-            </div>
-
-            <div className="flex flex-col gap-1 w-full max-w-sm">
-              <div className="flex items-center justify-between text-xs text-zinc-400 font-mono">
-                <span>{progressStatus}</span>
-                <span>{progress}%</span>
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-zinc-900 overflow-hidden border border-white/5">
-                <div
-                  className="h-full bg-white transition-all duration-300 rounded-full"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {step === 4 && (
-          <div className="flex flex-col items-center justify-center gap-4 py-6 text-center">
-            <div className="w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-              <Check size={22} strokeWidth={2.5} />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <h2 className="text-base font-bold text-white tracking-tight">
-                Chrono v2.1.0 è pronto
-              </h2>
-              <p className="text-xs text-zinc-400 max-w-xs">
-                {packageType === "win-setup"
-                  ? "Installazione completata nel percorso configurato."
-                  : packageType === "win-portable"
-                  ? "Eseguibile portatile pronto per l'avvio immediato."
-                  : "Pacchetto disco macOS scaricato. Trascina Chrono in Applicazioni."}
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="h-14 px-6 border-t border-white/5 flex items-center justify-between bg-black/30 text-xs">
-        <div className="flex items-center gap-2 text-zinc-500 text-[11px] max-w-md">
-          <Info size={14} className="shrink-0 text-zinc-600" />
-          <span className="truncate">
-            Chrono Desktop v2.1.0 è un software indipendente conforme allo standard aperto MCP.
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <a
-            href="https://github.com/cristianobleve/chrono"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-zinc-500 hover:text-white transition-colors"
-            title="Repository GitHub"
-            aria-label="GitHub"
-          >
-            <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-              <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
-            </svg>
-          </a>
-
-          {step === 2 && (
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="px-3 py-1.5 rounded-lg border border-white/10 hover:border-white/20 text-zinc-300 hover:text-white transition-colors flex items-center gap-1 cursor-pointer text-xs"
-            >
-              <ArrowLeft size={13} />
-              <span>Indietro</span>
-            </button>
-          )}
-
-          {step < 4 ? (
-            <button
-              type="button"
-              onClick={handleNext}
-              disabled={step === 3}
-              className={cn(
-                "px-5 py-2 rounded-lg font-semibold text-xs transition-all cursor-pointer shadow-sm",
-                step === 3
-                  ? "bg-zinc-800 text-zinc-500 cursor-not-allowed"
-                  : "bg-white text-zinc-950 hover:bg-zinc-200"
               )}
-            >
-              {step === 2 ? "Installa ora" : "Avanti"}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleLaunch}
-              className="px-5 py-2 rounded-lg bg-white text-zinc-950 font-semibold text-xs hover:bg-zinc-200 transition-all cursor-pointer shadow-sm"
-            >
-              Avvia Chrono
-            </button>
-          )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {step < 5 ? (
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  disabled={step === 4}
+                  className={cn(
+                    "min-h-[40px] px-5 rounded-[9px] font-semibold text-xs transition-colors cursor-pointer",
+                    step === 4
+                      ? "bg-[#1c1e25] text-[#6c727f] cursor-not-allowed"
+                      : "bg-[#f1f3f5] text-[#090a0d] hover:bg-white"
+                  )}
+                >
+                  {step === 3 ? "Avvia simulazione" : "Avanti"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="min-h-[40px] px-5 rounded-[9px] bg-[#f1f3f5] text-[#090a0d] font-semibold text-xs hover:bg-white transition-colors inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Download size={14} />
+                  <span>Scarica {resolveDownloadInfo().filename}</span>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>

@@ -4,6 +4,17 @@ import { isDesktopApp } from "./desktop";
 export const CHRONO_MEDIA_BUCKET = "chrono-media";
 export const DEFAULT_CHRONO_MEDIA_BASE_URL = "https://chrono.cristianobleve.com/media";
 
+export interface StoredMediaAssetItem {
+  path: string;
+  name: string;
+  kind: "cover" | "icon" | "attachment" | "other";
+  url: string;
+  size: number | null;
+  mimeType: string | null;
+  updatedAt: string | null;
+  workspaceScoped: boolean;
+}
+
 const SUPABASE_PUBLIC_BUCKET_RE =
   /^https?:\/\/[^/]+\/storage\/v1\/object\/public\/chrono-media\/([^?#]+?)(?:\?[^#]*)?$/i;
 const MEDIA_HTTP_PATH_RE = /^https?:\/\/([^/]+)\/media\/([^?#]+?)(?:\?[^#]*)?$/i;

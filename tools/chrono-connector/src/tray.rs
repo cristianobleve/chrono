@@ -76,7 +76,11 @@ fn format_tooltip(state: &AppState) -> String {
     let hits = state.sb.cache_hits.load(Ordering::Relaxed);
     let synced = state.queue.total_flushed.load(Ordering::Relaxed);
     let err = state.sb.get_last_error();
-    let mode_lbl = if err.is_some() && cfg.tray_notifications_on_error {
+    let mode_lbl = if !cfg.supabase_configured() {
+        "Modalita locale offline (Non configurato)"
+    } else if cfg.local_offline_mode {
+        "Modalita locale offline"
+    } else if err.is_some() && cfg.tray_notifications_on_error {
         "Errore sync"
     } else if cfg.pause_sync {
         "In pausa"
@@ -102,6 +106,9 @@ fn format_metrics_line(state: &AppState) -> String {
 
 fn format_status_line(state: &AppState) -> String {
     let cfg = state.sb.get_config();
+    if !cfg.supabase_configured() || cfg.local_offline_mode {
+        return format!("Chrono Connector - Modalita locale offline ({})", cfg.listen_addr);
+    }
     if let Some(err) = state.sb.get_last_error() {
         if cfg.tray_notifications_on_error {
             let short: String = err.chars().take(42).collect();
@@ -141,6 +148,12 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
     let flush_item = MenuItem::new("Sincronizza coda ora (Flush)", true, None);
     let open_web_item = MenuItem::new("Apri Chrono Web", true, None);
 
+    let local_offline_check = CheckMenuItem::new(
+        "Modalita locale offline",
+        true,
+        init_cfg.local_offline_mode,
+        None,
+    );
     let pause_check = CheckMenuItem::new("Pausa sincronizzazione", true, init_cfg.pause_sync, None);
     let autostart_check = CheckMenuItem::new(
         "Avvio automatico con Windows",
@@ -250,6 +263,7 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
         &flush_item,
         &open_web_item,
         &PredefinedMenuItem::separator(),
+        &local_offline_check,
         &pause_check,
         &autostart_check,
         &priority_check,
@@ -280,6 +294,7 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
     let mut last_err_state = false;
 
     let sync_menu_checks = |cfg: &crate::config::ConnectorConfig| {
+        local_offline_check.set_checked(cfg.local_offline_mode);
         pause_check.set_checked(cfg.pause_sync);
         autostart_check.set_checked(cfg.autostart);
         priority_check.set_checked(cfg.startup_priority != "normal");
@@ -351,6 +366,17 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
             } else if id == reload_settings_item.id() {
                 if let Ok(reloaded) = state.reload_settings() {
                     sync_menu_checks(&reloaded);
+                }
+            } else if id == local_offline_check.id() {
+                let next_val = local_offline_check.is_checked();
+                let _ = state.update_setting(|c| c.local_offline_mode = next_val);
+                if next_val {
+                    state.sb.set_last_error(None);
+                } else if state.sb.is_supabase_configured() {
+                    let st = Arc::clone(&state);
+                    std::thread::spawn(move || {
+                        let _ = flush_queue_now(&st, false);
+                    });
                 }
             } else if id == pause_check.id() {
                 let next_val = pause_check.is_checked();
@@ -431,7 +457,9 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
             last_left_click = live_cfg.tray_menu_on_left_click;
         }
 
-        let has_err = live_cfg.tray_notifications_on_error && state.sb.get_last_error().is_some();
+        let has_err = !live_cfg.is_offline_mode()
+            && live_cfg.tray_notifications_on_error
+            && state.sb.get_last_error().is_some();
         if has_err != last_err_state {
             let _ = tray.set_icon(Some(if has_err {
                 error_icon.clone()

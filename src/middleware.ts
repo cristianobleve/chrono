@@ -23,6 +23,7 @@ const publicPaths = [
   "/api/auth/logout",
   "/api/public-config",
   "/api/nodes/webhooks",
+  "/api/nodes/oauth/google/callback",
   "/demo",
   "/media",
 ];
@@ -30,6 +31,9 @@ const publicPaths = [
 function isPublicRequest(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (pathname === "/") return true;
+  if (/^\/api\/nodes\/oauth\/[a-z0-9_-]+\/callback$/i.test(pathname)) {
+    return true;
+  }
   return publicPaths.some((path) => path !== "/" && (pathname === path || pathname.startsWith(`${path}/`)));
 }
 

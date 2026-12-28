@@ -77,6 +77,10 @@ interface DemoSidebarProps {
   onOpenCommand: () => void;
   onOpenNewIssue?: () => void;
   onOpenProfile?: () => void;
+  connectionModeLabel?: string;
+  connectionTone?: "cloud" | "local" | "offline";
+  connectorStatusLabel?: string | null;
+  onOpenConnectionSettings?: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -114,6 +118,10 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
   onNavigate,
   onOpenCommand,
   onOpenProfile,
+  connectionModeLabel,
+  connectionTone = "local",
+  connectorStatusLabel,
+  onOpenConnectionSettings,
   mobileOpen,
   onCloseMobile,
 }) => {
@@ -456,8 +464,43 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
         </div>
       </div>
 
-      {/* Bottom Seamless Operator & Workspace Row */}
-      <div className="px-3 pb-3 pt-1.5 flex items-center gap-1">
+      {/* Bottom Connection Status & Operator Row */}
+      <div className="px-3 pb-3 pt-1.5 flex flex-col gap-1.5">
+        {connectionModeLabel && (
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenConnectionSettings) onOpenConnectionSettings();
+              else onNavigate("settings");
+              onCloseMobile();
+            }}
+            className="w-full px-2.5 py-2 rw-squircle-control bg-[#14161b] border border-[#23262f] hover:border-[#323642] flex flex-col gap-0.5 text-left cursor-pointer transition-colors"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "w-2 h-2 rounded-full shrink-0",
+                  connectionTone === "cloud"
+                    ? "bg-emerald-400"
+                    : connectionTone === "offline"
+                      ? "bg-amber-400"
+                      : "bg-[#9ea4b0]"
+                )}
+              />
+              <span className="text-[0.75rem] font-medium text-[#f1f3f5] truncate">
+                {connectionModeLabel}
+              </span>
+            </span>
+            {connectorStatusLabel && (
+              <span className="pl-4 text-[0.6875rem] font-mono text-[#6c727f] truncate">
+                {connectorStatusLabel}
+              </span>
+            )}
+          </button>
+        )}
+
+        <div className="flex items-center gap-1">
         <button
           type="button"
           aria-label="Apri il tuo profilo"
@@ -516,6 +559,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
         >
           <Settings className="w-4 h-4" />
         </button>
+        </div>
       </div>
     </div>
   );

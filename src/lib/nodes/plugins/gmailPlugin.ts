@@ -1,4 +1,9 @@
 import type { NodePluginDefinition } from "@/lib/nodes/types";
+import {
+  getValidGoogleAccessToken,
+  googleAuthorizedFetch,
+  GoogleOAuthError,
+} from "@/lib/nodes/googleOAuth";
 import { fetchJsonWithTimeout, readTemplateParam } from "@/lib/nodes/plugins/shared";
 import {
   encodeBase64UrlEmail,
@@ -35,22 +40,16 @@ export const gmailPlugin: NodePluginDefinition = {
   authType: "oauth2",
   credentialFields: [
     {
-      name: "oauthAccessToken",
-      label: "Gmail OAuth Access Token (opzionale)",
-      type: "password",
-      placeholder: "ya29.a0...",
-    },
-    {
       name: "smtpUser",
-      label: "Utente SMTP / Email Gmail",
+      label: "Utente SMTP (solo modalita SMTP opzionale)",
       type: "text",
-      placeholder: "nome@gmail.com",
+      placeholder: "nome@dominio.it",
     },
     {
       name: "smtpPass",
-      label: "App Password Gmail o password SMTP",
+      label: "Password SMTP o App Password (solo modalita SMTP)",
       type: "password",
-      placeholder: "xxxx xxxx xxxx xxxx",
+      placeholder: "Lascia vuoto se usi Collega account Google OAuth",
     },
   ],
   configFields: [
@@ -226,11 +225,62 @@ export const gmailPlugin: NodePluginDefinition = {
     const rendered = renderRichEmailPayload({ body: rawBody, format });
     const creds = ctx.connection?.credentials || {};
     const cfg = ctx.connection?.config || {};
-    const oauthToken = (creds.oauthAccessToken || "").trim();
+    const identityId = ctx.connection?.oauthIdentityId?.trim() || "";
+    const legacyOauthToken = (creds.oauthAccessToken || "").trim();
     const fromEmail = sanitizeHeaderText(cfg.fromEmail || creds.smtpUser || process.env.SMTP_FROM || "", 180);
     const fromName = sanitizeHeaderText(cfg.fromName, 100);
 
-    if (oauthToken) {
+    if (identityId) {
+      try {
+        const tokenInfo = await getValidGoogleAccessToken({
+          workspaceId: ctx.workspaceId,
+          identityId,
+          requiredScopes: ["https://www.googleapis.com/auth/gmail.send"],
+        });
+        const senderEmail = fromEmail || tokenInfo.email;
+        const fromHeader = formatFromIdentity(senderEmail, fromName);
+        const raw = encodeBase64UrlEmail({
+          from: fromHeader || undefined,
+          to,
+          replyTo: replyTo || undefined,
+          subject,
+          text: rendered.text,
+          html: rendered.html,
+        });
+        const res = await googleAuthorizedFetch({
+          workspaceId: ctx.workspaceId,
+          identityId,
+          requiredScopes: ["https://www.googleapis.com/auth/gmail.send"],
+          url: "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+          init: {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ raw }),
+          },
+        });
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: `Errore Gmail API (HTTP ${res.status}): ${res.text.slice(0, 200)}`,
+          };
+        }
+        const msgObj = (res.data || {}) as { id?: string };
+        return {
+          ok: true,
+          output: { provider: "gmail_oauth", id: msgObj.id, to, from: senderEmail },
+        };
+      } catch (err: unknown) {
+        if (err instanceof GoogleOAuthError) {
+          return { ok: false, error: err.message };
+        }
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : "Errore invio Gmail OAuth",
+        };
+      }
+    }
+
+    if (legacyOauthToken) {
       const fromHeader = formatFromIdentity(fromEmail, fromName);
       const raw = encodeBase64UrlEmail({
         from: fromHeader || undefined,
@@ -246,7 +296,7 @@ export const gmailPlugin: NodePluginDefinition = {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${oauthToken}`,
+            Authorization: `Bearer ${legacyOauthToken}`,
           },
           body: JSON.stringify({ raw }),
         }
@@ -300,3 +350,28 @@ export const gmailPlugin: NodePluginDefinition = {
     }
   },
 };
+
+export async function verifyGmailOAuthConnection(params: {
+  workspaceId: string;
+  identityId: string;
+}): Promise<{ ok: boolean; message: string }> {
+  try {
+    const tokenInfo = await getValidGoogleAccessToken({
+      workspaceId: params.workspaceId,
+      identityId: params.identityId,
+      requiredScopes: ["https://www.googleapis.com/auth/gmail.send"],
+    });
+    return {
+      ok: true,
+      message: `Gmail OAuth attivo per invio email (${tokenInfo.email}).`,
+    };
+  } catch (err: unknown) {
+    if (err instanceof GoogleOAuthError) {
+      return { ok: false, message: err.message };
+    }
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : "Verifica Gmail OAuth fallita.",
+    };
+  }
+}

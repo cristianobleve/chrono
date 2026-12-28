@@ -4,15 +4,31 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { useLinearStore } from "@/store/useLinearStore";
 import { supabase } from "@/lib/supabase";
-import { apiFetch, getCloudConfig, hasRemoteApiBackend } from "@/lib/cloudConfig";
+import {
+  apiFetch,
+  getCloudConfig,
+  getConnectionSnapshot,
+  hasRemoteApiBackend,
+  isOfflineModeActive,
+  subscribeConnectionState,
+  type ConnectionSnapshot,
+} from "@/lib/cloudConfig";
+import { isDesktopApp } from "@/lib/desktop";
+import {
+  LOCAL_STORAGE_KEYS,
+  readLocalCollection,
+  writeLocalCollection,
+} from "@/lib/desktopStorage";
 import { supabaseSync } from "@/lib/supabaseSync";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
-import { resolveClientMediaUrl } from "@/lib/mediaUrl";
-import type { StoredMediaAssetItem } from "@/app/api/v1/media/route";
+import { resolveClientMediaUrl, type StoredMediaAssetItem } from "@/lib/mediaUrl";
 import type { NodePluginCatalogEntry, NodePluginCategory } from "@/lib/nodes/types";
+import { sanitizeStepSafetyConfig, sanitizeTriggerFilter } from "@/lib/nodes/safety";
+import { OFFLINE_FALLBACK_CATALOG } from "./DemoModals";
 import type {
   ClientRecord,
   CostEntry,
+  GoogleOAuthIdentitySummary,
   NodeConnection,
   NodeProviderId,
   NodeRun,
@@ -137,6 +153,11 @@ export interface WorkspaceExtrasSnapshot {
   clientsMissingTable: boolean;
   rawCosts: CostEntry[];
   rawConnections: NodeConnection[];
+  googleIdentities: GoogleOAuthIdentitySummary[];
+  oauthIdentities: GoogleOAuthIdentitySummary[];
+  googleOAuthConfigured: boolean;
+  oauthProvidersConfigured: Record<string, boolean>;
+  googlePickerConfig: { apiKey: string | null; appId: string | null };
   rawNodes: NodeWorkflow[];
   rawRuns: NodeRun[];
   rawNotifications: LiveNotificationRow[];
@@ -160,6 +181,11 @@ function createEmptyExtrasSnapshot(): WorkspaceExtrasSnapshot {
     clientsMissingTable: false,
     rawCosts: [],
     rawConnections: [],
+    googleIdentities: [],
+    oauthIdentities: [],
+    googleOAuthConfigured: false,
+    oauthProvidersConfigured: {},
+    googlePickerConfig: { apiKey: null, appId: null },
     rawNodes: [],
     rawRuns: [],
     rawNotifications: [],
@@ -186,8 +212,20 @@ function patchWorkspaceCache(
   });
 }
 
+export function useConnectionState(): ConnectionSnapshot {
+  const [snap, setSnap] = useState<ConnectionSnapshot>(() => getConnectionSnapshot());
+
+  useEffect(() => {
+    setSnap(getConnectionSnapshot());
+    return subscribeConnectionState(setSnap);
+  }, []);
+
+  return snap;
+}
+
 export function useLiveWorkspaceData(enabled: boolean) {
   const store = useLinearStore();
+  const connectionState = useConnectionState();
   const initialWsId = enabled ? store.currentWorkspaceId || store.workspace?.id || "" : "";
   const initialCached = initialWsId ? workspaceExtrasCache.get(initialWsId) : undefined;
 
@@ -227,6 +265,22 @@ export function useLiveWorkspaceData(enabled: boolean) {
   const [rawConnections, setRawConnections] = useState<NodeConnection[]>(
     () => initialCached?.rawConnections || []
   );
+  const [googleIdentities, setGoogleIdentities] = useState<GoogleOAuthIdentitySummary[]>(
+    () => initialCached?.googleIdentities || []
+  );
+  const [oauthIdentities, setOAuthIdentities] = useState<GoogleOAuthIdentitySummary[]>(
+    () => initialCached?.oauthIdentities || []
+  );
+  const [googleOAuthConfigured, setGoogleOAuthConfigured] = useState<boolean>(
+    () => Boolean(initialCached?.googleOAuthConfigured)
+  );
+  const [oauthProvidersConfigured, setOAuthProvidersConfigured] = useState<
+    Record<string, boolean>
+  >(() => initialCached?.oauthProvidersConfigured || {});
+  const [googlePickerConfig, setGooglePickerConfig] = useState<{
+    apiKey: string | null;
+    appId: string | null;
+  }>(() => initialCached?.googlePickerConfig || { apiKey: null, appId: null });
   const [rawNodes, setRawNodes] = useState<NodeWorkflow[]>(() => initialCached?.rawNodes || []);
   const [rawRuns, setRawRuns] = useState<NodeRun[]>(() => initialCached?.rawRuns || []);
   const [rawNotifications, setRawNotifications] = useState<LiveNotificationRow[]>(
@@ -286,9 +340,20 @@ export function useLiveWorkspaceData(enabled: boolean) {
 
   const isAuthenticated = Boolean(session?.user);
   const activeWorkspaceId = store.currentWorkspaceId || store.workspace?.id || "";
+  const isOfflineOrLocal =
+    connectionState.isOffline ||
+    isOfflineModeActive() ||
+    (isDesktopApp() && !isAuthenticated);
 
   useEffect(() => {
-    if (!enabled || !isAuthenticated) return;
+    if (!enabled) return;
+    if (isOfflineOrLocal) {
+      if (catalog.length === 0) {
+        setCatalog(OFFLINE_FALLBACK_CATALOG);
+      }
+      return;
+    }
+    if (!isAuthenticated) return;
     const pullKey = activeWorkspaceId || "__default__";
     const needsWsPull =
       store.workspaces.length === 0 ||
@@ -298,11 +363,16 @@ export function useLiveWorkspaceData(enabled: boolean) {
       pulledWsSetRef.current.add(pullKey);
       void store.pullFromSupabase(true);
     }
-  }, [enabled, isAuthenticated, activeWorkspaceId, store.workspaces.length]);
+  }, [enabled, isOfflineOrLocal, isAuthenticated, activeWorkspaceId, store.workspaces.length, catalog.length]);
 
-  // Eager cold-start load of full plugin catalog (auth or preview)
+  // Eager cold-start load of full plugin catalog (only when remote backend is active)
   useEffect(() => {
-    if (!enabled || catalogLoadedRef.current || !hasRemoteApiBackend()) return;
+    if (!enabled || isOfflineOrLocal || catalogLoadedRef.current || !hasRemoteApiBackend()) {
+      if (enabled && isOfflineOrLocal && catalog.length === 0) {
+        setCatalog(OFFLINE_FALLBACK_CATALOG);
+      }
+      return;
+    }
     let active = true;
     void apiFetch("/api/nodes/catalog")
       .then((res) => (res.ok ? res.json() : null))
@@ -320,13 +390,18 @@ export function useLiveWorkspaceData(enabled: boolean) {
     return () => {
       active = false;
     };
-  }, [enabled]);
+  }, [enabled, isOfflineOrLocal, catalog.length]);
 
   const applyExtrasSnapshot = useCallback((snap: WorkspaceExtrasSnapshot) => {
     setRawClients(snap.rawClients);
     setClientsMissingTable(snap.clientsMissingTable);
     setRawCosts(snap.rawCosts);
     setRawConnections(snap.rawConnections);
+    setGoogleIdentities(snap.googleIdentities || []);
+    setOAuthIdentities(snap.oauthIdentities || snap.googleIdentities || []);
+    setGoogleOAuthConfigured(Boolean(snap.googleOAuthConfigured));
+    setOAuthProvidersConfigured(snap.oauthProvidersConfigured || {});
+    setGooglePickerConfig(snap.googlePickerConfig || { apiKey: null, appId: null });
     setRawNodes(snap.rawNodes);
     setRawRuns(snap.rawRuns);
     setRawNotifications(snap.rawNotifications);
@@ -343,6 +418,11 @@ export function useLiveWorkspaceData(enabled: boolean) {
     setClientsMissingTable(false);
     setRawCosts([]);
     setRawConnections([]);
+    setGoogleIdentities([]);
+    setOAuthIdentities([]);
+    setGoogleOAuthConfigured(false);
+    setOAuthProvidersConfigured({});
+    setGooglePickerConfig({ apiKey: null, appId: null });
     setRawNodes([]);
     setRawRuns([]);
     setSupabaseMedia([]);
@@ -353,9 +433,43 @@ export function useLiveWorkspaceData(enabled: boolean) {
     setPreloadedEnrichmentHints(null);
   }, []);
 
+  const loadLocalExtras = useCallback(() => {
+    if (!enabled || !activeWorkspaceId) return;
+    const allClients = readLocalCollection<ClientRecord>(LOCAL_STORAGE_KEYS.clients, []);
+    const allCosts = readLocalCollection<CostEntry>(LOCAL_STORAGE_KEYS.costs, []);
+    const allConnections = readLocalCollection<NodeConnection>(
+      LOCAL_STORAGE_KEYS.nodeConnections,
+      []
+    );
+    const allNodes = readLocalCollection<NodeWorkflow>(LOCAL_STORAGE_KEYS.nodes, []);
+    const allRuns = readLocalCollection<NodeRun>(LOCAL_STORAGE_KEYS.nodeRuns, []);
+    const allInbox = readLocalCollection<LiveNotificationRow>(LOCAL_STORAGE_KEYS.inbox, []);
+
+    const matchWs = <T extends { workspaceId?: string }>(items: T[]) =>
+      items.filter((it) => !it.workspaceId || it.workspaceId === activeWorkspaceId);
+
+    setRawClients(matchWs(allClients));
+    setClientsMissingTable(false);
+    setRawCosts(matchWs(allCosts));
+    setRawConnections(matchWs(allConnections));
+    setRawNodes(matchWs(allNodes));
+    setRawRuns(matchWs(allRuns));
+    setRawNotifications(allInbox);
+    if (catalog.length === 0) {
+      setCatalog(OFFLINE_FALLBACK_CATALOG);
+    }
+    setLoadingRemoteExtras(false);
+    setRevalidatingExtras(false);
+  }, [enabled, activeWorkspaceId, catalog.length]);
+
   const loadRemoteExtras = useCallback(
     async (opts?: { forceSpinner?: boolean }) => {
-      if (!enabled || !isAuthenticated || !activeWorkspaceId || !hasRemoteApiBackend()) return;
+      if (!enabled || !activeWorkspaceId) return;
+      if (isOfflineOrLocal) {
+        loadLocalExtras();
+        return;
+      }
+      if (!isAuthenticated || !hasRemoteApiBackend()) return;
       const targetWsId = activeWorkspaceId;
       const reqId = ++latestExtrasReqRef.current;
       const cached = workspaceExtrasCache.get(targetWsId);
@@ -439,8 +553,47 @@ export function useLiveWorkspaceData(enabled: boolean) {
             const res = await apiFetch(`/api/nodes/connections?${wsParam}`, { headers });
             const data = await res.json().catch(() => ({}));
             if (res.ok && Array.isArray(data.connections)) {
-              commitSlice({ rawConnections: data.connections }, () =>
-                setRawConnections(data.connections)
+              const nextIdentities = Array.isArray(data.googleIdentities)
+                ? (data.googleIdentities as GoogleOAuthIdentitySummary[])
+                : [];
+              const nextAllIdentities = Array.isArray(data.oauthIdentities)
+                ? (data.oauthIdentities as GoogleOAuthIdentitySummary[])
+                : nextIdentities;
+              const nextOAuthConfigured = Boolean(data.googleOAuthConfigured);
+              const nextProvidersConfigured =
+                data.oauthProvidersConfigured && typeof data.oauthProvidersConfigured === "object"
+                  ? (data.oauthProvidersConfigured as Record<string, boolean>)
+                  : {};
+              const nextPickerConfig =
+                data.googlePickerConfig && typeof data.googlePickerConfig === "object"
+                  ? {
+                      apiKey:
+                        typeof data.googlePickerConfig.apiKey === "string"
+                          ? data.googlePickerConfig.apiKey
+                          : null,
+                      appId:
+                        typeof data.googlePickerConfig.appId === "string"
+                          ? data.googlePickerConfig.appId
+                          : null,
+                    }
+                  : { apiKey: null, appId: null };
+              commitSlice(
+                {
+                  rawConnections: data.connections,
+                  googleIdentities: nextIdentities,
+                  oauthIdentities: nextAllIdentities,
+                  googleOAuthConfigured: nextOAuthConfigured,
+                  oauthProvidersConfigured: nextProvidersConfigured,
+                  googlePickerConfig: nextPickerConfig,
+                },
+                () => {
+                  setRawConnections(data.connections);
+                  setGoogleIdentities(nextIdentities);
+                  setOAuthIdentities(nextAllIdentities);
+                  setGoogleOAuthConfigured(nextOAuthConfigured);
+                  setOAuthProvidersConfigured(nextProvidersConfigured);
+                  setGooglePickerConfig(nextPickerConfig);
+                }
               );
             }
           })(),
@@ -562,7 +715,15 @@ export function useLiveWorkspaceData(enabled: boolean) {
         }
       }
     },
-    [enabled, isAuthenticated, activeWorkspaceId, applyExtrasSnapshot, resetExtrasState]
+    [
+      enabled,
+      isOfflineOrLocal,
+      isAuthenticated,
+      activeWorkspaceId,
+      applyExtrasSnapshot,
+      resetExtrasState,
+      loadLocalExtras,
+    ]
   );
 
   useEffect(() => {
@@ -812,8 +973,10 @@ export function useLiveWorkspaceData(enabled: boolean) {
         triggerConnectionName: trigConn?.name || null,
         triggerCustomLogoUrl:
           cfgCustomLogo || resolveCustomLogo(n.triggerProvider, n.triggerConnectionId),
+        triggerConfig: n.triggerConfig || {},
         steps: (n.steps || []).map((st, idx) => {
           const stepConn = st.connectionId ? connById.get(st.connectionId) : undefined;
+          const safety = sanitizeStepSafetyConfig(st);
           return {
             id: st.id || `st-${idx}`,
             provider: st.provider,
@@ -825,6 +988,11 @@ export function useLiveWorkspaceData(enabled: boolean) {
             connectionName: stepConn?.name || null,
             customLogoUrl: resolveCustomLogo(st.provider, st.connectionId),
             params: st.params || {},
+            continueOnError: safety.continueOnError,
+            retryCount: safety.retryCount,
+            retryDelayMs: safety.retryDelayMs,
+            timeoutMs: safety.timeoutMs,
+            condition: safety.condition,
           };
         }),
         runCount: n.runCount || 0,
@@ -841,7 +1009,15 @@ export function useLiveWorkspaceData(enabled: boolean) {
   );
 
   useEffect(() => {
-    if (!enabled || !isAuthenticated || !activeWorkspaceId || !hasActiveRuns || runningNodeIds.length > 0) {
+    if (
+      !enabled ||
+      isOfflineOrLocal ||
+      !isAuthenticated ||
+      !activeWorkspaceId ||
+      !hasActiveRuns ||
+      runningNodeIds.length > 0 ||
+      !hasRemoteApiBackend()
+    ) {
       return;
     }
     let cancelled = false;
@@ -978,6 +1154,18 @@ export function useLiveWorkspaceData(enabled: boolean) {
   }, [rawNotifications, store.projects, users]);
 
   // Actions
+  const mutateLocalCollection = useCallback(
+    <T extends { workspaceId?: string }>(storageKey: string, updater: (wsItems: T[]) => T[]): T[] => {
+      const all = readLocalCollection<T>(storageKey, []);
+      const others = all.filter((it) => it.workspaceId && it.workspaceId !== activeWorkspaceId);
+      const currentWs = all.filter((it) => !it.workspaceId || it.workspaceId === activeWorkspaceId);
+      const nextWs = updater(currentWs);
+      writeLocalCollection(storageKey, [...nextWs, ...others]);
+      return nextWs;
+    },
+    [activeWorkspaceId]
+  );
+
   const saveClient = async (
     payload: Omit<ClientRecord, "id" | "workspaceId" | "createdAt" | "updatedAt"> & {
       id?: string;
@@ -985,6 +1173,49 @@ export function useLiveWorkspaceData(enabled: boolean) {
   ) => {
     if (!activeWorkspaceId) return false;
     const isUpdate = Boolean(payload.id);
+
+    if (isOfflineOrLocal) {
+      const now = new Date().toISOString();
+      const targetId = payload.id || `cli-${Date.now()}`;
+      const nextClients = mutateLocalCollection<ClientRecord>(
+        LOCAL_STORAGE_KEYS.clients,
+        (prev) => {
+          const existing = prev.find((c) => c.id === targetId);
+          const nextRecord: ClientRecord = {
+            ...payload,
+            id: targetId,
+            workspaceId: activeWorkspaceId,
+            createdAt: existing?.createdAt || now,
+            updatedAt: now,
+          };
+          const updated = isUpdate
+            ? prev.map((c) => (c.id === targetId ? nextRecord : c))
+            : [...prev, nextRecord];
+          return updated.sort((a, b) => a.name.localeCompare(b.name));
+        }
+      );
+      setClientsMissingTable(false);
+      setRawClients(nextClients);
+      if (isUpdate) {
+        const saved = nextClients.find((c) => c.id === targetId);
+        if (saved) {
+          const nextCosts = mutateLocalCollection<CostEntry>(LOCAL_STORAGE_KEYS.costs, (prev) =>
+            prev.map((entry) =>
+              entry.clientId === saved.id
+                ? {
+                    ...entry,
+                    counterpartyName: saved.name,
+                    counterpartyVat: saved.vatNumber || saved.taxCode || entry.counterpartyVat,
+                  }
+                : entry
+            )
+          );
+          setRawCosts(nextCosts);
+        }
+      }
+      return true;
+    }
+
     const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
     const res = await apiFetch(
       isUpdate ? `/api/clients/${encodeURIComponent(payload.id!)}` : "/api/clients",
@@ -1051,6 +1282,17 @@ export function useLiveWorkspaceData(enabled: boolean) {
 
   const deleteClient = async (clientId: string) => {
     if (!activeWorkspaceId) return;
+    if (isOfflineOrLocal) {
+      const nextClients = mutateLocalCollection<ClientRecord>(LOCAL_STORAGE_KEYS.clients, (prev) =>
+        prev.filter((c) => c.id !== clientId)
+      );
+      const nextCosts = mutateLocalCollection<CostEntry>(LOCAL_STORAGE_KEYS.costs, (prev) =>
+        prev.map((c) => (c.clientId === clientId ? { ...c, clientId: null } : c))
+      );
+      setRawClients(nextClients);
+      setRawCosts(nextCosts);
+      return;
+    }
     const headers = await buildClientAuthHeaders();
     const res = await apiFetch(
       `/api/clients/${encodeURIComponent(clientId)}?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
@@ -1069,6 +1311,9 @@ export function useLiveWorkspaceData(enabled: boolean) {
   };
 
   const importClientsFromFattureInCloud = async () => {
+    if (isOfflineOrLocal) {
+      throw new Error("Importazione da Fatture in Cloud disponibile solo in modalita Cloud.");
+    }
     if (!activeWorkspaceId) {
       return { importedCount: 0, updatedCount: 0, totalFetched: 0 };
     }
@@ -1095,6 +1340,35 @@ export function useLiveWorkspaceData(enabled: boolean) {
     const linkedClient = input.clientId
       ? rawClients.find((c) => c.id === input.clientId)
       : undefined;
+    if (isOfflineOrLocal) {
+      const now = new Date().toISOString();
+      const entry: CostEntry = {
+        id: `cost-${Date.now()}`,
+        workspaceId: activeWorkspaceId,
+        projectId: input.projectId,
+        clientId: input.clientId || null,
+        entryType: input.type,
+        description: input.description,
+        quantity: input.quantity,
+        unit: input.unit,
+        unitPrice: input.unitPrice,
+        vatRate: input.vatRate,
+        currency: "EUR",
+        counterpartyName: linkedClient?.name || input.counterparty,
+        counterpartyVat:
+          linkedClient?.vatNumber || linkedClient?.taxCode || input.counterpartyVat || null,
+        syncStatus: "draft",
+        entryDate: now.slice(0, 10),
+        createdAt: now,
+        updatedAt: now,
+      };
+      const nextCosts = mutateLocalCollection<CostEntry>(LOCAL_STORAGE_KEYS.costs, (prev) => [
+        entry,
+        ...prev,
+      ]);
+      setRawCosts(nextCosts);
+      return;
+    }
     const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
     const res = await apiFetch("/api/costs", {
       method: "POST",
@@ -1128,6 +1402,13 @@ export function useLiveWorkspaceData(enabled: boolean) {
 
   const deleteCost = async (costId: string) => {
     if (!activeWorkspaceId) return;
+    if (isOfflineOrLocal) {
+      const nextCosts = mutateLocalCollection<CostEntry>(LOCAL_STORAGE_KEYS.costs, (prev) =>
+        prev.filter((c) => c.id !== costId)
+      );
+      setRawCosts(nextCosts);
+      return;
+    }
     const headers = await buildClientAuthHeaders();
     const res = await apiFetch(
       `/api/costs/${encodeURIComponent(costId)}?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
@@ -1148,6 +1429,34 @@ export function useLiveWorkspaceData(enabled: boolean) {
     clientId?: string | null;
   }) => {
     if (!activeWorkspaceId) return { ok: false, message: "Workspace non attivo" };
+    if (isOfflineOrLocal) {
+      if (params.mode === "fatture_in_cloud") {
+        return {
+          ok: false,
+          message: "Fatture in Cloud richiede modalita Cloud online. Usa DDT PDF locale.",
+        };
+      }
+      const docNum = `DDT-LOC-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`;
+      const idSet = new Set(params.costIds);
+      const nextCosts = mutateLocalCollection<CostEntry>(LOCAL_STORAGE_KEYS.costs, (prev) =>
+        prev.map((c) =>
+          idSet.has(c.id)
+            ? {
+                ...c,
+                syncStatus: "synced",
+                externalDocProvider: "ddt_pdf",
+                externalDocId: docNum,
+                updatedAt: new Date().toISOString(),
+              }
+            : c
+        )
+      );
+      setRawCosts(nextCosts);
+      return {
+        ok: true,
+        message: `Documento ${docNum} registrato in locale.`,
+      };
+    }
     const linked = params.clientId
       ? rawClients.find((c) => c.id === params.clientId)
       : undefined;
@@ -1183,8 +1492,63 @@ export function useLiveWorkspaceData(enabled: boolean) {
     };
   };
 
+  const serializeNodeSteps = (draftSteps: DemoNodeItem["steps"]) =>
+    draftSteps.map((s) => {
+      const safety = sanitizeStepSafetyConfig(s);
+      return {
+        id: s.id,
+        provider: s.provider,
+        action: s.action,
+        connectionId: s.connectionId || null,
+        params: s.params || {},
+        ...(safety.continueOnError ? { continueOnError: true } : {}),
+        ...(safety.retryCount > 0 ? { retryCount: safety.retryCount } : {}),
+        ...(safety.retryCount > 0 ? { retryDelayMs: safety.retryDelayMs } : {}),
+        ...(safety.timeoutMs !== 15000 ? { timeoutMs: safety.timeoutMs } : {}),
+        ...(safety.condition ? { condition: safety.condition } : {}),
+      };
+    });
+
+  const buildNodeTriggerConfig = (draft: DemoNodeItem): Record<string, string | number | boolean | null> => {
+    const filter = sanitizeTriggerFilter(draft.triggerConfig);
+    if (!filter) return {};
+    return {
+      filterField: filter.field,
+      filterOperator: filter.operator,
+      filterValue: filter.value ?? "",
+    };
+  };
+
   const createNode = async (draft: DemoNodeItem) => {
     if (!activeWorkspaceId) return false;
+    const serializedSteps = serializeNodeSteps(draft.steps);
+    const sanitizedTriggerCfg = buildNodeTriggerConfig(draft);
+    if (isOfflineOrLocal) {
+      const now = new Date().toISOString();
+      const created: NodeWorkflow = {
+        id: draft.id || `node-${Date.now()}`,
+        workspaceId: activeWorkspaceId,
+        projectId: draft.projectId || null,
+        name: draft.name,
+        description: draft.description || null,
+        enabled: draft.enabled,
+        triggerProvider: draft.triggerProvider,
+        triggerEvent: draft.triggerEvent,
+        triggerConnectionId: draft.triggerConnectionId || null,
+        triggerConfig: sanitizedTriggerCfg,
+        steps: serializedSteps,
+        lastRunAt: null,
+        runCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const nextNodes = mutateLocalCollection<NodeWorkflow>(LOCAL_STORAGE_KEYS.nodes, (prev) => [
+        created,
+        ...prev,
+      ]);
+      setRawNodes(nextNodes);
+      return true;
+    }
     const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
     const res = await apiFetch("/api/nodes", {
       method: "POST",
@@ -1198,13 +1562,8 @@ export function useLiveWorkspaceData(enabled: boolean) {
         triggerProvider: draft.triggerProvider,
         triggerEvent: draft.triggerEvent,
         triggerConnectionId: draft.triggerConnectionId || null,
-        steps: draft.steps.map((s) => ({
-          id: s.id,
-          provider: s.provider,
-          action: s.action,
-          connectionId: s.connectionId || null,
-          params: s.params || {},
-        })),
+        triggerConfig: sanitizedTriggerCfg,
+        steps: serializedSteps,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -1230,6 +1589,32 @@ export function useLiveWorkspaceData(enabled: boolean) {
 
   const updateNode = async (draft: DemoNodeItem) => {
     if (!activeWorkspaceId) return false;
+    const serializedSteps = serializeNodeSteps(draft.steps);
+    const sanitizedTriggerCfg = buildNodeTriggerConfig(draft);
+    if (isOfflineOrLocal) {
+      const now = new Date().toISOString();
+      const nextNodes = mutateLocalCollection<NodeWorkflow>(LOCAL_STORAGE_KEYS.nodes, (prev) =>
+        prev.map((n) =>
+          n.id === draft.id
+            ? {
+                ...n,
+                name: draft.name,
+                description: draft.description || null,
+                enabled: draft.enabled,
+                projectId: draft.projectId || null,
+                triggerProvider: draft.triggerProvider,
+                triggerEvent: draft.triggerEvent,
+                triggerConnectionId: draft.triggerConnectionId || null,
+                triggerConfig: sanitizedTriggerCfg,
+                steps: serializedSteps,
+                updatedAt: now,
+              }
+            : n
+        )
+      );
+      setRawNodes(nextNodes);
+      return true;
+    }
     const prevSnapshot = rawNodes;
     setRawNodes((prev) =>
       prev.map((n) =>
@@ -1242,13 +1627,8 @@ export function useLiveWorkspaceData(enabled: boolean) {
               triggerProvider: draft.triggerProvider,
               triggerEvent: draft.triggerEvent,
               triggerConnectionId: draft.triggerConnectionId || null,
-              steps: draft.steps.map((s) => ({
-                id: s.id,
-                provider: s.provider,
-                action: s.action,
-                connectionId: s.connectionId || null,
-                params: s.params || {},
-              })),
+              triggerConfig: sanitizedTriggerCfg,
+              steps: serializedSteps,
             }
           : n
       )
@@ -1262,18 +1642,14 @@ export function useLiveWorkspaceData(enabled: boolean) {
         workspaceId: activeWorkspaceId,
         id: draft.id,
         name: draft.name,
+        description: draft.description || null,
         enabled: draft.enabled,
         projectId: draft.projectId,
         triggerProvider: draft.triggerProvider,
         triggerEvent: draft.triggerEvent,
         triggerConnectionId: draft.triggerConnectionId || null,
-        steps: draft.steps.map((s) => ({
-          id: s.id,
-          provider: s.provider,
-          action: s.action,
-          connectionId: s.connectionId || null,
-          params: s.params || {},
-        })),
+        triggerConfig: sanitizedTriggerCfg,
+        steps: serializedSteps,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -1294,6 +1670,17 @@ export function useLiveWorkspaceData(enabled: boolean) {
     const target = rawNodes.find((n) => n.id === nodeId);
     if (!target || !activeWorkspaceId) return;
     const nextEnabled = !target.enabled;
+    if (isOfflineOrLocal) {
+      const nextNodes = mutateLocalCollection<NodeWorkflow>(LOCAL_STORAGE_KEYS.nodes, (prev) =>
+        prev.map((n) =>
+          n.id === nodeId
+            ? { ...n, enabled: nextEnabled, updatedAt: new Date().toISOString() }
+            : n
+        )
+      );
+      setRawNodes(nextNodes);
+      return;
+    }
     setRawNodes((prev) =>
       prev.map((n) => (n.id === nodeId ? { ...n, enabled: nextEnabled } : n))
     );
@@ -1322,6 +1709,13 @@ export function useLiveWorkspaceData(enabled: boolean) {
 
   const deleteNode = async (nodeId: string) => {
     if (!activeWorkspaceId) return;
+    if (isOfflineOrLocal) {
+      const nextNodes = mutateLocalCollection<NodeWorkflow>(LOCAL_STORAGE_KEYS.nodes, (prev) =>
+        prev.filter((n) => n.id !== nodeId)
+      );
+      setRawNodes(nextNodes);
+      return;
+    }
     const prevSnapshot = rawNodes;
     setRawNodes((prev) => prev.filter((n) => n.id !== nodeId));
     const headers = await buildClientAuthHeaders();
@@ -1340,6 +1734,62 @@ export function useLiveWorkspaceData(enabled: boolean) {
 
   const testRunNode = async (nodeId: string) => {
     if (!activeWorkspaceId) return null;
+    if (isOfflineOrLocal) {
+      const targetNode = rawNodes.find((n) => n.id === nodeId);
+      if (!targetNode) return null;
+      const runId = `run-loc-${Date.now()}`;
+      const startedIso = new Date().toISOString();
+      const stepDur = 65;
+      const spans = [
+        {
+          id: `${runId}-trigger`,
+          provider: targetNode.triggerProvider,
+          operation: `${targetNode.triggerProvider}.${targetNode.triggerEvent}`,
+          startMs: 0,
+          durationMs: 12,
+          status: "success",
+          detail: "Trigger locale eseguito",
+          logs: ["[+0ms] Esecuzione test locale (SQLite)"],
+        },
+        ...(targetNode.steps || []).map((st, idx) => ({
+          id: `${runId}-s${idx + 1}`,
+          provider: st.provider,
+          operation: `${st.provider}.${st.action}`,
+          startMs: 12 + idx * stepDur,
+          durationMs: stepDur,
+          status: "success",
+          detail: "Step simulato in modalita locale",
+          logs: [`[+${12 + (idx + 1) * stepDur}ms] Completato in modalita locale`],
+        })),
+      ];
+      const totalMs = 12 + (targetNode.steps || []).length * stepDur;
+      const localRun: NodeRun = {
+        id: runId,
+        workspaceId: activeWorkspaceId,
+        nodeId,
+        status: "success",
+        triggerEvent: targetNode.triggerEvent,
+        idempotencyKey: null,
+        inputPayload: {},
+        outputPayload: { _spans: spans },
+        errorMessage: null,
+        durationMs: totalMs,
+        executedAt: startedIso,
+      };
+      const nextRuns = mutateLocalCollection<NodeRun>(LOCAL_STORAGE_KEYS.nodeRuns, (prev) =>
+        [localRun, ...prev].slice(0, 40)
+      );
+      const nextNodes = mutateLocalCollection<NodeWorkflow>(LOCAL_STORAGE_KEYS.nodes, (prev) =>
+        prev.map((n) =>
+          n.id === nodeId
+            ? { ...n, runCount: (n.runCount || 0) + 1, lastRunAt: startedIso }
+            : n
+        )
+      );
+      setRawRuns(nextRuns);
+      setRawNodes(nextNodes);
+      return localRun;
+    }
     setRunningNodeIds((prev) => (prev.includes(nodeId) ? prev : [...prev, nodeId]));
 
     const targetNode = rawNodes.find((n) => n.id === nodeId);
@@ -1539,14 +1989,78 @@ export function useLiveWorkspaceData(enabled: boolean) {
     }
   };
 
+  const reloadConnections = useCallback(async () => {
+    if (!activeWorkspaceId || isOfflineOrLocal) return;
+    const headers = await buildClientAuthHeaders();
+    const res = await apiFetch(
+      `/api/nodes/connections?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+      { headers }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && Array.isArray(data.connections)) {
+      const nextIdentities = Array.isArray(data.googleIdentities)
+        ? (data.googleIdentities as GoogleOAuthIdentitySummary[])
+        : [];
+      const nextAllIdentities = Array.isArray(data.oauthIdentities)
+        ? (data.oauthIdentities as GoogleOAuthIdentitySummary[])
+        : nextIdentities;
+      const nextOAuthConfigured = Boolean(data.googleOAuthConfigured);
+      const nextProvidersConfigured =
+        data.oauthProvidersConfigured && typeof data.oauthProvidersConfigured === "object"
+          ? (data.oauthProvidersConfigured as Record<string, boolean>)
+          : {};
+      const nextPickerConfig =
+        data.googlePickerConfig && typeof data.googlePickerConfig === "object"
+          ? {
+              apiKey:
+                typeof data.googlePickerConfig.apiKey === "string"
+                  ? data.googlePickerConfig.apiKey
+                  : null,
+              appId:
+                typeof data.googlePickerConfig.appId === "string"
+                  ? data.googlePickerConfig.appId
+                  : null,
+            }
+          : { apiKey: null, appId: null };
+      setRawConnections(data.connections);
+      setGoogleIdentities(nextIdentities);
+      setOAuthIdentities(nextAllIdentities);
+      setGoogleOAuthConfigured(nextOAuthConfigured);
+      setOAuthProvidersConfigured(nextProvidersConfigured);
+      setGooglePickerConfig(nextPickerConfig);
+      patchWorkspaceCache(activeWorkspaceId, () => ({
+        rawConnections: data.connections,
+        googleIdentities: nextIdentities,
+        oauthIdentities: nextAllIdentities,
+        googleOAuthConfigured: nextOAuthConfigured,
+        oauthProvidersConfigured: nextProvidersConfigured,
+        googlePickerConfig: nextPickerConfig,
+      }));
+    }
+  }, [activeWorkspaceId, isOfflineOrLocal, patchWorkspaceCache]);
+
   const testConnection = async (payload: {
     provider: NodeProviderId;
     existingConnectionId?: string;
     cloneFromConnectionId?: string;
+    oauthIdentityId?: string | null;
     config: Record<string, string>;
     credentials: Record<string, string>;
   }) => {
     if (!activeWorkspaceId) return { ok: false, message: "Workspace non selezionato." };
+    if (isOfflineOrLocal) {
+      const hasSecret = Object.values(payload.credentials).some(
+        (v) => typeof v === "string" && v.trim().length > 0
+      );
+      const hasExisting = Boolean(payload.existingConnectionId || payload.cloneFromConnectionId);
+      const ok = hasSecret || hasExisting || payload.provider === "custom_tool" || payload.provider === "chrono" || payload.provider === "ddt_pdf";
+      return {
+        ok,
+        message: ok
+          ? "Configurazione verificata in modalita locale."
+          : "Inserisci almeno una credenziale prima di testare.",
+      };
+    }
     const existingConnId = payload.existingConnectionId || payload.cloneFromConnectionId;
     const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
     const res = await apiFetch("/api/nodes/connections/test", {
@@ -1555,6 +2069,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       body: JSON.stringify({
         workspaceId: activeWorkspaceId,
         existingConnectionId: existingConnId,
+        oauthIdentityId: payload.oauthIdentityId || null,
         provider: payload.provider,
         config: payload.config,
         credentials: payload.credentials,
@@ -1570,6 +2085,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
   const saveConnection = async (payload: {
     existingConnectionId?: string | null;
     cloneFromConnectionId?: string | null;
+    oauthIdentityId?: string | null;
     provider: NodeProviderId;
     name: string;
     config: Record<string, string>;
@@ -1577,6 +2093,55 @@ export function useLiveWorkspaceData(enabled: boolean) {
   }) => {
     if (!activeWorkspaceId) return false;
     const isUpdate = Boolean(payload.existingConnectionId);
+    if (isOfflineOrLocal) {
+      const now = new Date().toISOString();
+      const firstCred = Object.values(payload.credentials).find(
+        (v) => typeof v === "string" && v.trim().length > 0
+      );
+      const nextHint = firstCred
+        ? firstCred.length > 6
+          ? `...${firstCred.slice(-4)}`
+          : "configurato"
+        : payload.config.identifier || null;
+      const nextConnections = mutateLocalCollection<NodeConnection>(
+        LOCAL_STORAGE_KEYS.nodeConnections,
+        (prev) => {
+          if (isUpdate && payload.existingConnectionId) {
+            return prev.map((c) =>
+              c.id === payload.existingConnectionId
+                ? {
+                    ...c,
+                    name: payload.name,
+                    config: { ...c.config, ...payload.config },
+                    hasCredentials: c.hasCredentials || Boolean(firstCred),
+                    credentialHint: firstCred ? nextHint : payload.config.identifier || c.credentialHint,
+                    updatedAt: now,
+                  }
+                : c
+            );
+          }
+          const created: NodeConnection = {
+            id: `lconn-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+            workspaceId: activeWorkspaceId,
+            provider: payload.provider,
+            name: payload.name,
+            status: "active",
+            authType:
+              payload.provider === "custom_tool" || payload.provider === "webhook"
+                ? "webhook"
+                : "api_key",
+            config: payload.config,
+            hasCredentials: Boolean(firstCred || payload.cloneFromConnectionId),
+            credentialHint: nextHint,
+            createdAt: now,
+            updatedAt: now,
+          };
+          return [created, ...prev];
+        }
+      );
+      setRawConnections(nextConnections);
+      return true;
+    }
     const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
     const res = await apiFetch("/api/nodes/connections", {
       method: isUpdate ? "PATCH" : "POST",
@@ -1590,6 +2155,9 @@ export function useLiveWorkspaceData(enabled: boolean) {
               name: payload.name,
               config: payload.config,
               credentials: payload.credentials,
+              ...(payload.oauthIdentityId !== undefined
+                ? { oauthIdentityId: payload.oauthIdentityId }
+                : {}),
             }
           : {
               workspaceId: activeWorkspaceId,
@@ -1597,6 +2165,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
               name: payload.name,
               config: payload.config,
               credentials: payload.credentials,
+              ...(payload.oauthIdentityId ? { oauthIdentityId: payload.oauthIdentityId } : {}),
               ...(payload.cloneFromConnectionId
                 ? { cloneFromConnectionId: payload.cloneFromConnectionId }
                 : {}),
@@ -1621,11 +2190,27 @@ export function useLiveWorkspaceData(enabled: boolean) {
           : [data.connection, ...prev.rawConnections],
       }));
     }
+    if (
+      payload.provider === "google_drive" ||
+      payload.provider === "google_sheets" ||
+      payload.provider === "gmail" ||
+      payload.oauthIdentityId
+    ) {
+      void reloadConnections();
+    }
     return true;
   };
 
   const deleteConnection = async (connectionId: string) => {
     if (!activeWorkspaceId) return;
+    if (isOfflineOrLocal) {
+      const nextConnections = mutateLocalCollection<NodeConnection>(
+        LOCAL_STORAGE_KEYS.nodeConnections,
+        (prev) => prev.filter((c) => c.id !== connectionId)
+      );
+      setRawConnections(nextConnections);
+      return;
+    }
     const headers = await buildClientAuthHeaders();
     const res = await apiFetch(
       `/api/nodes/connections?id=${encodeURIComponent(connectionId)}&workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
@@ -1640,6 +2225,14 @@ export function useLiveWorkspaceData(enabled: boolean) {
   };
 
   const markNotificationsRead = async (id?: string) => {
+    if (isOfflineOrLocal) {
+      const now = new Date().toISOString();
+      const all = readLocalCollection<LiveNotificationRow>(LOCAL_STORAGE_KEYS.inbox, []);
+      const next = all.map((n) => (!id || n.id === id ? { ...n, read_at: n.read_at || now } : n));
+      writeLocalCollection(LOCAL_STORAGE_KEYS.inbox, next);
+      setRawNotifications(next);
+      return;
+    }
     const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
     const res = await apiFetch("/api/notifications", {
       method: "PATCH",
@@ -1663,6 +2256,8 @@ export function useLiveWorkspaceData(enabled: boolean) {
     session,
     authChecked,
     isAuthenticated,
+    isOfflineOrLocal,
+    connectionState,
     loadingRemoteExtras,
     loadingExtras: loadingRemoteExtras,
     revalidatingExtras,
@@ -1680,6 +2275,12 @@ export function useLiveWorkspaceData(enabled: boolean) {
     preloadedDbLatencyMs,
     preloadedEnrichmentHints,
     rawConnections,
+    googleIdentities,
+    oauthIdentities,
+    googleOAuthConfigured,
+    oauthProvidersConfigured,
+    googlePickerConfig,
+    reloadConnections,
     clients: rawClients,
     clientsMissingTable,
     busyRunNodeId,

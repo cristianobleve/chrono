@@ -1,6 +1,6 @@
 [package]
 name = "chrono_desktop"
-version = "2.1.0"
+version = "3.0.0"
 description = "Chrono Desktop - Issue tracking and project management"
 authors = ["Cristiano Bleve"]
 license = "MIT"
@@ -29,4 +29,7 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
 

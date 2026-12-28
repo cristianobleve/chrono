@@ -2,12 +2,28 @@ import { randomBytes } from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 import { isMissingRelationError } from "@/lib/costService";
 import { decryptSecrets } from "@/lib/nodes/crypto";
+import {
+  getProviderOAuthSpec,
+  getValidProviderAccessToken,
+  isProviderOAuthSupported,
+  resolveSupabaseServiceKeyFromOAuth,
+} from "@/lib/nodes/providerOAuth";
 import { getNodePlugin } from "@/lib/nodes/registry";
+import {
+  computeRetryDelayMs,
+  evaluateWorkflowCondition,
+  isPermanentStepError,
+  normalizeInboundWebhookPayload,
+  sanitizeStepSafetyConfig,
+  sanitizeTriggerFilter,
+} from "@/lib/nodes/safety";
 import type {
+  NodeActionResult,
   NodeConnectionMaterial,
   NodeExecutionContext,
 } from "@/lib/nodes/types";
 import type {
+  GoogleOAuthIdentitySummary,
   NodeConnection,
   NodeProviderId,
   NodeRun,
@@ -15,19 +31,49 @@ import type {
   NodeWorkflow,
 } from "@/types";
 
-export function mapNodeConnectionRow(row: Record<string, any>): NodeConnection {
+export function mapNodeConnectionRow(
+  row: Record<string, any>,
+  identitiesById?: Map<string, GoogleOAuthIdentitySummary>
+): NodeConnection {
+  const oauthIdentityId =
+    typeof row.oauth_identity_id === "string" && row.oauth_identity_id.trim()
+      ? row.oauth_identity_id.trim()
+      : null;
+  const linkedIdentity = oauthIdentityId ? identitiesById?.get(oauthIdentityId) : undefined;
+  const provider = row.provider as NodeProviderId;
+  const isGoogleOAuthProvider =
+    provider === "google_drive" || provider === "google_sheets" || provider === "gmail";
+  const hasCredentials = Boolean(row.has_credentials) || Boolean(oauthIdentityId);
+  const legacyStaticToken =
+    isGoogleOAuthProvider &&
+    row.auth_type === "oauth2" &&
+    !oauthIdentityId &&
+    Boolean(row.has_credentials);
+
   return {
     id: String(row.id),
     workspaceId: String(row.workspace_id),
-    provider: row.provider as NodeProviderId,
+    provider,
     name: String(row.name || ""),
     status: row.status === "paused" || row.status === "error" ? row.status : "active",
     authType: row.auth_type || "api_key",
     config: row.config && typeof row.config === "object" ? row.config : {},
-    hasCredentials: Boolean(row.has_credentials),
-    credentialHint: row.credential_hint ? String(row.credential_hint) : null,
+    hasCredentials,
+    credentialHint:
+      linkedIdentity?.email ||
+      (row.credential_hint ? String(row.credential_hint) : null),
+    oauthIdentityId,
+    oauthEmail: linkedIdentity?.email || null,
+    oauthStatus: linkedIdentity?.status || null,
+    oauthScopes: linkedIdentity?.grantedScopes || null,
+    legacyStaticToken,
     lastTestedAt: row.last_tested_at ? String(row.last_tested_at) : null,
-    lastError: row.last_error ? String(row.last_error) : null,
+    lastError:
+      linkedIdentity?.status === "needs_reconnect"
+        ? linkedIdentity.lastError || (row.last_error ? String(row.last_error) : null)
+        : row.last_error
+          ? String(row.last_error)
+          : null,
     createdAt: String(row.created_at || new Date().toISOString()),
     updatedAt: String(row.updated_at || new Date().toISOString()),
   };
@@ -100,13 +146,44 @@ export async function loadConnectionMaterial(
     credentials = decryptSecrets(secretRow.credentials_encrypted);
   }
 
+  const provider = conn.provider as NodeProviderId;
+  const config: Record<string, string | number | boolean | null> =
+    conn.config && typeof conn.config === "object" ? conn.config : {};
+  const oauthIdentityId =
+    typeof conn.oauth_identity_id === "string" && conn.oauth_identity_id.trim()
+      ? conn.oauth_identity_id.trim()
+      : null;
+
+  if (oauthIdentityId && isProviderOAuthSupported(provider)) {
+    const spec = getProviderOAuthSpec(provider);
+    if (spec.credentialFieldKey) {
+      const tok = await getValidProviderAccessToken({
+        workspaceId,
+        identityId: oauthIdentityId,
+        provider,
+      });
+      credentials[spec.credentialFieldKey] = tok.accessToken;
+    } else if (provider === "supabase" && !credentials.serviceKey) {
+      const serviceKey = await resolveSupabaseServiceKeyFromOAuth({
+        workspaceId,
+        identityId: oauthIdentityId,
+        projectUrl: typeof config.projectUrl === "string" ? config.projectUrl : null,
+        projectRef: typeof config.supabaseProjectRef === "string" ? config.supabaseProjectRef : null,
+      });
+      if (serviceKey) {
+        credentials.serviceKey = serviceKey;
+      }
+    }
+  }
+
   return {
     id: conn.id,
     workspaceId: conn.workspace_id,
-    provider: conn.provider as NodeProviderId,
+    provider,
     name: conn.name,
-    config: conn.config && typeof conn.config === "object" ? conn.config : {},
+    config,
     credentials,
+    oauthIdentityId,
   };
 }
 
@@ -129,6 +206,24 @@ export type NodeRunProgressEvent =
   | { type: "step:finished"; runId: string; stepIndex: number; spans: ExecutionSpanRecord[] }
   | { type: "run:finished"; run: NodeRun };
 
+async function runWithTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMessage: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function executeNodeWorkflow(params: {
   node: NodeWorkflow;
   accountId: string;
@@ -140,12 +235,17 @@ export async function executeNodeWorkflow(params: {
   const supabase = getSupabaseAdmin();
   const runId = `nrun-${Date.now()}-${randomBytes(2).toString("hex")}`;
 
-  if (params.idempotencyKey) {
+  const { payload: normalizedPayload, derivedIdempotencyKey } = normalizeInboundWebhookPayload(
+    params.inputPayload || {}
+  );
+  const effectiveIdempotencyKey = params.idempotencyKey || derivedIdempotencyKey || null;
+
+  if (effectiveIdempotencyKey) {
     const { data: existingRun } = await supabase
       .from("node_runs")
       .select("*")
       .eq("node_id", params.node.id)
-      .eq("idempotency_key", params.idempotencyKey)
+      .eq("idempotency_key", effectiveIdempotencyKey)
       .maybeSingle();
 
     if (existingRun) {
@@ -155,6 +255,7 @@ export async function executeNodeWorkflow(params: {
 
   const steps: NodeStepConfig[] = Array.isArray(params.node.steps) ? params.node.steps : [];
   const stepOutputs: Record<string, unknown> = {};
+  const triggerFilter = sanitizeTriggerFilter(params.node.triggerConfig);
   const executionSpans: ExecutionSpanRecord[] = [
     {
       id: `${runId}-trigger`,
@@ -165,7 +266,7 @@ export async function executeNodeWorkflow(params: {
       status: "success",
       detail: `Trigger ricevuto: ${params.node.triggerEvent}`,
       logs: [`[+0ms] Trigger ${params.node.triggerProvider}.${params.node.triggerEvent} ricevuto`],
-      output: params.inputPayload,
+      output: normalizedPayload,
     },
     ...steps.map((st, idx) => ({
       id: `${runId}-s${idx + 1}`,
@@ -188,8 +289,8 @@ export async function executeNodeWorkflow(params: {
     node_id: params.node.id,
     status: "running",
     trigger_event: params.node.triggerEvent,
-    idempotency_key: params.idempotencyKey || null,
-    input_payload: params.inputPayload,
+    idempotency_key: effectiveIdempotencyKey,
+    input_payload: normalizedPayload,
     output_payload: initialRunPayload,
     executed_at: executedAt,
   });
@@ -202,8 +303,8 @@ export async function executeNodeWorkflow(params: {
       nodeId: params.node.id,
       status: "running",
       triggerEvent: params.node.triggerEvent,
-      idempotencyKey: params.idempotencyKey || null,
-      inputPayload: params.inputPayload,
+      idempotencyKey: effectiveIdempotencyKey,
+      inputPayload: normalizedPayload,
       outputPayload: structuredClone(initialRunPayload),
       errorMessage: null,
       durationMs: 4,
@@ -224,102 +325,160 @@ export async function executeNodeWorkflow(params: {
       .eq("id", runId);
   };
 
-  let finalStatus: "success" | "failed" = "success";
+  let finalStatus: "success" | "failed" | "skipped" = "success";
   let errorMessage: string | null = null;
+  const nonFatalWarnings: string[] = [];
+
+  const buildEvalContext = () => ({
+    ...normalizedPayload,
+    payload: normalizedPayload,
+    steps: stepOutputs,
+    trigger: {
+      ...normalizedPayload,
+      provider: params.node.triggerProvider,
+      event: params.node.triggerEvent,
+    },
+    workspaceId: params.node.workspaceId,
+  });
 
   try {
-    for (let idx = 0; idx < steps.length; idx++) {
-      const step = steps[idx];
-      const spanIndex = idx + 1;
-      const stepStartMs = Math.max(0, Date.now() - startedAt);
-      const plugin = getNodePlugin(step.provider);
-      const actionDef = plugin?.actions.find((a) => a.id === step.action);
-
-      executionSpans[spanIndex] = {
-        ...executionSpans[spanIndex],
-        startMs: stepStartMs,
-        durationMs: 0,
-        status: "running",
-        detail: `Esecuzione ${actionDef?.label || step.action}...`,
-        logs: [
-          `[+${stepStartMs}ms] Avvio step ${idx + 1}/${steps.length}: ${step.provider}.${step.action}`,
-        ],
-      };
-
-      params.onProgress?.({
-        type: "step:running",
-        runId,
-        stepIndex: idx,
-        spans: structuredClone(executionSpans),
-      });
-      void persistProgressSnapshot();
-
-      const markRemainingSkipped = () => {
-        for (let rem = spanIndex + 1; rem < executionSpans.length; rem++) {
+    if (triggerFilter) {
+      const filterCheck = evaluateWorkflowCondition(triggerFilter, buildEvalContext());
+      if (!filterCheck.pass) {
+        finalStatus = "skipped";
+        errorMessage = `Trigger filtrato: ${filterCheck.reason}`;
+        executionSpans[0] = {
+          ...executionSpans[0],
+          status: "skipped",
+          detail: errorMessage,
+          logs: [...(executionSpans[0].logs || []), `[+4ms] ${errorMessage}`],
+        };
+        for (let rem = 1; rem < executionSpans.length; rem++) {
           executionSpans[rem] = {
             ...executionSpans[rem],
             status: "skipped",
-            detail: "Saltato a causa dell'errore nello step precedente",
-            logs: ["Step saltato per blocco precedente"],
+            detail: "Saltato: filtro trigger non soddisfatto",
+            logs: ["Step saltato dal filtro sul trigger"],
           };
         }
-      };
+      }
+    }
 
-      if (!plugin) {
-        const msg = `Plugin '${step.provider}' non registrato`;
-        const stepDurationMs = Math.max(1, Date.now() - startedAt - stepStartMs);
+    if (finalStatus !== "skipped") {
+      for (let idx = 0; idx < steps.length; idx++) {
+        const step = steps[idx];
+        const spanIndex = idx + 1;
+        const stepStartMs = Math.max(0, Date.now() - startedAt);
+        const plugin = getNodePlugin(step.provider);
+        const actionDef = plugin?.actions.find((a) => a.id === step.action);
+        const safety = sanitizeStepSafetyConfig(step);
+
+        const registerStepOutput = (value: Record<string, unknown>) => {
+          const outputAlias =
+            (typeof step.params?.outputKey === "string" && step.params.outputKey.trim()) ||
+            step.id ||
+            `step${idx + 1}`;
+          stepOutputs[outputAlias] = value;
+          stepOutputs[`step${idx + 1}`] = value;
+          stepOutputs[`step_${idx + 1}`] = value;
+          stepOutputs[String(idx)] = value;
+          return outputAlias;
+        };
+
+        if (safety.condition) {
+          const condRes = evaluateWorkflowCondition(safety.condition, buildEvalContext());
+          if (!condRes.pass) {
+            const skipReason = `Condizione non soddisfatta: ${condRes.reason}`;
+            const skippedOut = { ok: false, skipped: true, reason: condRes.reason };
+            const alias = registerStepOutput(skippedOut);
+            executionSpans[spanIndex] = {
+              ...executionSpans[spanIndex],
+              startMs: stepStartMs,
+              durationMs: Math.max(1, Date.now() - startedAt - stepStartMs),
+              status: "skipped",
+              detail: skipReason,
+              logs: [`[+${stepStartMs}ms] Step ${idx + 1} (${alias}) saltato: ${condRes.reason}`],
+              output: skippedOut,
+            };
+            params.onProgress?.({
+              type: "step:finished",
+              runId,
+              stepIndex: idx,
+              spans: structuredClone(executionSpans),
+            });
+            void persistProgressSnapshot();
+            continue;
+          }
+        }
+
         executionSpans[spanIndex] = {
           ...executionSpans[spanIndex],
-          durationMs: stepDurationMs,
-          status: "failed",
-          detail: msg,
-          error: msg,
-          logs: [...(executionSpans[spanIndex].logs || []), `[+${stepStartMs + stepDurationMs}ms] ERRORE: ${msg}`],
+          startMs: stepStartMs,
+          durationMs: 0,
+          status: "running",
+          detail: `Esecuzione ${actionDef?.label || step.action}...`,
+          logs: [
+            `[+${stepStartMs}ms] Avvio step ${idx + 1}/${steps.length}: ${step.provider}.${step.action} (timeout ${safety.timeoutMs}ms, retry max ${safety.retryCount})`,
+          ],
         };
-        markRemainingSkipped();
+
         params.onProgress?.({
-          type: "step:finished",
+          type: "step:running",
           runId,
           stepIndex: idx,
           spans: structuredClone(executionSpans),
         });
-        throw new Error(msg);
-      }
+        void persistProgressSnapshot();
 
-      if (!actionDef) {
-        const msg = `Azione '${step.action}' non trovata su plugin '${step.provider}'`;
-        const stepDurationMs = Math.max(1, Date.now() - startedAt - stepStartMs);
-        executionSpans[spanIndex] = {
-          ...executionSpans[spanIndex],
-          durationMs: stepDurationMs,
-          status: "failed",
-          detail: msg,
-          error: msg,
-          logs: [...(executionSpans[spanIndex].logs || []), `[+${stepStartMs + stepDurationMs}ms] ERRORE: ${msg}`],
+        const markRemainingSkipped = () => {
+          for (let rem = spanIndex + 1; rem < executionSpans.length; rem++) {
+            executionSpans[rem] = {
+              ...executionSpans[rem],
+              status: "skipped",
+              detail: "Saltato a causa dell'errore nello step precedente",
+              logs: ["Step saltato per blocco precedente"],
+            };
+          }
         };
-        markRemainingSkipped();
-        params.onProgress?.({
-          type: "step:finished",
-          runId,
-          stepIndex: idx,
-          spans: structuredClone(executionSpans),
-        });
-        throw new Error(msg);
-      }
 
-      let connection: NodeConnectionMaterial | null = null;
-      if (step.connectionId) {
-        connection = await loadConnectionMaterial(params.node.workspaceId, step.connectionId);
-        if (!connection) {
-          const msg = `Connessione '${step.connectionId}' non trovata`;
+        const handleStepFailure = (msg: string): boolean => {
           const stepDurationMs = Math.max(1, Date.now() - startedAt - stepStartMs);
+          if (safety.continueOnError) {
+            const softOut = { ok: false, failed: true, error: msg };
+            registerStepOutput(softOut);
+            nonFatalWarnings.push(`Step ${idx + 1} (${step.provider}): ${msg}`);
+            executionSpans[spanIndex] = {
+              ...executionSpans[spanIndex],
+              durationMs: stepDurationMs,
+              status: "failed",
+              detail: `${msg} (proseguito per sicurezza continueOnError)`,
+              error: msg,
+              logs: [
+                ...(executionSpans[spanIndex].logs || []),
+                `[+${stepStartMs + stepDurationMs}ms] AVVISO NON BLOCCANTE: ${msg}`,
+              ],
+              output: softOut,
+            };
+            params.onProgress?.({
+              type: "step:finished",
+              runId,
+              stepIndex: idx,
+              spans: structuredClone(executionSpans),
+            });
+            void persistProgressSnapshot();
+            return true;
+          }
+
           executionSpans[spanIndex] = {
             ...executionSpans[spanIndex],
             durationMs: stepDurationMs,
             status: "failed",
             detail: msg,
             error: msg,
-            logs: [...(executionSpans[spanIndex].logs || []), `[+${stepStartMs + stepDurationMs}ms] ERRORE: ${msg}`],
+            logs: [
+              ...(executionSpans[spanIndex].logs || []),
+              `[+${stepStartMs + stepDurationMs}ms] ERRORE: ${msg}`,
+            ],
           };
           markRemainingSkipped();
           params.onProgress?.({
@@ -328,92 +487,129 @@ export async function executeNodeWorkflow(params: {
             stepIndex: idx,
             spans: structuredClone(executionSpans),
           });
+          return false;
+        };
+
+        if (!plugin) {
+          const msg = `Plugin '${step.provider}' non registrato`;
+          if (handleStepFailure(msg)) continue;
           throw new Error(msg);
         }
-      } else if (actionDef.requiresConnection) {
-        const msg = `Azione '${actionDef.label}' richiede una connessione '${plugin.name}'`;
+
+        if (!actionDef) {
+          const msg = `Azione '${step.action}' non trovata su plugin '${step.provider}'`;
+          if (handleStepFailure(msg)) continue;
+          throw new Error(msg);
+        }
+
+        let connection: NodeConnectionMaterial | null = null;
+        if (step.connectionId) {
+          connection = await loadConnectionMaterial(params.node.workspaceId, step.connectionId);
+          if (!connection) {
+            const msg = `Connessione '${step.connectionId}' non trovata`;
+            if (handleStepFailure(msg)) continue;
+            throw new Error(msg);
+          }
+        } else if (actionDef.requiresConnection) {
+          const msg = `Azione '${actionDef.label}' richiede una connessione '${plugin.name}'`;
+          if (handleStepFailure(msg)) continue;
+          throw new Error(msg);
+        }
+
+        const ctx: NodeExecutionContext = {
+          workspaceId: params.node.workspaceId,
+          accountId: params.accountId,
+          nodeId: params.node.id,
+          triggerProvider: params.node.triggerProvider,
+          triggerEvent: params.node.triggerEvent,
+          payload: normalizedPayload,
+          stepOutputs,
+          connection,
+        };
+
+        const stepLogs = [...(executionSpans[spanIndex].logs || [])];
+        stepLogs.push(
+          connection
+            ? `[+${stepStartMs + 2}ms] Setup: ${connection.name}`
+            : `[+${stepStartMs + 2}ms] Esecuzione diretta senza setup esterno`
+        );
+
+        const maxAttempts = 1 + safety.retryCount;
+        let res: NodeActionResult = { ok: false, error: "Errore step sconosciuto" };
+
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          const attemptNum = attempt + 1;
+          try {
+            res = await runWithTimeout(
+              plugin.executeAction(step.action, step.params || {}, ctx),
+              safety.timeoutMs,
+              `Timeout step ${idx + 1} (${plugin.name}) dopo ${safety.timeoutMs}ms`
+            );
+          } catch (attemptErr: unknown) {
+            const errMsg =
+              attemptErr instanceof Error && attemptErr.message
+                ? attemptErr.message
+                : "Errore imprevisto durante esecuzione step";
+            res = { ok: false, error: errMsg };
+          }
+
+          if (res.ok) break;
+
+          const errText = res.error || `Errore step ${idx + 1}`;
+          if (attempt + 1 < maxAttempts && !isPermanentStepError(errText)) {
+            const waitMs = computeRetryDelayMs(safety.retryDelayMs, attempt);
+            stepLogs.push(
+              `[+${Date.now() - startedAt}ms] Tentativo ${attemptNum}/${maxAttempts} fallito (${errText}). Riprovo tra ${waitMs}ms...`
+            );
+            await new Promise((resolve) => setTimeout(resolve, waitMs));
+            continue;
+          }
+          break;
+        }
+
         const stepDurationMs = Math.max(1, Date.now() - startedAt - stepStartMs);
+        if (!res.ok) {
+          executionSpans[spanIndex].logs = stepLogs;
+          const errMsg = res.error || `Errore nello step ${idx + 1} (${plugin.name})`;
+          if (handleStepFailure(errMsg)) continue;
+          throw new Error(errMsg);
+        }
+
+        const stepOutput = res.output || { ok: true };
+        const outputAlias = registerStepOutput(stepOutput);
+
+        const detailSummary =
+          typeof res.output?.summary === "string"
+            ? res.output.summary
+            : typeof res.output?.documentNumber === "string"
+              ? `Documento ${res.output.documentNumber}`
+              : `Step ${actionDef.label} completato`;
+
+        stepLogs.push(
+          `[+${stepStartMs + stepDurationMs}ms] OK (${stepDurationMs}ms): ${detailSummary}`
+        );
+
         executionSpans[spanIndex] = {
           ...executionSpans[spanIndex],
           durationMs: stepDurationMs,
-          status: "failed",
-          detail: msg,
-          error: msg,
-          logs: [...(executionSpans[spanIndex].logs || []), `[+${stepStartMs + stepDurationMs}ms] ERRORE: ${msg}`],
+          status: "success",
+          detail: detailSummary,
+          logs: stepLogs,
+          error: null,
+          output: stepOutputs[outputAlias],
         };
-        markRemainingSkipped();
+
         params.onProgress?.({
           type: "step:finished",
           runId,
           stepIndex: idx,
           spans: structuredClone(executionSpans),
         });
-        throw new Error(msg);
+        void persistProgressSnapshot();
       }
 
-      const ctx: NodeExecutionContext = {
-        workspaceId: params.node.workspaceId,
-        accountId: params.accountId,
-        nodeId: params.node.id,
-        triggerProvider: params.node.triggerProvider,
-        triggerEvent: params.node.triggerEvent,
-        payload: params.inputPayload,
-        stepOutputs,
-        connection,
-      };
-
-      const res = await plugin.executeAction(step.action, step.params || {}, ctx);
-      const stepDurationMs = Math.max(1, Date.now() - startedAt - stepStartMs);
-      const outputAlias =
-        (typeof step.params?.outputKey === "string" && step.params.outputKey.trim()) ||
-        step.id ||
-        `step${idx + 1}`;
-
-      const stepOutput = res.output || { ok: res.ok };
-      stepOutputs[outputAlias] = stepOutput;
-      stepOutputs[`step${idx + 1}`] = stepOutput;
-      stepOutputs[`step_${idx + 1}`] = stepOutput;
-      stepOutputs[String(idx)] = stepOutput;
-
-      const detailSummary = !res.ok
-        ? res.error || `Errore nello step ${idx + 1} (${plugin.name})`
-        : typeof res.output?.summary === "string"
-          ? res.output.summary
-          : typeof res.output?.documentNumber === "string"
-            ? `Documento ${res.output.documentNumber}`
-            : `Step ${actionDef.label} completato`;
-
-      const stepLogs = [
-        ...(executionSpans[spanIndex].logs || []),
-        connection ? `[+${stepStartMs + 2}ms] Setup: ${connection.name}` : `[+${stepStartMs + 2}ms] Esecuzione diretta senza setup esterno`,
-        res.ok
-          ? `[+${stepStartMs + stepDurationMs}ms] OK (${stepDurationMs}ms): ${detailSummary}`
-          : `[+${stepStartMs + stepDurationMs}ms] ERRORE (${stepDurationMs}ms): ${res.error || detailSummary}`,
-      ];
-
-      executionSpans[spanIndex] = {
-        ...executionSpans[spanIndex],
-        durationMs: stepDurationMs,
-        status: res.ok ? "success" : "failed",
-        detail: detailSummary,
-        logs: stepLogs,
-        error: res.ok ? null : res.error || detailSummary,
-        output: stepOutputs[outputAlias],
-      };
-
-      if (!res.ok) {
-        markRemainingSkipped();
-      }
-
-      params.onProgress?.({
-        type: "step:finished",
-        runId,
-        stepIndex: idx,
-        spans: structuredClone(executionSpans),
-      });
-
-      if (!res.ok) {
-        throw new Error(res.error || `Errore nello step ${idx + 1} (${plugin.name})`);
+      if (nonFatalWarnings.length > 0) {
+        errorMessage = `Completato con ${nonFatalWarnings.length} avvisi non bloccanti: ${nonFatalWarnings.join(" | ")}`;
       }
     }
   } catch (err: any) {
@@ -459,8 +655,8 @@ export async function executeNodeWorkflow(params: {
         nodeId: params.node.id,
         status: finalStatus,
         triggerEvent: params.node.triggerEvent,
-        idempotencyKey: params.idempotencyKey || null,
-        inputPayload: params.inputPayload,
+        idempotencyKey: effectiveIdempotencyKey,
+        inputPayload: normalizedPayload,
         outputPayload: persistedOutputPayload,
         errorMessage,
         durationMs,
