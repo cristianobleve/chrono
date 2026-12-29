@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import { apiFetch } from "@/lib/cloudConfig";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import type { OAuthProviderId, ProviderResourceOption } from "@/types";
@@ -28,83 +29,227 @@ export const PROVIDER_OAUTH_UI_META: Record<OAuthProviderId, ProviderOAuthUiMeta
   vercel: {
     id: "vercel",
     label: "Vercel",
-    envHint: "VERCEL_CLIENT_ID e VERCEL_CLIENT_SECRET",
-    resourceActionLabel: "Carica progetti Vercel",
-    resourceFieldLabel: "Progetto Vercel associato",
-    manualFallbackLabel: "Token API o Deploy Hook manuale",
-    notes: "Puoi comunque aggiungere un Deploy Hook URL manuale nei campi sotto.",
+    get envHint() {
+      return trStatic(
+        "VERCEL_CLIENT_ID and VERCEL_CLIENT_SECRET",
+        "VERCEL_CLIENT_ID e VERCEL_CLIENT_SECRET"
+      );
+    },
+    get resourceActionLabel() {
+      return trStatic("Load Vercel projects", "Carica progetti Vercel");
+    },
+    get resourceFieldLabel() {
+      return trStatic("Linked Vercel project", "Progetto Vercel associato");
+    },
+    get manualFallbackLabel() {
+      return trStatic("manual API Token or Deploy Hook", "Token API o Deploy Hook manuale");
+    },
+    get notes() {
+      return trStatic(
+        "You can still add a manual Deploy Hook URL in the fields below.",
+        "Puoi comunque aggiungere un Deploy Hook URL manuale nei campi sotto."
+      );
+    },
   },
   github: {
     id: "github",
     label: "GitHub",
-    envHint: "GITHUB_CLIENT_ID e GITHUB_CLIENT_SECRET",
-    resourceActionLabel: "Carica repository GitHub",
-    resourceFieldLabel: "Repository predefinito",
-    manualFallbackLabel: "Personal Access Token manuale",
-    notes: "Accesso OAuth con scope repo senza copiare token manualmente.",
+    get envHint() {
+      return trStatic(
+        "GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET",
+        "GITHUB_CLIENT_ID e GITHUB_CLIENT_SECRET"
+      );
+    },
+    get resourceActionLabel() {
+      return trStatic("Load GitHub repositories", "Carica repository GitHub");
+    },
+    get resourceFieldLabel() {
+      return trStatic("Default repository", "Repository predefinito");
+    },
+    get manualFallbackLabel() {
+      return trStatic("manual Personal Access Token", "Personal Access Token manuale");
+    },
+    get notes() {
+      return trStatic(
+        "OAuth access with repo scope without copying tokens manually.",
+        "Accesso OAuth con scope repo senza copiare token manualmente."
+      );
+    },
   },
   gitlab: {
     id: "gitlab",
     label: "GitLab",
-    envHint: "GITLAB_CLIENT_ID e GITLAB_CLIENT_SECRET",
-    resourceActionLabel: "Carica progetti GitLab",
-    resourceFieldLabel: "Progetto GitLab predefinito",
-    manualFallbackLabel: "Personal Access Token manuale",
-    notes: "Supporta gitlab.com o istanza self-hosted via GITLAB_BASE_URL.",
+    get envHint() {
+      return trStatic(
+        "GITLAB_CLIENT_ID and GITLAB_CLIENT_SECRET",
+        "GITLAB_CLIENT_ID e GITLAB_CLIENT_SECRET"
+      );
+    },
+    get resourceActionLabel() {
+      return trStatic("Load GitLab projects", "Carica progetti GitLab");
+    },
+    get resourceFieldLabel() {
+      return trStatic("Default GitLab project", "Progetto GitLab predefinito");
+    },
+    get manualFallbackLabel() {
+      return trStatic("manual Personal Access Token", "Personal Access Token manuale");
+    },
+    get notes() {
+      return trStatic(
+        "Supports gitlab.com or self-hosted instances via GITLAB_BASE_URL.",
+        "Supporta gitlab.com o istanza self-hosted via GITLAB_BASE_URL."
+      );
+    },
   },
   linear: {
     id: "linear",
     label: "Linear",
-    envHint: "LINEAR_CLIENT_ID e LINEAR_CLIENT_SECRET",
-    resourceActionLabel: "Carica team Linear",
-    resourceFieldLabel: "Team predefinito",
-    manualFallbackLabel: "Personal API Key manuale",
-    notes: "Risoluzione automatica dei team e refresh trasparente del token.",
+    get envHint() {
+      return trStatic(
+        "LINEAR_CLIENT_ID and LINEAR_CLIENT_SECRET",
+        "LINEAR_CLIENT_ID e LINEAR_CLIENT_SECRET"
+      );
+    },
+    get resourceActionLabel() {
+      return trStatic("Load Linear teams", "Carica team Linear");
+    },
+    get resourceFieldLabel() {
+      return trStatic("Default team", "Team predefinito");
+    },
+    get manualFallbackLabel() {
+      return trStatic("manual Personal API Key", "Personal API Key manuale");
+    },
+    get notes() {
+      return trStatic(
+        "Automatic team resolution and transparent token refresh.",
+        "Risoluzione automatica dei team e refresh trasparente del token."
+      );
+    },
   },
   notion: {
     id: "notion",
     label: "Notion",
-    envHint: "NOTION_CLIENT_ID e NOTION_CLIENT_SECRET",
-    resourceActionLabel: "Carica database Notion",
-    resourceFieldLabel: "Database Notion predefinito",
-    manualFallbackLabel: "Internal Integration Secret manuale",
-    notes: "Durante l'autorizzazione seleziona su Notion le pagine e i database da condividere.",
+    get envHint() {
+      return trStatic(
+        "NOTION_CLIENT_ID and NOTION_CLIENT_SECRET",
+        "NOTION_CLIENT_ID e NOTION_CLIENT_SECRET"
+      );
+    },
+    get resourceActionLabel() {
+      return trStatic("Load Notion databases", "Carica database Notion");
+    },
+    get resourceFieldLabel() {
+      return trStatic("Default Notion database", "Database Notion predefinito");
+    },
+    get manualFallbackLabel() {
+      return trStatic("manual Internal Integration Secret", "Internal Integration Secret manuale");
+    },
+    get notes() {
+      return trStatic(
+        "During authorization, select the Notion pages and databases to share.",
+        "Durante l'autorizzazione seleziona su Notion le pagine e i database da condividere."
+      );
+    },
   },
   supabase: {
     id: "supabase",
     label: "Supabase",
-    envHint: "SUPABASE_OAUTH_CLIENT_ID e SUPABASE_OAUTH_CLIENT_SECRET",
-    resourceActionLabel: "Carica progetti Supabase",
-    resourceFieldLabel: "Progetto Supabase",
-    manualFallbackLabel: "Service Role Key e Project URL manuali",
-    notes: "I workflow risolvono le API key lato server senza esporle nel browser.",
+    get envHint() {
+      return trStatic(
+        "SUPABASE_OAUTH_CLIENT_ID and SUPABASE_OAUTH_CLIENT_SECRET",
+        "SUPABASE_OAUTH_CLIENT_ID e SUPABASE_OAUTH_CLIENT_SECRET"
+      );
+    },
+    get resourceActionLabel() {
+      return trStatic("Load Supabase projects", "Carica progetti Supabase");
+    },
+    get resourceFieldLabel() {
+      return trStatic("Supabase project", "Progetto Supabase");
+    },
+    get manualFallbackLabel() {
+      return trStatic(
+        "manual Service Role Key and Project URL",
+        "Service Role Key e Project URL manuali"
+      );
+    },
+    get notes() {
+      return trStatic(
+        "Workflows resolve API keys server-side without exposing them in the browser.",
+        "I workflow risolvono le API key lato server senza esporle nel browser."
+      );
+    },
   },
   fatture_in_cloud: {
     id: "fatture_in_cloud",
     label: "Fatture in Cloud",
-    envHint: "FIC_CLIENT_ID e FIC_CLIENT_SECRET",
-    resourceActionLabel: "Carica aziende FIC",
-    resourceFieldLabel: "Azienda predefinita",
-    manualFallbackLabel: "Access Token manuale",
-    notes: "Seleziona l'azienda dopo il login per impostare Company ID automaticamente.",
+    get envHint() {
+      return trStatic("FIC_CLIENT_ID and FIC_CLIENT_SECRET", "FIC_CLIENT_ID e FIC_CLIENT_SECRET");
+    },
+    get resourceActionLabel() {
+      return trStatic("Load FIC companies", "Carica aziende FIC");
+    },
+    get resourceFieldLabel() {
+      return trStatic("Default company", "Azienda predefinita");
+    },
+    get manualFallbackLabel() {
+      return trStatic("manual Access Token", "Access Token manuale");
+    },
+    get notes() {
+      return trStatic(
+        "Select your company after login to set Company ID automatically.",
+        "Seleziona l'azienda dopo il login per impostare Company ID automaticamente."
+      );
+    },
   },
   slack: {
     id: "slack",
     label: "Slack",
-    envHint: "SLACK_CLIENT_ID e SLACK_CLIENT_SECRET",
-    resourceActionLabel: "Carica canali Slack",
-    resourceFieldLabel: "Canale predefinito",
-    manualFallbackLabel: "Bot Token o Webhook manuale",
-    notes: "Collega workspace Slack e scegli il canale di destinazione.",
+    get envHint() {
+      return trStatic(
+        "SLACK_CLIENT_ID and SLACK_CLIENT_SECRET",
+        "SLACK_CLIENT_ID e SLACK_CLIENT_SECRET"
+      );
+    },
+    get resourceActionLabel() {
+      return trStatic("Load Slack channels", "Carica canali Slack");
+    },
+    get resourceFieldLabel() {
+      return trStatic("Default channel", "Canale predefinito");
+    },
+    get manualFallbackLabel() {
+      return trStatic("manual Bot Token or Webhook", "Bot Token o Webhook manuale");
+    },
+    get notes() {
+      return trStatic(
+        "Connect your Slack workspace and choose the target channel.",
+        "Collega workspace Slack e scegli il canale di destinazione."
+      );
+    },
   },
   discord: {
     id: "discord",
     label: "Discord",
-    envHint: "DISCORD_CLIENT_ID e DISCORD_CLIENT_SECRET",
-    resourceActionLabel: "Verifica canale webhook",
-    resourceFieldLabel: "Canale collegato",
-    manualFallbackLabel: "Webhook URL o Bot Token manuale",
-    notes: "Discord genera un Incoming Webhook sicuro direttamente durante l'autorizzazione.",
+    get envHint() {
+      return trStatic(
+        "DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET",
+        "DISCORD_CLIENT_ID e DISCORD_CLIENT_SECRET"
+      );
+    },
+    get resourceActionLabel() {
+      return trStatic("Verify webhook channel", "Verifica canale webhook");
+    },
+    get resourceFieldLabel() {
+      return trStatic("Linked channel", "Canale collegato");
+    },
+    get manualFallbackLabel() {
+      return trStatic("manual Webhook URL or Bot Token", "Webhook URL o Bot Token manuale");
+    },
+    get notes() {
+      return trStatic(
+        "Discord creates a secure Incoming Webhook directly during authorization.",
+        "Discord genera un Incoming Webhook sicuro direttamente durante l'autorizzazione."
+      );
+    },
   },
 };
 
@@ -139,7 +284,13 @@ export async function startProviderOAuthFlow(params: {
   if (!startRes.ok || !startData.authorizeUrl) {
     return {
       ok: false,
-      error: startData.error || `Impossibile avviare OAuth ${params.provider}.`,
+      error:
+        startData.error ||
+        trStatic(
+          "Unable to start {{provider}} OAuth.",
+          "Impossibile avviare OAuth {{provider}}.",
+          { provider: params.provider }
+        ),
     };
   }
 
@@ -198,19 +349,35 @@ export async function startProviderOAuthFlow(params: {
           error:
             typeof data.error === "string"
               ? data.error
-              : `Autorizzazione ${params.provider} non completata.`,
+              : trStatic(
+                  "{{provider}} authorization not completed.",
+                  "Autorizzazione {{provider}} non completata.",
+                  { provider: params.provider }
+                ),
         });
       }
     };
 
     const closeWatcher = window.setInterval(() => {
       if (popup.closed) {
-        finish({ ok: false, error: "Finestra di autorizzazione chiusa prima del completamento." });
+        finish({
+          ok: false,
+          error: trStatic(
+            "Authorization window closed before completion.",
+            "Finestra di autorizzazione chiusa prima del completamento."
+          ),
+        });
       }
     }, 500);
 
     const safetyTimeout = window.setTimeout(() => {
-      finish({ ok: false, error: "Tempo massimo di attesa OAuth superato." });
+      finish({
+        ok: false,
+        error: trStatic(
+          "OAuth timeout exceeded.",
+          "Tempo massimo di attesa OAuth superato."
+        ),
+      });
     }, 5 * 60 * 1000);
 
     window.addEventListener("message", onMessage);
@@ -239,7 +406,10 @@ export async function disconnectProviderOAuthFlow(params: {
   );
   const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) {
-    return { ok: false, error: data.error || "Errore durante la disconnessione." };
+    return {
+      ok: false,
+      error: data.error || trStatic("Error during disconnection.", "Errore durante la disconnessione."),
+    };
   }
   return { ok: true };
 }
@@ -273,7 +443,9 @@ export async function discoverProviderResourcesClient(params: {
     return {
       ok: false,
       resources: [],
-      error: data.error || "Impossibile recuperare la lista risorse.",
+      error:
+        data.error ||
+        trStatic("Unable to fetch resource list.", "Impossibile recuperare la lista risorse."),
     };
   }
   return {

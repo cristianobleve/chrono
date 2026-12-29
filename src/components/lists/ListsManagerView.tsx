@@ -13,6 +13,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 const LIST_COLORS = [
   "#6366f1",
@@ -34,6 +35,7 @@ interface ListRowProps {
 }
 
 const ListRow: React.FC<ListRowProps> = ({ list, onUpdate, onDelete }) => {
+  const { t, tr, tf } = useTranslation();
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(list.name);
   const [showColorPicker, setShowColorPicker] = useState(false);
@@ -74,7 +76,7 @@ const ListRow: React.FC<ListRowProps> = ({ list, onUpdate, onDelete }) => {
           onClick={() => setShowColorPicker((v) => !v)}
           className="w-3 h-3 rounded-full ring-1 ring-white/20 hover:ring-white/50 transition-all cursor-pointer"
           style={{ backgroundColor: list.color || "#64748b" }}
-          title="Cambia colore"
+          title={tr("Change color", "Cambia colore")}
         />
         {showColorPicker && (
           <div
@@ -125,8 +127,7 @@ const ListRow: React.FC<ListRowProps> = ({ list, onUpdate, onDelete }) => {
 
       {/* Issue count */}
       <span className="text-[10px] font-mono text-zinc-600 shrink-0">
-        {/* placeholder - will be wired to filtered issues count */}
-        0 issue
+        {tf("{{count}} issues", "{{count}} issue", { count: 0 })}
       </span>
 
       {/* Actions (visible on hover) */}
@@ -137,7 +138,7 @@ const ListRow: React.FC<ListRowProps> = ({ list, onUpdate, onDelete }) => {
               type="button"
               onClick={handleSave}
               className="p-1 rounded text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              title="Salva"
+              title={t.common.save}
             >
               <Check className="w-3.5 h-3.5" />
             </button>
@@ -148,7 +149,7 @@ const ListRow: React.FC<ListRowProps> = ({ list, onUpdate, onDelete }) => {
                 setIsEditing(false);
               }}
               className="p-1 rounded text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              title="Annulla"
+              title={t.common.cancel}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -159,18 +160,18 @@ const ListRow: React.FC<ListRowProps> = ({ list, onUpdate, onDelete }) => {
               type="button"
               onClick={() => setIsEditing(true)}
               className="p-1 rounded text-zinc-500 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              title="Rinomina"
+              title={tr("Rename", "Rinomina")}
             >
               <Pencil className="w-3.5 h-3.5" />
             </button>
             {showDeleteConfirm ? (
               <div className="flex items-center gap-1">
-                <span className="text-[10px] text-zinc-400">Eliminare?</span>
+                <span className="text-[10px] text-zinc-400">{tr("Delete?", "Eliminare?")}</span>
                 <button
                   type="button"
                   onClick={() => onDelete(list.id)}
                   className="p-1 rounded text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
-                  title="Conferma eliminazione"
+                  title={tr("Confirm delete", "Conferma eliminazione")}
                 >
                   <Check className="w-3.5 h-3.5" />
                 </button>
@@ -178,7 +179,7 @@ const ListRow: React.FC<ListRowProps> = ({ list, onUpdate, onDelete }) => {
                   type="button"
                   onClick={() => setShowDeleteConfirm(false)}
                   className="p-1 rounded text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                  title="Annulla"
+                  title={t.common.cancel}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -188,7 +189,7 @@ const ListRow: React.FC<ListRowProps> = ({ list, onUpdate, onDelete }) => {
                 type="button"
                 onClick={() => setShowDeleteConfirm(true)}
                 className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
-                title="Elimina lista"
+                title={tr("Delete list", "Elimina lista")}
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -201,6 +202,7 @@ const ListRow: React.FC<ListRowProps> = ({ list, onUpdate, onDelete }) => {
 };
 
 export const ListsManagerView: React.FC = () => {
+  const { t, tr, tf } = useTranslation();
   const {
     issueLists,
     currentWorkspaceId,
@@ -233,7 +235,10 @@ export const ListsManagerView: React.FC = () => {
       color: newListColor,
       workspaceId: currentWorkspaceId,
     });
-    addToast({ title: `Lista "${newListName.trim()}" creata`, type: "success" });
+    addToast({
+      title: tf('List "{{name}}" created', 'Lista "{{name}}" creata', { name: newListName.trim() }),
+      type: "success",
+    });
     setNewListName("");
     setNewListColor(LIST_COLORS[0]);
     setShowNewForm(false);
@@ -243,7 +248,7 @@ export const ListsManagerView: React.FC = () => {
     const list = issueLists.find((l) => l.id === id);
     deleteIssueList(id);
     addToast({
-      title: `Lista "${list?.name}" eliminata`,
+      title: tf('List "{{name}}" deleted', 'Lista "{{name}}" eliminata', { name: list?.name || "" }),
       type: "info",
     });
   };
@@ -255,10 +260,10 @@ export const ListsManagerView: React.FC = () => {
         <div>
           <h1 className="text-xl font-semibold text-white tracking-tight flex items-center gap-2">
             <List className="w-5 h-5 text-zinc-400" />
-            Liste
+            {tr("Lists", "Liste")}
           </h1>
           <p className="mt-1 text-xs text-zinc-500">
-            Organizza le issue in liste personalizzate.
+            {tr("Organize issues into custom lists.", "Organizza le issue in liste personalizzate.")}
           </p>
         </div>
         <button
@@ -267,7 +272,7 @@ export const ListsManagerView: React.FC = () => {
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-zinc-200 text-black font-semibold text-xs transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-          Nuova lista
+          {tr("New list", "Nuova lista")}
         </button>
       </div>
 
@@ -282,6 +287,7 @@ export const ListsManagerView: React.FC = () => {
                 onClick={() => setShowNewColorPicker((v) => !v)}
                 className="w-8 h-8 rounded-lg border border-white/15 flex items-center justify-center hover:border-white/30 transition-colors cursor-pointer"
                 style={{ backgroundColor: newListColor + "20" }}
+                aria-label={tr("Choose color", "Scegli colore")}
               >
                 <span
                   className="w-3 h-3 rounded-full"
@@ -317,7 +323,7 @@ export const ListsManagerView: React.FC = () => {
             <input
               ref={newInputRef}
               type="text"
-              placeholder="Nome della lista"
+              placeholder={tr("List name", "Nome della lista")}
               value={newListName}
               onChange={(e) => setNewListName(e.target.value)}
               onKeyDown={(e) => {
@@ -337,7 +343,7 @@ export const ListsManagerView: React.FC = () => {
               }}
               className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
             >
-              Annulla
+              {t.common.cancel}
             </button>
             <button
               type="button"
@@ -345,7 +351,7 @@ export const ListsManagerView: React.FC = () => {
               disabled={!newListName.trim()}
               className="px-4 py-1.5 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-40 text-black font-semibold text-xs transition-colors cursor-pointer"
             >
-              Crea lista
+              {tr("Create list", "Crea lista")}
             </button>
           </div>
         </div>
@@ -357,10 +363,10 @@ export const ListsManagerView: React.FC = () => {
           <div className="py-16 flex flex-col items-center justify-center gap-2 text-center">
             <List className="w-7 h-7 text-zinc-700" />
             <p className="text-sm font-medium text-zinc-400">
-              Nessuna lista creata
+              {tr("No lists created", "Nessuna lista creata")}
             </p>
             <p className="text-xs text-zinc-600">
-              Crea una lista per organizzare le tue issue.
+              {tr("Create a list to organize your issues.", "Crea una lista per organizzare le tue issue.")}
             </p>
           </div>
         ) : (
@@ -368,8 +374,8 @@ export const ListsManagerView: React.FC = () => {
             {/* Table header */}
             <div className="flex items-center gap-3 px-4 py-2 border-b border-white/5 text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
               <span className="w-3" />
-              <span className="flex-1">Nome</span>
-              <span className="text-right">Issue</span>
+              <span className="flex-1">{tr("Name", "Nome")}</span>
+              <span className="text-right">{t.nav.issues}</span>
               <span className="w-16" />
             </div>
             {workspaceLists.map((list) => (

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
   UploadCloud,
@@ -22,37 +22,42 @@ import {
   Maximize2,
 } from "lucide-react";
 import { ChronoLogo } from "@/components/ui/ChronoLogo";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-const CHAR_PRESETS = [
-  {
-    id: "standard",
-    name: "Standard (70 Caratteri)",
-    chars: " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
-  },
-  {
-    id: "dense",
-    name: "Blocks & Shades",
-    chars: " ░▒▓█",
-  },
-  {
-    id: "minimal",
-    name: "Minimalist (10 Caratteri)",
-    chars: " .:-=+*#%@█",
-  },
-  {
-    id: "binary",
-    name: "Matrix Binary (0 1)",
-    chars: " 01",
-  },
-  {
-    id: "math",
-    name: "Math & Symbols",
-    chars: " ·:÷+±=≠≈#%&@█",
-  },
-];
-
 export default function AsciiGeneratorPage() {
+  const { lang, tr, tf } = useTranslation();
+
+  const charPresets = useMemo(
+    () => [
+      {
+        id: "standard",
+        name: tr("Standard (70 Characters)", "Standard (70 Caratteri)"),
+        chars: " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
+      },
+      {
+        id: "dense",
+        name: "Blocks & Shades",
+        chars: " ░▒▓█",
+      },
+      {
+        id: "minimal",
+        name: tr("Minimalist (10 Characters)", "Minimalist (10 Caratteri)"),
+        chars: " .:-=+*#%@█",
+      },
+      {
+        id: "binary",
+        name: "Matrix Binary (0 1)",
+        chars: " 01",
+      },
+      {
+        id: "math",
+        name: "Math & Symbols",
+        chars: " ·:÷+±=≠≈#%&@█",
+      },
+    ],
+    [tr]
+  );
   const [imageSrc, setImageSrc] = useState<string | null>(null);
   const [colorMode, setColorMode] = useState<"color" | "green" | "amber" | "white">("color");
   const [selectedPreset, setSelectedPreset] = useState<string>("standard");
@@ -128,7 +133,7 @@ export default function AsciiGeneratorPage() {
       const activeChars =
         selectedPreset === "custom" && customChars.trim()
           ? customChars
-          : CHAR_PRESETS.find((p) => p.id === selectedPreset)?.chars || CHAR_PRESETS[0].chars;
+          : charPresets.find((p) => p.id === selectedPreset)?.chars || charPresets[0].chars;
 
       // Calculate resolution based on font size and aspect ratio
       const charWidth = Math.max(4, Math.floor(fontSize * 0.6));
@@ -209,7 +214,7 @@ export default function AsciiGeneratorPage() {
       });
       setIsProcessing(false);
     };
-  }, [imageSrc, colorMode, selectedPreset, customChars, fontSize, contrast, brightness]);
+  }, [imageSrc, colorMode, selectedPreset, customChars, fontSize, contrast, brightness, charPresets]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -255,7 +260,7 @@ export default function AsciiGeneratorPage() {
             className="min-h-[38px] inline-flex items-center gap-2 text-zinc-400 hover:text-white transition-colors text-xs font-medium px-2.5 py-1.5 rounded-lg bg-zinc-900/60 border border-white/10 hover:border-white/20 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Torna ai progetti</span>
+            <span>{tr("Back to projects", "Torna ai progetti")}</span>
           </Link>
 
           <div className="h-4 w-px bg-white/5 hidden sm:block" />
@@ -278,7 +283,7 @@ export default function AsciiGeneratorPage() {
             className="min-h-[38px] px-3 py-1.5 rounded-lg bg-zinc-900/60 hover:bg-zinc-800 border border-white/10 hover:border-white/20 text-white text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? "Copiato" : "Copia testo"}</span>
+            <span>{copied ? tr("Copied", "Copiato") : tr("Copy text", "Copia testo")}</span>
           </button>
 
           <button
@@ -287,7 +292,7 @@ export default function AsciiGeneratorPage() {
             className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Esporta PNG</span>
+            <span>{tr("Export PNG", "Esporta PNG")}</span>
           </button>
         </div>
       </header>
@@ -299,7 +304,7 @@ export default function AsciiGeneratorPage() {
           {/* Upload Box */}
           <div className="flex flex-col gap-2">
             <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
-              Carica immagine PNG / JPG
+              {tr("Upload PNG / JPG image", "Carica immagine PNG / JPG")}
             </span>
 
             <input
@@ -319,17 +324,17 @@ export default function AsciiGeneratorPage() {
               </div>
               <div className="flex flex-col">
                 <span className="text-xs font-medium text-white group-hover:text-zinc-300 transition-colors">
-                  Clicca o trascina qui un file
+                  {tr("Click or drag a file here", "Clicca o trascina qui un file")}
                 </span>
                 <span className="text-[10px] text-zinc-500 mt-0.5">
-                  Supporta PNG, JPG, WebP o Ctrl+V
+                  {tr("Supports PNG, JPG, WebP or Ctrl+V", "Supporta PNG, JPG, WebP o Ctrl+V")}
                 </span>
               </div>
             </div>
 
             {/* Sample Images Quick Pick */}
             <div className="flex items-center gap-2 pt-1">
-              <span className="text-[10px] text-zinc-500">Oppure prova:</span>
+              <span className="text-[10px] text-zinc-500">{tr("Or try:", "Oppure prova:")}</span>
               <div className="flex items-center gap-1.5">
                 {sampleImages.map((s) => (
                   <button
@@ -348,7 +353,7 @@ export default function AsciiGeneratorPage() {
           {/* Color Palette Mode */}
           <div className="flex flex-col gap-2">
             <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
-              Modalità colore
+              {tr("Color mode", "Modalità colore")}
             </span>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -362,7 +367,7 @@ export default function AsciiGeneratorPage() {
                 )}
               >
                 <div className="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-pink-500 via-purple-500 to-cyan-400" />
-                <span>Colori RGB</span>
+                <span>{tr("RGB Colors", "Colori RGB")}</span>
               </button>
 
               <button
@@ -404,7 +409,7 @@ export default function AsciiGeneratorPage() {
                 )}
               >
                 <div className="w-3.5 h-3.5 rounded-full bg-white" />
-                <span>Monocromatico</span>
+                <span>{tr("Monochrome", "Monocromatico")}</span>
               </button>
             </div>
           </div>
@@ -412,10 +417,10 @@ export default function AsciiGeneratorPage() {
           {/* Character Presets */}
           <div className="flex flex-col gap-2">
             <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
-              Set di caratteri ASCII
+              {tr("ASCII character set", "Set di caratteri ASCII")}
             </span>
             <div className="flex flex-col gap-1.5">
-              {CHAR_PRESETS.map((p) => (
+              {charPresets.map((p) => (
                 <button
                   key={p.id}
                   type="button"
@@ -441,7 +446,7 @@ export default function AsciiGeneratorPage() {
             {/* Font Size / Density */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-white">Dimensione carattere (Risoluzione)</span>
+                <span className="font-medium text-white">{tr("Character size (Resolution)", "Dimensione carattere (Risoluzione)")}</span>
                 <span className="font-mono text-zinc-300 text-[11px] font-bold">{fontSize}px</span>
               </div>
               <input
@@ -451,17 +456,18 @@ export default function AsciiGeneratorPage() {
                 step="1"
                 value={fontSize}
                 onChange={(e) => setFontSize(Number(e.target.value))}
+                aria-label={tr("Character size", "Dimensione carattere")}
                 className="w-full accent-white cursor-pointer"
               />
               <span className="text-[10px] text-zinc-500">
-                Font più piccolo = maggiore risoluzione e dettagli
+                {tr("Smaller font = higher resolution and detail", "Font più piccolo = maggiore risoluzione e dettagli")}
               </span>
             </div>
 
             {/* Contrast Slider */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-white">Contrasto</span>
+                <span className="font-medium text-white">{tr("Contrast", "Contrasto")}</span>
                 <span className="font-mono text-zinc-300 text-[11px] font-bold">{contrast.toFixed(1)}x</span>
               </div>
               <input
@@ -471,6 +477,7 @@ export default function AsciiGeneratorPage() {
                 step="0.1"
                 value={contrast}
                 onChange={(e) => setContrast(Number(e.target.value))}
+                aria-label={tr("Contrast", "Contrasto")}
                 className="w-full accent-white cursor-pointer"
               />
             </div>
@@ -478,7 +485,7 @@ export default function AsciiGeneratorPage() {
             {/* Brightness Slider */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-white">Luminosità</span>
+                <span className="font-medium text-white">{tr("Brightness", "Luminosità")}</span>
                 <span className="font-mono text-zinc-300 text-[11px] font-bold">{brightness.toFixed(1)}x</span>
               </div>
               <input
@@ -488,15 +495,18 @@ export default function AsciiGeneratorPage() {
                 step="0.1"
                 value={brightness}
                 onChange={(e) => setBrightness(Number(e.target.value))}
+                aria-label={tr("Brightness", "Luminosità")}
                 className="w-full accent-white cursor-pointer"
               />
             </div>
 
             {/* CRT Toggle */}
             <div className="flex items-center justify-between pt-2 border-t border-white/5">
-              <span className="text-xs font-medium text-white">Filtro CRT Scanlines</span>
+              <span className="text-xs font-medium text-white">{tr("CRT Scanlines filter", "Filtro CRT Scanlines")}</span>
               <button
                 type="button"
+                aria-label={tr("Toggle CRT Scanlines filter", "Attiva o disattiva filtro CRT Scanlines")}
+                aria-pressed={enableCrt}
                 onClick={() => setEnableCrt(!enableCrt)}
                 className={cn(
                   "w-10 h-5 rounded-full transition-colors relative cursor-pointer p-0.5",
@@ -528,9 +538,9 @@ export default function AsciiGeneratorPage() {
 
           {/* Stats Bar */}
           <div className="mt-4 flex items-center gap-6 text-[11px] font-mono text-zinc-500">
-            <span>GRIGLIA: {stats.cols} x {stats.rows} CARATTERI</span>
+            <span>{tf("GRID: {cols} x {rows} CHARS", "GRIGLIA: {cols} x {rows} CARATTERI", { cols: stats.cols, rows: stats.rows })}</span>
             <span>-</span>
-            <span>TOTALE: {stats.charCount.toLocaleString()} GLIFI</span>
+            <span>{tf("TOTAL: {count} GLYPHS", "TOTALE: {count} GLIFI", { count: stats.charCount.toLocaleString(lang === "it" ? "it-IT" : "en-US") })}</span>
             <span>-</span>
             <button
               type="button"
@@ -538,7 +548,7 @@ export default function AsciiGeneratorPage() {
               className="text-zinc-300 hover:text-white hover:underline flex items-center gap-1 cursor-pointer"
             >
               <FileText className="w-3 h-3" />
-              <span>Scarica .TXT</span>
+              <span>{tr("Download .TXT", "Scarica .TXT")}</span>
             </button>
           </div>
         </main>

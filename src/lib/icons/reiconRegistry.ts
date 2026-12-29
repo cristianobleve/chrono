@@ -1,4 +1,5 @@
 import type { IconComponent } from "reicon-react";
+import { getRuntimeLanguage, tf, trStatic, type SupportedLanguage } from "@/i18n/translator";
 import {
   Code,
   CodeCircle,
@@ -350,16 +351,39 @@ export interface RegistryIcon {
   component: IconComponent;
 }
 
-export const ICON_CATEGORIES: { id: IconCategory; label: string }[] = [
-  { id: "all", label: "Tutte (331)" },
-  { id: "dev", label: "Sviluppo (23)" },
-  { id: "design", label: "Design (33)" },
-  { id: "business", label: "Business (38)" },
-  { id: "security", label: "Sicurezza (28)" },
-  { id: "workflow", label: "Attività (53)" },
-  { id: "communication", label: "Comunicazione (35)" },
-  { id: "system", label: "Sistema (121)" },
+const ICON_CATEGORY_DEFS: Array<{
+  id: IconCategory;
+  enLabel: string;
+  itLabel: string;
+}> = [
+  { id: "all", enLabel: "All (331)", itLabel: "Tutte (331)" },
+  { id: "dev", enLabel: "Development (23)", itLabel: "Sviluppo (23)" },
+  { id: "design", enLabel: "Design (33)", itLabel: "Design (33)" },
+  { id: "business", enLabel: "Business (38)", itLabel: "Business (38)" },
+  { id: "security", enLabel: "Security (28)", itLabel: "Sicurezza (28)" },
+  { id: "workflow", enLabel: "Workflow (53)", itLabel: "Attività (53)" },
+  { id: "communication", enLabel: "Communication (35)", itLabel: "Comunicazione (35)" },
+  { id: "system", enLabel: "System (121)", itLabel: "Sistema (121)" },
 ];
+
+export function getReiconCategories(
+  lang?: SupportedLanguage
+): { id: IconCategory; label: string }[] {
+  const activeLang = lang || getRuntimeLanguage();
+  return ICON_CATEGORY_DEFS.map((cat) => ({
+    id: cat.id,
+    label: tf(activeLang, cat.enLabel, cat.itLabel),
+  }));
+}
+
+export const ICON_CATEGORIES: { id: IconCategory; label: string }[] = ICON_CATEGORY_DEFS.map(
+  (cat) => ({
+    id: cat.id,
+    get label() {
+      return trStatic(cat.enLabel, cat.itLabel);
+    },
+  })
+);
 
 export const CURATED_REICONS: RegistryIcon[] = [
   { id: "code", name: "Code", category: "dev", component: Code },

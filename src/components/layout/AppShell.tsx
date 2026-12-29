@@ -17,20 +17,20 @@ import { useTranslation } from "@/i18n";
 import { isDesktopApp } from "@/lib/desktop";
 import { getCloudConfig, isOfflineModeActive } from "@/lib/cloudConfig";
 
-const TOOL_TITLES: Record<string, string> = {
-  "/agent": "Chrono Agent",
-  "/timeline": "Timeline",
-  "/calendar": "Calendario",
-  "/eisenhower": "Matrice Eisenhower",
-  "/habits": "Habit Tracker",
-  "/pomodoro": "Pomodoro",
-  "/trash": "Cestino",
-  "/lists": "Liste",
-  "/tags": "Tag",
-  "/views": "Viste",
-  "/projects/import": "Importa Progetto",
-  "/email-preview": "Template Email",
-  "/reviews": "Revisioni",
+const TOOL_TITLES: Record<string, [string, string]> = {
+  "/agent": ["Chrono Agent", "Chrono Agent"],
+  "/timeline": ["Timeline", "Timeline"],
+  "/calendar": ["Calendar", "Calendario"],
+  "/eisenhower": ["Eisenhower Matrix", "Matrice Eisenhower"],
+  "/habits": ["Habit Tracker", "Habit Tracker"],
+  "/pomodoro": ["Pomodoro", "Pomodoro"],
+  "/trash": ["Trash", "Cestino"],
+  "/lists": ["Lists", "Liste"],
+  "/tags": ["Tags", "Tag"],
+  "/views": ["Views", "Viste"],
+  "/projects/import": ["Import Project", "Importa Progetto"],
+  "/email-preview": ["Email Templates", "Template Email"],
+  "/reviews": ["Reviews", "Revisioni"],
 };
 
 function resolveSettingsSection(pathname: string): SettingsSectionId {
@@ -56,7 +56,7 @@ function resolvePreferredHomePath(defaultHomeView?: string): string {
 }
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
   const router = useRouter();
   const isWorkspaceLoading = useLinearStore((state) => state.isWorkspaceLoading);
   const _hasHydrated = useLinearStore((state) => state._hasHydrated);
@@ -147,7 +147,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     if (desktopClient && (isOfflineModeActive() || getCloudConfig().mode === "local")) {
       return (
         <div className="h-screen w-screen bg-[#090a0d] flex items-center justify-center text-[12.5px] text-[#9ea4b0]">
-          Inizializzazione workspace locale...
+          {tr("Initializing local workspace...", "Inizializzazione workspace locale...")}
           <ToastContainer />
         </div>
       );
@@ -255,7 +255,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         initialClientId={initialClientId}
         initialNodeBuilderId={initialNodeBuilderId}
         externalToolChildren={useExternalTool ? children : undefined}
-        externalToolTitle={matchedToolKey ? TOOL_TITLES[matchedToolKey] : undefined}
+        externalToolTitle={
+          matchedToolKey
+            ? tr(TOOL_TITLES[matchedToolKey][0], TOOL_TITLES[matchedToolKey][1])
+            : undefined
+        }
         externalToolHref={useExternalTool ? pathname : undefined}
       />
 

@@ -1,7 +1,9 @@
+import { getRuntimeLanguage, tf, trStatic, type SupportedLanguage } from "@/i18n/translator";
+
 /**
  * Cron Job Utility for Chrono Platform
  * Translates between visual schedule parameters, standard 5-part cron syntax (* * * * *),
- * and human-readable natural language in Italian.
+ * and human-readable natural language in English and Italian.
  */
 
 export interface CronPreset {
@@ -11,52 +13,104 @@ export interface CronPreset {
   cron: string;
 }
 
-export const CRON_PRESETS: CronPreset[] = [
+const CRON_PRESET_DEFS: Array<{
+  id: string;
+  enLabel: string;
+  itLabel: string;
+  enDescription: string;
+  itDescription: string;
+  cron: string;
+}> = [
   {
     id: "hourly",
-    label: "Ogni ora",
-    description: "Al minuto 0 di ogni ora",
+    enLabel: "Every hour",
+    itLabel: "Ogni ora",
+    enDescription: "At minute 0 of every hour",
+    itDescription: "Al minuto 0 di ogni ora",
     cron: "0 * * * *",
   },
   {
     id: "daily_morning",
-    label: "Ogni giorno alle 09:00",
-    description: "Dal lunedì alla domenica all'inizio giornata",
+    enLabel: "Every day at 09:00",
+    itLabel: "Ogni giorno alle 09:00",
+    enDescription: "Monday through Sunday at start of day",
+    itDescription: "Dal lunedì alla domenica all'inizio giornata",
     cron: "0 9 * * *",
   },
   {
     id: "weekdays_morning",
-    label: "Giorni lavorativi alle 09:00",
-    description: "Da lunedì a venerdì alle 09:00",
+    enLabel: "Weekdays at 09:00",
+    itLabel: "Giorni lavorativi alle 09:00",
+    enDescription: "Monday to Friday at 09:00",
+    itDescription: "Da lunedì a venerdì alle 09:00",
     cron: "0 9 * * 1-5",
   },
   {
     id: "weekly_monday",
-    label: "Ogni Lunedì alle 09:00",
-    description: "All'apertura della settimana lavorativa",
+    enLabel: "Every Monday at 09:00",
+    itLabel: "Ogni Lunedì alle 09:00",
+    enDescription: "At the start of the work week",
+    itDescription: "All'apertura della settimana lavorativa",
     cron: "0 9 * * 1",
   },
   {
     id: "biweekly_1_15",
-    label: "Bimensile (1° e 15°)",
-    description: "Il primo e il quindicesimo giorno del mese alle 10:00",
+    enLabel: "Twice a month (1st and 15th)",
+    itLabel: "Bimensile (1° e 15°)",
+    enDescription: "First and fifteenth day of the month at 10:00",
+    itDescription: "Il primo e il quindicesimo giorno del mese alle 10:00",
     cron: "0 10 1,15 * *",
   },
   {
     id: "monthly_first",
-    label: "Ogni mese (1° giorno)",
-    description: "Il primo giorno di ogni mese alle 09:00",
+    enLabel: "Monthly (1st day)",
+    itLabel: "Ogni mese (1° giorno)",
+    enDescription: "First day of every month at 09:00",
+    itDescription: "Il primo giorno di ogni mese alle 09:00",
     cron: "0 9 1 * *",
   },
   {
     id: "weekly_friday_wrap",
-    label: "Venerdì Sprint Wrap (17:00)",
-    description: "Ogni venerdì pomeriggio per retrospettiva o chiusura",
+    enLabel: "Friday Sprint Wrap (17:00)",
+    itLabel: "Venerdì Sprint Wrap (17:00)",
+    enDescription: "Every Friday afternoon for retrospective or wrap-up",
+    itDescription: "Ogni venerdì pomeriggio per retrospettiva o chiusura",
     cron: "0 17 * * 5",
   },
 ];
 
-const WEEKDAY_NAMES = [
+export function getCronPresets(lang?: SupportedLanguage): CronPreset[] {
+  const activeLang = lang || getRuntimeLanguage();
+  return CRON_PRESET_DEFS.map((p) => ({
+    id: p.id,
+    label: tf(activeLang, p.enLabel, p.itLabel),
+    description: tf(activeLang, p.enDescription, p.itDescription),
+    cron: p.cron,
+  }));
+}
+
+export const CRON_PRESETS: CronPreset[] = CRON_PRESET_DEFS.map((p) => ({
+  id: p.id,
+  get label() {
+    return trStatic(p.enLabel, p.itLabel);
+  },
+  get description() {
+    return trStatic(p.enDescription, p.itDescription);
+  },
+  cron: p.cron,
+}));
+
+const WEEKDAY_NAMES_EN = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+const WEEKDAY_NAMES_IT = [
   "Domenica",
   "Lunedì",
   "Martedì",
@@ -66,7 +120,23 @@ const WEEKDAY_NAMES = [
   "Sabato",
 ];
 
-const MONTH_NAMES = [
+const MONTH_NAMES_EN = [
+  "",
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+const MONTH_NAMES_IT = [
   "",
   "Gennaio",
   "Febbraio",
@@ -97,59 +167,86 @@ export function isValidCron(cron: string): boolean {
 }
 
 /**
- * Translates a 5-part cron expression into natural Italian
+ * Translates a 5-part cron expression into natural English or Italian
  */
-export function describeCron(cron: string): string {
-  if (!cron || !isValidCron(cron)) return "Espressione cron non valida";
+export function describeCron(cron: string, lang?: SupportedLanguage): string {
+  const activeLang = lang || getRuntimeLanguage();
+  if (!cron || !isValidCron(cron)) {
+    return tf(activeLang, "Invalid cron expression", "Espressione cron non valida");
+  }
 
   const parts = cron.trim().split(/\s+/);
   const [minute, hour, dom, month, dow] = parts;
 
   // Check against known presets first
-  const match = CRON_PRESETS.find((p) => p.cron === cron.trim());
-  if (match) return match.label;
+  const match = CRON_PRESET_DEFS.find((p) => p.cron === cron.trim());
+  if (match) {
+    return tf(activeLang, match.enLabel, match.itLabel);
+  }
+
+  const weekdayNames = activeLang === "it" ? WEEKDAY_NAMES_IT : WEEKDAY_NAMES_EN;
+  const monthNames = activeLang === "it" ? MONTH_NAMES_IT : MONTH_NAMES_EN;
 
   let timeDesc = "";
   if (minute === "*" && hour === "*") {
-    timeDesc = "ogni minuto";
+    timeDesc = tf(activeLang, "every minute", "ogni minuto");
   } else if (minute.startsWith("*/") && hour === "*") {
-    timeDesc = `ogni ${minute.replace("*/", "")} minuti`;
+    const interval = minute.replace("*/", "");
+    timeDesc = tf(activeLang, "every {{interval}} minutes", "ogni {{interval}} minuti", { interval });
   } else if (minute === "0" && hour === "*") {
-    timeDesc = "all'inizio di ogni ora";
+    timeDesc = tf(activeLang, "at the start of every hour", "all'inizio di ogni ora");
   } else if (minute.startsWith("*/") && hour !== "*") {
-    timeDesc = `ogni ${minute.replace("*/", "")} min alle ore ${hour}`;
+    const interval = minute.replace("*/", "");
+    timeDesc = tf(
+      activeLang,
+      "every {{interval}} min during hour {{hour}}",
+      "ogni {{interval}} min alle ore {{hour}}",
+      { interval, hour }
+    );
   } else {
     const formattedMin = minute.padStart(2, "0");
-    const formattedHour = hour === "*" ? "ogni ora" : hour.padStart(2, "0");
-    timeDesc = hour === "*" ? `al minuto ${formattedMin}` : `alle ${formattedHour}:${formattedMin}`;
+    const formattedHour = hour === "*" ? tf(activeLang, "every hour", "ogni ora") : hour.padStart(2, "0");
+    timeDesc =
+      hour === "*"
+        ? tf(activeLang, "at minute {{min}} past every hour", "al minuto {{min}}", { min: formattedMin })
+        : tf(activeLang, "at {{hour}}:{{min}}", "alle {{hour}}:{{min}}", {
+            hour: formattedHour,
+            min: formattedMin,
+          });
   }
 
   let daysDesc = "";
   if (dow === "*" && dom === "*") {
-    daysDesc = "di ogni giorno";
+    daysDesc = tf(activeLang, "every day", "di ogni giorno");
   } else if (dow === "1-5") {
-    daysDesc = "nei giorni feriali (Lun-Ven)";
+    daysDesc = tf(activeLang, "on weekdays (Mon-Fri)", "nei giorni feriali (Lun-Ven)");
   } else if (dow === "0,6" || dow === "6,0") {
-    daysDesc = "nel weekend (Sab-Dom)";
+    daysDesc = tf(activeLang, "on weekends (Sat-Sun)", "nel weekend (Sab-Dom)");
   } else if (dow !== "*") {
     const dayIndices = dow.split(",").map((d) => parseInt(d.trim(), 10));
     const namedDays = dayIndices
       .filter((d) => !isNaN(d) && d >= 0 && d <= 6)
-      .map((d) => WEEKDAY_NAMES[d]);
-    daysDesc = namedDays.length > 0 ? `ogni ${namedDays.join(", ")}` : `nei giorni (${dow})`;
+      .map((d) => weekdayNames[d]);
+    daysDesc =
+      namedDays.length > 0
+        ? tf(activeLang, "every {{days}}", "ogni {{days}}", { days: namedDays.join(", ") })
+        : tf(activeLang, "on days ({{dow}})", "nei giorni ({{dow}})", { dow });
   }
 
   if (dom !== "*") {
-    daysDesc += ` il giorno ${dom} del mese`;
+    daysDesc += tf(activeLang, " on day {{dom}} of the month", " il giorno {{dom}} del mese", { dom });
   }
 
   let monthDesc = "";
   if (month !== "*") {
     const mIdx = parseInt(month, 10);
-    monthDesc = ` in ${MONTH_NAMES[mIdx] || `mese ${month}`}`;
+    const monthLabel =
+      monthNames[mIdx] || tf(activeLang, "month {{month}}", "mese {{month}}", { month });
+    monthDesc = ` in ${monthLabel}`;
   }
 
-  return `Eseguito ${timeDesc} ${daysDesc}${monthDesc}`.replace(/\s+/g, " ").trim();
+  const prefix = tf(activeLang, "Runs", "Eseguito");
+  return `${prefix} ${timeDesc} ${daysDesc}${monthDesc}`.replace(/\s+/g, " ").trim();
 }
 
 /**

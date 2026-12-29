@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import { Priority, ProjectStatus, IssueStatus } from "@/types";
 
 export interface ParsedMilestoneImport {
@@ -88,7 +89,7 @@ export function parseBulkProjectsMarkdown(markdownText: string): ParsedProjectIm
 
 export function parseProjectMarkdown(markdownText: string): ParsedProjectImport {
   let text = markdownText;
-  let name = "Nuovo Progetto Importato";
+  let name = trStatic("New Imported Project", "Nuovo Progetto Importato");
   let summary = "";
   let description = "";
   let status: ProjectStatus = "Planned";
@@ -440,7 +441,7 @@ export function parseProjectMarkdown(markdownText: string): ParsedProjectImport 
   // If no milestones found, provide default first milestone
   if (milestones.length === 0) {
     milestones.push({
-      name: "Fase 1: Setup & Kickoff",
+      name: trStatic("Phase 1: Setup & Kickoff", "Fase 1: Setup & Kickoff"),
       completed: false,
       targetDate,
     });
@@ -449,8 +450,12 @@ export function parseProjectMarkdown(markdownText: string): ParsedProjectImport 
   // If no issues parsed, create default starter issue
   if (issues.length === 0) {
     issues.push({
-      title: `Inizializzare ${name}`,
-      description: `Task creata automaticamente per l'avvio del progetto ${name}.`,
+      title: trStatic("Initialize {{name}}", "Inizializzare {{name}}", { name }),
+      description: trStatic(
+        "Task created automatically to start project {{name}}.",
+        "Task creata automaticamente per l'avvio del progetto {{name}}.",
+        { name }
+      ),
       status: "todo",
       priority: "high",
       estimate: 2,
@@ -460,8 +465,19 @@ export function parseProjectMarkdown(markdownText: string): ParsedProjectImport 
 
   return {
     name,
-    summary: summary || "Progetto importato da specifica Markdown",
-    description: description || summary || "Iniziativa strategica importata da file Markdown.",
+    summary:
+      summary ||
+      trStatic(
+        "Project imported from Markdown specification",
+        "Progetto importato da specifica Markdown"
+      ),
+    description:
+      description ||
+      summary ||
+      trStatic(
+        "Strategic initiative imported from Markdown file.",
+        "Iniziativa strategica importata da file Markdown."
+      ),
     status,
     priority,
     targetDate,

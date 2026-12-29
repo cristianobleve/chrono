@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import { findProjectInWorkspace } from "@/lib/chronoApiService";
 import {
   buildDdtDocumentPayload,
@@ -9,10 +10,16 @@ import { readTemplateParam } from "@/lib/nodes/plugins/shared";
 
 export const ddtPdfPlugin: NodePluginDefinition = {
   id: "ddt_pdf",
-  name: "DDT & Rapportini Interno",
+  get name() {
+    return trStatic("Internal DDT & Reports", "DDT & Rapportini Interno");
+  },
   category: "finance",
-  description:
-    "Genera un Documento di Trasporto (DDT) strutturato e stampabile a partire dai costi e materiali di un progetto.",
+  get description() {
+    return trStatic(
+      "Generates a structured, printable Delivery Note (DDT) from a project's cost and material entries.",
+      "Genera un Documento di Trasporto (DDT) strutturato e stampabile a partire dai costi e materiali di un progetto."
+    );
+  },
   authType: "none",
   credentialFields: [],
   configFields: [],
@@ -20,51 +27,104 @@ export const ddtPdfPlugin: NodePluginDefinition = {
   actions: [
     {
       id: "generate_ddt_document",
-      label: "Genera payload DDT progetto",
-      description: "Aggrega le voci di costo del progetto e genera un numero DDT tracciato.",
+      get label() {
+        return trStatic("Generate project DDT payload", "Genera payload DDT progetto");
+      },
+      get description() {
+        return trStatic(
+          "Aggregates project cost entries and generates a tracked DDT number.",
+          "Aggrega le voci di costo del progetto e genera un numero DDT tracciato."
+        );
+      },
       requiresConnection: false,
       paramFields: [
         {
           name: "projectId",
-          label: "Progetto Chrono (ID, slug o identifier)",
+          get label() {
+            return trStatic(
+              "Chrono project (ID, slug, or identifier)",
+              "Progetto Chrono (ID, slug o identifier)"
+            );
+          },
           type: "text",
           required: true,
           placeholder: "PRJ-1",
         },
         {
           name: "recipientName",
-          label: "Destinatario",
+          get label() {
+            return trStatic("Recipient", "Destinatario");
+          },
           type: "text",
-          placeholder: "Cliente S.r.l.",
+          get placeholder() {
+            return trStatic("Client LLC", "Cliente S.r.l.");
+          },
         },
         {
           name: "transportReason",
-          label: "Causale trasporto",
+          get label() {
+            return trStatic("Transport reason", "Causale trasporto");
+          },
           type: "text",
-          defaultValue: "Vendita / Consegna materiale",
+          get defaultValue() {
+            return trStatic("Sale / Material delivery", "Vendita / Consegna materiale");
+          },
         },
       ],
     },
     {
       id: "export_costs_summary_csv",
-      label: "Genera riepilogo CSV costi di progetto",
-      description: "Produce righe CSV (descrizione, quantita, netto, IVA, totale) pronte per report o import.",
+      get label() {
+        return trStatic(
+          "Generate project costs CSV summary",
+          "Genera riepilogo CSV costi di progetto"
+        );
+      },
+      get description() {
+        return trStatic(
+          "Produces CSV rows (description, quantity, net, VAT, total) ready for reports or imports.",
+          "Produce righe CSV (descrizione, quantita, netto, IVA, totale) pronte per report o import."
+        );
+      },
       requiresConnection: false,
       paramFields: [
-        { name: "projectId", label: "Progetto Chrono (ID, slug o identifier)", type: "text", required: true, placeholder: "PRJ-1" },
+        {
+          name: "projectId",
+          get label() {
+            return trStatic(
+              "Chrono project (ID, slug, or identifier)",
+              "Progetto Chrono (ID, slug o identifier)"
+            );
+          },
+          type: "text",
+          required: true,
+          placeholder: "PRJ-1",
+        },
       ],
     },
   ],
   async executeAction(actionId, params, ctx) {
     const projectRef = readTemplateParam(params, "projectId", ctx);
-    if (!projectRef) return { ok: false, error: "projectId richiesto" };
+    if (!projectRef) return { ok: false, error: trStatic("projectId required", "projectId richiesto") };
 
     const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
-    if (!project) return { ok: false, error: `Progetto '${projectRef}' non trovato` };
+    if (!project) {
+      return {
+        ok: false,
+        error: trStatic("Project '{{ref}}' not found", "Progetto '{{ref}}' non trovato", {
+          ref: projectRef,
+        }),
+      };
+    }
 
     if (actionId === "export_costs_summary_csv") {
       const { entries } = await listCostEntries({ workspaceId: ctx.workspaceId, projectId: project.id });
-      const lines = ["Descrizione,Quantita,Unita,PrezzoNetto,IVA%"];
+      const lines = [
+        trStatic(
+          "Description,Quantity,Unit,NetPrice,VAT%",
+          "Descrizione,Quantita,Unita,PrezzoNetto,IVA%"
+        ),
+      ];
       for (const e of entries) {
         lines.push(`"${e.description.replace(/"/g, '""')}",${e.quantity},${e.unit},${e.unitPrice},${e.vatRate}`);
       }
@@ -72,7 +132,14 @@ export const ddtPdfPlugin: NodePluginDefinition = {
     }
 
     if (actionId !== "generate_ddt_document") {
-      return { ok: false, error: `Azione DDT non supportata: ${actionId}` };
+      return {
+        ok: false,
+        error: trStatic(
+          "Unsupported DDT action: {{action}}",
+          "Azione DDT non supportata: {{action}}",
+          { action: actionId }
+        ),
+      };
     }
 
     const supabase = getSupabaseAdmin();
@@ -82,7 +149,13 @@ export const ddtPdfPlugin: NodePluginDefinition = {
     ]);
 
     if (entries.length === 0) {
-      return { ok: false, error: "Nessuna voce di costo da includere nel DDT" };
+      return {
+        ok: false,
+        error: trStatic(
+          "No cost entries to include in the DDT",
+          "Nessuna voce di costo da includere nel DDT"
+        ),
+      };
     }
 
     const ddt = buildDdtDocumentPayload({

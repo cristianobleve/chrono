@@ -4,6 +4,7 @@ import {
   createHash,
   randomBytes,
 } from "crypto";
+import { trStatic } from "@/i18n/translator";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 import type {
   GoogleOAuthIdentitySummary,
@@ -26,9 +27,18 @@ export const GOOGLE_SERVICE_SCOPE_MAP: Record<GoogleOAuthServiceId, readonly str
 };
 
 export const GOOGLE_SCOPE_LABELS: Record<string, string> = {
-  "https://www.googleapis.com/auth/drive.file": "Google Drive (file e cartelle autorizzati)",
-  "https://www.googleapis.com/auth/spreadsheets": "Google Sheets (fogli di calcolo)",
-  "https://www.googleapis.com/auth/gmail.send": "Gmail (invio email)",
+  get "https://www.googleapis.com/auth/drive.file"() {
+    return trStatic(
+      "Google Drive (authorized files and folders)",
+      "Google Drive (file e cartelle autorizzati)"
+    );
+  },
+  get "https://www.googleapis.com/auth/spreadsheets"() {
+    return trStatic("Google Sheets (spreadsheets)", "Google Sheets (fogli di calcolo)");
+  },
+  get "https://www.googleapis.com/auth/gmail.send"() {
+    return trStatic("Gmail (send emails)", "Gmail (invio email)");
+  },
 };
 
 const REFRESH_EARLY_WINDOW_MS = 5 * 60 * 1000;
@@ -142,7 +152,12 @@ function resolveOAuthKeyRing(): ParsedKeyRing {
         }
       }
     } catch {
-      throw new Error("OAUTH_ENCRYPTION_KEYS_JSON non contiene JSON valido.");
+      throw new Error(
+        trStatic(
+          "OAUTH_ENCRYPTION_KEYS_JSON does not contain valid JSON.",
+          "OAUTH_ENCRYPTION_KEYS_JSON non contiene JSON valido."
+        )
+      );
     }
   }
 
@@ -158,7 +173,10 @@ function resolveOAuthKeyRing(): ParsedKeyRing {
 
   if (keysByVersion.size === 0 || highestVersion === 0) {
     throw new Error(
-      "Configura OAUTH_ENCRYPTION_KEY o NODES_ENCRYPTION_KEY per cifrare i token OAuth."
+      trStatic(
+        "Configure OAUTH_ENCRYPTION_KEY or NODES_ENCRYPTION_KEY to encrypt OAuth tokens.",
+        "Configura OAUTH_ENCRYPTION_KEY o NODES_ENCRYPTION_KEY per cifrare i token OAuth."
+      )
     );
   }
 
@@ -172,7 +190,12 @@ export function encryptOAuthSecret(plaintext: string): {
   const ring = resolveOAuthKeyRing();
   const key = ring.keysByVersion.get(ring.activeVersion);
   if (!key) {
-    throw new Error("Chiave di cifratura OAuth attiva non trovata.");
+    throw new Error(
+      trStatic(
+        "Active OAuth encryption key not found.",
+        "Chiave di cifratura OAuth attiva non trovata."
+      )
+    );
   }
 
   const iv = randomBytes(12);
@@ -189,7 +212,9 @@ export function encryptOAuthSecret(plaintext: string): {
 export function decryptOAuthSecret(payload: string, expectedVersion?: number | null): string {
   const parts = payload.split(":");
   if (parts.length !== 4 || !parts[0].startsWith("ov")) {
-    throw new Error("Formato segreto OAuth non supportato.");
+    throw new Error(
+      trStatic("Unsupported OAuth secret format.", "Formato segreto OAuth non supportato.")
+    );
   }
   const parsedVer = Number(parts[0].slice(2));
   const version = Number.isInteger(parsedVer) && parsedVer > 0 ? parsedVer : expectedVersion || 1;
@@ -216,7 +241,12 @@ export function decryptOAuthSecret(payload: string, expectedVersion?: number | n
     }
   }
 
-  throw new Error("Impossibile decifrare il token OAuth con le chiavi configurate.");
+  throw new Error(
+    trStatic(
+      "Unable to decrypt OAuth token with the configured keys.",
+      "Impossibile decifrare il token OAuth con le chiavi configurate."
+    )
+  );
 }
 
 export function hashOAuthState(rawState: string): string {
@@ -239,7 +269,10 @@ function resolveGoogleOAuthClientConfig(appOrigin: string): {
   if (!clientId || !clientSecret) {
     throw new GoogleOAuthError(
       "NOT_CONFIGURED",
-      "Variabili GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET non configurate sul server.",
+      trStatic(
+        "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not configured on the server.",
+        "Variabili GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET non configurate sul server."
+      ),
       { statusCode: 503 }
     );
   }
@@ -409,7 +442,11 @@ export async function createGoogleOAuthStart(params: {
   });
 
   if (insertErr) {
-    throw new Error(`Impossibile avviare stato OAuth: ${insertErr.message}`);
+    throw new Error(
+      trStatic("Unable to initialize OAuth state: {{msg}}", "Impossibile avviare stato OAuth: {{msg}}", {
+        msg: insertErr.message,
+      })
+    );
   }
 
   const authParams = new URLSearchParams({
@@ -477,7 +514,10 @@ export async function handleGoogleOAuthCallback(params: {
   if (stateErr || !stateRow) {
     throw new GoogleOAuthError(
       "INVALID_STATE",
-      "Stato OAuth non valido, scaduto o già utilizzato. Avvia nuovamente il collegamento.",
+      trStatic(
+        "Invalid, expired, or already used OAuth state. Start the connection again.",
+        "Stato OAuth non valido, scaduto o già utilizzato. Avvia nuovamente il collegamento."
+      ),
       { statusCode: 400 }
     );
   }
@@ -486,7 +526,10 @@ export async function handleGoogleOAuthCallback(params: {
   if (params.currentAccountId && params.currentAccountId !== expectedAccountId) {
     throw new GoogleOAuthError(
       "SESSION_MISMATCH",
-      "Sessione utente diversa rispetto a quella che ha avviato il collegamento OAuth.",
+      trStatic(
+        "User session differs from the session that initiated the OAuth connection.",
+        "Sessione utente diversa rispetto a quella che ha avviato il collegamento OAuth."
+      ),
       { statusCode: 403 }
     );
   }
@@ -494,9 +537,11 @@ export async function handleGoogleOAuthCallback(params: {
   const workspaceId = String(stateRow.workspace_id);
   const serviceRaw = String(stateRow.target_service);
   if (!isGoogleOAuthServiceId(serviceRaw)) {
-    throw new GoogleOAuthError("INVALID_STATE", "Servizio target OAuth non valido.", {
-      statusCode: 400,
-    });
+    throw new GoogleOAuthError(
+      "INVALID_STATE",
+      trStatic("Invalid OAuth target service.", "Servizio target OAuth non valido."),
+      { statusCode: 400 }
+    );
   }
   const existingConnectionId =
     typeof stateRow.existing_connection_id === "string"
@@ -533,7 +578,11 @@ export async function handleGoogleOAuthCallback(params: {
     const errMsg =
       tokenJson.error_description ||
       tokenJson.error ||
-      `Scambio token OAuth fallito (HTTP ${tokenRes.status})`;
+      trStatic(
+        "OAuth token exchange failed (HTTP {{status}})",
+        "Scambio token OAuth fallito (HTTP {{status}})",
+        { status: tokenRes.status }
+      );
     throw new GoogleOAuthError("EXCHANGE_FAILED", errMsg, { statusCode: 400 });
   }
 
@@ -559,7 +608,10 @@ export async function handleGoogleOAuthCallback(params: {
   if (!userInfo.sub || !userInfo.email) {
     throw new GoogleOAuthError(
       "EXCHANGE_FAILED",
-      "Impossibile identificare account Google (sub o email mancanti).",
+      trStatic(
+        "Unable to identify Google account (missing sub or email).",
+        "Impossibile identificare account Google (sub o email mancanti)."
+      ),
       { statusCode: 400 }
     );
   }
@@ -598,7 +650,10 @@ export async function handleGoogleOAuthCallback(params: {
   if (!newRefreshPlain && !existingTokenRow?.refresh_token_encrypted) {
     throw new GoogleOAuthError(
       "EXCHANGE_FAILED",
-      "Google non ha restituito un refresh_token valido. Riprova concedendo nuovamente i permessi.",
+      trStatic(
+        "Google did not return a valid refresh_token. Try again by granting permissions.",
+        "Google non ha restituito un refresh_token valido. Riprova concedendo nuovamente i permessi."
+      ),
       { statusCode: 400 }
     );
   }
@@ -632,7 +687,11 @@ export async function handleGoogleOAuthCallback(params: {
   );
 
   if (upsertIdErr) {
-    throw new Error(`Errore salvataggio identita Google: ${upsertIdErr.message}`);
+    throw new Error(
+      trStatic("Error saving Google identity: {{msg}}", "Errore salvataggio identita Google: {{msg}}", {
+        msg: upsertIdErr.message,
+      })
+    );
   }
 
   const { error: upsertTokErr } = await supabase.from("node_oauth_tokens").upsert({
@@ -646,7 +705,11 @@ export async function handleGoogleOAuthCallback(params: {
   });
 
   if (upsertTokErr) {
-    throw new Error(`Errore salvataggio token cifrato: ${upsertTokErr.message}`);
+    throw new Error(
+      trStatic("Error saving encrypted token: {{msg}}", "Errore salvataggio token cifrato: {{msg}}", {
+        msg: upsertTokErr.message,
+      })
+    );
   }
 
   const requiredScopes = GOOGLE_SERVICE_SCOPE_MAP[serviceRaw];
@@ -655,7 +718,11 @@ export async function handleGoogleOAuthCallback(params: {
   const connLastError =
     missingScopes.length === 0
       ? null
-      : `Permesso mancante per ${serviceRaw}: ${missingScopes.join(", ")}`;
+      : trStatic(
+          "Missing permission for {{service}}: {{scopes}}",
+          "Permesso mancante per {{service}}: {{scopes}}",
+          { service: serviceRaw, scopes: missingScopes.join(", ") }
+        );
 
   // Mark any previously failed connections pointing to the same identity as active if scopes are satisfied
   await supabase
@@ -742,7 +809,11 @@ export async function handleGoogleOAuthCallback(params: {
         updated_at: nowIso,
       });
       if (createConnErr) {
-        throw new Error(`Errore collegamento connessione: ${createConnErr.message}`);
+        throw new Error(
+          trStatic("Error linking connection: {{msg}}", "Errore collegamento connessione: {{msg}}", {
+            msg: createConnErr.message,
+          })
+        );
       }
       finalConnectionId = newConnId;
     }
@@ -792,14 +863,20 @@ export async function getValidGoogleAccessToken(params: {
     if (idErr || !idRow) {
       throw new GoogleOAuthError(
         "IDENTITY_NOT_FOUND",
-        "Identita Google non trovata nel workspace.",
+        trStatic(
+          "Google identity not found in workspace.",
+          "Identita Google non trovata nel workspace."
+        ),
         { statusCode: 404 }
       );
     }
     if (tokErr || !tokRow?.refresh_token_encrypted) {
       throw new GoogleOAuthError(
         "NEEDS_RECONNECT",
-        "Token di aggiornamento Google assente. Ricollega il tuo account Google.",
+        trStatic(
+          "Google refresh token missing. Reconnect your Google account.",
+          "Token di aggiornamento Google assente. Ricollega il tuo account Google."
+        ),
         { statusCode: 401 }
       );
     }
@@ -813,7 +890,10 @@ export async function getValidGoogleAccessToken(params: {
       "NEEDS_RECONNECT",
       String(
         idRow.last_error ||
-          "Collegamento Google scaduto o revocato. Ricollega il tuo account dalle impostazioni."
+          trStatic(
+            "Google connection expired or revoked. Reconnect your account from settings.",
+            "Collegamento Google scaduto o revocato. Ricollega il tuo account dalle impostazioni."
+          )
       ),
       { statusCode: 401 }
     );
@@ -828,7 +908,11 @@ export async function getValidGoogleAccessToken(params: {
     if (missingScopes.length > 0) {
       throw new GoogleOAuthError(
         "MISSING_SCOPE",
-        `Autorizzazione incrementale richiesta per questo servizio Google (${missingScopes.join(", ")}).`,
+        trStatic(
+          "Incremental authorization required for this Google service ({{scopes}}).",
+          "Autorizzazione incrementale richiesta per questo servizio Google ({{scopes}}).",
+          { scopes: missingScopes.join(", ") }
+        ),
         { missingScopes, statusCode: 403 }
       );
     }
@@ -882,7 +966,10 @@ export async function getValidGoogleAccessToken(params: {
       if (idRow.status !== "active") {
         throw new GoogleOAuthError(
           "NEEDS_RECONNECT",
-          "Collegamento Google scaduto o revocato durante il rinnovo.",
+          trStatic(
+            "Google connection expired or revoked during refresh.",
+            "Collegamento Google scaduto o revocato durante il rinnovo."
+          ),
           { statusCode: 401 }
         );
       }
@@ -935,7 +1022,13 @@ export async function getValidGoogleAccessToken(params: {
     if (!refreshRes.ok || !parsed.access_token) {
       const errorCode = (parsed.error || "").trim();
       const errDetail = redactGoogleSensitiveText(
-        parsed.error_description || errorCode || `Refresh token Google fallito (HTTP ${refreshRes.status})`
+        parsed.error_description ||
+          errorCode ||
+          trStatic(
+            "Google refresh token failed (HTTP {{status}})",
+            "Refresh token Google fallito (HTTP {{status}})",
+            { status: refreshRes.status }
+          )
       );
       const isRevokedOrInvalidGrant =
         errorCode === "invalid_grant" ||
@@ -945,7 +1038,11 @@ export async function getValidGoogleAccessToken(params: {
 
       if (isRevokedOrInvalidGrant) {
         const failIso = new Date().toISOString();
-        const reconnectMsg = `Autorizzazione Google scaduta o revocata (${errorCode || "invalid_grant"}). Ricollega il tuo account.`;
+        const reconnectMsg = trStatic(
+          "Google authorization expired or revoked ({{code}}). Reconnect your account.",
+          "Autorizzazione Google scaduta o revocata ({{code}}). Ricollega il tuo account.",
+          { code: errorCode || "invalid_grant" }
+        );
         await Promise.all([
           supabase
             .from("node_oauth_identities")
@@ -1141,7 +1238,7 @@ export async function disconnectGoogleOAuth(params: {
         token_expires_at: null,
         refresh_lease_until: null,
         refresh_lease_owner: null,
-        last_error: "Account scollegato dall'utente.",
+        last_error: trStatic("Account disconnected by user.", "Account scollegato dall'utente."),
         updated_at: nowIso,
       })
       .eq("id", targetIdentityId)

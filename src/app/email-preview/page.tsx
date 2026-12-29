@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useLinearStore } from "@/store/useLinearStore";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 type EmailType = "invite" | "recovery" | "welcome";
@@ -33,29 +34,42 @@ interface TemplateOption {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-const TEMPLATES: TemplateOption[] = [
-  {
-    id: "invite",
-    label: "Invito Workspace",
-    description: "Notifica inviata ai nuovi collaboratori con ruolo assegnato.",
-    icon: Mail,
-  },
-  {
-    id: "recovery",
-    label: "Recupero Password",
-    description: "Collegamento temporaneo per reimpostare l'accesso.",
-    icon: KeyRound,
-  },
-  {
-    id: "welcome",
-    label: "Benvenuto Account",
-    description: "Conferma iniziale alla creazione del profilo.",
-    icon: Sparkles,
-  },
-];
-
 export default function EmailPreviewPage() {
+  const { tr, tf } = useTranslation();
   const currentUser = useLinearStore((state) => state.currentUser);
+
+  const templates = useMemo<TemplateOption[]>(
+    () => [
+      {
+        id: "invite",
+        label: tr("Workspace Invite", "Invito Workspace"),
+        description: tr(
+          "Notification sent to new collaborators with their assigned role.",
+          "Notifica inviata ai nuovi collaboratori con ruolo assegnato."
+        ),
+        icon: Mail,
+      },
+      {
+        id: "recovery",
+        label: tr("Password Recovery", "Recupero Password"),
+        description: tr(
+          "Temporary link to reset account access.",
+          "Collegamento temporaneo per reimpostare l'accesso."
+        ),
+        icon: KeyRound,
+      },
+      {
+        id: "welcome",
+        label: tr("Account Welcome", "Benvenuto Account"),
+        description: tr(
+          "Initial confirmation upon profile creation.",
+          "Conferma iniziale alla creazione del profilo."
+        ),
+        icon: Sparkles,
+      },
+    ],
+    [tr]
+  );
 
   const [selectedType, setSelectedType] = useState<EmailType>("invite");
   const [viewport, setViewport] = useState<ViewportMode>("desktop");
@@ -86,7 +100,7 @@ export default function EmailPreviewPage() {
     fetch(`/api/email-preview?type=${selectedType}&format=json`)
       .then((res) => {
         if (!res.ok) {
-          throw new Error(`Risposta non valida (${res.status})`);
+          throw new Error(tf("Invalid response ({status})", "Risposta non valida ({status})", { status: res.status }));
         }
         return res.json();
       })
@@ -98,7 +112,7 @@ export default function EmailPreviewPage() {
       })
       .catch((err: unknown) => {
         if (!isCancelled) {
-          const message = err instanceof Error ? err.message : "Impossibile caricare il template.";
+          const message = err instanceof Error ? err.message : tr("Unable to load template.", "Impossibile caricare il template.");
           setLoadError(message);
           setLoading(false);
         }
@@ -107,7 +121,7 @@ export default function EmailPreviewPage() {
     return () => {
       isCancelled = true;
     };
-  }, [selectedType]);
+  }, [selectedType, tf, tr]);
 
   const measureIframeHeight = useCallback(() => {
     const node = iframeRef.current;
@@ -147,7 +161,7 @@ export default function EmailPreviewPage() {
     if (!target || !target.includes("@")) {
       setSendFeedback({
         ok: false,
-        text: "Inserisci un indirizzo email valido completo di @.",
+        text: tr("Enter a valid email address with @.", "Inserisci un indirizzo email valido completo di @."),
       });
       return;
     }
@@ -170,25 +184,25 @@ export default function EmailPreviewPage() {
       if (res.ok && data.success) {
         setSendFeedback({
           ok: true,
-          text: `Email di prova inviata a ${target}.`,
+          text: tf("Test email sent to {email}.", "Email di prova inviata a {email}.", { email: target }),
         });
       } else {
         const detail =
           data?.results?.[selectedType]?.error ||
           data?.error ||
-          "Invio SMTP non riuscito. Verifica le credenziali server.";
+          tr("SMTP delivery failed. Check server credentials.", "Invio SMTP non riuscito. Verifica le credenziali server.");
         setSendFeedback({ ok: false, text: detail });
       }
     } catch (err: unknown) {
       const message =
-        err instanceof Error ? err.message : "Errore di rete durante l'invio di prova.";
+        err instanceof Error ? err.message : tr("Network error during test delivery.", "Errore di rete durante l'invio di prova.");
       setSendFeedback({ ok: false, text: message });
     } finally {
       setIsSending(false);
     }
   };
 
-  const activeTemplate = TEMPLATES.find((item) => item.id === selectedType) || TEMPLATES[0];
+  const activeTemplate = templates.find((item) => item.id === selectedType) || templates[0];
 
   return (
     <div className="flex-1 p-6 md:p-10 w-full max-w-5xl flex flex-col gap-7 text-ink select-none pb-24">
@@ -196,16 +210,19 @@ export default function EmailPreviewPage() {
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <Link href="/settings/members" className="hover:text-white transition-colors">
-              Collaboratori
+              {tr("Members", "Collaboratori")}
             </Link>
             <span className="text-zinc-600">/</span>
-            <span className="text-zinc-300">Template Email</span>
+            <span className="text-zinc-300">{tr("Email Templates", "Template Email")}</span>
           </div>
           <h1 className="text-xl md:text-2xl font-semibold text-white tracking-tight">
-            Template Email
+            {tr("Email Templates", "Template Email")}
           </h1>
           <p className="text-xs text-zinc-400 max-w-[65ch]">
-            Anteprima, ispezione sorgente e invio di prova delle comunicazioni inviate da Chrono.
+            {tr(
+              "Preview, inspect source, and send test deliveries for Chrono emails.",
+              "Anteprima, ispezione sorgente e invio di prova delle comunicazioni inviate da Chrono."
+            )}
           </p>
         </div>
 
@@ -216,7 +233,7 @@ export default function EmailPreviewPage() {
           className="min-h-[40px] sm:min-h-0 h-9 px-3 rounded-[8px] border border-white/10 bg-[#101014] hover:border-white/25 text-xs font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 transition-colors shrink-0 self-start sm:self-auto"
         >
           <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
-          <span>Apri HTML isolato</span>
+          <span>{tr("Open raw HTML", "Apri HTML isolato")}</span>
         </a>
       </header>
 
@@ -225,10 +242,10 @@ export default function EmailPreviewPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div
             role="tablist"
-            aria-label="Seleziona template email"
+            aria-label={tr("Select email template", "Seleziona template email")}
             className="flex flex-wrap items-center gap-1.5"
           >
-            {TEMPLATES.map((tpl) => {
+            {templates.map((tpl) => {
               const Icon = tpl.icon;
               const isSelected = selectedType === tpl.id;
               return (
@@ -260,7 +277,7 @@ export default function EmailPreviewPage() {
                 <button
                   type="button"
                   onClick={() => setViewport("desktop")}
-                  aria-label="Anteprima desktop"
+                  aria-label={tr("Desktop preview", "Anteprima desktop")}
                   aria-pressed={viewport === "desktop"}
                   className={cn(
                     "min-h-[36px] sm:min-h-[28px] px-2.5 rounded-[6px] text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer",
@@ -275,7 +292,7 @@ export default function EmailPreviewPage() {
                 <button
                   type="button"
                   onClick={() => setViewport("mobile")}
-                  aria-label="Anteprima mobile"
+                  aria-label={tr("Mobile preview", "Anteprima mobile")}
                   aria-pressed={viewport === "mobile"}
                   className={cn(
                     "min-h-[36px] sm:min-h-[28px] px-2.5 rounded-[6px] text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer",
@@ -293,9 +310,9 @@ export default function EmailPreviewPage() {
             <div className="flex items-center gap-1 p-1 rounded-[8px] bg-[#08080a] border border-white/10">
               {(
                 [
-                  { id: "visual", label: "Anteprima" },
+                  { id: "visual", label: tr("Preview", "Anteprima") },
                   { id: "html", label: "HTML" },
-                  { id: "text", label: "Testo" },
+                  { id: "text", label: tr("Text", "Testo") },
                 ] as const
               ).map((item) => (
                 <button
@@ -322,15 +339,15 @@ export default function EmailPreviewPage() {
         {/* Subject + Test Send Row */}
         <div className="pt-3 border-t border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-medium text-zinc-500 shrink-0">Oggetto:</span>
+            <span className="text-xs font-medium text-zinc-500 shrink-0">{tr("Subject:", "Oggetto:")}</span>
             <span className="text-xs font-medium text-white truncate">
-              {emailData?.subject || "Caricamento..."}
+              {emailData?.subject || tr("Loading...", "Caricamento...")}
             </span>
             {emailData && (
               <button
                 type="button"
                 onClick={() => handleCopy(emailData.subject, "subject")}
-                aria-label="Copia oggetto email"
+                aria-label={tr("Copy email subject", "Copia oggetto email")}
                 className="min-h-[32px] px-2 rounded-[6px] border border-white/10 bg-[#08080a] hover:border-white/25 text-[11px] text-zinc-300 hover:text-white inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0"
               >
                 {copiedKey === "subject" ? (
@@ -338,21 +355,21 @@ export default function EmailPreviewPage() {
                 ) : (
                   <Copy className="w-3 h-3" />
                 )}
-                <span>{copiedKey === "subject" ? "Copiato" : "Copia"}</span>
+                <span>{copiedKey === "subject" ? tr("Copied", "Copiato") : tr("Copy", "Copia")}</span>
               </button>
             )}
           </div>
 
           <form onSubmit={handleSendTestEmail} className="flex items-center gap-2 shrink-0">
             <label htmlFor="preview-test-email" className="sr-only">
-              Destinatario invio di prova
+              {tr("Test email recipient", "Destinatario invio di prova")}
             </label>
             <input
               id="preview-test-email"
               type="email"
               value={testEmail}
               onChange={(e) => setTestEmail(e.target.value)}
-              placeholder="destinatario@dominio.it"
+              placeholder={tr("recipient@domain.com", "destinatario@dominio.it")}
               className="h-9 w-52 sm:w-60 px-3 rounded-[8px] bg-[#08080a] border border-white/10 focus:border-white/30 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
             />
             <button
@@ -361,7 +378,7 @@ export default function EmailPreviewPage() {
               className="h-9 px-3 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{isSending ? "Invio..." : "Invia prova"}</span>
+              <span>{isSending ? tr("Sending...", "Invio...") : tr("Send test", "Invia prova")}</span>
             </button>
           </form>
         </div>
@@ -382,14 +399,14 @@ export default function EmailPreviewPage() {
       </section>
 
       {/* Main Preview Stage */}
-      <section aria-label="Area anteprima email">
+      <section aria-label={tr("Email preview area", "Area anteprima email")}>
         {loading ? (
           <div className="rounded-[12px] border border-white/10 bg-[#08080a] h-72 flex items-center justify-center text-xs text-zinc-500">
-            Caricamento anteprima email...
+            {tr("Loading email preview...", "Caricamento anteprima email...")}
           </div>
         ) : loadError || !emailData ? (
           <div className="rounded-[12px] border border-red-500/25 bg-red-500/10 p-6 text-xs text-red-300">
-            {loadError || "Impossibile caricare il template selezionato."}
+            {loadError || tr("Unable to load the selected template.", "Impossibile caricare il template selezionato.")}
           </div>
         ) : tab === "visual" ? (
           <div className="rounded-[12px] border border-white/10 bg-[#08080a] p-4 sm:p-6 flex justify-center">
@@ -403,7 +420,7 @@ export default function EmailPreviewPage() {
                 ref={iframeRef}
                 key={`${selectedType}`}
                 src={`/api/email-preview?type=${selectedType}`}
-                title={`Anteprima ${activeTemplate.label}`}
+                title={tf("{label} preview", "Anteprima {label}", { label: activeTemplate.label })}
                 scrolling="no"
                 onLoad={measureIframeHeight}
                 style={{ height: `${iframeHeight}px` }}
@@ -414,7 +431,7 @@ export default function EmailPreviewPage() {
         ) : tab === "html" ? (
           <div className="rounded-[12px] border border-white/10 bg-[#101014] overflow-hidden">
             <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-3">
-              <span className="text-xs font-medium text-zinc-400">Codice HTML completo</span>
+              <span className="text-xs font-medium text-zinc-400">{tr("Full HTML source", "Codice HTML completo")}</span>
               <button
                 type="button"
                 onClick={() => handleCopy(emailData.html, "html")}
@@ -425,7 +442,7 @@ export default function EmailPreviewPage() {
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
-                <span>{copiedKey === "html" ? "HTML copiato" : "Copia HTML"}</span>
+                <span>{copiedKey === "html" ? tr("HTML copied", "HTML copiato") : tr("Copy HTML", "Copia HTML")}</span>
               </button>
             </div>
             <pre className="p-5 font-mono text-xs text-zinc-300 overflow-x-auto leading-relaxed max-h-[680px] select-text">
@@ -435,7 +452,7 @@ export default function EmailPreviewPage() {
         ) : (
           <div className="rounded-[12px] border border-white/10 bg-[#101014] overflow-hidden">
             <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-3">
-              <span className="text-xs font-medium text-zinc-400">Versione testo semplice</span>
+              <span className="text-xs font-medium text-zinc-400">{tr("Plain text version", "Versione testo semplice")}</span>
               <button
                 type="button"
                 onClick={() => handleCopy(emailData.text, "text")}
@@ -446,7 +463,7 @@ export default function EmailPreviewPage() {
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
-                <span>{copiedKey === "text" ? "Testo copiato" : "Copia testo"}</span>
+                <span>{copiedKey === "text" ? tr("Text copied", "Testo copiato") : tr("Copy text", "Copia testo")}</span>
               </button>
             </div>
             <pre className="p-5 font-mono text-xs text-zinc-300 overflow-x-auto whitespace-pre-wrap leading-relaxed max-h-[680px] select-text">

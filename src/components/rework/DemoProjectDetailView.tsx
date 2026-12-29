@@ -41,15 +41,13 @@ import {
 import {
   CompactDropdown,
   CompletionRing,
-  ISSUE_STATUS_META,
   IssueStatusGlyph,
-  PRIORITY_META,
-  PROJECT_STATUS_META,
   PlaneSectionHeadingTabs,
   PriorityGlyph,
   RwUserAvatar,
   TabPanelTransition,
   resolveProjectCover,
+  useReworkMeta,
 } from "./SaaSPrimitives";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import { NodeProviderBadge } from "./NodeProviderIcon";
@@ -58,6 +56,7 @@ import { ProjectCoverPicker, type SupabaseCoverAsset } from "@/components/projec
 import { ProjectIconPicker } from "@/components/projects/ProjectIconPicker";
 import { detectLinkCategory } from "@/components/projects/ProjectSettingsModal";
 import type { AdaptiveMediaMode } from "@/components/extpackets/AdaptiveMediaModal";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const AdaptiveMediaModal = dynamic(
@@ -132,6 +131,8 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
   onNotify,
   onNavigateNodes,
 }) => {
+  const { tr, tf, formatDate, formatCurrency } = useTranslation();
+  const { issueStatusMeta, projectStatusMeta, priorityMeta } = useReworkMeta();
   const [panelOpen, setPanelOpen] = useState(true);
   const [addingCost, setAddingCost] = useState(false);
   const [addingMilestone, setAddingMilestone] = useState(false);
@@ -197,7 +198,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
         workspaceName: "Chrono Operations",
         projectIdentifier: project.identifier,
         projectName: project.name,
-        recipientName: ddtRecipientClient?.name || activeCost?.counterparty || "Cliente Commessa",
+        recipientName: ddtRecipientClient?.name || activeCost?.counterparty || tr("Project Client", "Cliente Commessa"),
         recipientVat:
           ddtRecipientClient?.vatNumber ||
           ddtRecipientClient?.taxCode ||
@@ -323,7 +324,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
   const handleSaveDescription = () => {
     onUpdateProject({ description: descriptionDraft });
     setEditingDescription(false);
-    onNotify("Descrizione progetto salvata.");
+    onNotify(tr("Project description saved.", "Descrizione progetto salvata."));
   };
 
   const handleAddLinkSubmit = (e: React.FormEvent) => {
@@ -340,7 +341,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
         const domain = new URL(formattedUrl).hostname.replace(/^www\./, "");
         title = category !== "web" ? category.toUpperCase() : domain;
       } catch {
-        title = "Risorsa progetto";
+        title = tr("Project resource", "Risorsa progetto");
       }
     }
     const nextLink: ProjectLink = {
@@ -352,12 +353,12 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
     onUpdateProject({ links: [...projectLinks, nextLink] });
     setNewLinkUrl("");
     setNewLinkTitle("");
-    onNotify(`Collegamento "${title}" aggiunto.`);
+    onNotify(tf('Link "{title}" added.', 'Collegamento "{title}" aggiunto.', { title }));
   };
 
   const handleRemoveLink = (linkId: string) => {
     onUpdateProject({ links: projectLinks.filter((l) => l.id !== linkId) });
-    onNotify("Collegamento rimosso.");
+    onNotify(tr("Link removed.", "Collegamento rimosso."));
   };
 
   const handlePublishUpdate = (e: React.FormEvent) => {
@@ -365,7 +366,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
     if (!updateBody.trim() || !onAddProjectUpdate) return;
     onAddProjectUpdate(updateBody.trim(), updateStatus);
     setUpdateBody("");
-    onNotify("Aggiornamento di stato pubblicato.");
+    onNotify(tr("Status update published.", "Aggiornamento di stato pubblicato."));
   };
 
   const totals = useMemo(() => {
@@ -377,24 +378,39 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
     return { net, vat, gross: net + vat };
   }, [projectCosts]);
 
-  const statusOptions = (["Planned", "In Progress", "Completed", "Backlog", "Paused"] as const).map(
-    (s) => ({
-      value: s,
-      label: PROJECT_STATUS_META[s].label,
-      icon: (
-        <span
-          className="w-2 h-2 rounded-full"
-          style={{ backgroundColor: PROJECT_STATUS_META[s].dotColor }}
-        />
-      ),
-    })
+  const statusOptions = useMemo(
+    () =>
+      (["Planned", "In Progress", "Completed", "Backlog", "Paused"] as const).map((s) => ({
+        value: s,
+        label: projectStatusMeta[s].label,
+        icon: (
+          <span
+            className="w-2 h-2 rounded-full"
+            style={{ backgroundColor: projectStatusMeta[s].dotColor }}
+          />
+        ),
+      })),
+    [projectStatusMeta]
   );
 
-  const priorityOptions = (["urgent", "high", "medium", "low", "none"] as const).map((p) => ({
-    value: p,
-    label: PRIORITY_META[p].label,
-    icon: <PriorityGlyph priority={p} />,
-  }));
+  const priorityOptions = useMemo(
+    () =>
+      (["urgent", "high", "medium", "low", "none"] as const).map((p) => ({
+        value: p,
+        label: priorityMeta[p].label,
+        icon: <PriorityGlyph priority={p} />,
+      })),
+    [priorityMeta]
+  );
+
+  const updateStatusLabels = useMemo(
+    () => ({
+      on_track: tr("On track", "In linea"),
+      at_risk: tr("At risk", "A rischio"),
+      off_track: tr("Off track", "Fuori linea"),
+    }),
+    [tr]
+  );
 
   const leadOptions = users.map((u) => ({
     value: u.id,
@@ -420,7 +436,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
         unitPrice: Math.max(0, Number(price) || 0),
         vatRate: 22,
         clientId: chosenClient?.id || null,
-        counterparty: chosenClient?.name || counterparty.trim() || "Cliente",
+        counterparty: chosenClient?.name || counterparty.trim() || tr("Client", "Cliente"),
         counterpartyVat: chosenClient?.vatNumber || chosenClient?.taxCode || null,
         clientRequestId,
       })
@@ -480,7 +496,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
             className="h-[28px] px-2.5 rw-squircle-control bg-[#0c0d10]/75 hover:bg-[#0c0d10] border border-white/[0.12] backdrop-blur-sm text-[11.5px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Palette className="w-3.5 h-3.5 text-[#9ea4b0]" />
-            <span>Icona</span>
+            <span>{tr("Icon", "Icona")}</span>
           </button>
           <button
             type="button"
@@ -488,7 +504,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
             className="h-[28px] px-2.5 rw-squircle-control bg-[#0c0d10]/75 hover:bg-[#0c0d10] border border-white/[0.12] backdrop-blur-sm text-[11.5px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Camera className="w-3.5 h-3.5 text-[#9ea4b0]" />
-            <span>Copertina</span>
+            <span>{tr("Cover", "Copertina")}</span>
           </button>
         </div>
       </div>
@@ -501,7 +517,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
             <button
               type="button"
               onClick={() => setShowIconPicker(true)}
-              aria-label="Personalizza icona progetto"
+              aria-label={tr("Customize project icon", "Personalizza icona progetto")}
               className="relative group/icon shrink-0 cursor-pointer rw-squircle-badge"
             >
               <ProjectSquircleBadge
@@ -533,7 +549,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                 ) : (
                   <h1
                     onClick={() => setEditingTitle(true)}
-                    title="Clicca per modificare il titolo"
+                    title={tr("Click to edit title", "Clicca per modificare il titolo")}
                     className="rw-font-notch text-[22px] font-semibold tracking-tight text-[#f1f3f5] hover:text-white cursor-text"
                   >
                     {project.name}
@@ -552,16 +568,16 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   onChange={(e) => setSummaryDraft(e.target.value)}
                   onBlur={commitSummary}
                   onKeyDown={(e) => e.key === "Enter" && commitSummary()}
-                  placeholder="Aggiungi un sommario sintetico..."
+                  placeholder={tr("Add a short summary...", "Aggiungi un sommario sintetico...")}
                   className="text-[12.5px] text-[#d4d8e0] max-w-[66ch] bg-transparent border border-[#323642] px-2 py-1 rw-squircle-control outline-none"
                 />
               ) : (
                 <p
                   onClick={() => setEditingSummary(true)}
-                  title="Clicca per modificare il sommario"
+                  title={tr("Click to edit summary", "Clicca per modificare il sommario")}
                   className="text-[12.5px] text-[#9ea4b0] hover:text-[#d4d8e0] max-w-[66ch] cursor-text"
                 >
-                  {project.summary || "Clicca per aggiungere un sommario esecutivo..."}
+                  {project.summary || tr("Click to add an executive summary...", "Clicca per aggiungere un sommario esecutivo...")}
                 </p>
               )}
 
@@ -574,7 +590,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:border-[#4b5163] text-[11.5px] text-[#f1f3f5] cursor-pointer"
                   >
                     <Layers className="w-3 h-3 text-[#9ea4b0]" />
-                    <span>Parte di: {parentProject.name}</span>
+                    <span>{tf("Part of: {name}", "Parte di: {name}", { name: parentProject.name })}</span>
                   </button>
                 )}
 
@@ -640,10 +656,10 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
 
                 <label
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#9ea4b0] hover:text-[#f1f3f5] cursor-pointer transition-colors"
-                  title="Apri PDF locale"
+                  title={tr("Open local PDF", "Apri PDF locale")}
                 >
                   <FileSearch className="w-3 h-3 text-amber-300" />
-                  <span>Apri PDF</span>
+                  <span>{tr("Open PDF", "Apri PDF")}</span>
                   <input
                     type="file"
                     accept="application/pdf,.pdf"
@@ -671,7 +687,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#d4d8e0] hover:text-white transition-colors"
                   >
                     <FolderGit2 className="w-3.5 h-3.5 text-[#f1f3f5]" />
-                    <span>Repository</span>
+                    <span>{tr("Repository", "Repository")}</span>
                     <ExternalLink className="w-3 h-3 text-[#6c727f]" />
                   </a>
                 )}
@@ -682,7 +698,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   className="inline-flex items-center gap-1 px-2.5 py-1 rw-squircle-control border border-dashed border-[#323642] hover:border-[#4b5163] text-[11.5px] text-[#9ea4b0] hover:text-[#f1f3f5] cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
-                  <span>Gestisci dettagli e link</span>
+                  <span>{tr("Manage details & links", "Gestisci dettagli e link")}</span>
                 </button>
               </div>
             </div>
@@ -694,7 +710,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
             className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#262932] hover:border-[#323642] text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
           >
             <PanelRight className="w-3.5 h-3.5" />
-            <span>{panelOpen ? "Nascondi proprietà" : "Proprietà"}</span>
+            <span>{panelOpen ? tr("Hide properties", "Nascondi proprietà") : tr("Properties", "Proprietà")}</span>
           </button>
         </div>
 
@@ -708,17 +724,17 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
           <div className="flex flex-col gap-5 min-w-0">
             <PlaneSectionHeadingTabs
               icon={<Layers className="w-4 h-4" />}
-              title="Progetto"
+              title={tr("Project", "Progetto")}
               tabs={[
-                { id: "overview", label: "Overview" },
-                { id: "issues", label: "Issue", count: projectIssues.length },
+                { id: "overview", label: tr("Overview", "Overview") },
+                { id: "issues", label: tr("Issues", "Issue"), count: projectIssues.length },
                 {
                   id: "milestones",
-                  label: "Milestone",
+                  label: tr("Milestones", "Milestone"),
                   count: `${doneMs}/${project.milestones.length}`,
                 },
-                { id: "costs", label: "Costi e DDT", count: projectCosts.length },
-                { id: "nodes", label: "Nodes", count: projectNodes.length },
+                { id: "costs", label: tr("Costs & DDT", "Costi e DDT"), count: projectCosts.length },
+                { id: "nodes", label: tr("Nodes", "Nodes"), count: projectNodes.length },
               ]}
               activeTab={activeTab}
               onChangeTab={(nextTab) => onChangeTab(nextTab as ProjectDetailTab)}
@@ -731,7 +747,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                 <section className="rw-squircle-card p-5 flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-                      Descrizione e Brief del Progetto
+                      {tr("Project Description & Brief", "Descrizione e Brief del Progetto")}
                     </h2>
                     <button
                       type="button"
@@ -739,21 +755,27 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       className="min-h-[1.75rem] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
-                      <span>{editingDescription ? "Annulla" : "Modifica"}</span>
+                      <span>{editingDescription ? tr("Cancel", "Annulla") : tr("Edit", "Modifica")}</span>
                     </button>
                   </div>
 
                   {editingDescription ? (
                     <div className="flex flex-col gap-3">
                       <label htmlFor="rw-proj-description" className="text-[12px] text-[#9ea4b0]">
-                        Specifiche tecniche, obiettivi e note operative (supporta Markdown)
+                        {tr(
+                          "Technical specs, goals, and operational notes (Markdown supported)",
+                          "Specifiche tecniche, obiettivi e note operative (supporta Markdown)"
+                        )}
                       </label>
                       <textarea
                         id="rw-proj-description"
                         rows={8}
                         value={descriptionDraft}
                         onChange={(e) => setDescriptionDraft(e.target.value)}
-                        placeholder="Inserisci la descrizione completa del progetto..."
+                        placeholder={tr(
+                          "Enter full project description...",
+                          "Inserisci la descrizione completa del progetto..."
+                        )}
                         className="w-full p-3 rw-squircle-control bg-[#121317] border border-[#262932] focus:border-[#4b5163] text-[13px] leading-relaxed text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                       />
                       <div className="flex justify-end gap-2">
@@ -762,7 +784,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                           onClick={handleSaveDescription}
                           className="min-h-[1.875rem] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
                         >
-                          Salva descrizione
+                          {tr("Save description", "Salva descrizione")}
                         </button>
                       </div>
                     </div>
@@ -770,7 +792,10 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                     <MarkdownContent content={project.description} />
                   ) : (
                     <p className="text-[12.5px] text-[#6c727f]">
-                      Nessuna descrizione dettagliata salvata. Clicca Modifica per documentare architettura, deliverable e link di progetto.
+                      {tr(
+                        "No detailed description saved yet. Click Edit to document architecture, deliverables, and project links.",
+                        "Nessuna descrizione dettagliata salvata. Clicca Modifica per documentare architettura, deliverable e link di progetto."
+                      )}
                     </p>
                   )}
                 </section>
@@ -781,7 +806,9 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                     <div className="flex items-center gap-2">
                       <LinkIcon className="w-4 h-4 text-[#9ea4b0]" />
                       <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-                        Collegamenti e Risorse ({projectLinks.length})
+                        {tf("Links & Resources ({count})", "Collegamenti e Risorse ({count})", {
+                          count: projectLinks.length,
+                        })}
                       </h2>
                     </div>
                   </div>
@@ -795,14 +822,14 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       required
                       value={newLinkUrl}
                       onChange={(e) => setNewLinkUrl(e.target.value)}
-                      placeholder="https://github.com/... oppure figma.com/..."
+                      placeholder={tr("https://github.com/... or figma.com/...", "https://github.com/... oppure figma.com/...")}
                       className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                     />
                     <input
                       type="text"
                       value={newLinkTitle}
                       onChange={(e) => setNewLinkTitle(e.target.value)}
-                      placeholder="Etichetta (opzionale)"
+                      placeholder={tr("Label (optional)", "Etichetta (opzionale)")}
                       className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                     />
                     <button
@@ -810,13 +837,16 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Aggiungi</span>
+                      <span>{tr("Add", "Aggiungi")}</span>
                     </button>
                   </form>
 
                   {projectLinks.length === 0 ? (
                     <div className="text-[12px] text-[#6c727f]">
-                      Nessun collegamento aggiunto. Incolla URL GitHub, Figma, Documentazione o produzione.
+                      {tr(
+                        "No links added yet. Paste GitHub, Figma, documentation, or production URLs.",
+                        "Nessun collegamento aggiunto. Incolla URL GitHub, Figma, Documentazione o produzione."
+                      )}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -844,7 +874,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRemoveLink(lnk.id)}
-                            aria-label={`Rimuovi ${lnk.title}`}
+                            aria-label={tf("Remove {title}", "Rimuovi {title}", { title: lnk.title })}
                             className="w-7 h-7 rw-squircle-control text-[#6c727f] hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center cursor-pointer shrink-0"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -859,13 +889,15 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <section className="rw-squircle-card p-5 flex flex-col gap-3.5">
                     <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-                      Relazioni tra progetti
+                      {tr("Project relations", "Relazioni tra progetti")}
                     </h2>
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[12px] text-[#9ea4b0]">Progetto principale</span>
+                      <span className="text-[12px] text-[#9ea4b0]">
+                        {tr("Parent project", "Progetto principale")}
+                      </span>
                       <CompactDropdown
                         options={[
-                          { value: "none", label: "Nessuno (Standalone)" },
+                          { value: "none", label: tr("None (Standalone)", "Nessuno (Standalone)") },
                           ...otherProjects.map((op) => ({
                             value: op.id,
                             label: `${op.identifier} ${op.name}`,
@@ -880,7 +912,9 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                     </div>
                     {otherProjects.length > 0 && (
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-[12px] text-[#9ea4b0]">Progetti correlati</span>
+                        <span className="text-[12px] text-[#9ea4b0]">
+                          {tr("Related projects", "Progetti correlati")}
+                        </span>
                         <div className="flex flex-wrap gap-1.5">
                           {otherProjects.slice(0, 8).map((op) => {
                             const selected = (project.relatedProjectIds || []).includes(op.id);
@@ -914,7 +948,9 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   <section className="rw-squircle-card p-5 flex flex-col gap-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-                        Collaboratori ({project.memberIds.length})
+                        {tf("Collaborators ({count})", "Collaboratori ({count})", {
+                          count: project.memberIds.length,
+                        })}
                       </h2>
                       <button
                         type="button"
@@ -922,7 +958,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                         className="min-h-[1.75rem] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
-                        <span>Associa</span>
+                        <span>{tr("Assign", "Associa")}</span>
                       </button>
                     </div>
 
@@ -930,7 +966,10 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       <div className="p-2.5 rw-squircle-tray flex flex-col gap-1 max-h-[160px] overflow-y-auto">
                         {availableMembersToAdd.length === 0 ? (
                           <span className="text-[12px] text-[#6c727f] px-1">
-                            Tutti i membri del workspace sono già associati.
+                            {tr(
+                              "All workspace members are already linked.",
+                              "Tutti i membri del workspace sono già associati."
+                            )}
                           </span>
                         ) : (
                           availableMembersToAdd.map((acc) => (
@@ -1003,8 +1042,8 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                                   <CompactDropdown
                                     value={memberRole}
                                     options={[
-                                      { value: "member", label: "Collaboratore" },
-                                      { value: "viewer", label: "Visualizzatore" },
+                                      { value: "member", label: tr("Member", "Collaboratore") },
+                                      { value: "viewer", label: tr("Viewer", "Visualizzatore") },
                                     ]}
                                     onChange={(role) => {
                                       const nextRole = role as ProjectMemberRole;
@@ -1031,7 +1070,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                                         ),
                                       });
                                     }}
-                                    aria-label={`Rimuovi ${member.name}`}
+                                    aria-label={tf("Remove {name}", "Rimuovi {name}", { name: member.name })}
                                     className="w-6 h-6 rw-squircle-control text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer"
                                   >
                                     <X className="w-3.5 h-3.5" />
@@ -1048,7 +1087,9 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                 {/* Project Status Updates Feed & Composer */}
                 <section className="rw-squircle-card p-5 flex flex-col gap-4">
                   <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-                    Aggiornamenti di stato ({projectUpdates.length})
+                    {tf("Status updates ({count})", "Aggiornamenti di stato ({count})", {
+                      count: projectUpdates.length,
+                    })}
                   </h2>
 
                   {onAddProjectUpdate && (
@@ -1070,7 +1111,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                                 : "border-[#262932] bg-[#14151a] text-[#6c727f] hover:text-[#f1f3f5]"
                             )}
                           >
-                            {st.replace("_", " ")}
+                            {updateStatusLabels[st]}
                           </button>
                         ))}
                       </div>
@@ -1079,7 +1120,10 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                           type="text"
                           value={updateBody}
                           onChange={(e) => setUpdateBody(e.target.value)}
-                          placeholder="Pubblica un aggiornamento breve sullo stato del progetto..."
+                          placeholder={tr(
+                            "Publish a short update on project status...",
+                            "Pubblica un aggiornamento breve sullo stato del progetto..."
+                          )}
                           className="flex-1 h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                         />
                         <button
@@ -1087,7 +1131,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                           disabled={!updateBody.trim()}
                           className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold cursor-pointer shrink-0"
                         >
-                          Pubblica
+                          {tr("Publish", "Pubblica")}
                         </button>
                       </div>
                     </form>
@@ -1095,7 +1139,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
 
                   {projectUpdates.length === 0 ? (
                     <div className="text-[12px] text-[#6c727f]">
-                      Nessun aggiornamento pubblicato.
+                      {tr("No updates published yet.", "Nessun aggiornamento pubblicato.")}
                     </div>
                   ) : (
                     <div className="flex flex-col gap-2.5">
@@ -1115,10 +1159,10 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                                     : "border-rose-500/35 bg-rose-500/10 text-rose-300"
                               )}
                             >
-                              {upd.status.replace("_", " ")}
+                              {updateStatusLabels[upd.status] || upd.status.replace("_", " ")}
                             </span>
                             <span className="text-[#6c727f]">
-                              {upd.createdAt?.slice(0, 10) || "Oggi"}
+                              {upd.createdAt?.slice(0, 10) || tr("Today", "Oggi")}
                             </span>
                           </div>
                           <MarkdownContent content={upd.body} />
@@ -1134,7 +1178,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
               <div className="flex flex-col gap-1">
                 {projectIssues.length === 0 ? (
                   <div className="py-6 text-[13px] text-[#6c727f]">
-                    Nessuna issue associata a questo progetto.
+                    {tr("No issues linked to this project.", "Nessuna issue associata a questo progetto.")}
                   </div>
                 ) : (
                   projectIssues.map((iss) => (
@@ -1152,7 +1196,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                         <span className="text-[13px] text-[#f1f3f5] truncate">{iss.title}</span>
                       </div>
                       <span className="text-[11.5px] text-[#6c727f] shrink-0">
-                        {ISSUE_STATUS_META[iss.status].label}
+                        {issueStatusMeta[iss.status].label}
                       </span>
                     </button>
                   ))
@@ -1170,7 +1214,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       className="h-[28px] px-3 rw-squircle-control bg-[#1c1e25] border border-[#262932] hover:border-[#323642] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Nuova milestone</span>
+                      <span>{tr("New milestone", "Nuova milestone")}</span>
                     </button>
                   </div>
                 )}
@@ -1192,7 +1236,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       autoFocus
                       value={msName}
                       onChange={(e) => setMsName(e.target.value)}
-                      placeholder="Nome milestone (es. Consegna Beta)"
+                      placeholder={tr("Milestone name (e.g. Beta Release)", "Nome milestone (es. Consegna Beta)")}
                       className="h-[32px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
                     />
                     <input
@@ -1205,14 +1249,14 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       type="submit"
                       className="h-[32px] px-3.5 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
                     >
-                      Aggiungi
+                      {tr("Add", "Aggiungi")}
                     </button>
                   </form>
                 )}
 
                 {project.milestones.length === 0 ? (
                   <div className="py-6 text-[13px] text-[#6c727f]">
-                    Nessuna milestone definita su questo progetto.
+                    {tr("No milestones defined for this project.", "Nessuna milestone definita su questo progetto.")}
                   </div>
                 ) : (
                   project.milestones.map((ms) => (
@@ -1258,21 +1302,21 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-7 text-[12px]">
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-[11px] text-[#6c727f]">Imponibile</span>
+                      <span className="text-[11px] text-[#6c727f]">{tr("Subtotal", "Imponibile")}</span>
                       <span className="text-[15px] font-mono tabular-nums font-medium text-[#f1f3f5]">
-                        {totals.net.toFixed(2)} EUR
+                        {formatCurrency(totals.net)}
                       </span>
                     </div>
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-[11px] text-[#6c727f]">IVA 22%</span>
+                      <span className="text-[11px] text-[#6c727f]">{tr("VAT 22%", "IVA 22%")}</span>
                       <span className="text-[15px] font-mono tabular-nums text-[#9ea4b0]">
-                        {totals.vat.toFixed(2)} EUR
+                        {formatCurrency(totals.vat)}
                       </span>
                     </div>
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-[11px] text-[#6c727f]">Totale documento</span>
+                      <span className="text-[11px] text-[#6c727f]">{tr("Document total", "Totale documento")}</span>
                       <span className="text-[15px] font-mono tabular-nums font-semibold text-[#f1f3f5]">
-                        {totals.gross.toFixed(2)} EUR
+                        {formatCurrency(totals.gross)}
                       </span>
                     </div>
                   </div>
@@ -1284,7 +1328,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       className="h-[30px] px-3 rw-squircle-control border border-[#262932] bg-[#1c1e25] hover:border-[#323642] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <FileText className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Anteprima DDT</span>
+                      <span>{tr("DDT Preview", "Anteprima DDT")}</span>
                     </button>
                     <button
                       type="button"
@@ -1296,7 +1340,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       className="h-[30px] px-3 rw-squircle-control border border-[#262932] bg-[#1c1e25] hover:border-[#323642] text-[12px] text-[#f1f3f5] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                     >
                       <NodeProviderBadge provider="fatture_in_cloud" size="xs" />
-                      <span>Invia bozza DDT</span>
+                      <span>{tr("Send DDT draft", "Invia bozza DDT")}</span>
                     </button>
                     <button
                       type="button"
@@ -1304,7 +1348,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       className="h-[30px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5 stroke-[2.25]" />
-                      <span>Nuova voce</span>
+                      <span>{tr("New item", "Nuova voce")}</span>
                     </button>
                   </div>
                 </div>
@@ -1318,7 +1362,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       type="text"
                       value={desc}
                       onChange={(e) => setDesc(e.target.value)}
-                      placeholder="Descrizione materiale o manodopera..."
+                      placeholder={tr("Material or labor description...", "Descrizione materiale o manodopera...")}
                       className="sm:col-span-2 h-[32px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12px] text-[#f1f3f5] placeholder:text-[#6c727f] focus:outline-none"
                     />
                     <div className="sm:col-span-1 min-w-0">
@@ -1330,8 +1374,8 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                             setCostClientId(cid);
                             if (cl) setCounterparty(cl.name);
                           }}
-                          emptyLabel="Altro / Manuale"
-                          placeholder="Cliente"
+                          emptyLabel={tr("Other / Manual", "Altro / Manuale")}
+                          placeholder={tr("Client", "Cliente")}
                           fullWidth
                           triggerClassName="h-[32px]"
                           onRequestNewClient={onRequestNewClient}
@@ -1341,7 +1385,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                           type="text"
                           value={counterparty}
                           onChange={(e) => setCounterparty(e.target.value)}
-                          placeholder="Cliente / Fornitore"
+                          placeholder={tr("Client / Supplier", "Cliente / Fornitore")}
                           className="w-full h-[32px] px-2.5 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12px] text-[#f1f3f5] focus:outline-none"
                         />
                       )}
@@ -1365,7 +1409,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       disabled={submittingCost || !desc.trim()}
                       className="h-[32px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold cursor-pointer disabled:cursor-not-allowed"
                     >
-                      {submittingCost ? "Salvataggio..." : "Salva"}
+                      {submittingCost ? tr("Saving...", "Salvataggio...") : tr("Save", "Salva")}
                     </button>
                   </form>
                 )}
@@ -1374,18 +1418,21 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                 <div className="w-full overflow-x-auto chrono-rework-scroll">
                   {projectCosts.length === 0 ? (
                     <div className="py-6 text-[13px] text-[#6c727f]">
-                      Nessuna voce di costo o materiale registrata su questa commessa.
+                      {tr(
+                        "No cost or material entries recorded for this project.",
+                        "Nessuna voce di costo o materiale registrata su questa commessa."
+                      )}
                     </div>
                   ) : (
                     <table className="w-full text-left border-collapse text-[12.5px]">
                       <thead>
                         <tr className="text-[11px] font-medium text-[#6c727f]">
-                          <th className="pt-2 pb-3 pr-3 font-medium">Tipo</th>
-                          <th className="pt-2 pb-3 px-3 font-medium">Descrizione</th>
-                          <th className="pt-2 pb-3 px-3 font-medium hidden md:table-cell">Controparte</th>
-                          <th className="pt-2 pb-3 px-3 font-medium text-right">Qtà x Unitario</th>
-                          <th className="pt-2 pb-3 px-3 font-medium text-right">Totale</th>
-                          <th className="pt-2 pb-3 pl-3 font-medium text-right">Documento</th>
+                          <th className="pt-2 pb-3 pr-3 font-medium">{tr("Type", "Tipo")}</th>
+                          <th className="pt-2 pb-3 px-3 font-medium">{tr("Description", "Descrizione")}</th>
+                          <th className="pt-2 pb-3 px-3 font-medium hidden md:table-cell">{tr("Counterparty", "Controparte")}</th>
+                          <th className="pt-2 pb-3 px-3 font-medium text-right">{tr("Qty x Unit", "Qtà x Unitario")}</th>
+                          <th className="pt-2 pb-3 px-3 font-medium text-right">{tr("Total", "Totale")}</th>
+                          <th className="pt-2 pb-3 pl-3 font-medium text-right">{tr("Document", "Documento")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1406,7 +1453,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                                   setDdtOpen(true);
                                 }
                               }}
-                              title="Apri anteprima DDT"
+                              title={tr("Open DDT preview", "Apri anteprima DDT")}
                               className="hover:bg-white/[0.04] cursor-pointer transition-colors"
                             >
                               <td className="py-2.5 pr-3 whitespace-nowrap">
@@ -1437,10 +1484,10 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                                 })()}
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#9ea4b0] whitespace-nowrap">
-                                {row.quantity} {row.unit} x {row.unitPrice.toFixed(2)}
+                                {row.quantity} {row.unit} x {formatCurrency(row.unitPrice)}
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#f1f3f5] font-medium whitespace-nowrap">
-                                {rowTotal.toFixed(2)} EUR
+                                {formatCurrency(rowTotal)}
                               </td>
                               <td className="py-2.5 pl-3 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-2 justify-end">
@@ -1452,13 +1499,13 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                                         : "border-[#262932] text-[#6c727f]"
                                     )}
                                   >
-                                    {row.docNumber || "bozza"}
+                                    {row.docNumber || tr("draft", "bozza")}
                                   </span>
                                   {onDeleteCost && (
                                     <button
                                       type="button"
                                       disabled={deletingCostIds.has(row.id)}
-                                      aria-label={`Elimina ${row.description}`}
+                                      aria-label={tf("Delete {name}", "Elimina {name}", { name: row.description })}
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         void handleDeleteCostClick(row.id);
@@ -1484,13 +1531,13 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
               <div className="flex flex-col gap-2">
                 {projectNodes.length === 0 ? (
                   <div className="py-6 flex items-center justify-between gap-4 text-[13px] text-[#6c727f]">
-                    <span>Nessun Node specifico legato a questo progetto.</span>
+                    <span>{tr("No Node workflows linked to this project.", "Nessun Node specifico legato a questo progetto.")}</span>
                     <button
                       type="button"
                       onClick={onNavigateNodes}
                       className="h-[28px] px-3 rw-squircle-control bg-[#1c1e25] border border-[#262932] text-[#f1f3f5] text-[12px] cursor-pointer"
                     >
-                      Apri Nodes
+                      {tr("Open Nodes", "Apri Nodes")}
                     </button>
                   </div>
                 ) : (
@@ -1524,7 +1571,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                         onClick={onNavigateNodes}
                         className="text-[12px] text-[#9ea4b0] hover:text-white cursor-pointer shrink-0"
                       >
-                        Ispeziona
+                        {tr("Inspect", "Ispeziona")}
                       </button>
                     </div>
                   ))
@@ -1537,10 +1584,10 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
           {/* OpenStatus / Twenty Key-Value Property Panel */}
           {panelOpen && (
             <aside className="pt-1 flex min-w-0 flex-col gap-4 shrink-0 lg:border-l lg:border-[#20222b] lg:pl-6">
-              <div className="text-[12px] font-medium text-[#9ea4b0]">Proprietà</div>
+              <div className="text-[12px] font-medium text-[#9ea4b0]">{tr("Properties", "Proprietà")}</div>
 
               <div className="grid grid-cols-[90px_minmax(0,1fr)] items-center gap-y-2.5 text-[12.5px]">
-                <span className="text-[#6c727f]">Stato</span>
+                <span className="text-[#6c727f]">{tr("Status", "Stato")}</span>
                 <CompactDropdown
                   size="md"
                   options={statusOptions}
@@ -1551,7 +1598,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   fullWidth
                 />
 
-                <span className="text-[#6c727f]">Priorità</span>
+                <span className="text-[#6c727f]">{tr("Priority", "Priorità")}</span>
                 <CompactDropdown
                   size="md"
                   options={priorityOptions}
@@ -1569,20 +1616,20 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   fullWidth
                 />
 
-                <span className="text-[#6c727f]">Clienti</span>
+                <span className="text-[#6c727f]">{tr("Clients", "Clienti")}</span>
                 <ClientMultiSelectDropdown
                   clients={clients}
                   value={projectClientIds}
                   onChange={(clientIds) =>
                     onUpdateProject({ clientIds, clientId: clientIds[0] || null })
                   }
-                  placeholder="Associa uno o più clienti"
+                  placeholder={tr("Link one or more clients", "Associa uno o più clienti")}
                   fullWidth
                   onRequestNewClient={onRequestNewClient}
                 />
 
                 <label htmlFor="rw-proj-start" className="text-[#6c727f]">
-                  Inizio
+                  {tr("Start", "Inizio")}
                 </label>
                 <input
                   id="rw-proj-start"
@@ -1603,7 +1650,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   className="h-[36px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] font-mono text-[12px] text-[#d4d8e0] outline-none"
                 />
 
-                <span className="text-[#6c727f]">Milestone</span>
+                <span className="text-[#6c727f]">{tr("Milestones", "Milestone")}</span>
                 <span className="inline-flex items-center gap-2 font-mono tabular-nums text-[#f1f3f5]">
                   <CompletionRing percent={msPct} size={15} strokeWidth={2.2} />
                   <span>
@@ -1611,7 +1658,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   </span>
                 </span>
 
-                <span className="text-[#6c727f]">Issue</span>
+                <span className="text-[#6c727f]">{tr("Issues", "Issue")}</span>
                 <span className="inline-flex items-center gap-2 font-mono tabular-nums text-[#f1f3f5]">
                   <CompletionRing percent={issuesPct} size={15} strokeWidth={2.2} />
                   <span>
@@ -1622,7 +1669,9 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
 
               {(projectLinks.length > 0 || project.repoUrl) && (
                 <div className="pt-1 flex flex-col gap-1.5">
-                  <span className="text-[11.5px] font-medium text-[#6c727f]">Risorse attive</span>
+                  <span className="text-[11.5px] font-medium text-[#6c727f]">
+                    {tr("Active resources", "Risorse attive")}
+                  </span>
                   {projectLinks.map((lnk) => (
                     <a
                       key={`side-${lnk.id}`}
@@ -1644,7 +1693,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       className="inline-flex items-center gap-2 text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors"
                     >
                       <NodeProviderBadge provider="github" size="xs" />
-                      <span className="truncate">Repository GitHub</span>
+                      <span className="truncate">{tr("GitHub Repository", "Repository GitHub")}</span>
                       <ExternalLink className="w-3 h-3 shrink-0 text-[#6c727f]" />
                     </a>
                   )}
@@ -1657,14 +1706,14 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   onClick={() => setShowIconPicker(true)}
                   className="min-h-[1.75rem] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#323642] text-[11.5px] text-[#d4d8e0] cursor-pointer"
                 >
-                  Cambia icona
+                  {tr("Change icon", "Cambia icona")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowCoverPicker(true)}
                   className="min-h-[1.75rem] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#323642] text-[11.5px] text-[#d4d8e0] cursor-pointer"
                 >
-                  Cambia copertina
+                  {tr("Change cover", "Cambia copertina")}
                 </button>
               </div>
             </aside>
@@ -1687,12 +1736,16 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
                 <NodeProviderBadge provider="ddt_pdf" size="xs" />
-                <span>Documento di Trasporto ({project.identifier})</span>
+                <span>
+                  {tf("Delivery Note ({id})", "Documento di Trasporto ({id})", {
+                    id: project.identifier,
+                  })}
+                </span>
               </div>
               <button
                 type="button"
                 onClick={() => setDdtOpen(false)}
-                aria-label="Chiudi foglio DDT"
+                aria-label={tr("Close DDT sheet", "Chiudi foglio DDT")}
                 className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1703,25 +1756,25 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
               <div className="flex items-start justify-between pb-1">
                 <div>
                   <div className="text-[14px] font-bold tracking-tight text-[#111827]">
-                    DOCUMENTO DI TRASPORTO
+                    {tr("DELIVERY NOTE", "DOCUMENTO DI TRASPORTO")}
                   </div>
                   <div className="text-[#525866] mt-0.5">
                     {project.identifier} - {project.name}
                   </div>
                 </div>
                 <div className="text-right font-mono text-[11.5px] text-[#111827]">
-                  <div className="font-bold">DDT N. 2026/104</div>
-                  <div className="text-[#525866]">26/12/2026</div>
+                  <div className="font-bold">{tr("DDT No. 2026/104", "DDT N. 2026/104")}</div>
+                  <div className="text-[#525866]">{formatDate("2026-12-26")}</div>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4 bg-[#eef0f3] px-3.5 py-2.5 rw-squircle-control">
                 <div>
-                  <div className="text-[11px] text-[#525866]">Mittente</div>
+                  <div className="text-[11px] text-[#525866]">{tr("Sender", "Mittente")}</div>
                   <div className="font-semibold text-[#111827]">Chrono Operations S.r.l.</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-[#525866]">Destinatario</div>
+                  <div className="text-[11px] text-[#525866]">{tr("Recipient", "Destinatario")}</div>
                   <div className="font-semibold text-[#111827] flex items-center gap-2 mt-0.5">
                     {ddtRecipientClient && (
                       <ClientLogoBadge
@@ -1732,13 +1785,15 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                       />
                     )}
                     <span>
-                      {ddtRecipientClient?.name || activeCost?.counterparty || "Cliente Commessa"}
+                      {ddtRecipientClient?.name || activeCost?.counterparty || tr("Project Client", "Cliente Commessa")}
                     </span>
                   </div>
                   {(ddtRecipientClient?.vatNumber || ddtRecipientClient?.sdiCode || ddtRecipientAddress) && (
                     <div className="text-[10.5px] text-[#525866] mt-0.5 font-mono">
                       {[
-                        ddtRecipientClient?.vatNumber ? `P.IVA ${ddtRecipientClient.vatNumber}` : null,
+                        ddtRecipientClient?.vatNumber
+                          ? `${tr("VAT", "P.IVA")} ${ddtRecipientClient.vatNumber}`
+                          : null,
                         ddtRecipientClient?.sdiCode ? `SDI ${ddtRecipientClient.sdiCode}` : null,
                       ]
                         .filter(Boolean)
@@ -1752,9 +1807,9 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="text-[11px] text-[#525866]">
-                    <th className="pt-1 pb-2.5 font-medium">Descrizione</th>
-                    <th className="pt-1 pb-2.5 text-right font-medium">Qta</th>
-                    <th className="pt-1 pb-2.5 text-right font-medium">Importo</th>
+                    <th className="pt-1 pb-2.5 font-medium">{tr("Description", "Descrizione")}</th>
+                    <th className="pt-1 pb-2.5 text-right font-medium">{tr("Qty", "Qta")}</th>
+                    <th className="pt-1 pb-2.5 text-right font-medium">{tr("Amount", "Importo")}</th>
                   </tr>
                 </thead>
                 <tbody className="font-mono">
@@ -1775,7 +1830,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                           {c.quantity} {c.unit}
                         </td>
                         <td className="py-2 px-1.5 text-right text-[#111827] font-semibold">
-                          {(c.quantity * c.unitPrice).toFixed(2)} EUR
+                          {formatCurrency(c.quantity * c.unitPrice)}
                         </td>
                       </tr>
                     );
@@ -1784,7 +1839,9 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
               </table>
 
               <div className="flex justify-end bg-[#eef0f3] px-3.5 py-2.5 rw-squircle-control font-mono font-bold text-[12.5px] text-[#111827]">
-                Imponibile: {totals.net.toFixed(2)} EUR (IVA esclusa)
+                {tf("Subtotal: {amount} (excl. VAT)", "Imponibile: {amount} (IVA esclusa)", {
+                  amount: formatCurrency(totals.net),
+                })}
               </div>
             </div>
 
@@ -1794,7 +1851,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                 onClick={() => setDdtOpen(false)}
                 className="h-[32px] px-3 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-white cursor-pointer"
               >
-                Chiudi
+                {tr("Close", "Chiudi")}
               </button>
               <button
                 type="button"
@@ -1803,7 +1860,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                 className="h-[32px] px-3.5 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <FileEdit className="w-3.5 h-3.5 text-amber-300" />
-                <span>Compila &amp; Firma</span>
+                <span>{tr("Fill & Sign", "Compila & Firma")}</span>
               </button>
               <button
                 type="button"
@@ -1818,7 +1875,11 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                 className="h-[32px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <FileSearch className="w-3.5 h-3.5" />
-                <span>{buildingDdtPdf ? "Generazione..." : "Apri in PdfVisualizer"}</span>
+                <span>
+                  {buildingDdtPdf
+                    ? tr("Generating...", "Generazione...")
+                    : tr("Open in PdfVisualizer", "Apri in PdfVisualizer")}
+                </span>
               </button>
             </div>
           </aside>
@@ -1849,7 +1910,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
             iconBg: cust.iconBg,
             iconColor: cust.iconColor,
           });
-          onNotify("Icona progetto aggiornata.");
+          onNotify(tr("Project icon updated.", "Icona progetto aggiornata."));
         }}
       />
 
@@ -1864,7 +1925,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
             coverUrl: cover.coverUrl || "",
             coverGradient: cover.coverGradient || null,
           });
-          onNotify("Copertina progetto aggiornata.");
+          onNotify(tr("Project cover updated.", "Copertina progetto aggiornata."));
         }}
       />
     </div>

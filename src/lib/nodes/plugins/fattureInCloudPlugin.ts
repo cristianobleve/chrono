@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import { findProjectInWorkspace } from "@/lib/chronoApiService";
 import { listCostEntries } from "@/lib/costService";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
@@ -10,13 +11,22 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
   id: "fatture_in_cloud",
   name: "Fatture in Cloud",
   category: "finance",
-  description:
-    "Esporta i costi e i materiali registrati in Chrono verso bozze di DDT (delivery_note) o bozze fattura su Fatture in Cloud API v2.",
+  get description() {
+    return trStatic(
+      "Exports costs and materials recorded in Chrono as delivery note drafts (delivery_note) or draft invoices to Fatture in Cloud API v2.",
+      "Esporta i costi e i materiali registrati in Chrono verso bozze di DDT (delivery_note) o bozze fattura su Fatture in Cloud API v2."
+    );
+  },
   authType: "api_key",
   credentialFields: [
     {
       name: "accessToken",
-      label: "Token API v2 (OAuth2 / Personal Access Token)",
+      get label() {
+        return trStatic(
+          "API v2 Token (OAuth2 / Personal Access Token)",
+          "Token API v2 (OAuth2 / Personal Access Token)"
+        );
+      },
       type: "password",
       required: true,
       placeholder: "a/eyJ0eXAiOiJKV1Qi...",
@@ -25,15 +35,24 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
   configFields: [
     {
       name: "companyId",
-      label: "Company ID Fatture in Cloud",
+      get label() {
+        return trStatic("Fatture in Cloud Company ID", "Company ID Fatture in Cloud");
+      },
       type: "text",
       required: true,
       placeholder: "123456",
-      helpText: "Visibile nel test connessione o nell'URL della tua azienda su Fatture in Cloud.",
+      get helpText() {
+        return trStatic(
+          "Visible in connection test or in your company URL on Fatture in Cloud.",
+          "Visibile nel test connessione o nell'URL della tua azienda su Fatture in Cloud."
+        );
+      },
     },
     {
       name: "defaultVatId",
-      label: "ID Aliquota IVA predefinita (opzionale)",
+      get label() {
+        return trStatic("Default VAT Rate ID (optional)", "ID Aliquota IVA predefinita (opzionale)");
+      },
       type: "number",
       defaultValue: 0,
     },
@@ -41,8 +60,18 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
   triggers: [
     {
       id: "fic.document_synced",
-      label: "Documento contabile emesso su Fatture in Cloud",
-      description: "Scatta quando un webhook Fatture in Cloud notifica creazione o pagamento documento.",
+      get label() {
+        return trStatic(
+          "Accounting document issued on Fatture in Cloud",
+          "Documento contabile emesso su Fatture in Cloud"
+        );
+      },
+      get description() {
+        return trStatic(
+          "Fires when a Fatture in Cloud webhook notifies document creation or payment.",
+          "Scatta quando un webhook Fatture in Cloud notifica creazione o pagamento documento."
+        );
+      },
       inboundWebhook: true,
       samplePayload: { documentId: "448120", type: "delivery_note", number: "DDT-18", totalGross: 340.5 },
     },
@@ -50,62 +79,122 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
   actions: [
     {
       id: "create_delivery_note_draft",
-      label: "Esporta costi progetto in bozza DDT",
-      description:
-        "Legge le voci di costo di un progetto Chrono e crea un DDT su Fatture in Cloud senza invio automatico.",
+      get label() {
+        return trStatic("Export project costs as DDT draft", "Esporta costi progetto in bozza DDT");
+      },
+      get description() {
+        return trStatic(
+          "Reads cost entries from a Chrono project and creates a DDT on Fatture in Cloud without automatic sending.",
+          "Legge le voci di costo di un progetto Chrono e crea un DDT su Fatture in Cloud senza invio automatico."
+        );
+      },
       requiresConnection: true,
       paramFields: [
         {
           name: "projectId",
-          label: "Progetto Chrono (ID, slug o identifier)",
+          get label() {
+            return trStatic(
+              "Chrono project (ID, slug, or identifier)",
+              "Progetto Chrono (ID, slug o identifier)"
+            );
+          },
           type: "text",
           required: true,
           placeholder: "PRJ-1",
         },
         {
           name: "recipientName",
-          label: "Nome destinatario",
+          get label() {
+            return trStatic("Recipient name", "Nome destinatario");
+          },
           type: "text",
           required: true,
-          placeholder: "Cliente S.r.l.",
+          get placeholder() {
+            return trStatic("Client LLC", "Cliente S.r.l.");
+          },
         },
         {
           name: "recipientVat",
-          label: "Partita IVA destinatario (opzionale)",
+          get label() {
+            return trStatic(
+              "Recipient VAT number (optional)",
+              "Partita IVA destinatario (opzionale)"
+            );
+          },
           type: "text",
           placeholder: "IT01234567890",
         },
         {
           name: "documentType",
-          label: "Tipo documento",
+          get label() {
+            return trStatic("Document type", "Tipo documento");
+          },
           type: "select",
           defaultValue: "delivery_note",
           options: [
-            { value: "delivery_note", label: "DDT (Documento di Trasporto)" },
-            { value: "invoice", label: "Bozza Fattura" },
+            {
+              value: "delivery_note",
+              get label() {
+                return trStatic("DDT (Delivery Note)", "DDT (Documento di Trasporto)");
+              },
+            },
+            {
+              value: "invoice",
+              get label() {
+                return trStatic("Draft Invoice", "Bozza Fattura");
+              },
+            },
           ],
         },
         {
           name: "notes",
-          label: "Note documento",
+          get label() {
+            return trStatic("Document notes", "Note documento");
+          },
           type: "textarea",
-          placeholder: "Commessa Chrono {{project.name}}",
+          get placeholder() {
+            return trStatic("Chrono job {{project.name}}", "Commessa Chrono {{project.name}}");
+          },
         },
       ],
     },
     {
       id: "list_company_clients",
-      label: "Elenca anagrafica clienti Fatture in Cloud",
-      description: "Recupera i clienti attivi su Fatture in Cloud per associare commesse e P.IVA.",
+      get label() {
+        return trStatic(
+          "List Fatture in Cloud clients",
+          "Elenca anagrafica clienti Fatture in Cloud"
+        );
+      },
+      get description() {
+        return trStatic(
+          "Fetches active clients on Fatture in Cloud to link jobs and VAT numbers.",
+          "Recupera i clienti attivi su Fatture in Cloud per associare commesse e P.IVA."
+        );
+      },
       requiresConnection: true,
       paramFields: [
-        { name: "query", label: "Filtro nome o P.IVA (opzionale)", type: "text" },
+        {
+          name: "query",
+          get label() {
+            return trStatic("Filter by name or VAT (optional)", "Filtro nome o P.IVA (opzionale)");
+          },
+          type: "text",
+        },
       ],
     },
   ],
   async testConnection({ credentials }) {
     const token = (credentials.accessToken || "").trim();
-    if (!token) return { ok: false, message: "Token API Fatture in Cloud mancante" };
+    if (!token) {
+      return {
+        ok: false,
+        message: trStatic(
+          "Fatture in Cloud API token missing",
+          "Token API Fatture in Cloud mancante"
+        ),
+      };
+    }
 
     const res = await fetchJsonWithTimeout(`${FIC_API_BASE}/user/companies`, {
       method: "GET",
@@ -118,7 +207,11 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
     if (!res.ok) {
       return {
         ok: false,
-        message: `Autenticazione Fatture in Cloud fallita (HTTP ${res.status})`,
+        message: trStatic(
+          "Fatture in Cloud authentication failed (HTTP {{status}})",
+          "Autenticazione Fatture in Cloud fallita (HTTP {{status}})",
+          { status: res.status }
+        ),
       };
     }
 
@@ -126,7 +219,13 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
     const summary = companies.map((c) => `${c.name} (ID: ${c.id})`).join(", ");
     return {
       ok: true,
-      message: companies.length > 0 ? `Connesso: ${summary}` : "Token valido, nessuna azienda trovata",
+      message:
+        companies.length > 0
+          ? trStatic("Connected: {{summary}}", "Connesso: {{summary}}", { summary })
+          : trStatic(
+              "Valid token, no company found",
+              "Token valido, nessuna azienda trovata"
+            ),
       details: { companies },
     };
   },
@@ -134,7 +233,13 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
     const token = (ctx.connection?.credentials?.accessToken || "").trim();
     const companyId = String(ctx.connection?.config?.companyId || "").trim();
     if (!token || !companyId) {
-      return { ok: false, error: "Token o Company ID mancante nella connessione Fatture in Cloud" };
+      return {
+        ok: false,
+        error: trStatic(
+          "Token or Company ID missing in Fatture in Cloud connection",
+          "Token o Company ID mancante nella connessione Fatture in Cloud"
+        ),
+      };
     }
 
     if (actionId === "list_company_clients") {
@@ -145,20 +250,41 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       });
       if (!res.ok) {
-        return { ok: false, error: `Errore clienti Fatture in Cloud (HTTP ${res.status})` };
+        return {
+          ok: false,
+          error: trStatic(
+            "Fatture in Cloud clients error (HTTP {{status}})",
+            "Errore clienti Fatture in Cloud (HTTP {{status}})",
+            { status: res.status }
+          ),
+        };
       }
       return { ok: true, output: { clients: res.data?.data || [] } };
     }
 
     if (actionId !== "create_delivery_note_draft") {
-      return { ok: false, error: `Azione Fatture in Cloud non supportata: ${actionId}` };
+      return {
+        ok: false,
+        error: trStatic(
+          "Unsupported Fatture in Cloud action: {{action}}",
+          "Azione Fatture in Cloud non supportata: {{action}}",
+          { action: actionId }
+        ),
+      };
     }
 
     const projectRef = readTemplateParam(params, "projectId", ctx);
-    if (!projectRef) return { ok: false, error: "projectId richiesto" };
+    if (!projectRef) return { ok: false, error: trStatic("projectId required", "projectId richiesto") };
 
     const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
-    if (!project) return { ok: false, error: `Progetto '${projectRef}' non trovato` };
+    if (!project) {
+      return {
+        ok: false,
+        error: trStatic("Project '{{ref}}' not found", "Progetto '{{ref}}' non trovato", {
+          ref: projectRef,
+        }),
+      };
+    }
 
     const { entries } = await listCostEntries({
       workspaceId: ctx.workspaceId,
@@ -166,7 +292,13 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
     });
 
     if (entries.length === 0) {
-      return { ok: false, error: "Nessuna voce di costo registrata sul progetto" };
+      return {
+        ok: false,
+        error: trStatic(
+          "No cost entries recorded on the project",
+          "Nessuna voce di costo registrata sul progetto"
+        ),
+      };
     }
 
     const docType =
@@ -184,7 +316,9 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
       entries.find((e) => e.counterpartyVat)?.counterpartyVat ||
       undefined;
 
-    const notes = readTemplateParam(params, "notes", ctx) || `Commessa Chrono: ${project.name}`;
+    const notes =
+      readTemplateParam(params, "notes", ctx) ||
+      trStatic("Chrono job: {{name}}", "Commessa Chrono: {{name}}", { name: project.name });
     const defaultVatId = Number(ctx.connection?.config?.defaultVatId ?? 0);
 
     const payload = {
@@ -224,7 +358,11 @@ export const fattureInCloudPlugin: NodePluginDefinition = {
     if (!res.ok) {
       return {
         ok: false,
-        error: `Errore Fatture in Cloud (HTTP ${res.status}): ${res.text.slice(0, 260)}`,
+        error: trStatic(
+          "Fatture in Cloud error (HTTP {{status}}): {{detail}}",
+          "Errore Fatture in Cloud (HTTP {{status}}): {{detail}}",
+          { status: res.status, detail: res.text.slice(0, 260) }
+        ),
       };
     }
 

@@ -11,7 +11,7 @@ import {
 import { useTranslation } from "@/i18n";
 
 export const NewWorkspaceModal: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
   const { activeModal, setActiveModal, createWorkspace, addToast } = useLinearStore();
 
   const [name, setName] = useState("");
@@ -56,9 +56,12 @@ export const NewWorkspaceModal: React.FC = () => {
       });
       handleClose();
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Impossibile salvare il workspace su Supabase.";
+      const message =
+        err instanceof Error
+          ? err.message
+          : tr("Unable to save workspace to Supabase.", "Impossibile salvare il workspace su Supabase.");
       addToast({
-        title: "Creazione workspace non riuscita",
+        title: tr("Workspace creation failed", "Creazione workspace non riuscita"),
         description: message,
         type: "error",
       });
@@ -78,9 +81,13 @@ export const NewWorkspaceModal: React.FC = () => {
       >
         {/* Header */}
         <div className="h-12 px-5 border-b border-white/5 flex items-center justify-between text-xs text-zinc-400 bg-[#121316]/70 shrink-0">
-          <span className="font-semibold text-white tracking-tight">Create a workspace</span>
+          <span className="font-semibold text-white tracking-tight">
+            {tr("Create a workspace", "Crea un workspace")}
+          </span>
           <button
+            type="button"
             onClick={handleClose}
+            aria-label={t.common.close}
             className="p-1 text-zinc-400 hover:text-white rounded-md transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -92,7 +99,7 @@ export const NewWorkspaceModal: React.FC = () => {
           {/* Logo & Name Row */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[11px] font-medium text-zinc-400">
-              Name
+              {tr("Name", "Nome")}
             </label>
             <div className="flex items-center gap-3">
               {/* Clickable compact logo badge */}
@@ -100,7 +107,8 @@ export const NewWorkspaceModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowColorPicker(!showColorPicker)}
-                  title="Customize workspace icon or logo"
+                  title={tr("Customize workspace icon or logo", "Personalizza icona o logo workspace")}
+                  aria-label={tr("Customize workspace icon or logo", "Personalizza icona o logo workspace")}
                   className="rounded-lg p-0.5 hover:ring-1 hover:ring-white/30 transition-all cursor-pointer"
                 >
                   <WorkspaceIcon
@@ -138,7 +146,7 @@ export const NewWorkspaceModal: React.FC = () => {
               <input
                 type="text"
                 autoFocus
-                placeholder="e.g. Acme Corp"
+                placeholder={tr("e.g. Product Team", "es. Team Prodotto")}
                 value={name}
                 onChange={(e) => handleNameChange(e.target.value)}
                 className="flex-1 h-9 px-3 rounded-lg bg-[#141518] border border-white/10 text-white text-xs placeholder:text-zinc-600 focus:outline-none focus:border-white/30 transition-colors"
@@ -149,7 +157,7 @@ export const NewWorkspaceModal: React.FC = () => {
           {/* URL */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[11px] font-medium text-zinc-400">
-              Slug workspace
+              {tr("Workspace slug", "Slug workspace")}
             </label>
             <div className="h-9 px-3 rounded-lg bg-[#141518] border border-white/10 flex items-center text-xs text-zinc-500 focus-within:border-white/30 transition-colors">
               <span className="shrink-0 select-none font-mono text-[11px] text-zinc-500">
@@ -157,7 +165,7 @@ export const NewWorkspaceModal: React.FC = () => {
               </span>
               <input
                 type="text"
-                placeholder="personal"
+                placeholder={tr("personal", "personale")}
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
                 className="flex-1 bg-transparent text-white text-xs focus:outline-none pl-1"
@@ -172,7 +180,7 @@ export const NewWorkspaceModal: React.FC = () => {
               onClick={handleClose}
               className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
             >
-              Annulla
+              {t.common.cancel}
             </button>
             <button
               type="submit"
@@ -180,7 +188,7 @@ export const NewWorkspaceModal: React.FC = () => {
               className="px-4 py-1.5 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-40 text-black font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5"
             >
               {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{isSubmitting ? "Salvataggio..." : "Crea workspace"}</span>
+              <span>{isSubmitting ? tr("Saving...", "Salvataggio...") : tr("Create workspace", "Crea workspace")}</span>
             </button>
           </div>
         </form>

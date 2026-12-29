@@ -10,6 +10,7 @@ import {
   ExtVideoPlayerSurface,
 } from "./ExtPacketsViewers";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 export type AdaptiveMediaMode = "pdf_visualizer" | "pdf_compiler" | "video" | "audio";
 
@@ -28,6 +29,7 @@ export const AdaptiveMediaModal: React.FC<AdaptiveMediaModalProps> = ({
   title,
   onClose,
 }) => {
+  const { tr } = useTranslation();
   const [activeMode, setActiveMode] = useState<AdaptiveMediaMode>(mode);
   const [overrideSrc, setOverrideSrc] = useState<File | null>(null);
   const [overrideTitle, setOverrideTitle] = useState<string | null>(null);
@@ -104,13 +106,13 @@ export const AdaptiveMediaModal: React.FC<AdaptiveMediaModalProps> = ({
                   )}
                 >
                   <FileEdit className="w-3 h-3" />
-                  <span>Compila &amp; Firma</span>
+                  <span>{tr("Fill & Sign", "Compila e Firma")}</span>
                 </button>
               </div>
 
               <label className="h-[28px] px-2.5 rw-squircle-control border border-[#2c303b] bg-[#17191f] hover:border-[#414757] text-[11.5px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer">
                 <FolderOpen className="w-3.5 h-3.5" />
-                <span>Apri PDF locale</span>
+                <span>{tr("Open local PDF", "Apri PDF locale")}</span>
                 <input
                   type="file"
                   accept="application/pdf,.pdf"
@@ -130,7 +132,7 @@ export const AdaptiveMediaModal: React.FC<AdaptiveMediaModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Chiudi visualizzatore"
+            aria-label={tr("Close viewer", "Chiudi visualizzatore")}
             className="w-8 h-8 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />

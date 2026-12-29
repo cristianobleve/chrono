@@ -1,25 +1,29 @@
 "use client";
 
+import { useState, useEffect, useCallback } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { hasConsent } from "@/lib/privacy/consent";
 import { isDesktopApp } from "@/lib/desktop";
 import { SupportedLanguage, LanguageInfo, TranslationDictionary } from "./types";
 import { it } from "./locales/it";
 import { en } from "./locales/en";
-import { de } from "./locales/de";
-import { fr } from "./locales/fr";
-import { es } from "./locales/es";
-import { ru } from "./locales/ru";
+import {
+  formatLocaleCurrency,
+  formatLocaleDate,
+  formatLocaleTime,
+  normalizeLanguage,
+  pickLang,
+  setRuntimeLanguage,
+  tf as tfUtil,
+  translateKnownPhrase,
+} from "./translator";
 
 export * from "./types";
+export * from "./translator";
 
 export const translations: Record<SupportedLanguage, TranslationDictionary> = {
-  it,
   en,
-  de,
-  fr,
-  es,
-  ru,
+  it,
 };
 
 export const MARKETING_LANGUAGES: LanguageInfo[] = [
@@ -30,10 +34,6 @@ export const MARKETING_LANGUAGES: LanguageInfo[] = [
 export const SUPPORTED_LANGUAGES: LanguageInfo[] = [
   { code: "en", name: "English", nativeName: "English", badge: "EN" },
   { code: "it", name: "Italian", nativeName: "Italiano", badge: "IT" },
-  { code: "de", name: "German", nativeName: "Deutsch", badge: "DE" },
-  { code: "fr", name: "French", nativeName: "Français", badge: "FR" },
-  { code: "es", name: "Spanish", nativeName: "Español", badge: "ES" },
-  { code: "ru", name: "Russian", nativeName: "Русский", badge: "RU" },
 ];
 
 export function getStoredLanguage(): SupportedLanguage {
@@ -43,25 +43,21 @@ export function getStoredLanguage(): SupportedLanguage {
   }
   try {
     const local = window.localStorage.getItem("chrono_language");
-    if (local && local in translations) {
-      return local as SupportedLanguage;
+    if (local) {
+      return normalizeLanguage(local);
     }
     const match = document.cookie.match(/(?:^|;\s*)chrono_language=([^;]+)/);
-    if (match && match[1] in translations) {
-      return match[1] as SupportedLanguage;
+    if (match && match[1]) {
+      return normalizeLanguage(match[1]);
     }
   } catch (_) {}
   return "en";
 }
 
 export function getTranslation(lang?: string | null): TranslationDictionary {
-  if (lang && lang in translations) {
-    return translations[lang as SupportedLanguage];
-  }
-  return translations.en;
+  const normalized = normalizeLanguage(lang);
+  return translations[normalized] || translations.en;
 }
-
-import { useState, useEffect } from "react";
 
 export function useTranslation() {
   const storeLang = useLinearStore((state) => state.preferences?.language);
@@ -72,37 +68,100 @@ export function useTranslation() {
     setMounted(true);
   }, []);
 
-  // During SSR or first render on client, keep deterministic language to avoid hydration mismatch
+  // Deterministic SSR/first-client render avoids hydration mismatch
   let currentLang: SupportedLanguage = "en";
   if (mounted) {
-    if (storeLang && storeLang in translations) {
-      currentLang = storeLang as SupportedLanguage;
+    if (storeLang === "it" || storeLang === "en") {
+      currentLang = storeLang;
     } else {
       currentLang = getStoredLanguage();
     }
   }
 
+  useEffect(() => {
+    if (!mounted) return;
+    setRuntimeLanguage(currentLang);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = currentLang;
+    }
+  }, [currentLang, mounted]);
+
   const t = translations[currentLang] || translations.en;
 
-  const setLanguage = (lang: SupportedLanguage) => {
-    if (typeof window !== "undefined") {
-      if (hasConsent("preferences") || isDesktopApp()) {
-        try {
-          window.localStorage.setItem("chrono_language", lang);
-        } catch (_) {}
-        document.cookie = `chrono_language=${lang}; path=/; max-age=31536000; SameSite=Lax`;
+  const setLanguage = useCallback(
+    (lang: SupportedLanguage) => {
+      const normalized = normalizeLanguage(lang);
+      setRuntimeLanguage(normalized);
+      if (typeof window !== "undefined") {
+        if (hasConsent("preferences") || isDesktopApp()) {
+          try {
+            window.localStorage.setItem("chrono_language", normalized);
+          } catch (_) {}
+          document.cookie = `chrono_language=${normalized}; path=/; max-age=31536000; SameSite=Lax`;
+        }
+        document.documentElement.lang = normalized;
       }
-      document.documentElement.lang = lang;
-    }
-    updatePreferences({ language: lang });
-  };
+      updatePreferences({ language: normalized });
+    },
+    [updatePreferences]
+  );
+
+  const tr = useCallback(
+    (enText: string, itText: string) => pickLang(currentLang, enText, itText),
+    [currentLang]
+  );
+
+  const tf = useCallback(
+    (
+      enTemplate: string,
+      itTemplate: string,
+      vars?: Record<string, string | number | boolean | null | undefined>
+    ) => tfUtil(currentLang, enTemplate, itTemplate, vars),
+    [currentLang]
+  );
+
+  const pick = useCallback(
+    <T,>(enVal: T, itVal: T): T => pickLang(currentLang, enVal, itVal),
+    [currentLang]
+  );
+
+  const translateTerm = useCallback(
+    (raw: string) => translateKnownPhrase(raw, currentLang),
+    [currentLang]
+  );
+
+  const formatDate = useCallback(
+    (input: string | Date | number, options?: Intl.DateTimeFormatOptions) =>
+      formatLocaleDate(input, currentLang, options),
+    [currentLang]
+  );
+
+  const formatTime = useCallback(
+    (input: string | Date | number, options?: Intl.DateTimeFormatOptions) =>
+      formatLocaleTime(input, currentLang, options),
+    [currentLang]
+  );
+
+  const formatCurrency = useCallback(
+    (amount: number, currency = "EUR") =>
+      formatLocaleCurrency(amount, currentLang, currency),
+    [currentLang]
+  );
 
   return {
     t,
     lang: currentLang,
+    isIt: currentLang === "it",
+    isEn: currentLang === "en",
     setLanguage,
     languages: SUPPORTED_LANGUAGES,
     isMounted: mounted,
+    tr,
+    tf,
+    pick,
+    translateTerm,
+    formatDate,
+    formatTime,
+    formatCurrency,
   };
 }
-

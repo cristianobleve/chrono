@@ -1,18 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Kanban, List, Plus, Search } from "lucide-react";
 import type { IssuePriority, IssueStatus } from "@/types";
 import type { DemoIssue, DemoProject, DemoUser } from "./demoData";
 import {
   CompactDropdown,
-  ISSUE_STATUS_META,
   IssueStatusGlyph,
-  PRIORITY_META,
   PriorityGlyph,
   RwUserAvatar,
+  useReworkMeta,
 } from "./SaaSPrimitives";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 interface DemoIssuesViewProps {
@@ -40,6 +40,8 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
   onQuickCreateIssue,
   onOpenNewIssue,
 }) => {
+  const { tr, tf } = useTranslation();
+  const { issueStatusMeta, priorityMeta } = useReworkMeta();
   const [viewMode, setViewMode] = useState<"board" | "list">("board");
   const [projectFilter, setProjectFilter] = useState<string>("all");
   const [scope, setScope] = useState<"mine" | "all">(defaultScope);
@@ -60,37 +62,46 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
     return true;
   });
 
-  const statusOptions = (["backlog", "todo", "in_progress", "done", "canceled"] as const).map(
-    (s) => ({
-      value: s,
-      label: ISSUE_STATUS_META[s].label,
-      icon: <IssueStatusGlyph status={s} />,
-    })
+  const statusOptions = useMemo(
+    () =>
+      (["backlog", "todo", "in_progress", "done", "canceled"] as const).map((s) => ({
+        value: s,
+        label: issueStatusMeta[s].label,
+        icon: <IssueStatusGlyph status={s} />,
+      })),
+    [issueStatusMeta]
   );
 
-  const priorityOptions = (["urgent", "high", "medium", "low", "none"] as const).map((p) => ({
-    value: p,
-    label: PRIORITY_META[p].label,
-    icon: <PriorityGlyph priority={p} />,
-  }));
+  const priorityOptions = useMemo(
+    () =>
+      (["urgent", "high", "medium", "low", "none"] as const).map((p) => ({
+        value: p,
+        label: priorityMeta[p].label,
+        icon: <PriorityGlyph priority={p} />,
+      })),
+    [priorityMeta]
+  );
 
-  const projectOptions = [
-    { value: "all", label: "Tutti i progetti" },
-    ...projects.map((p) => ({
-      value: p.id,
-      label: p.name,
-      hint: p.identifier,
-      icon: (
-        <ProjectSquircleBadge
-          iconKey={p.iconKey}
-          icon={p.icon}
-          iconBg={p.iconBg}
-          iconColor={p.iconColor}
-          size="xs"
-        />
-      ),
-    })),
-  ];
+  const projectOptions = useMemo(
+    () => [
+      { value: "all", label: tr("All projects", "Tutti i progetti") },
+      ...projects.map((p) => ({
+        value: p.id,
+        label: p.name,
+        hint: p.identifier,
+        icon: (
+          <ProjectSquircleBadge
+            iconKey={p.iconKey}
+            icon={p.icon}
+            iconBg={p.iconBg}
+            iconColor={p.iconColor}
+            size="xs"
+          />
+        ),
+      })),
+    ],
+    [projects, tr]
+  );
 
   const handleQuickAddSubmit = (status: IssueStatus, e: React.FormEvent) => {
     e.preventDefault();
@@ -118,7 +129,9 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
       <div className="px-5 md:px-7 pt-2 pb-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="rw-font-display text-[18px] font-semibold tracking-tight text-[#f1f3f5]">
-            {scope === "mine" ? "Le mie Issue" : "Tutte le Issue"}
+            {scope === "mine"
+              ? tr("My Issues", "Le mie Issue")
+              : tr("All Issues", "Tutte le Issue")}
           </h1>
           <span className="text-[11px] font-mono tabular-nums text-[#6c727f]">
             {visibleIssues.length}
@@ -138,7 +151,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
                     : "text-[#6c727f] hover:text-[#f1f3f5]"
                 )}
               >
-                Tutte
+                {tr("All", "Tutte")}
               </button>
               <button
                 type="button"
@@ -150,7 +163,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
                     : "text-[#6c727f] hover:text-[#f1f3f5]"
                 )}
               >
-                Assegnate a me
+                {tr("Assigned to me", "Assegnate a me")}
               </button>
             </div>
           )}
@@ -168,7 +181,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cerca issue..."
+              placeholder={tr("Search issues...", "Cerca issue...")}
               className="h-[28px] w-36 sm:w-44 pl-7 pr-2.5 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12px] text-[#f1f3f5] placeholder:text-[#6c727f] focus:outline-none"
             />
           </div>
@@ -187,7 +200,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
               )}
             >
               <Kanban className="w-3 h-3" />
-              <span>Kanban</span>
+              <span>{tr("Board", "Kanban")}</span>
             </button>
             <button
               type="button"
@@ -200,7 +213,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
               )}
             >
               <List className="w-3 h-3" />
-              <span>Tabella</span>
+              <span>{tr("Table", "Tabella")}</span>
             </button>
           </div>
 
@@ -210,7 +223,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
             className="h-[28px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.25]" />
-            <span>Nuova issue</span>
+            <span>{tr("New issue", "Nuova issue")}</span>
           </button>
         </div>
       </div>
@@ -221,7 +234,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
           <div className="grid grid-flow-col auto-cols-[296px] gap-3.5 h-full">
             {GROUPS.map((status) => {
               const colItems = visibleIssues.filter((i) => i.status === status);
-              const meta = ISSUE_STATUS_META[status];
+              const meta = issueStatusMeta[status];
 
               return (
                 <div
@@ -243,7 +256,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
                         setQuickAddStatus(status);
                         setQuickAddTitle("");
                       }}
-                      aria-label={`Aggiungi in ${meta.label}`}
+                      aria-label={tf("Add to {status}", "Aggiungi in {status}", { status: meta.label })}
                       className="w-6 h-6 rw-squircle-control hover:bg-[#242730] text-[#6c727f] hover:text-[#f1f3f5] flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -282,7 +295,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
                                   onUpdateIssue(issue.id, { priority: v as IssuePriority })
                                 }
                                 iconOnly
-                                ariaLabel={`Priorità per ${issue.identifier}`}
+                                ariaLabel={tf("Priority for {id}", "Priorità per {id}", { id: issue.identifier })}
                                 triggerClassName="h-[22px] w-[22px] px-0 justify-center border-transparent bg-transparent hover:bg-[#242730]"
                               />
                             </div>
@@ -341,7 +354,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
                           onKeyDown={(e) => {
                             if (e.key === "Escape") setQuickAddStatus(null);
                           }}
-                          placeholder="Titolo nuova issue..."
+                          placeholder={tr("New issue title...", "Titolo nuova issue...")}
                           className="rw-borderless-input w-full bg-transparent text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] focus:outline-none"
                         />
                         <div className="flex items-center justify-end gap-1.5">
@@ -350,13 +363,13 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
                             onClick={() => setQuickAddStatus(null)}
                             className="h-[24px] px-2 rw-squircle-control text-[11px] text-[#9ea4b0] hover:text-white cursor-pointer"
                           >
-                            Annulla
+                            {tr("Cancel", "Annulla")}
                           </button>
                           <button
                             type="submit"
                             className="h-[24px] px-2.5 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[11px] font-semibold cursor-pointer"
                           >
-                            Aggiungi
+                            {tr("Add", "Aggiungi")}
                           </button>
                         </div>
                       </form>
@@ -370,7 +383,7 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
                         className="w-full h-[30px] px-2 rw-squircle-control text-[#6c727f] hover:text-[#f1f3f5] hover:bg-white/[0.04] text-[12px] inline-flex items-center gap-1.5 cursor-pointer transition-colors mt-0.5 shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Nuova issue</span>
+                        <span>{tr("New issue", "Nuova issue")}</span>
                       </button>
                     )}
                   </div>
@@ -387,12 +400,12 @@ export const DemoIssuesView: React.FC<DemoIssuesViewProps> = ({
               <thead>
                 <tr className="text-[11px] font-medium text-[#6c727f]">
                   <th className="pt-2.5 pb-3 pr-3 font-medium">ID</th>
-                  <th className="pt-2.5 pb-3 px-3 font-medium">Titolo</th>
-                  <th className="pt-2.5 pb-3 px-3 font-medium">Stato</th>
-                  <th className="pt-2.5 pb-3 px-3 font-medium">Priorità</th>
-                  <th className="pt-2.5 pb-3 px-3 font-medium">Progetto</th>
-                  <th className="pt-2.5 pb-3 px-3 font-medium">Assegnatario</th>
-                  <th className="pt-2.5 pb-3 pl-3 font-medium text-right">Scadenza</th>
+                  <th className="pt-2.5 pb-3 px-3 font-medium">{tr("Title", "Titolo")}</th>
+                  <th className="pt-2.5 pb-3 px-3 font-medium">{tr("Status", "Stato")}</th>
+                  <th className="pt-2.5 pb-3 px-3 font-medium">{tr("Priority", "Priorità")}</th>
+                  <th className="pt-2.5 pb-3 px-3 font-medium">{tr("Project", "Progetto")}</th>
+                  <th className="pt-2.5 pb-3 px-3 font-medium">{tr("Assignee", "Assegnatario")}</th>
+                  <th className="pt-2.5 pb-3 pl-3 font-medium text-right">{tr("Due date", "Scadenza")}</th>
                 </tr>
               </thead>
               <tbody>

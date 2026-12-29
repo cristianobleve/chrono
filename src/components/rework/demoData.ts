@@ -13,6 +13,8 @@ import type {
   ProjectUpdate,
   UserAvailabilityStatus,
 } from "@/types";
+import type { NodePluginCategory } from "@/lib/nodes/types";
+import { trStatic } from "@/i18n/translator";
 import type { ProjectIconKey } from "./ProjectSquircleBadge";
 
 export interface DemoUser {
@@ -156,7 +158,7 @@ export interface DemoPluginConnection {
   connectionId?: string;
   provider: NodeProviderId;
   name: string;
-  category: "Comunicazione" | "Email" | "Costi e Fisco" | "Sviluppo" | "Storage" | "Automazione";
+  category: NodePluginCategory | (string & {});
   connected: boolean;
   native?: boolean;
   hint?: string;
@@ -200,11 +202,41 @@ export interface DemoNodeRunItem {
 }
 
 export const DEMO_COVER_PRESETS: Array<{ id: string; label: string; url: string }> = [
-  { id: "chrono", label: "Cronometro Titanio", url: "/demo-covers/chrono.jpg" },
-  { id: "everything", label: "Prisma Ossidiana", url: "/demo-covers/everything.jpg" },
-  { id: "verdant", label: "Cemento Brutalista", url: "/demo-covers/verdant.jpg" },
-  { id: "keystone", label: "Alluminio CNC", url: "/demo-covers/keystone.jpg" },
-  { id: "impianto", label: "Moduli Industriali", url: "/demo-covers/impianto.jpg" },
+  {
+    id: "chrono",
+    get label() {
+      return trStatic("Titanium Stopwatch", "Cronometro Titanio");
+    },
+    url: "/demo-covers/chrono.jpg",
+  },
+  {
+    id: "everything",
+    get label() {
+      return trStatic("Obsidian Prism", "Prisma Ossidiana");
+    },
+    url: "/demo-covers/everything.jpg",
+  },
+  {
+    id: "verdant",
+    get label() {
+      return trStatic("Brutalist Concrete", "Cemento Brutalista");
+    },
+    url: "/demo-covers/verdant.jpg",
+  },
+  {
+    id: "keystone",
+    get label() {
+      return trStatic("CNC Aluminum", "Alluminio CNC");
+    },
+    url: "/demo-covers/keystone.jpg",
+  },
+  {
+    id: "impianto",
+    get label() {
+      return trStatic("Industrial Modules", "Moduli Industriali");
+    },
+    url: "/demo-covers/impianto.jpg",
+  },
 ];
 
 export const DEMO_USERS: DemoUser[] = [
@@ -215,17 +247,28 @@ export const DEMO_USERS: DemoUser[] = [
     initials: "CB",
     role: "Owner",
     roleLevel: "owner",
-    title: "Founder e System Architect",
+    get title() {
+      return trStatic("Founder & System Architect", "Founder e System Architect");
+    },
     department: "Engineering",
     email: "cristiano@chrono.local",
     phone: "+39 02 9475 1100",
-    location: "Milano, Italia",
+    get location() {
+      return trStatic("Milan, Italy", "Milano, Italia");
+    },
     timezone: "Europe/Rome (UTC+1)",
-    bio: "Architettura Chrono, sincronizzazione Rust locale, automazioni Nodes e contabilità commesse.",
+    get bio() {
+      return trStatic(
+        "Chrono architecture, local Rust sync, Nodes automations, and project accounting.",
+        "Architettura Chrono, sincronizzazione Rust locale, automazioni Nodes e contabilità commesse."
+      );
+    },
     github: "cristianobleve",
     website: "https://chrono.cristianobleve.com",
     availabilityStatus: "online",
-    statusText: "Operativo su rilascio v2.1",
+    get statusText() {
+      return trStatic("Working on v2.1 release", "Operativo su rilascio v2.1");
+    },
   },
   {
     id: "u-2",
@@ -238,29 +281,49 @@ export const DEMO_USERS: DemoUser[] = [
     department: "Engineering",
     email: "marco.conti@chrono.local",
     phone: "+39 02 9475 1122",
-    location: "Torino, Italia",
+    get location() {
+      return trStatic("Turin, Italy", "Torino, Italia");
+    },
     timezone: "Europe/Rome (UTC+1)",
-    bio: "API Next.js, Postgres RLS e integrazioni con Fatture in Cloud.",
+    get bio() {
+      return trStatic(
+        "Next.js APIs, Postgres RLS, and Fatture in Cloud integrations.",
+        "API Next.js, Postgres RLS e integrazioni con Fatture in Cloud."
+      );
+    },
     github: "mconti-dev",
     availabilityStatus: "away",
-    statusText: "Rientro alle 16:30",
+    get statusText() {
+      return trStatic("Back at 16:30", "Rientro alle 16:30");
+    },
   },
   {
     id: "u-3",
     name: "Elena Ferri",
     handle: "eferri",
     initials: "EF",
-    role: "Ops e Amministrazione",
+    get role() {
+      return trStatic("Ops & Admin", "Ops e Amministrazione");
+    },
     roleLevel: "member",
     title: "Operations Specialist",
     department: "Operations",
     email: "elena.ferri@chrono.local",
     phone: "+39 06 8821 4401",
-    location: "Roma, Italia",
+    get location() {
+      return trStatic("Rome, Italy", "Roma, Italia");
+    },
     timezone: "Europe/Rome (UTC+1)",
-    bio: "Coordinamento fornitori, DDT e pianificazione cantieri.",
+    get bio() {
+      return trStatic(
+        "Supplier coordination, delivery notes, and site scheduling.",
+        "Coordinamento fornitori, DDT e pianificazione cantieri."
+      );
+    },
     availabilityStatus: "busy",
-    statusText: "Revisione DDT fino alle 18",
+    get statusText() {
+      return trStatic("Reviewing delivery notes until 18:00", "Revisione DDT fino alle 18");
+    },
   },
 ];
 
@@ -270,9 +333,18 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-321",
     slug: "chrono",
     name: "chrono",
-    summary: "Piattaforma project tracking ad alta densita con sync locale Rust, Nodes a plugin, costi/DDT e moduli ExtPackets integrati.",
-    description:
-      "Chrono gestisce roadmap, issue, trace esecuzioni Nodes, contabilità commessa con DDT esportabile e visualizzatori PDF/Media integrati.\n\n- Demone locale Rust su `127.0.0.1:4789` con upload WebP su bucket Supabase `chrono-media`.\n- Motore Nodes orchestrato con 25 connettori, Custom Tool con logo personalizzato e firme HMAC SHA-256.\n- Pacchetti `@cristianobleve/*` caricati in modo asincrono al posto dei visualizzatori standard browser.",
+    get summary() {
+      return trStatic(
+        "High-density project tracking platform with local Rust sync, plugin Nodes, costs/DDT, and built-in ExtPackets modules.",
+        "Piattaforma project tracking ad alta densita con sync locale Rust, Nodes a plugin, costi/DDT e moduli ExtPackets integrati."
+      );
+    },
+    get description() {
+      return trStatic(
+        "Chrono manages roadmaps, issues, Nodes execution traces, project accounting with exportable delivery notes, and built-in PDF/Media viewers.\n\n- Local Rust daemon on `127.0.0.1:4789` with WebP upload to the Supabase `chrono-media` bucket.\n- Orchestrated Nodes engine with 25 connectors, Custom Tool with custom logo, and HMAC SHA-256 signatures.\n- `@cristianobleve/*` packages loaded asynchronously in place of standard browser viewers.",
+        "Chrono gestisce roadmap, issue, trace esecuzioni Nodes, contabilità commessa con DDT esportabile e visualizzatori PDF/Media integrati.\n\n- Demone locale Rust su `127.0.0.1:4789` con upload WebP su bucket Supabase `chrono-media`.\n- Motore Nodes orchestrato con 25 connettori, Custom Tool con logo personalizzato e firme HMAC SHA-256.\n- Pacchetti `@cristianobleve/*` caricati in modo asincrono al posto dei visualizzatori standard browser."
+      );
+    },
     coverUrl: "/demo-covers/chrono.jpg",
     iconKey: "chrono",
     status: "In Progress",
@@ -282,14 +354,62 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     targetDate: "2026-12-30",
     repoUrl: "https://github.com/cristianobleve/chrono",
     links: [
-      { id: "lnk-c1", title: "Repository GitHub Chrono", url: "https://github.com/cristianobleve/chrono", category: "github" },
-      { id: "lnk-c2", title: "Portale Web Chrono", url: "https://chrono.cristianobleve.com", category: "web" },
+      {
+        id: "lnk-c1",
+        get title() {
+          return trStatic("Chrono GitHub Repository", "Repository GitHub Chrono");
+        },
+        url: "https://github.com/cristianobleve/chrono",
+        category: "github",
+      },
+      {
+        id: "lnk-c2",
+        get title() {
+          return trStatic("Chrono Web Portal", "Portale Web Chrono");
+        },
+        url: "https://chrono.cristianobleve.com",
+        category: "web",
+      },
     ],
     milestones: [
-      { id: "m-1", name: "API v1 e Media Proxy", targetDate: "2026-12-25", completed: true },
-      { id: "m-2", name: "Motore Nodes e Costi/DDT", targetDate: "2026-12-28", completed: true },
-      { id: "m-3", name: "Moduli ExtPackets Async e Home Progetto", targetDate: "2026-12-30", completed: true },
-      { id: "m-3b", name: "Documentazione connettori Custom Nodes", targetDate: "2027-01-04", completed: false },
+      {
+        id: "m-1",
+        get name() {
+          return trStatic("API v1 & Media Proxy", "API v1 e Media Proxy");
+        },
+        targetDate: "2026-12-25",
+        completed: true,
+      },
+      {
+        id: "m-2",
+        get name() {
+          return trStatic("Nodes Engine & Costs/DDT", "Motore Nodes e Costi/DDT");
+        },
+        targetDate: "2026-12-28",
+        completed: true,
+      },
+      {
+        id: "m-3",
+        get name() {
+          return trStatic(
+            "Async ExtPackets Modules & Project Home",
+            "Moduli ExtPackets Async e Home Progetto"
+          );
+        },
+        targetDate: "2026-12-30",
+        completed: true,
+      },
+      {
+        id: "m-3b",
+        get name() {
+          return trStatic(
+            "Custom Nodes connector documentation",
+            "Documentazione connettori Custom Nodes"
+          );
+        },
+        targetDate: "2027-01-04",
+        completed: false,
+      },
     ],
   },
   {
@@ -297,8 +417,18 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-316",
     slug: "extpackets",
     name: "ExtPackets",
-    summary: "Pacchetti modulari headless/UI per Player video HLS/DASH, Audio Waveform, Lightbox, Uploader chunked, PdfVisualizer e PdfCompiler.",
-    description: "Libreria multipacket su npm `@cristianobleve/*` ottimizzata per caricamento asincrono senza dipendenze pesanti sul bundle iniziale.",
+    get summary() {
+      return trStatic(
+        "Headless/UI modular packages for HLS/DASH Video Player, Audio Waveform, Lightbox, chunked Uploader, PdfVisualizer, and PdfCompiler.",
+        "Pacchetti modulari headless/UI per Player video HLS/DASH, Audio Waveform, Lightbox, Uploader chunked, PdfVisualizer e PdfCompiler."
+      );
+    },
+    get description() {
+      return trStatic(
+        "Multi-package npm library `@cristianobleve/*` optimized for async loading with zero heavy dependencies on the initial bundle.",
+        "Libreria multipacket su npm `@cristianobleve/*` ottimizzata per caricamento asincrono senza dipendenze pesanti sul bundle iniziale."
+      );
+    },
     coverUrl: "/demo-covers/keystone.jpg",
     iconKey: "everything",
     status: "Completed",
@@ -320,7 +450,12 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-320",
     slug: "everything",
     name: "Everything",
-    summary: "Motore di ricerca locale in Rust per codice, configurazioni, Markdown e PDF con indice ibrido BM25.",
+    get summary() {
+      return trStatic(
+        "Local Rust search engine for code, configs, Markdown, and PDFs with hybrid BM25 index.",
+        "Motore di ricerca locale in Rust per codice, configurazioni, Markdown e PDF con indice ibrido BM25."
+      );
+    },
     coverUrl: "/demo-covers/everything.jpg",
     iconKey: "everything",
     status: "Completed",
@@ -329,8 +464,22 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     memberIds: ["u-1"],
     targetDate: "2026-12-22",
     milestones: [
-      { id: "m-4", name: "Indicizzazione BM25 + semantica", targetDate: "2026-12-18", completed: true },
-      { id: "m-5", name: "Tray Windows e hotkey globale", targetDate: "2026-12-22", completed: true },
+      {
+        id: "m-4",
+        get name() {
+          return trStatic("BM25 + semantic indexing", "Indicizzazione BM25 + semantica");
+        },
+        targetDate: "2026-12-18",
+        completed: true,
+      },
+      {
+        id: "m-5",
+        get name() {
+          return trStatic("Windows tray & global hotkey", "Tray Windows e hotkey globale");
+        },
+        targetDate: "2026-12-22",
+        completed: true,
+      },
     ],
   },
   {
@@ -338,7 +487,12 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-319",
     slug: "verdant-studio",
     name: "Verdant Studio",
-    summary: "Compilatore token editoriali e pipeline icone SVG per build statiche ad alta leggibilità.",
+    get summary() {
+      return trStatic(
+        "Editorial token compiler and SVG icon pipeline for high-legibility static builds.",
+        "Compilatore token editoriali e pipeline icone SVG per build statiche ad alta leggibilità."
+      );
+    },
     coverUrl: "/demo-covers/verdant.jpg",
     iconKey: "verdant",
     status: "In Progress",
@@ -349,7 +503,14 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     clientId: "cli-verdi",
     milestones: [
       { id: "m-6", name: "CLI export CSS variables", targetDate: "2027-01-03", completed: true },
-      { id: "m-7", name: "Plugin Figma sync", targetDate: "2027-01-08", completed: false },
+      {
+        id: "m-7",
+        get name() {
+          return trStatic("Figma sync plugin", "Plugin Figma sync");
+        },
+        targetDate: "2027-01-08",
+        completed: false,
+      },
     ],
   },
   {
@@ -357,7 +518,12 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-318",
     slug: "keystone-vault",
     name: "Keystone Vault",
-    summary: "Sincronizzazione cifrata zero-knowledge AES-GCM per variabili ambiente e segreti CLI tra workstation.",
+    get summary() {
+      return trStatic(
+        "Zero-knowledge AES-GCM encrypted sync for environment variables and CLI secrets across workstations.",
+        "Sincronizzazione cifrata zero-knowledge AES-GCM per variabili ambiente e segreti CLI tra workstation."
+      );
+    },
     coverUrl: "/demo-covers/keystone.jpg",
     iconKey: "keystone",
     status: "Planned",
@@ -366,15 +532,29 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     memberIds: ["u-2", "u-3"],
     targetDate: "2027-01-15",
     milestones: [
-      { id: "m-8", name: "Rotazione chiavi AES-GCM", targetDate: "2027-01-10", completed: false },
+      {
+        id: "m-8",
+        get name() {
+          return trStatic("AES-GCM key rotation", "Rotazione chiavi AES-GCM");
+        },
+        targetDate: "2027-01-10",
+        completed: false,
+      },
     ],
   },
   {
     id: "p-cantiere",
     identifier: "PRJ-317",
     slug: "impianto-sede-nord",
-    name: "Impianto Sede Nord",
-    summary: "Commessa cablaggio rete, quadro principale e gestione DDT verso Fatture in Cloud e PdfCompiler.",
+    get name() {
+      return trStatic("North Site Plant", "Impianto Sede Nord");
+    },
+    get summary() {
+      return trStatic(
+        "Network cabling job, main switchboard, and delivery note management for Fatture in Cloud and PdfCompiler.",
+        "Commessa cablaggio rete, quadro principale e gestione DDT verso Fatture in Cloud e PdfCompiler."
+      );
+    },
     coverUrl: "/demo-covers/impianto.jpg",
     iconKey: "impianto",
     status: "In Progress",
@@ -384,8 +564,22 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     targetDate: "2027-01-05",
     clientId: "cli-impianti",
     milestones: [
-      { id: "m-9", name: "Fornitura materiali e cablaggio", targetDate: "2026-12-29", completed: true },
-      { id: "m-10", name: "Collaudo ed emissione DDT", targetDate: "2027-01-05", completed: false },
+      {
+        id: "m-9",
+        get name() {
+          return trStatic("Material supply & cabling", "Fornitura materiali e cablaggio");
+        },
+        targetDate: "2026-12-29",
+        completed: true,
+      },
+      {
+        id: "m-10",
+        get name() {
+          return trStatic("Testing & delivery note issue", "Collaudo ed emissione DDT");
+        },
+        targetDate: "2027-01-05",
+        completed: false,
+      },
     ],
   },
   {
@@ -393,7 +587,12 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-315",
     slug: "clavis-drm",
     name: "Clavis DRM",
-    summary: "Servizio di licensing Widevine / FairPlay / ClearKey e firma manifest HLS edge per player client.",
+    get summary() {
+      return trStatic(
+        "Widevine / FairPlay / ClearKey licensing service and edge HLS manifest signing for client players.",
+        "Servizio di licensing Widevine / FairPlay / ClearKey e firma manifest HLS edge per player client."
+      );
+    },
     coverUrl: "/demo-covers/chrono.jpg",
     iconKey: "keystone",
     status: "In Progress",
@@ -402,8 +601,22 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     memberIds: ["u-1", "u-2"],
     targetDate: "2027-01-18",
     milestones: [
-      { id: "m-cl1", name: "Token ClearKey effimeri JWT", targetDate: "2027-01-09", completed: true },
-      { id: "m-cl2", name: "Key rotation worker Cloudflare", targetDate: "2027-01-18", completed: false },
+      {
+        id: "m-cl1",
+        get name() {
+          return trStatic("Ephemeral JWT ClearKey tokens", "Token ClearKey effimeri JWT");
+        },
+        targetDate: "2027-01-09",
+        completed: true,
+      },
+      {
+        id: "m-cl2",
+        get name() {
+          return trStatic("Cloudflare key rotation worker", "Key rotation worker Cloudflare");
+        },
+        targetDate: "2027-01-18",
+        completed: false,
+      },
     ],
   },
   {
@@ -411,7 +624,12 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-314",
     slug: "chronodiff",
     name: "ChronoDiff",
-    summary: "Ispettore semantico AST multi-linguaggio per PR GitHub/GitLab con webhook verso Chrono issues.",
+    get summary() {
+      return trStatic(
+        "Multi-language AST semantic inspector for GitHub/GitLab PRs with webhooks to Chrono issues.",
+        "Ispettore semantico AST multi-linguaggio per PR GitHub/GitLab con webhook verso Chrono issues."
+      );
+    },
     coverUrl: "/demo-covers/everything.jpg",
     iconKey: "chrono",
     status: "In Progress",
@@ -420,7 +638,14 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     memberIds: ["u-2", "u-1"],
     targetDate: "2027-01-22",
     milestones: [
-      { id: "m-cd1", name: "Parser AST Rust/TS", targetDate: "2027-01-12", completed: true },
+      {
+        id: "m-cd1",
+        get name() {
+          return trStatic("Rust/TS AST parser", "Parser AST Rust/TS");
+        },
+        targetDate: "2027-01-12",
+        completed: true,
+      },
     ],
   },
   {
@@ -428,7 +653,12 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-313",
     slug: "paperlens-ocr",
     name: "PaperLens OCR",
-    summary: "Estrazione automatizzata righe DDT, fatture XML e codici fiscali integrata con Gemini e PdfVisualizer.",
+    get summary() {
+      return trStatic(
+        "Automated extraction of delivery note lines, XML invoices, and tax codes integrated with Gemini and PdfVisualizer.",
+        "Estrazione automatizzata righe DDT, fatture XML e codici fiscali integrata con Gemini e PdfVisualizer."
+      );
+    },
     coverUrl: "/demo-covers/verdant.jpg",
     iconKey: "verdant",
     status: "In Progress",
@@ -437,7 +667,14 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     memberIds: ["u-3", "u-1"],
     targetDate: "2027-01-29",
     milestones: [
-      { id: "m-pl1", name: "Pipeline regex CF / P.IVA / IBAN", targetDate: "2027-01-14", completed: true },
+      {
+        id: "m-pl1",
+        get name() {
+          return trStatic("Tax ID / VAT / IBAN regex pipeline", "Pipeline regex CF / P.IVA / IBAN");
+        },
+        targetDate: "2027-01-14",
+        completed: true,
+      },
     ],
   },
   {
@@ -445,7 +682,12 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-312",
     slug: "findb-core",
     name: "FindB Core",
-    summary: "Database indicizzato in memoria per ricerca instantanea su anagrafiche clienti e tracciati contabili.",
+    get summary() {
+      return trStatic(
+        "In-memory indexed database for instant search across client directories and accounting ledgers.",
+        "Database indicizzato in memoria per ricerca instantanea su anagrafiche clienti e tracciati contabili."
+      );
+    },
     coverUrl: "/demo-covers/keystone.jpg",
     iconKey: "keystone",
     status: "Completed",
@@ -454,7 +696,14 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     memberIds: ["u-2"],
     targetDate: "2026-12-19",
     milestones: [
-      { id: "m-fb1", name: "Motore query sub-millisecondo", targetDate: "2026-12-19", completed: true },
+      {
+        id: "m-fb1",
+        get name() {
+          return trStatic("Sub-millisecond query engine", "Motore query sub-millisecondo");
+        },
+        targetDate: "2026-12-19",
+        completed: true,
+      },
     ],
   },
   {
@@ -462,7 +711,12 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-311",
     slug: "mailapp-smtp",
     name: "MailApp Relay",
-    summary: "Client e gateway SMTP STARTTLS/TLS cifrato con audit DKIM, inoltri webhook e template DDT.",
+    get summary() {
+      return trStatic(
+        "Encrypted STARTTLS/TLS SMTP client and gateway with DKIM audit, webhook forwarding, and DDT templates.",
+        "Client e gateway SMTP STARTTLS/TLS cifrato con audit DKIM, inoltri webhook e template DDT."
+      );
+    },
     coverUrl: "/demo-covers/impianto.jpg",
     iconKey: "chrono",
     status: "In Progress",
@@ -471,7 +725,17 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     memberIds: ["u-1", "u-3"],
     targetDate: "2027-02-02",
     milestones: [
-      { id: "m-ma1", name: "Verifica STARTTLS 587 & cipher AES-256-GCM", targetDate: "2026-12-27", completed: true },
+      {
+        id: "m-ma1",
+        get name() {
+          return trStatic(
+            "STARTTLS 587 & AES-256-GCM cipher check",
+            "Verifica STARTTLS 587 & cipher AES-256-GCM"
+          );
+        },
+        targetDate: "2026-12-27",
+        completed: true,
+      },
     ],
   },
   {
@@ -479,7 +743,12 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     identifier: "PRJ-310",
     slug: "it-tools-web",
     name: "IT-Tools Web",
-    summary: "Raccolta utilita client-side per ispezione JWT, HMAC SHA-256, JSON Schema e debugging payload webhook.",
+    get summary() {
+      return trStatic(
+        "Client-side utility suite for JWT inspection, HMAC SHA-256, JSON Schema, and webhook payload debugging.",
+        "Raccolta utilita client-side per ispezione JWT, HMAC SHA-256, JSON Schema e debugging payload webhook."
+      );
+    },
     coverUrl: "/demo-covers/everything.jpg",
     iconKey: "everything",
     status: "Planned",
@@ -495,99 +764,192 @@ export const INITIAL_DEMO_ISSUES: DemoIssue[] = [
   {
     id: "iss-1",
     identifier: "CHR-24",
-    title: "Unificare workspace dentro cornice rialzata Plane con cold-start async",
-    description: "Precaricamento SMTP, membri, API keys e catalogo 25 connettori a inizio sessione senza slittamenti di larghezza.",
+    get title() {
+      return trStatic(
+        "Unify workspace inside raised Plane frame with async cold-start",
+        "Unificare workspace dentro cornice rialzata Plane con cold-start async"
+      );
+    },
+    get description() {
+      return trStatic(
+        "Preload SMTP, members, API keys, and 25-connector catalog at session start with zero layout width shifts.",
+        "Precaricamento SMTP, membri, API keys e catalogo 25 connettori a inizio sessione senza slittamenti di larghezza."
+      );
+    },
     status: "done",
     priority: "urgent",
     projectId: "p-chrono",
     assigneeId: "u-1",
     label: "Performance",
-    dueDate: "27 dic",
+    get dueDate() {
+      return trStatic("Dec 27", "27 dic");
+    },
     comments: [
       {
         id: "c-1",
         authorName: "Cristiano Bleve",
-        body: "Preload completo SMTP/API Keys attivo e vista Home impostata di default sui progetti.",
-        createdAt: "1 ora fa",
+        get body() {
+          return trStatic(
+            "Full SMTP/API Keys preload enabled and Home view set as default on projects.",
+            "Preload completo SMTP/API Keys attivo e vista Home impostata di default sui progetti."
+          );
+        },
+        get createdAt() {
+          return trStatic("1 hr ago", "1 ora fa");
+        },
       },
     ],
   },
   {
     id: "iss-2",
     identifier: "CHR-25",
-    title: "Sostituire visualizzatori standard browser con ExtPackets async",
-    description: "Caricamento lazy di PdfVisualizer, PdfCompiler, ExtPlayer, ExtAudio, ExtLightbox ed ExtUploader verso chrono-media.",
+    get title() {
+      return trStatic(
+        "Replace standard browser viewers with async ExtPackets",
+        "Sostituire visualizzatori standard browser con ExtPackets async"
+      );
+    },
+    get description() {
+      return trStatic(
+        "Lazy load PdfVisualizer, PdfCompiler, ExtPlayer, ExtAudio, ExtLightbox, and ExtUploader targeting chrono-media.",
+        "Caricamento lazy di PdfVisualizer, PdfCompiler, ExtPlayer, ExtAudio, ExtLightbox ed ExtUploader verso chrono-media."
+      );
+    },
     status: "in_progress",
     priority: "high",
     projectId: "p-chrono",
     assigneeId: "u-1",
     label: "ExtPackets",
-    dueDate: "28 dic",
+    get dueDate() {
+      return trStatic("Dec 28", "28 dic");
+    },
     comments: [],
   },
   {
     id: "iss-3",
     identifier: "CHR-26",
-    title: "Esposizione stack e modale dettaglio flussi Nodes con Custom Tool logo",
-    description: "Rendere cliccabile ogni flusso nella lista, mostrare loghi/stack esteso e guida Custom Nodes completa.",
+    get title() {
+      return trStatic(
+        "Stack exposure and Nodes workflow detail modal with Custom Tool logo",
+        "Esposizione stack e modale dettaglio flussi Nodes con Custom Tool logo"
+      );
+    },
+    get description() {
+      return trStatic(
+        "Make each workflow in the list clickable, show logos/expanded stack, and include the full Custom Nodes guide.",
+        "Rendere cliccabile ogni flusso nella lista, mostrare loghi/stack esteso e guida Custom Nodes completa."
+      );
+    },
     status: "in_progress",
     priority: "medium",
     projectId: "p-chrono",
     assigneeId: "u-2",
     label: "Nodes",
-    dueDate: "29 dic",
+    get dueDate() {
+      return trStatic("Dec 29", "29 dic");
+    },
     comments: [],
   },
   {
     id: "iss-4",
     identifier: "CHR-27",
-    title: "Verifica bozza DDT in PdfVisualizer e firma digitale con PdfCompiler",
-    description: "Controllare generazione PDF reale con pdf-lib, rilevamento P.IVA e invio verso Fatture in Cloud / SDI.",
+    get title() {
+      return trStatic(
+        "Verify DDT draft in PdfVisualizer and digital signature with PdfCompiler",
+        "Verifica bozza DDT in PdfVisualizer e firma digitale con PdfCompiler"
+      );
+    },
+    get description() {
+      return trStatic(
+        "Check real PDF generation with pdf-lib, VAT detection, and submission to Fatture in Cloud / SDI.",
+        "Controllare generazione PDF reale con pdf-lib, rilevamento P.IVA e invio verso Fatture in Cloud / SDI."
+      );
+    },
     status: "todo",
     priority: "high",
     projectId: "p-cantiere",
     assigneeId: "u-3",
-    label: "Amministrazione",
-    dueDate: "30 dic",
+    get label() {
+      return trStatic("Admin", "Amministrazione");
+    },
+    get dueDate() {
+      return trStatic("Dec 30", "30 dic");
+    },
     comments: [],
   },
   {
     id: "iss-5",
     identifier: "CHR-28",
-    title: "Pubblicare @cristianobleve/pdfcompiler con esportazione moduli AcroForm",
-    description: "Integrare worker self-hosted /workers/pdf.worker.min.mjs per rendering locale.",
+    get title() {
+      return trStatic(
+        "Publish @cristianobleve/pdfcompiler with AcroForm export",
+        "Pubblicare @cristianobleve/pdfcompiler con esportazione moduli AcroForm"
+      );
+    },
+    get description() {
+      return trStatic(
+        "Bundle self-hosted worker /workers/pdf.worker.min.mjs for local rendering.",
+        "Integrare worker self-hosted /workers/pdf.worker.min.mjs per rendering locale."
+      );
+    },
     status: "done",
     priority: "high",
     projectId: "p-extpackets",
     assigneeId: "u-1",
     label: "Release",
-    dueDate: "27 dic",
+    get dueDate() {
+      return trStatic("Dec 27", "27 dic");
+    },
     comments: [],
   },
   {
     id: "iss-6",
     identifier: "CHR-29",
-    title: "Collegamento webhook GitHub/Vercel verso Slack e Discord Changelog",
-    description: "Attivare propagazione automatica dei deployment READY verso i canali operativi.",
+    get title() {
+      return trStatic(
+        "Connect GitHub/Vercel webhooks to Slack and Discord Changelog",
+        "Collegamento webhook GitHub/Vercel verso Slack e Discord Changelog"
+      );
+    },
+    get description() {
+      return trStatic(
+        "Enable automatic propagation of READY deployments to operational channels.",
+        "Attivare propagazione automatica dei deployment READY verso i canali operativi."
+      );
+    },
     status: "todo",
     priority: "medium",
     projectId: "p-chronodiff",
     assigneeId: "u-2",
     label: "DevOps",
-    dueDate: "3 gen",
+    get dueDate() {
+      return trStatic("Jan 3", "3 gen");
+    },
     comments: [],
   },
   {
     id: "iss-7",
     identifier: "CHR-30",
-    title: "Estrazione CF/P.IVA su PaperLens via ExtPackets PDF",
-    description: "Collegare trigger pdf.analyzed all'azione Estrattore AI + create_cost_entry.",
+    get title() {
+      return trStatic(
+        "Tax ID/VAT extraction on PaperLens via ExtPackets PDF",
+        "Estrazione CF/P.IVA su PaperLens via ExtPackets PDF"
+      );
+    },
+    get description() {
+      return trStatic(
+        "Connect pdf.analyzed trigger to AI Extractor + create_cost_entry action.",
+        "Collegare trigger pdf.analyzed all'azione Estrattore AI + create_cost_entry."
+      );
+    },
     status: "backlog",
     priority: "high",
     projectId: "p-paperlens",
     assigneeId: "u-3",
     label: "OCR",
-    dueDate: "8 gen",
+    get dueDate() {
+      return trStatic("Jan 8", "8 gen");
+    },
     comments: [],
   },
 ];
@@ -615,12 +977,19 @@ export const INITIAL_DEMO_CLIENTS: ClientRecord[] = [
     addressCountry: "IT",
     atecoCode: "43.21.01",
     logoUrl: "https://www.google.com/s2/favicons?domain=siemens.com&sz=128",
-    notes: "Pagamento 30gg DFFM. Riferimento DDT cantiere sede Milano Nord.",
+    get notes() {
+      return trStatic(
+        "30-day end-of-month payment. Delivery note reference for Milan North site.",
+        "Pagamento 30gg DFFM. Riferimento DDT cantiere sede Milano Nord."
+      );
+    },
     contacts: [
       {
         id: "cnt-1",
         name: "Ing. Lorenzo Ferri",
-        role: "Responsabile Impianti",
+        get role() {
+          return trStatic("Plant Manager", "Responsabile Impianti");
+        },
         email: "l.ferri@impiantinord.it",
         phone: "+39 348 9912041",
         isPrimary: true,
@@ -628,7 +997,9 @@ export const INITIAL_DEMO_CLIENTS: ClientRecord[] = [
       {
         id: "cnt-2",
         name: "Sara Conti",
-        role: "Ufficio Amministrazione",
+        get role() {
+          return trStatic("Administration Office", "Ufficio Amministrazione");
+        },
         email: "s.conti@impiantinord.it",
         phone: "+39 02 9184522",
       },
@@ -679,7 +1050,9 @@ export const INITIAL_DEMO_CLIENTS: ClientRecord[] = [
     firstName: "Marco",
     lastName: "Bianchi",
     companyClientId: "cli-impianti",
-    companyRole: "Direttore Lavori",
+    get companyRole() {
+      return trStatic("Site Director", "Direttore Lavori");
+    },
     taxCode: "BNCMRC81C14F205Z",
     email: "m.bianchi@impiantinord.it",
     phone: "+39 335 8810234",
@@ -711,7 +1084,12 @@ export const INITIAL_DEMO_CLIENTS: ClientRecord[] = [
     addressCity: "Roma",
     addressProvince: "RM",
     addressCountry: "IT",
-    notes: "Consulente indipendente in regime forfettario",
+    get notes() {
+      return trStatic(
+        "Independent consultant under flat-rate tax regime",
+        "Consulente indipendente in regime forfettario"
+      );
+    },
     contacts: [],
     createdAt: "2026-12-22T14:30:00Z",
     updatedAt: "2026-12-27T09:15:00Z",
@@ -723,9 +1101,13 @@ export const INITIAL_DEMO_COSTS: DemoCostRow[] = [
     id: "cost-1",
     projectId: "p-cantiere",
     type: "material",
-    description: "Cavo schermato Cat.6A matassa 305m",
+    get description() {
+      return trStatic("Cat.6A shielded cable 305m reel", "Cavo schermato Cat.6A matassa 305m");
+    },
     quantity: 3,
-    unit: "pz",
+    get unit() {
+      return trStatic("pcs", "pz");
+    },
     unitPrice: 148,
     vatRate: 22,
     clientId: "cli-impianti",
@@ -739,9 +1121,13 @@ export const INITIAL_DEMO_COSTS: DemoCostRow[] = [
     id: "cost-2",
     projectId: "p-cantiere",
     type: "material",
-    description: "Armadio rack 19\" 12U con patch panel",
+    get description() {
+      return trStatic("19\" 12U rack cabinet with patch panel", "Armadio rack 19\" 12U con patch panel");
+    },
     quantity: 1,
-    unit: "pz",
+    get unit() {
+      return trStatic("pcs", "pz");
+    },
     unitPrice: 390,
     vatRate: 22,
     clientId: "cli-impianti",
@@ -754,9 +1140,16 @@ export const INITIAL_DEMO_COSTS: DemoCostRow[] = [
     id: "cost-3",
     projectId: "p-cantiere",
     type: "labor",
-    description: "Installazione e certificazione prese di rete",
+    get description() {
+      return trStatic(
+        "Network outlet installation and certification",
+        "Installazione e certificazione prese di rete"
+      );
+    },
     quantity: 12,
-    unit: "ore",
+    get unit() {
+      return trStatic("hrs", "ore");
+    },
     unitPrice: 55,
     vatRate: 22,
     clientId: "cli-impianti",
@@ -769,9 +1162,16 @@ export const INITIAL_DEMO_COSTS: DemoCostRow[] = [
     id: "cost-4",
     projectId: "p-chrono",
     type: "cost",
-    description: "Dominio e certificati infrastruttura annuali",
+    get description() {
+      return trStatic(
+        "Annual infrastructure domain and certificates",
+        "Dominio e certificati infrastruttura annuali"
+      );
+    },
     quantity: 1,
-    unit: "servizio",
+    get unit() {
+      return trStatic("service", "servizio");
+    },
     unitPrice: 48,
     vatRate: 22,
     counterparty: "Cloudflare Registrar",
@@ -817,7 +1217,9 @@ export const INITIAL_DEMO_CONNECTIONS: NodeConnection[] = [
     id: "dconn-discord-main",
     workspaceId: "demo-ws",
     provider: "discord",
-    name: "Discord #rilasci",
+    get name() {
+      return trStatic("Discord #releases", "Discord #rilasci");
+    },
     status: "active",
     authType: "webhook",
     config: {
@@ -832,7 +1234,9 @@ export const INITIAL_DEMO_CONNECTIONS: NodeConnection[] = [
     id: "dconn-slack-ops",
     workspaceId: "demo-ws",
     provider: "slack",
-    name: "Slack #operazioni",
+    get name() {
+      return trStatic("Slack #operations", "Slack #operazioni");
+    },
     status: "active",
     authType: "webhook",
     config: {
@@ -848,7 +1252,9 @@ export const INITIAL_DEMO_CONNECTIONS: NodeConnection[] = [
     id: "dconn-gmail-ops",
     workspaceId: "demo-ws",
     provider: "gmail",
-    name: "Gmail Fornitori",
+    get name() {
+      return trStatic("Gmail Suppliers", "Gmail Fornitori");
+    },
     status: "active",
     authType: "oauth2",
     config: {
@@ -864,7 +1270,9 @@ export const INITIAL_DEMO_CONNECTIONS: NodeConnection[] = [
     id: "dconn-fic-main",
     workspaceId: "demo-ws",
     provider: "fatture_in_cloud",
-    name: "Fatture in Cloud Principale",
+    get name() {
+      return trStatic("Fatture in Cloud Primary", "Fatture in Cloud Principale");
+    },
     status: "active",
     authType: "api_key",
     config: {
@@ -915,110 +1323,186 @@ export const INITIAL_DEMO_CONNECTIONS: NodeConnection[] = [
 export const INITIAL_DEMO_NODES: DemoNodeItem[] = [
   {
     id: "node-1",
-    name: "Aggiornamento Discord & Slack su Issue Completata",
-    description: "Quando una issue viene chiusa su Chrono, pubblica changelog su Discord e notifica Slack #operazioni.",
+    get name() {
+      return trStatic(
+        "Discord & Slack Update on Completed Issue",
+        "Aggiornamento Discord & Slack su Issue Completata"
+      );
+    },
+    get description() {
+      return trStatic(
+        "When an issue is closed on Chrono, publish changelog to Discord and notify Slack #operations.",
+        "Quando una issue viene chiusa su Chrono, pubblica changelog su Discord e notifica Slack #operazioni."
+      );
+    },
     enabled: true,
     projectId: "p-chrono",
     triggerProvider: "chrono",
     triggerEvent: "issue.completed",
-    triggerLabel: "Issue completata",
+    get triggerLabel() {
+      return trStatic("Issue completed", "Issue completata");
+    },
     steps: [
       {
         id: "st-1",
         provider: "discord",
         action: "send_release_changelog",
-        label: "Pubblica Changelog Discord",
+        get label() {
+          return trStatic("Publish Discord Changelog", "Pubblica Changelog Discord");
+        },
         connectionId: "dconn-discord-main",
-        connectionName: "Discord #rilasci",
+        get connectionName() {
+          return trStatic("Discord #releases", "Discord #rilasci");
+        },
       },
       {
         id: "st-1b",
         provider: "slack",
         action: "post_message",
-        label: "Notifica Slack #operazioni",
+        get label() {
+          return trStatic("Notify Slack #operations", "Notifica Slack #operazioni");
+        },
         connectionId: "dconn-slack-ops",
-        connectionName: "Slack #operazioni",
+        get connectionName() {
+          return trStatic("Slack #operations", "Slack #operazioni");
+        },
       },
     ],
     runCount: 18,
     avgDurationMs: 142,
-    lastRun: "14 min fa",
+    get lastRun() {
+      return trStatic("14 min ago", "14 min fa");
+    },
   },
   {
     id: "node-2",
-    name: "Email Fornitore -> AI Parser -> Costi & Bozza DDT",
-    description: "Analizza fatture/bolle ricevute via Gmail, salva i costi sul progetto ed esporta su Fatture in Cloud.",
+    get name() {
+      return trStatic(
+        "Supplier Email -> AI Parser -> Costs & DDT Draft",
+        "Email Fornitore -> AI Parser -> Costi & Bozza DDT"
+      );
+    },
+    get description() {
+      return trStatic(
+        "Analyzes invoices/delivery notes received via Gmail, saves project costs, and exports to Fatture in Cloud.",
+        "Analizza fatture/bolle ricevute via Gmail, salva i costi sul progetto ed esporta su Fatture in Cloud."
+      );
+    },
     enabled: true,
     projectId: "p-cantiere",
     triggerProvider: "gmail",
     triggerEvent: "gmail.inbound_email",
-    triggerLabel: "Email ricevuta",
+    get triggerLabel() {
+      return trStatic("Email received", "Email ricevuta");
+    },
     triggerConnectionId: "dconn-gmail-ops",
-    triggerConnectionName: "Gmail Fornitori",
+    get triggerConnectionName() {
+      return trStatic("Gmail Suppliers", "Gmail Fornitori");
+    },
     steps: [
       {
         id: "st-2",
         provider: "ai_parser",
         action: "extract_structured_work",
-        label: "Estrai righe AI",
+        get label() {
+          return trStatic("Extract AI rows", "Estrai righe AI");
+        },
       },
       {
         id: "st-3",
         provider: "chrono",
         action: "create_cost_entry",
-        label: "Salva costo commessa",
+        get label() {
+          return trStatic("Save project cost", "Salva costo commessa");
+        },
       },
       {
         id: "st-4",
         provider: "fatture_in_cloud",
         action: "create_delivery_note_draft",
-        label: "Crea bozza DDT",
+        get label() {
+          return trStatic("Create DDT draft", "Crea bozza DDT");
+        },
         connectionId: "dconn-fic-main",
-        connectionName: "Fatture in Cloud Principale",
+        get connectionName() {
+          return trStatic("Fatture in Cloud Primary", "Fatture in Cloud Principale");
+        },
       },
     ],
     runCount: 6,
     avgDurationMs: 684,
-    lastRun: "3 ore fa",
+    get lastRun() {
+      return trStatic("3 hrs ago", "3 ore fa");
+    },
     inboundUrl: "https://chrono.cristianobleve.com/api/nodes/webhooks/node-2",
   },
   {
     id: "node-3",
-    name: "Analisi PDF ExtPackets -> DDT Studio & WhatsApp",
-    description: "Alla scansione di un PDF in PdfVisualizer prepara il modulo PdfCompiler e invia link su WhatsApp cantiere.",
+    get name() {
+      return trStatic(
+        "ExtPackets PDF Analysis -> DDT Form & WhatsApp",
+        "Analisi PDF ExtPackets -> DDT Studio & WhatsApp"
+      );
+    },
+    get description() {
+      return trStatic(
+        "On PDF scan in PdfVisualizer, prepares the PdfCompiler form and sends the link to site WhatsApp.",
+        "Alla scansione di un PDF in PdfVisualizer prepara il modulo PdfCompiler e invia link su WhatsApp cantiere."
+      );
+    },
     enabled: true,
     projectId: "p-cantiere",
     triggerProvider: "extpackets_pdf",
     triggerEvent: "pdf.analyzed",
-    triggerLabel: "Documento PDF analizzato",
+    get triggerLabel() {
+      return trStatic("PDF document analyzed", "Documento PDF analizzato");
+    },
     steps: [
       {
         id: "st-3a",
         provider: "extpackets_pdf",
         action: "prepare_ddt_compiler_payload",
-        label: "Prepara manifest PdfCompiler",
+        get label() {
+          return trStatic("Prepare PdfCompiler manifest", "Prepara manifest PdfCompiler");
+        },
       },
       {
         id: "st-3b",
         provider: "whatsapp",
         action: "send_document_link",
-        label: "Inoltra PDF WhatsApp",
+        get label() {
+          return trStatic("Forward PDF via WhatsApp", "Inoltra PDF WhatsApp");
+        },
       },
     ],
     runCount: 9,
     avgDurationMs: 215,
-    lastRun: "35 min fa",
+    get lastRun() {
+      return trStatic("35 min ago", "35 min fa");
+    },
     inboundUrl: "https://chrono.cristianobleve.com/api/nodes/webhooks/node-3",
   },
   {
     id: "node-4",
-    name: "Errore Build Vercel -> Ticket Chrono & Purge Cloudflare",
-    description: "Se un deploy fallisce su Vercel crea una issue urgente su Chrono e registra l'evento su Supabase.",
+    get name() {
+      return trStatic(
+        "Vercel Build Error -> Chrono Ticket & Cloudflare Purge",
+        "Errore Build Vercel -> Ticket Chrono & Purge Cloudflare"
+      );
+    },
+    get description() {
+      return trStatic(
+        "If a deployment fails on Vercel, creates an urgent issue on Chrono and logs the event to Supabase.",
+        "Se un deploy fallisce su Vercel crea una issue urgente su Chrono e registra l'evento su Supabase."
+      );
+    },
     enabled: true,
     projectId: "p-chrono",
     triggerProvider: "vercel",
     triggerEvent: "vercel.deployment_error",
-    triggerLabel: "Errore deploy Vercel",
+    get triggerLabel() {
+      return trStatic("Vercel deploy error", "Errore deploy Vercel");
+    },
     triggerConnectionId: "dconn-vercel-web",
     triggerConnectionName: "Vercel Frontend Production",
     steps: [
@@ -1026,29 +1510,47 @@ export const INITIAL_DEMO_NODES: DemoNodeItem[] = [
         id: "st-4a",
         provider: "chrono",
         action: "upsert_issue",
-        label: "Apri issue urgente",
+        get label() {
+          return trStatic("Open urgent issue", "Apri issue urgente");
+        },
       },
       {
         id: "st-4b",
         provider: "supabase",
         action: "insert_table_row",
-        label: "Log su Postgres",
+        get label() {
+          return trStatic("Log to Postgres", "Log su Postgres");
+        },
       },
     ],
     runCount: 4,
     avgDurationMs: 196,
-    lastRun: "2 ore fa",
+    get lastRun() {
+      return trStatic("2 hrs ago", "2 ore fa");
+    },
     inboundUrl: "https://chrono.cristianobleve.com/api/nodes/webhooks/node-4",
   },
   {
     id: "node-5",
-    name: "Custom Tool ERP Magazzino -> Chrono & XML FatturaPA SDI",
-    description: "Connettore custom aziendale con logo personalizzato che sincronizza prelievi magazzino in tracciato XML.",
+    get name() {
+      return trStatic(
+        "Custom Tool Warehouse ERP -> Chrono & FatturaPA SDI XML",
+        "Custom Tool ERP Magazzino -> Chrono & XML FatturaPA SDI"
+      );
+    },
+    get description() {
+      return trStatic(
+        "Company custom connector with custom logo that syncs warehouse withdrawals into XML format.",
+        "Connettore custom aziendale con logo personalizzato che sincronizza prelievi magazzino in tracciato XML."
+      );
+    },
     enabled: true,
     projectId: "p-cantiere",
     triggerProvider: "custom_tool",
     triggerEvent: "custom.webhook_event",
-    triggerLabel: "Evento da Custom Tool",
+    get triggerLabel() {
+      return trStatic("Event from Custom Tool", "Evento da Custom Tool");
+    },
     triggerConnectionId: "dconn-custom-1",
     triggerConnectionName: "My Custom Tool #1",
     steps: [
@@ -1056,83 +1558,495 @@ export const INITIAL_DEMO_NODES: DemoNodeItem[] = [
         id: "st-5a",
         provider: "chrono",
         action: "create_cost_entry",
-        label: "Registra costo",
+        get label() {
+          return trStatic("Record cost", "Registra costo");
+        },
       },
       {
         id: "st-5b",
         provider: "aruba_sdi",
         action: "generate_fatturapa_xml",
-        label: "Genera tracciato SDI",
+        get label() {
+          return trStatic("Generate SDI XML", "Genera tracciato SDI");
+        },
       },
     ],
     runCount: 11,
     avgDurationMs: 260,
-    lastRun: "1 ora fa",
+    get lastRun() {
+      return trStatic("1 hr ago", "1 ora fa");
+    },
     inboundUrl: "https://chrono.cristianobleve.com/api/nodes/webhooks/node-5",
   },
   {
     id: "node-6",
-    name: "Comando Bot Telegram -> Nuova Issue Campo",
-    description: "Trasforma messaggi e conferme dai tecnici sul bot Telegram in issue tracciate nel workspace.",
+    get name() {
+      return trStatic(
+        "Telegram Bot Command -> New Field Issue",
+        "Comando Bot Telegram -> Nuova Issue Campo"
+      );
+    },
+    get description() {
+      return trStatic(
+        "Turns technician messages and confirmations from the Telegram bot into tracked workspace issues.",
+        "Trasforma messaggi e conferme dai tecnici sul bot Telegram in issue tracciate nel workspace."
+      );
+    },
     enabled: false,
     projectId: null,
     triggerProvider: "telegram",
     triggerEvent: "telegram.message",
-    triggerLabel: "Messaggio ricevuto",
+    get triggerLabel() {
+      return trStatic("Message received", "Messaggio ricevuto");
+    },
     steps: [
       {
         id: "st-6a",
         provider: "chrono",
         action: "upsert_issue",
-        label: "Crea o aggiorna issue",
+        get label() {
+          return trStatic("Create or update issue", "Crea o aggiorna issue");
+        },
       },
     ],
     runCount: 2,
     avgDurationMs: 89,
-    lastRun: "2 giorni fa",
+    get lastRun() {
+      return trStatic("2 days ago", "2 giorni fa");
+    },
     inboundUrl: "https://chrono.cristianobleve.com/api/nodes/webhooks/node-6",
   },
 ];
 
 export const INITIAL_DEMO_PLUGINS: DemoPluginConnection[] = [
-  { id: "pl-chrono", provider: "chrono", name: "Chrono Core", category: "Automazione", connected: true, native: true, detail: "Eventi interni su issue, milestone, progetti, allegati e voci costo.", triggersCount: 8, actionsCount: 5 },
-  { id: "pl-ext-pdf", provider: "extpackets_pdf", name: "ExtPackets PDF", category: "Storage", connected: true, native: true, detail: "PdfVisualizer (ispezione ed estrazione CF/P.IVA) e PdfCompiler (moduli e firma).", triggersCount: 2, actionsCount: 2 },
-  { id: "pl-ext-media", provider: "extpackets_media", name: "ExtPackets Media", category: "Storage", connected: true, native: true, detail: "Player HLS/MP4, Audio Waveform, Lightbox zoom e Uploader chunked.", triggersCount: 2, actionsCount: 2 },
-  { id: "pl-discord", provider: "discord", name: "Discord #rilasci", category: "Comunicazione", connected: true, hint: "...8k2a", detail: "Webhook canale operativo, changelog embed e messaggi con Bot Token.", triggersCount: 2, actionsCount: 3 },
-  { id: "pl-slack", provider: "slack", name: "Slack", category: "Comunicazione", connected: true, hint: "#operazioni", detail: "Notifiche su canali Slack, blocchi progetto e slash command.", triggersCount: 2, actionsCount: 2 },
-  { id: "pl-telegram", provider: "telegram", name: "Telegram Bot Campo", category: "Comunicazione", connected: false, detail: "Segnalazioni rapide da mobile, invio PDF e comandi dal cantiere.", triggersCount: 2, actionsCount: 2 },
-  { id: "pl-whatsapp", provider: "whatsapp", name: "WhatsApp Cloud API", category: "Comunicazione", connected: false, detail: "Invio messaggi e link DDT/PDF via Meta Graph API.", triggersCount: 2, actionsCount: 2 },
-  { id: "pl-gmail", provider: "gmail", name: "Gmail / Inbound Parse", category: "Email", connected: true, hint: "ops@azienda.it", detail: "Ingresso email ordini e invio notifiche DDT tramite OAuth2 o SMTP.", triggersCount: 1, actionsCount: 2 },
-  { id: "pl-smtp", provider: "smtp", name: "SMTP Personalizzato", category: "Email", connected: true, hint: "STARTTLS 587", detail: "Server SMTP cifrato con STARTTLS/TLS per invii e digest.", triggersCount: 0, actionsCount: 2 },
-  { id: "pl-fic", provider: "fatture_in_cloud", name: "Fatture in Cloud", category: "Costi e Fisco", connected: true, hint: "...91f4", detail: "Esportazione bozze DDT/fatture e lettura clienti API v2.", triggersCount: 1, actionsCount: 2 },
-  { id: "pl-sdi", provider: "aruba_sdi", name: "Fattura Elettronica SDI", category: "Costi e Fisco", connected: true, hint: "FatturaPA v1.2", detail: "Tracciati XML FatturaPA e monitoraggio ricevute di consegna SdI.", triggersCount: 1, actionsCount: 1 },
-  { id: "pl-stripe", provider: "stripe", name: "Stripe", category: "Costi e Fisco", connected: false, detail: "Eventi invoice.paid, checkout completati e creazione invoice item.", triggersCount: 2, actionsCount: 2 },
-  { id: "pl-ddt", provider: "ddt_pdf", name: "DDT & Rapportini Interno", category: "Costi e Fisco", connected: true, native: true, detail: "Generazione payload DDT, esportazione CSV e stampa tramite PdfVisualizer.", triggersCount: 0, actionsCount: 2 },
-  { id: "pl-aiparser", provider: "ai_parser", name: "Estrattore AI", category: "Automazione", connected: true, native: true, detail: "Estrae voci spesa, materiali, stato lavori e sintesi da testi.", triggersCount: 0, actionsCount: 2 },
-  { id: "pl-github", provider: "github", name: "GitHub Repository Sync", category: "Sviluppo", connected: true, hint: "cristianobleve/chrono", detail: "Push, Pull Request, Release, apertura issue e repository_dispatch.", triggersCount: 3, actionsCount: 3 },
-  { id: "pl-gitlab", provider: "gitlab", name: "GitLab CI/CD", category: "Sviluppo", connected: false, detail: "Webhook Merge Request/Push, creazione ticket e trigger pipeline GitLab.", triggersCount: 2, actionsCount: 2 },
-  { id: "pl-linear", provider: "linear", name: "Linear GraphQL", category: "Sviluppo", connected: false, detail: "Sincronizzazione bidirezionale issue e commenti tramite GraphQL API.", triggersCount: 1, actionsCount: 2 },
-  { id: "pl-notion", provider: "notion", name: "Notion Workspace", category: "Storage", connected: false, detail: "Creazione record database Notion e blocchi note di avanzamento.", triggersCount: 1, actionsCount: 2 },
-  { id: "pl-vercel", provider: "vercel", name: "Vercel Deploy", category: "Sviluppo", connected: true, hint: "Production Hook", detail: "Trigger su build pronte o fallite ed esecuzione Deploy Hook.", triggersCount: 2, actionsCount: 2 },
-  { id: "pl-supabase", provider: "supabase", name: "Supabase Postgres & Edge", category: "Sviluppo", connected: true, hint: "PostgREST + Functions", detail: "Database Webhooks, insert PostgREST e invocazione Edge Functions.", triggersCount: 2, actionsCount: 2 },
-  { id: "pl-cloudflare", provider: "cloudflare", name: "Cloudflare Edge", category: "Sviluppo", connected: false, detail: "Invalidazione cache CDN (Purge), Logpush Worker e dispatch RPC.", triggersCount: 1, actionsCount: 2 },
-  { id: "pl-gdrive", provider: "google_drive", name: "Google Drive", category: "Storage", connected: false, detail: "Creazione cartelle commessa e archiviazione report Markdown su Drive.", triggersCount: 1, actionsCount: 2 },
-  { id: "pl-gsheets", provider: "google_sheets", name: "Google Sheets", category: "Storage", connected: false, detail: "Accodamento continuo di spese e consuntivi su foglio condiviso.", triggersCount: 1, actionsCount: 1 },
-  { id: "pl-webhook", provider: "webhook", name: "Webhook HTTP / REST", category: "Automazione", connected: true, native: true, detail: "Endpoint HMAC in ingresso e chiamate JSON POST/GET verso sistemi terzi.", triggersCount: 2, actionsCount: 2 },
-  { id: "pl-custom", provider: "custom_tool", name: "Custom Tool", category: "Automazione", connected: true, native: true, detail: "Connettore programmabile con endpoint custom, header Auth e logo personalizzato.", triggersCount: 2, actionsCount: 2 },
+  {
+    id: "pl-chrono",
+    provider: "chrono",
+    name: "Chrono Core",
+    category: "automation",
+    connected: true,
+    native: true,
+    get detail() {
+      return trStatic(
+        "Internal events on issues, milestones, projects, attachments, and cost entries.",
+        "Eventi interni su issue, milestone, progetti, allegati e voci costo."
+      );
+    },
+    triggersCount: 8,
+    actionsCount: 5,
+  },
+  {
+    id: "pl-ext-pdf",
+    provider: "extpackets_pdf",
+    name: "ExtPackets PDF",
+    category: "storage",
+    connected: true,
+    native: true,
+    get detail() {
+      return trStatic(
+        "PdfVisualizer (inspection and tax ID/VAT extraction) and PdfCompiler (forms and signing).",
+        "PdfVisualizer (ispezione ed estrazione CF/P.IVA) e PdfCompiler (moduli e firma)."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-ext-media",
+    provider: "extpackets_media",
+    name: "ExtPackets Media",
+    category: "storage",
+    connected: true,
+    native: true,
+    get detail() {
+      return trStatic(
+        "HLS/MP4 Player, Audio Waveform, zoom Lightbox, and chunked Uploader.",
+        "Player HLS/MP4, Audio Waveform, Lightbox zoom e Uploader chunked."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-discord",
+    provider: "discord",
+    get name() {
+      return trStatic("Discord #releases", "Discord #rilasci");
+    },
+    category: "communication",
+    connected: true,
+    hint: "...8k2a",
+    get detail() {
+      return trStatic(
+        "Operations channel webhook, changelog embeds, and Bot Token messages.",
+        "Webhook canale operativo, changelog embed e messaggi con Bot Token."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 3,
+  },
+  {
+    id: "pl-slack",
+    provider: "slack",
+    name: "Slack",
+    category: "communication",
+    connected: true,
+    hint: "#operazioni",
+    get detail() {
+      return trStatic(
+        "Slack channel notifications, project blocks, and slash commands.",
+        "Notifiche su canali Slack, blocchi progetto e slash command."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-telegram",
+    provider: "telegram",
+    get name() {
+      return trStatic("Telegram Field Bot", "Telegram Bot Campo");
+    },
+    category: "communication",
+    connected: false,
+    get detail() {
+      return trStatic(
+        "Quick mobile field reports, PDF delivery, and site commands.",
+        "Segnalazioni rapide da mobile, invio PDF e comandi dal cantiere."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-whatsapp",
+    provider: "whatsapp",
+    name: "WhatsApp Cloud API",
+    category: "communication",
+    connected: false,
+    get detail() {
+      return trStatic(
+        "Send messages and DDT/PDF links via Meta Graph API.",
+        "Invio messaggi e link DDT/PDF via Meta Graph API."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-gmail",
+    provider: "gmail",
+    name: "Gmail / Inbound Parse",
+    category: "email",
+    connected: true,
+    hint: "ops@azienda.it",
+    get detail() {
+      return trStatic(
+        "Inbound order emails and DDT notifications via OAuth2 or SMTP.",
+        "Ingresso email ordini e invio notifiche DDT tramite OAuth2 o SMTP."
+      );
+    },
+    triggersCount: 1,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-smtp",
+    provider: "smtp",
+    get name() {
+      return trStatic("Custom SMTP", "SMTP Personalizzato");
+    },
+    category: "email",
+    connected: true,
+    hint: "STARTTLS 587",
+    get detail() {
+      return trStatic(
+        "Encrypted STARTTLS/TLS SMTP server for emails and digests.",
+        "Server SMTP cifrato con STARTTLS/TLS per invii e digest."
+      );
+    },
+    triggersCount: 0,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-fic",
+    provider: "fatture_in_cloud",
+    name: "Fatture in Cloud",
+    category: "finance",
+    connected: true,
+    hint: "...91f4",
+    get detail() {
+      return trStatic(
+        "Export DDT/invoice drafts and read clients via API v2.",
+        "Esportazione bozze DDT/fatture e lettura clienti API v2."
+      );
+    },
+    triggersCount: 1,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-sdi",
+    provider: "aruba_sdi",
+    get name() {
+      return trStatic("SDI Electronic Invoice", "Fattura Elettronica SDI");
+    },
+    category: "finance",
+    connected: true,
+    hint: "FatturaPA v1.2",
+    get detail() {
+      return trStatic(
+        "FatturaPA XML payloads and SdI delivery receipt tracking.",
+        "Tracciati XML FatturaPA e monitoraggio ricevute di consegna SdI."
+      );
+    },
+    triggersCount: 1,
+    actionsCount: 1,
+  },
+  {
+    id: "pl-stripe",
+    provider: "stripe",
+    name: "Stripe",
+    category: "finance",
+    connected: false,
+    get detail() {
+      return trStatic(
+        "invoice.paid events, completed checkouts, and invoice item creation.",
+        "Eventi invoice.paid, checkout completati e creazione invoice item."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-ddt",
+    provider: "ddt_pdf",
+    get name() {
+      return trStatic("Internal DDT & Reports", "DDT & Rapportini Interno");
+    },
+    category: "finance",
+    connected: true,
+    native: true,
+    get detail() {
+      return trStatic(
+        "DDT payload generation, CSV export, and printing via PdfVisualizer.",
+        "Generazione payload DDT, esportazione CSV e stampa tramite PdfVisualizer."
+      );
+    },
+    triggersCount: 0,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-aiparser",
+    provider: "ai_parser",
+    get name() {
+      return trStatic("AI Extractor", "Estrattore AI");
+    },
+    category: "automation",
+    connected: true,
+    native: true,
+    get detail() {
+      return trStatic(
+        "Extracts expense lines, materials, work status, and summaries from text.",
+        "Estrae voci spesa, materiali, stato lavori e sintesi da testi."
+      );
+    },
+    triggersCount: 0,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-github",
+    provider: "github",
+    name: "GitHub Repository Sync",
+    category: "dev",
+    connected: true,
+    hint: "cristianobleve/chrono",
+    get detail() {
+      return trStatic(
+        "Push, Pull Request, Release, issue creation, and repository_dispatch.",
+        "Push, Pull Request, Release, apertura issue e repository_dispatch."
+      );
+    },
+    triggersCount: 3,
+    actionsCount: 3,
+  },
+  {
+    id: "pl-gitlab",
+    provider: "gitlab",
+    name: "GitLab CI/CD",
+    category: "dev",
+    connected: false,
+    get detail() {
+      return trStatic(
+        "Merge Request/Push webhooks, ticket creation, and GitLab pipeline triggers.",
+        "Webhook Merge Request/Push, creazione ticket e trigger pipeline GitLab."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-linear",
+    provider: "linear",
+    name: "Linear GraphQL",
+    category: "dev",
+    connected: false,
+    get detail() {
+      return trStatic(
+        "Bidirectional issue and comment sync via GraphQL API.",
+        "Sincronizzazione bidirezionale issue e commenti tramite GraphQL API."
+      );
+    },
+    triggersCount: 1,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-notion",
+    provider: "notion",
+    name: "Notion Workspace",
+    category: "storage",
+    connected: false,
+    get detail() {
+      return trStatic(
+        "Notion database record creation and progress note blocks.",
+        "Creazione record database Notion e blocchi note di avanzamento."
+      );
+    },
+    triggersCount: 1,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-vercel",
+    provider: "vercel",
+    name: "Vercel Deploy",
+    category: "dev",
+    connected: true,
+    hint: "Production Hook",
+    get detail() {
+      return trStatic(
+        "Triggers on ready or failed builds and Deploy Hook execution.",
+        "Trigger su build pronte o fallite ed esecuzione Deploy Hook."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-supabase",
+    provider: "supabase",
+    name: "Supabase Postgres & Edge",
+    category: "dev",
+    connected: true,
+    hint: "PostgREST + Functions",
+    get detail() {
+      return trStatic(
+        "Database Webhooks, PostgREST inserts, and Edge Functions invocation.",
+        "Database Webhooks, insert PostgREST e invocazione Edge Functions."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-cloudflare",
+    provider: "cloudflare",
+    name: "Cloudflare Edge",
+    category: "dev",
+    connected: false,
+    get detail() {
+      return trStatic(
+        "CDN cache purge, Logpush Worker, and RPC dispatch.",
+        "Invalidazione cache CDN (Purge), Logpush Worker e dispatch RPC."
+      );
+    },
+    triggersCount: 1,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-gdrive",
+    provider: "google_drive",
+    name: "Google Drive",
+    category: "storage",
+    connected: false,
+    get detail() {
+      return trStatic(
+        "Project folder creation and Markdown report archiving on Drive.",
+        "Creazione cartelle commessa e archiviazione report Markdown su Drive."
+      );
+    },
+    triggersCount: 1,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-gsheets",
+    provider: "google_sheets",
+    name: "Google Sheets",
+    category: "storage",
+    connected: false,
+    get detail() {
+      return trStatic(
+        "Continuous append of expenses and summaries to a shared sheet.",
+        "Accodamento continuo di spese e consuntivi su foglio condiviso."
+      );
+    },
+    triggersCount: 1,
+    actionsCount: 1,
+  },
+  {
+    id: "pl-webhook",
+    provider: "webhook",
+    name: "Webhook HTTP / REST",
+    category: "automation",
+    connected: true,
+    native: true,
+    get detail() {
+      return trStatic(
+        "Inbound HMAC endpoints and JSON POST/GET calls to third-party systems.",
+        "Endpoint HMAC in ingresso e chiamate JSON POST/GET verso sistemi terzi."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
+  {
+    id: "pl-custom",
+    provider: "custom_tool",
+    name: "Custom Tool",
+    category: "automation",
+    connected: true,
+    native: true,
+    get detail() {
+      return trStatic(
+        "Programmable connector with custom endpoint, Auth header, and custom logo.",
+        "Connettore programmabile con endpoint custom, header Auth e logo personalizzato."
+      );
+    },
+    triggersCount: 2,
+    actionsCount: 2,
+  },
 ];
 
 export const INITIAL_DEMO_RUNS: DemoNodeRunItem[] = [
   {
     id: "run-2",
     nodeId: "node-2",
-    nodeName: "Email Fornitore -> AI Parser -> Costi & Bozza DDT",
+    get nodeName() {
+      return trStatic(
+        "Supplier Email -> AI Parser -> Costs & DDT Draft",
+        "Email Fornitore -> AI Parser -> Costi & Bozza DDT"
+      );
+    },
     providers: ["gmail", "ai_parser", "chrono", "fatture_in_cloud"],
     trigger: "gmail.inbound_email",
     status: "success",
     durationMs: 684,
-    executedAt: "Oggi, 20:04",
-    summary: "Estratte 2 righe materiale, registrato costo su PRJ-317.",
+    get executedAt() {
+      return trStatic("Today, 20:04", "Oggi, 20:04");
+    },
+    get summary() {
+      return trStatic(
+        "Extracted 2 material lines, recorded cost on PRJ-317.",
+        "Estratte 2 righe materiale, registrato costo su PRJ-317."
+      );
+    },
     spans: [
       {
         id: "sp-21",
@@ -1141,11 +2055,21 @@ export const INITIAL_DEMO_RUNS: DemoNodeRunItem[] = [
         startMs: 0,
         durationMs: 28,
         status: "success",
-        detail: "Payload allegato PDF ricevuto da fornitori@elettroforniture.it",
-        logs: [
-          "[+0ms] Webhook inbound Gmail validato",
-          "[+28ms] Allegato rilevato: ddt-elettroforniture-104.pdf",
-        ],
+        get detail() {
+          return trStatic(
+            "PDF attachment payload received from fornitori@elettroforniture.it",
+            "Payload allegato PDF ricevuto da fornitori@elettroforniture.it"
+          );
+        },
+        get logs() {
+          return [
+            trStatic("[+0ms] Gmail inbound webhook validated", "[+0ms] Webhook inbound Gmail validato"),
+            trStatic(
+              "[+28ms] Attachment detected: ddt-elettroforniture-104.pdf",
+              "[+28ms] Allegato rilevato: ddt-elettroforniture-104.pdf"
+            ),
+          ];
+        },
       },
       {
         id: "sp-22",
@@ -1154,11 +2078,18 @@ export const INITIAL_DEMO_RUNS: DemoNodeRunItem[] = [
         startMs: 28,
         durationMs: 386,
         status: "success",
-        detail: "Estratti 2 articoli (Cat.6A + Armadio Rack) e aliquota 22%",
-        logs: [
-          "[+28ms] Avvio estrazione strutturata documento",
-          "[+414ms] Righe normalizzate: 2 materiali trovati",
-        ],
+        get detail() {
+          return trStatic(
+            "Extracted 2 items (Cat.6A + Rack Cabinet) and 22% VAT rate",
+            "Estratti 2 articoli (Cat.6A + Armadio Rack) e aliquota 22%"
+          );
+        },
+        get logs() {
+          return [
+            trStatic("[+28ms] Starting structured document extraction", "[+28ms] Avvio estrazione strutturata documento"),
+            trStatic("[+414ms] Normalized rows: 2 materials found", "[+414ms] Righe normalizzate: 2 materiali trovati"),
+          ];
+        },
         output: { items: 2, vatRate: 22, totalNet: 640 },
       },
       {
@@ -1168,11 +2099,18 @@ export const INITIAL_DEMO_RUNS: DemoNodeRunItem[] = [
         startMs: 414,
         durationMs: 92,
         status: "success",
-        detail: "Salvate 2 voci su commessa PRJ-317 Impianto Sede Nord",
-        logs: [
-          "[+414ms] Scrittura su cost_entries progetto p-cantiere",
-          "[+506ms] Record salvati correttamente",
-        ],
+        get detail() {
+          return trStatic(
+            "Saved 2 entries on project PRJ-317 North Site Plant",
+            "Salvate 2 voci su commessa PRJ-317 Impianto Sede Nord"
+          );
+        },
+        get logs() {
+          return [
+            trStatic("[+414ms] Writing to cost_entries project p-cantiere", "[+414ms] Scrittura su cost_entries progetto p-cantiere"),
+            trStatic("[+506ms] Records saved successfully", "[+506ms] Record salvati correttamente"),
+          ];
+        },
       },
       {
         id: "sp-24",
@@ -1181,11 +2119,21 @@ export const INITIAL_DEMO_RUNS: DemoNodeRunItem[] = [
         startMs: 506,
         durationMs: 178,
         status: "success",
-        detail: "Creata bozza DDT-20261226-104 via API v2",
-        logs: [
-          "[+506ms] POST api-v2.fattureincloud.it/c/409812/issued_documents",
-          "[+684ms] HTTP 200 OK - Bozza DDT-20261226-104 creata",
-        ],
+        get detail() {
+          return trStatic(
+            "Created draft DDT-20261226-104 via API v2",
+            "Creata bozza DDT-20261226-104 via API v2"
+          );
+        },
+        get logs() {
+          return [
+            "[+506ms] POST api-v2.fattureincloud.it/c/409812/issued_documents",
+            trStatic(
+              "[+684ms] HTTP 200 OK - Draft DDT-20261226-104 created",
+              "[+684ms] HTTP 200 OK - Bozza DDT-20261226-104 creata"
+            ),
+          ];
+        },
         output: { documentNumber: "DDT-20261226-104", status: "draft" },
       },
     ],
@@ -1193,44 +2141,145 @@ export const INITIAL_DEMO_RUNS: DemoNodeRunItem[] = [
   {
     id: "run-4",
     nodeId: "node-3",
-    nodeName: "Analisi PDF ExtPackets -> DDT Studio & WhatsApp",
+    get nodeName() {
+      return trStatic(
+        "ExtPackets PDF Analysis -> DDT Form & WhatsApp",
+        "Analisi PDF ExtPackets -> DDT Studio & WhatsApp"
+      );
+    },
     providers: ["extpackets_pdf", "whatsapp"],
     trigger: "extpackets_pdf.pdf.analyzed",
     status: "success",
     durationMs: 215,
-    executedAt: "Oggi, 19:40",
-    summary: "Manifest PdfCompiler pronto e documento notificato al tecnico campo.",
+    get executedAt() {
+      return trStatic("Today, 19:40", "Oggi, 19:40");
+    },
+    get summary() {
+      return trStatic(
+        "PdfCompiler manifest ready and document notified to field technician.",
+        "Manifest PdfCompiler pronto e documento notificato al tecnico campo."
+      );
+    },
     spans: [
-      { id: "sp-41", provider: "extpackets_pdf", operation: "extpackets_pdf.prepare_ddt_compiler_payload", startMs: 0, durationMs: 74, status: "success", detail: "Generato manifest DDT-20261227 per PdfCompiler" },
-      { id: "sp-42", provider: "whatsapp", operation: "whatsapp.send_document_link", startMs: 74, durationMs: 141, status: "success", detail: "Documento inviato via Meta Cloud API (+39...)" },
+      {
+        id: "sp-41",
+        provider: "extpackets_pdf",
+        operation: "extpackets_pdf.prepare_ddt_compiler_payload",
+        startMs: 0,
+        durationMs: 74,
+        status: "success",
+        get detail() {
+          return trStatic(
+            "Generated manifest DDT-20261227 for PdfCompiler",
+            "Generato manifest DDT-20261227 per PdfCompiler"
+          );
+        },
+      },
+      {
+        id: "sp-42",
+        provider: "whatsapp",
+        operation: "whatsapp.send_document_link",
+        startMs: 74,
+        durationMs: 141,
+        status: "success",
+        get detail() {
+          return trStatic(
+            "Document sent via Meta Cloud API (+39...)",
+            "Documento inviato via Meta Cloud API (+39...)"
+          );
+        },
+      },
     ],
   },
   {
     id: "run-1",
     nodeId: "node-1",
-    nodeName: "Aggiornamento Discord & Slack su Issue Completata",
+    get nodeName() {
+      return trStatic(
+        "Discord & Slack Update on Completed Issue",
+        "Aggiornamento Discord & Slack su Issue Completata"
+      );
+    },
     providers: ["chrono", "discord", "slack"],
     trigger: "issue.completed (CHR-28)",
     status: "success",
     durationMs: 142,
-    executedAt: "Oggi, 23:12",
-    summary: "Changelog pubblicato su Discord #rilasci e notificato Slack.",
+    get executedAt() {
+      return trStatic("Today, 23:12", "Oggi, 23:12");
+    },
+    get summary() {
+      return trStatic(
+        "Changelog published on Discord #releases and Slack notified.",
+        "Changelog pubblicato su Discord #rilasci e notificato Slack."
+      );
+    },
     spans: [
-      { id: "sp-11", provider: "chrono", operation: "chrono.issue.completed", startMs: 0, durationMs: 18, status: "success", detail: "CHR-28 spostata in Completata da Cristiano Bleve" },
-      { id: "sp-12", provider: "discord", operation: "discord.send_release_changelog", startMs: 18, durationMs: 68, status: "success", detail: "Embed pubblicato su Discord #rilasci (HTTP 204)" },
-      { id: "sp-13", provider: "slack", operation: "slack.post_message", startMs: 86, durationMs: 56, status: "success", detail: "Messaggio consegnato su #operazioni" },
+      {
+        id: "sp-11",
+        provider: "chrono",
+        operation: "chrono.issue.completed",
+        startMs: 0,
+        durationMs: 18,
+        status: "success",
+        get detail() {
+          return trStatic(
+            "CHR-28 moved to Done by Cristiano Bleve",
+            "CHR-28 spostata in Completata da Cristiano Bleve"
+          );
+        },
+      },
+      {
+        id: "sp-12",
+        provider: "discord",
+        operation: "discord.send_release_changelog",
+        startMs: 18,
+        durationMs: 68,
+        status: "success",
+        get detail() {
+          return trStatic(
+            "Embed published on Discord #releases (HTTP 204)",
+            "Embed pubblicato su Discord #rilasci (HTTP 204)"
+          );
+        },
+      },
+      {
+        id: "sp-13",
+        provider: "slack",
+        operation: "slack.post_message",
+        startMs: 86,
+        durationMs: 56,
+        status: "success",
+        get detail() {
+          return trStatic(
+            "Message delivered to #operations",
+            "Messaggio consegnato su #operazioni"
+          );
+        },
+      },
     ],
   },
   {
     id: "run-3",
     nodeId: "node-6",
-    nodeName: "Comando Bot Telegram -> Nuova Issue Campo",
+    get nodeName() {
+      return trStatic(
+        "Telegram Bot Command -> New Field Issue",
+        "Comando Bot Telegram -> Nuova Issue Campo"
+      );
+    },
     providers: ["telegram", "chrono"],
     trigger: "telegram.message",
     status: "failed",
     durationMs: 89,
-    executedAt: "Ieri, 17:41",
-    summary: "Bot Token mancante o scaduto nella connessione Telegram.",
+    get executedAt() {
+      return trStatic("Yesterday, 17:41", "Ieri, 17:41");
+    },
+    get summary() {
+      return trStatic(
+        "Missing or expired Bot Token in Telegram connection.",
+        "Bot Token mancante o scaduto nella connessione Telegram."
+      );
+    },
     spans: [
       {
         id: "sp-31",
@@ -1239,8 +2288,18 @@ export const INITIAL_DEMO_RUNS: DemoNodeRunItem[] = [
         startMs: 0,
         durationMs: 24,
         status: "success",
-        detail: "Comando /issue ricevuto dal gruppo Squadra Tecnica",
-        logs: ["[+0ms] Webhook Telegram ricevuto", "[+24ms] Parsed command /issue"],
+        get detail() {
+          return trStatic(
+            "Command /issue received from Field Team group",
+            "Comando /issue ricevuto dal gruppo Squadra Tecnica"
+          );
+        },
+        get logs() {
+          return [
+            trStatic("[+0ms] Telegram webhook received", "[+0ms] Webhook Telegram ricevuto"),
+            "[+24ms] Parsed command /issue",
+          ];
+        },
       },
       {
         id: "sp-32",
@@ -1249,13 +2308,34 @@ export const INITIAL_DEMO_RUNS: DemoNodeRunItem[] = [
         startMs: 24,
         durationMs: 65,
         status: "failed",
-        detail: "Errore verifica firma token Telegram Bot nella connessione",
-        error: "HTTP 401 Unauthorized: token Telegram Bot scaduto o non valido nelle credenziali workspace",
-        logs: [
-          "[+24ms] Caricamento credenziali Telegram dal vault cifrato",
-          "[+54ms] Verifica autenticazione webhook bot",
-          "[+89ms] Errore 401: verifica firma token fallita",
-        ],
+        get detail() {
+          return trStatic(
+            "Telegram Bot token signature verification error in connection",
+            "Errore verifica firma token Telegram Bot nella connessione"
+          );
+        },
+        get error() {
+          return trStatic(
+            "HTTP 401 Unauthorized: Telegram Bot token expired or invalid in workspace credentials",
+            "HTTP 401 Unauthorized: token Telegram Bot scaduto o non valido nelle credenziali workspace"
+          );
+        },
+        get logs() {
+          return [
+            trStatic(
+              "[+24ms] Loading Telegram credentials from encrypted vault",
+              "[+24ms] Caricamento credenziali Telegram dal vault cifrato"
+            ),
+            trStatic(
+              "[+54ms] Verifying bot webhook authentication",
+              "[+54ms] Verifica autenticazione webhook bot"
+            ),
+            trStatic(
+              "[+89ms] Error 401: token signature verification failed",
+              "[+89ms] Errore 401: verifica firma token fallita"
+            ),
+          ];
+        },
       },
     ],
   },

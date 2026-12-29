@@ -13,12 +13,14 @@ import {
 } from "@/components/workspaces/WorkspaceIconPicker";
 import { LogOut, Loader2, ChevronLeft, HardDrive } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 interface CreateWorkspacePageProps {
   onBack?: () => void;
 }
 
 export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack }) => {
+  const { tr } = useTranslation();
   const {
     createWorkspace,
     pullFromSupabase,
@@ -86,7 +88,7 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || isSubmitting) {
-      setFormError("Inserisci un nome valido per il workspace.");
+      setFormError(tr("Enter a valid workspace name.", "Inserisci un nome valido per il workspace."));
       return;
     }
 
@@ -121,11 +123,18 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
       const rawMsg = err instanceof Error ? err.message : "";
       const friendlyMsg =
         rawMsg.includes("row-level security") || rawMsg.includes("42501") || rawMsg.includes("401")
-          ? "Sessione non autorizzata. Effettua di nuovo l'accesso prima di creare il workspace."
-          : rawMsg || "Impossibile creare il workspace in questo momento. Riprova tra poco.";
+          ? tr(
+              "Unauthorized session. Sign in again before creating the workspace.",
+              "Sessione non autorizzata. Effettua di nuovo l'accesso prima di creare il workspace."
+            )
+          : rawMsg ||
+            tr(
+              "Unable to create the workspace right now. Try again shortly.",
+              "Impossibile creare il workspace in questo momento. Riprova tra poco."
+            );
       setFormError(friendlyMsg);
       addToast({
-        title: "Creazione workspace non riuscita",
+        title: tr("Workspace creation failed", "Creazione workspace non riuscita"),
         description: friendlyMsg,
         type: "error",
       });
@@ -157,7 +166,7 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
             className="inline-flex items-center gap-1.5 text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
-            <span>Indietro</span>
+            <span>{tr("Back", "Indietro")}</span>
           </button>
         ) : (
           <button
@@ -166,7 +175,7 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
             className="inline-flex items-center gap-1.5 text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Esci</span>
+            <span>{tr("Sign out", "Esci")}</span>
           </button>
         )}
 
@@ -197,10 +206,13 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
         <form onSubmit={handleCreate} className="w-full max-w-[480px] rw-squircle-card bg-[#121317] p-6 sm:p-7 flex flex-col gap-5">
           <div className="flex flex-col gap-1">
             <h1 className="rw-font-display text-xl font-semibold text-[#f1f3f5] tracking-tight">
-              Crea il tuo workspace
+              {tr("Create your workspace", "Crea il tuo workspace")}
             </h1>
             <p className="text-[12.5px] text-[#9ea4b0]">
-              Imposta nome, icona e identificativo URL del workspace.
+              {tr(
+                "Set the workspace name, icon, and URL slug.",
+                "Imposta nome, icona e identificativo URL del workspace."
+              )}
             </p>
           </div>
 
@@ -209,7 +221,8 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
               <button
                 type="button"
                 onClick={() => setShowPicker((v) => !v)}
-                title="Cambia icona o logo workspace"
+                title={tr("Change workspace icon or logo", "Cambia icona o logo workspace")}
+                aria-label={tr("Change workspace icon or logo", "Cambia icona o logo workspace")}
                 className="rw-squircle-control hover:ring-1 hover:ring-white/30 transition-all cursor-pointer"
               >
                 <WorkspaceIcon
@@ -247,7 +260,7 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
               <input
                 type="text"
                 autoFocus
-                placeholder="Nome workspace"
+                placeholder={tr("Workspace name", "Nome workspace")}
                 value={name}
                 onChange={(e) => handleNameChange(e.target.value)}
                 className="w-full h-11 px-3.5 rw-squircle-control bg-[#14151a] border border-[#262932] text-[#f1f3f5] text-[13px] placeholder:text-[#6c727f] focus:outline-none focus:border-[#323642] transition-colors"
@@ -287,10 +300,10 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
             {isSubmitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Creazione in corso...</span>
+                <span>{tr("Creating...", "Creazione in corso...")}</span>
               </>
             ) : (
-              <span>Conferma e crea</span>
+              <span>{tr("Confirm and create", "Conferma e crea")}</span>
             )}
           </button>
 
@@ -301,7 +314,7 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
               className="w-full min-h-[40px] rw-squircle-control bg-[#17191f] hover:bg-[#1c1e25] border border-[#262932] text-[#d4d8e0] hover:text-white text-[12.5px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
               <HardDrive className="w-3.5 h-3.5" />
-              <span>Usa Chrono in modalita locale (Offline)</span>
+              <span>{tr("Use Chrono in local mode (Offline)", "Usa Chrono in modalita locale (Offline)")}</span>
             </button>
           )}
         </form>

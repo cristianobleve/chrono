@@ -25,6 +25,7 @@ import {
   Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 interface AgentDetailDrawerProps {
   model: AIModelDefinition | null;
@@ -32,6 +33,7 @@ interface AgentDetailDrawerProps {
 }
 
 export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onClose }) => {
+  const { tr, tf, isIt } = useTranslation();
   const { preferences, updatePreferences, addToast } = useLinearStore();
 
   const [customName, setCustomName] = useState("");
@@ -48,7 +50,7 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
   ]);
 
   // Test prompt in drawer
-  const [testPrompt, setTestPrompt] = useState("Chi sei e quali sono le tue competenze in questo workspace?");
+  const [testPrompt, setTestPrompt] = useState("");
   const [testResponse, setTestResponse] = useState<string | null>(null);
   const [isTesting, setIsTesting] = useState(false);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
@@ -62,7 +64,9 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
     setCustomName(existing?.customName || model.name);
     setSystemPrompt(
       existing?.systemPrompt ||
-        `Sei ${model.name}, un senior technical project lead & architect integrato in Chrono. Sei esperto in architettura cloud, Supabase e project management agile.`
+        (isIt
+          ? `Sei ${model.name}, un senior technical project lead e architect integrato in Chrono. Sei esperto in architettura cloud, Supabase e project management agile.`
+          : `You are ${model.name}, a senior technical project lead and architect integrated into Chrono. You specialize in cloud architecture, Supabase, and agile project management.`)
     );
     setTemperature(existing?.temperature ?? 0.7);
     setMaxTokens(existing?.maxTokens ?? 2048);
@@ -73,9 +77,14 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
     setApiKey(existing?.apiKey || globalKey);
     setReasoningEffort(existing?.reasoningEffort || "medium");
     setEnabledSkills(existing?.enabledSkills || ["create_issue", "create_project", "sprint_planning"]);
+    setTestPrompt(
+      isIt
+        ? "Chi sei e quali sono le tue competenze in questo workspace?"
+        : "Who are you and what are your capabilities in this workspace?"
+    );
     setTestResponse(null);
     setLatencyMs(null);
-  }, [model, preferences]);
+  }, [model, preferences, isIt]);
 
   if (!model) return null;
 
@@ -110,8 +119,11 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
     });
 
     addToast({
-      title: `Configurazione ${model.name} salvata`,
-      description: "Parametri di containerizzazione e prompt attivi",
+      title: tf("{name} configuration saved", "Configurazione {name} salvata", { name: model.name }),
+      description: tr(
+        "Containerization and prompt settings active",
+        "Parametri di containerizzazione e prompt attivi"
+      ),
       type: "success",
     });
     onClose();
@@ -136,21 +148,41 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
 
       const end = performance.now();
       setLatencyMs(Math.round(end - start));
-      setTestResponse(data.text || "Risposta ricevuta con successo.");
+      setTestResponse(data.text || tr("Response received successfully.", "Risposta ricevuta con successo."));
     } catch (e: any) {
       const end = performance.now();
       setLatencyMs(Math.round(end - start));
-      setTestResponse(`Errore: ${e.message || "Impossibile completare la richiesta."}`);
+      setTestResponse(
+        tf("Error: {message}", "Errore: {message}", {
+          message: e.message || tr("Unable to complete the request.", "Impossibile completare la richiesta."),
+        })
+      );
     } finally {
       setIsTesting(false);
     }
   };
 
   const allSkills = [
-    { id: "create_issue", label: "Crea Issue & Task", desc: "Genera automaticamente card task su Supabase" },
-    { id: "create_project", label: "Inizializza Progetti", desc: "Pianifica milestone e roadmap" },
-    { id: "sprint_planning", label: "Sprint Breakdown", desc: "Decomposizione e criteri di accettazione" },
-    { id: "code_review", label: "Analisi Codice & Architettura", desc: "Schemi SQL e diagrammi logici" },
+    {
+      id: "create_issue",
+      label: tr("Create Issues & Tasks", "Crea Issue e Task"),
+      desc: tr("Automatically generate task cards on Supabase", "Genera automaticamente card task su Supabase"),
+    },
+    {
+      id: "create_project",
+      label: tr("Initialize Projects", "Inizializza Progetti"),
+      desc: tr("Plan milestones and roadmaps", "Pianifica milestone e roadmap"),
+    },
+    {
+      id: "sprint_planning",
+      label: tr("Sprint Breakdown", "Sprint Breakdown"),
+      desc: tr("Task decomposition and acceptance criteria", "Decomposizione e criteri di accettazione"),
+    },
+    {
+      id: "code_review",
+      label: tr("Code & Architecture Analysis", "Analisi Codice e Architettura"),
+      desc: tr("SQL schemas and logic diagrams", "Schemi SQL e diagrammi logici"),
+    },
   ];
 
   const toggleSkill = (skillId: string) => {
@@ -186,13 +218,16 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
                 </span>
               </div>
               <span className="text-[11px] text-zinc-400">
-                Provider: <strong className="text-white">{model.provider}</strong> • ID: <code className="font-mono text-zinc-300">{model.id}</code>
+                Provider: <strong className="text-white">{model.provider}</strong> - ID:{" "}
+                <code className="font-mono text-zinc-300">{model.id}</code>
               </span>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            aria-label={tr("Close drawer", "Chiudi pannello")}
             className="p-2 rounded-[10px] text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -203,12 +238,14 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
         <div className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-6">
           {/* 1. Identity & Name */}
           <div className="flex flex-col gap-2">
-            <label className="font-semibold text-white">Nome Agente Personalizzato</label>
+            <label className="font-semibold text-white">
+              {tr("Custom Agent Name", "Nome Agente Personalizzato")}
+            </label>
             <input
               type="text"
               value={customName}
               onChange={(e) => setCustomName(e.target.value)}
-              placeholder="es. Chrono Lead Architect"
+              placeholder={tr("e.g. Chrono Lead Architect", "es. Chrono Lead Architect")}
               className="w-full bg-zinc-900/60 border border-white/10 focus:border-white text-white text-xs rounded-[12px] px-3.5 py-2.5 focus:outline-none transition-colors"
             />
           </div>
@@ -218,20 +255,40 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-semibold text-white">
                 <Server className="w-4 h-4 text-zinc-400" />
-                <span>Endpoint / Base URL per Containerizzazione (Docker)</span>
+                <span>
+                  {tr(
+                    "Containerization Endpoint / Base URL (Docker)",
+                    "Endpoint / Base URL per Containerizzazione (Docker)"
+                  )}
+                </span>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400">
-                Opzionale
+                {tr("Optional", "Opzionale")}
               </span>
             </div>
             <p className="text-[11px] text-zinc-400">
-              Se esegui questo modello in locale o in un container Docker (es. <code>http://localhost:11434</code> per Ollama o <code>http://vllm:8000/v1</code>), inserisci qui l'endpoint personalizzato.
+              {isIt ? (
+                <>
+                  Se esegui questo modello in locale o in un container Docker (es.{" "}
+                  <code>http://localhost:11434</code> per Ollama o <code>http://vllm:8000/v1</code>
+                  ), inserisci qui l&apos;endpoint personalizzato.
+                </>
+              ) : (
+                <>
+                  If you run this model locally or in a Docker container (e.g.{" "}
+                  <code>http://localhost:11434</code> for Ollama or <code>http://vllm:8000/v1</code>
+                  ), enter your custom endpoint here.
+                </>
+              )}
             </p>
             <input
               type="text"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="http://localhost:11434 o http://proxy.internal:8000/v1"
+              placeholder={tr(
+                "http://localhost:11434 or http://proxy.internal:8000/v1",
+                "http://localhost:11434 o http://proxy.internal:8000/v1"
+              )}
               className="w-full bg-zinc-900 border border-white/10 focus:border-white text-white text-xs font-mono rounded-[12px] px-3.5 py-2.5 focus:outline-none transition-colors"
             />
           </div>
@@ -241,17 +298,17 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-semibold text-white">
                 <Key className="w-4 h-4 text-amber-400" />
-                <span>API Key Dedicata (Opzionale)</span>
+                <span>{tr("Dedicated API Key (Optional)", "API Key Dedicata (Opzionale)")}</span>
               </div>
             </div>
             <p className="text-[11px] text-zinc-400">
-              Sovrascrivi la chiave globale per questo agente specifico.
+              {tr("Override the global key for this specific agent.", "Sovrascrivi la chiave globale per questo agente specifico.")}
             </p>
             <input
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Lascia vuoto per usare la chiave di sistema..."
+              placeholder={tr("Leave empty to use the system key...", "Lascia vuoto per usare la chiave di sistema...")}
               className="w-full bg-zinc-900 border border-white/10 focus:border-white text-white text-xs font-mono rounded-[12px] px-3.5 py-2.5 focus:outline-none transition-colors"
             />
           </div>
@@ -259,14 +316,19 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
           {/* 4. System Prompt & Persona */}
           <div className="flex flex-col gap-2">
             <label className="font-semibold text-white flex items-center justify-between">
-              <span>System Prompt & Istruzioni Persona</span>
-              <span className="text-[10px] text-zinc-500">Markdown & Regole di Risposta</span>
+              <span>{tr("System Prompt & Persona Instructions", "System Prompt e Istruzioni Persona")}</span>
+              <span className="text-[10px] text-zinc-500">
+                {tr("Markdown & Response Rules", "Markdown e Regole di Risposta")}
+              </span>
             </label>
             <textarea
               rows={4}
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
-              placeholder="Definisci come l'agente deve comportarsi, il tono e le regole aziendali..."
+              placeholder={tr(
+                "Define how the agent should behave, its tone, and team rules...",
+                "Definisci come l'agente deve comportarsi, il tono e le regole aziendali..."
+              )}
               className="w-full bg-zinc-900/60 border border-white/10 focus:border-white text-white text-xs leading-relaxed rounded-[12px] p-3.5 focus:outline-none resize-none transition-colors"
             />
           </div>
@@ -275,7 +337,7 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
           <div className="p-5 rounded-[14px] bg-zinc-900/60 border border-white/5 flex flex-col gap-4">
             <span className="font-semibold text-white flex items-center gap-2">
               <Sliders className="w-4 h-4 text-zinc-400" />
-              <span>Parametri di Generazione</span>
+              <span>{tr("Generation Parameters", "Parametri di Generazione")}</span>
             </span>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -316,7 +378,9 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
 
             {/* Reasoning Effort (For models like o3-mini or DeepSeek R1) */}
             <div className="flex flex-col gap-1.5 pt-2 border-t border-white/5">
-              <span className="text-[11px] text-zinc-400">Sforzo di Ragionamento (Reasoning Effort)</span>
+              <span className="text-[11px] text-zinc-400">
+                {tr("Reasoning Effort", "Sforzo di Ragionamento")}
+              </span>
               <div className="flex items-center gap-2">
                 {(["low", "medium", "high"] as const).map((lvl) => (
                   <button
@@ -339,7 +403,9 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
 
           {/* 6. Capabilities & Enabled Skills */}
           <div className="flex flex-col gap-2.5">
-            <span className="font-semibold text-white">Competenze & Skill Abilitate</span>
+            <span className="font-semibold text-white">
+              {tr("Enabled Capabilities & Skills", "Competenze e Skill Abilitate")}
+            </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {allSkills.map((sk) => {
                 const isEnabled = enabledSkills.includes(sk.id);
@@ -377,11 +443,11 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
             <div className="flex items-center justify-between">
               <span className="font-semibold text-white flex items-center gap-2">
                 <Terminal className="w-4 h-4 text-emerald-400" />
-                <span>Test Sandbox in Tempo Reale</span>
+                <span>{tr("Live Sandbox Test", "Test Sandbox in Tempo Reale")}</span>
               </span>
               {latencyMs && (
                 <span className="text-[10px] font-mono text-emerald-400">
-                  Latenza: {latencyMs}ms
+                  {tf("Latency: {ms}ms", "Latenza: {ms}ms", { ms: latencyMs })}
                 </span>
               )}
             </div>
@@ -391,7 +457,7 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
                 type="text"
                 value={testPrompt}
                 onChange={(e) => setTestPrompt(e.target.value)}
-                placeholder="Invia un prompt di test rapido..."
+                placeholder={tr("Send a quick test prompt...", "Invia un prompt di test rapido...")}
                 className="flex-1 bg-zinc-900 border border-white/10 focus:border-white text-white text-xs rounded-[10px] px-3.5 py-2 focus:outline-none"
               />
               <button
@@ -401,7 +467,7 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
                 className="px-4 py-2 bg-white hover:bg-zinc-200 text-zinc-950 font-semibold rounded-[10px] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{isTesting ? "Test..." : "Esegui"}</span>
+                <span>{isTesting ? tr("Testing...", "Test...") : tr("Run", "Esegui")}</span>
               </button>
             </div>
 
@@ -416,16 +482,18 @@ export const AgentDetailDrawer: React.FC<AgentDetailDrawerProps> = ({ model, onC
         {/* Drawer Footer */}
         <div className="p-4 border-t border-white/10 bg-zinc-950 flex items-center justify-between shrink-0">
           <button
+            type="button"
             onClick={onClose}
             className="px-4 py-2 rounded-[12px] bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"
           >
-            Annulla
+            {tr("Cancel", "Annulla")}
           </button>
           <button
+            type="button"
             onClick={handleSave}
             className="px-6 py-2 rounded-[12px] bg-white hover:bg-neutral-200 text-black font-semibold shadow-md transition-all cursor-pointer"
           >
-            Salva Parametri Agente
+            {tr("Save Agent Settings", "Salva Parametri Agente")}
           </button>
         </div>
       </div>

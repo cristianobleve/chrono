@@ -36,16 +36,15 @@ import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import { uploadMediaFile } from "@/lib/storage";
 import type {
   AccountRole,
+  ProjectStatus,
   TimelineEvent,
   UserAvailabilityStatus,
 } from "@/types";
 import type { DemoIssue, DemoProject, DemoUser } from "./demoData";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import {
-  AVAILABILITY_META,
   CompactDropdown,
   CompletionRing,
-  ISSUE_STATUS_META,
   IssueStatusGlyph,
   PlaneSectionHeadingTabs,
   type PlaneTabItem,
@@ -54,7 +53,9 @@ import {
   RwUserAvatar,
   TabPanelTransition,
   UserPresenceDot,
+  useReworkMeta,
 } from "./SaaSPrimitives";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 type ProfileTabId = "tasks" | "projects" | "activity" | "admin";
@@ -142,39 +143,6 @@ export interface DemoProfileViewProps {
   onNotify: (msg: string) => void;
 }
 
-const DEPARTMENT_OPTIONS = [
-  { value: "Engineering", label: "Engineering" },
-  { value: "Product", label: "Product" },
-  { value: "Design", label: "Design" },
-  { value: "Operations", label: "Operations" },
-  { value: "Marketing", label: "Marketing" },
-  { value: "Security", label: "Security e Compliance" },
-  { value: "Research", label: "Research e AI" },
-  { value: "Customer Support", label: "Supporto Clienti" },
-  { value: "Executive", label: "Direzione" },
-];
-
-const ROLE_LABELS: Record<AccountRole, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  member: "Associato",
-  guest: "Ospite",
-};
-
-function formatLastSeen(iso?: string | null): string {
-  if (!iso) return "";
-  const ms = Date.now() - new Date(iso).getTime();
-  if (!Number.isFinite(ms) || ms < 60_000) return "attivo ora";
-  const mins = Math.floor(ms / 60_000);
-  if (mins < 60) return `${mins} min fa`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h fa`;
-  return new Date(iso).toLocaleDateString("it-IT", {
-    day: "2-digit",
-    month: "short",
-  });
-}
-
 function getInitials(name?: string | null): string {
   const parts = String(name || "")
     .trim()
@@ -206,8 +174,49 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
   onRemoveMember,
   onNotify,
 }) => {
+  const { t, tr, tf, translateTerm, formatDate } = useTranslation();
+  const { issueStatusMeta, projectStatusMeta, availabilityMeta } = useReworkMeta();
   const formId = useId();
   const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  const departmentOptions = useMemo(
+    () => [
+      { value: "Engineering", label: "Engineering" },
+      { value: "Product", label: "Product" },
+      { value: "Design", label: "Design" },
+      { value: "Operations", label: "Operations" },
+      { value: "Marketing", label: "Marketing" },
+      { value: "Security", label: tr("Security & Compliance", "Security e Compliance") },
+      { value: "Research", label: tr("Research & AI", "Research e AI") },
+      { value: "Customer Support", label: tr("Customer Support", "Supporto Clienti") },
+      { value: "Executive", label: tr("Executive", "Direzione") },
+    ],
+    [tr]
+  );
+
+  const roleLabels = useMemo<Record<AccountRole, string>>(
+    () => ({
+      owner: t.membersSettings.roleOwner,
+      admin: t.membersSettings.roleAdmin,
+      member: t.membersSettings.roleMember,
+      guest: t.membersSettings.roleGuest,
+    }),
+    [t]
+  );
+
+  const formatLastSeen = useCallback(
+    (iso?: string | null): string => {
+      if (!iso) return "";
+      const ms = Date.now() - new Date(iso).getTime();
+      if (!Number.isFinite(ms) || ms < 60_000) return tr("active now", "attivo ora");
+      const mins = Math.floor(ms / 60_000);
+      if (mins < 60) return tf("{mins} min ago", "{mins} min fa", { mins });
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return tf("{hrs}h ago", "{hrs}h fa", { hrs });
+      return formatDate(iso, { day: "2-digit", month: "short" });
+    },
+    [tr, tf, formatDate]
+  );
 
   const rawDecoded = useMemo(
     () => (targetHandle ? decodeURIComponent(targetHandle).trim() : ""),
@@ -289,8 +298,8 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
         id: acc.id,
         identifier: acc.identifier || null,
         internalId: acc.internalId || null,
-        name: acc.name || localMatch?.name || "Utente",
-        handle: acc.username || localMatch?.handle || "utente",
+        name: acc.name || localMatch?.name || tr("User", "Utente"),
+        handle: acc.username || localMatch?.handle || tr("user", "utente"),
         initials: getInitials(acc.name || localMatch?.name),
         email: remoteProfile.canViewFull ? acc.email || localMatch?.email || "" : "",
         phone: remoteProfile.canViewFull ? acc.phone || localMatch?.phone || null : null,
@@ -346,7 +355,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
       coverGradient: localResolvedUser.coverGradient || null,
       roleLevel: (localResolvedUser.roleLevel || "member") as AccountRole,
       department: localResolvedUser.department || "Engineering",
-      title: localResolvedUser.title || localResolvedUser.role || "Collaboratore",
+      title: localResolvedUser.title || localResolvedUser.role || tr("Member", "Collaboratore"),
       bio: localResolvedUser.bio || null,
       location: localResolvedUser.location || null,
       timezone: localResolvedUser.timezone || "Europe/Rome (UTC+1)",
@@ -365,7 +374,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
       sharedProjects: [],
       remoteActivities: [],
     };
-  }, [remoteProfile, localResolvedUser, users, activeOperator, viewerRoleInWorkspace]);
+  }, [remoteProfile, localResolvedUser, users, activeOperator, viewerRoleInWorkspace, tr]);
 
   const [activeTab, setActiveTab] = useState<ProfileTabId>("tasks");
   const [taskFilter, setTaskFilter] = useState<"all" | "in_progress" | "todo" | "done">("all");
@@ -434,7 +443,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
       name: string;
       summary: string;
       status: string;
-      roleLabel: "Lead" | "Collaboratore";
+      roleLabel: string;
       progress: number;
       projectRef: DemoProject | null;
     }> = matched.map((p) => {
@@ -456,7 +465,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
         name: p.name,
         summary: p.summary,
         status: p.status,
-        roleLabel: p.leadId === targetId ? "Lead" : "Collaboratore",
+        roleLabel: p.leadId === targetId ? tr("Lead", "Lead") : tr("Collaborator", "Collaboratore"),
         progress: pct,
         projectRef: p,
       };
@@ -470,13 +479,13 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
         name: sp.name,
         summary: "",
         status: sp.status || "In Progress",
-        roleLabel: "Lead",
+        roleLabel: tr("Lead", "Lead"),
         progress: sp.status === "Completed" ? 100 : 25,
         projectRef: null,
       });
     }
     return extras;
-  }, [resolvedProfile, projects, issues]);
+  }, [resolvedProfile, projects, issues, tr]);
 
   // Recent activities (canViewFull only)
   const recentActivities = useMemo(() => {
@@ -550,7 +559,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          onNotify(data.error || "Salvataggio profilo non riuscito.");
+          onNotify(data.error || tr("Failed to save profile.", "Salvataggio profilo non riuscito."));
           return false;
         }
         setRemoteProfile((prev) =>
@@ -597,27 +606,27 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
     e.target.value = "";
     if (!file || !resolvedProfile) return;
     if (file.size > 3 * 1024 * 1024) {
-      onNotify("Immagine oltre 3 MB.");
+      onNotify(tr("Image exceeds 3 MB.", "Immagine oltre 3 MB."));
       return;
     }
     try {
       if (isLiveBackend && hasRemoteApiBackend()) {
         const res = await uploadMediaFile(file, { kind: "avatar" });
         const ok = await persistProfilePatch({ avatarUrl: res.url });
-        if (ok) onNotify("Foto profilo aggiornata.");
+        if (ok) onNotify(tr("Profile photo updated.", "Foto profilo aggiornata."));
         return;
       }
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") {
           void persistProfilePatch({ avatarUrl: reader.result }).then((ok) => {
-            if (ok) onNotify("Foto profilo aggiornata.");
+            if (ok) onNotify(tr("Profile photo updated.", "Foto profilo aggiornata."));
           });
         }
       };
       reader.readAsDataURL(file);
     } catch {
-      onNotify("Caricamento foto non riuscito.");
+      onNotify(tr("Photo upload failed.", "Caricamento foto non riuscito."));
     }
   };
 
@@ -657,7 +666,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
     });
     if (ok) {
       setEditOpen(false);
-      onNotify("Profilo aggiornato.");
+      onNotify(tr("Profile updated.", "Profilo aggiornato."));
     }
   };
 
@@ -665,7 +674,9 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
     return (
       <div className="flex-1 h-full overflow-y-auto chrono-rework-scroll px-5 md:px-8 py-10">
         <div className="max-w-5xl mx-auto rw-squircle-card bg-[#14151a] p-6 text-[13px] text-[#9ea4b0]">
-          Caricamento profilo @{cleanHandle || activeOperator.handle}...
+          {tf("Loading profile @{handle}...", "Caricamento profilo @{handle}...", {
+            handle: cleanHandle || activeOperator.handle,
+          })}
         </div>
       </div>
     );
@@ -682,11 +693,15 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
             <div className="flex flex-col gap-1.5 min-w-0">
               <span className="font-mono text-[11px] text-[#7c8290]">404</span>
               <h1 className="rw-font-display text-[20px] font-semibold text-[#f1f3f5]">
-                Profilo non trovato
+                {tr("Profile not found", "Profilo non trovato")}
               </h1>
               <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">
                 {remoteError ||
-                  `Nessun utente associato a @${cleanHandle || "user"} nei workspace accessibili.`}
+                  tf(
+                    "No user associated with @{handle} in accessible workspaces.",
+                    "Nessun utente associato a @{handle} nei workspace accessibili.",
+                    { handle: cleanHandle || "user" }
+                  )}
               </p>
             </div>
           </div>
@@ -695,7 +710,11 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
             <div className="flex flex-col gap-2">
               <span className="text-[11.5px] text-[#8a909e] inline-flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5" />
-                <span>Membri in {workspaceName}</span>
+                <span>
+                  {tf("Members in {workspace}", "Membri in {workspace}", {
+                    workspace: workspaceName,
+                  })}
+                </span>
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {users.slice(0, 6).map((u) => (
@@ -734,14 +753,14 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
               onClick={() => onNavigateProfile(activeOperator.handle || "me")}
               className="h-[32px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
             >
-              Apri il tuo profilo
+              {tr("Open your profile", "Apri il tuo profilo")}
             </button>
             <button
               type="button"
               onClick={onBackToProjects}
               className="h-[32px] px-3.5 rw-squircle-control border border-[#2e323d] bg-[#17191f] hover:bg-[#1f222b] text-[12px] text-[#d4d8e0] cursor-pointer"
             >
-              Torna ai progetti
+              {tr("Back to projects", "Torna ai progetti")}
             </button>
           </div>
         </div>
@@ -754,19 +773,19 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
     : null;
   const hasCover = Boolean(coverSrc || resolvedProfile.coverGradient);
   const availMeta =
-    AVAILABILITY_META[resolvedProfile.availabilityStatus || "online"] ||
-    AVAILABILITY_META.online;
+    availabilityMeta[resolvedProfile.availabilityStatus || "online"] ||
+    availabilityMeta.online;
 
   const availableTabs: PlaneTabItem[] = resolvedProfile.canViewFull
     ? [
-        { id: "tasks", label: "Issue assegnate", count: assignedIssues.length },
-        { id: "projects", label: "Progetti associati", count: associatedProjects.length },
-        { id: "activity", label: "Attivita recente", count: recentActivities.length },
+        { id: "tasks", label: t.profilePage.assignedTasks, count: assignedIssues.length },
+        { id: "projects", label: t.profilePage.associatedProjects, count: associatedProjects.length },
+        { id: "activity", label: t.profilePage.recentActivity, count: recentActivities.length },
         ...(resolvedProfile.viewerIsAdmin
-          ? [{ id: "admin", label: "Dati amministrativi" }]
+          ? [{ id: "admin", label: tr("Admin details", "Dati amministrativi") }]
           : []),
       ]
-    : [{ id: "projects", label: "Progetti nel workspace", count: associatedProjects.length }];
+    : [{ id: "projects", label: tr("Workspace projects", "Progetti nel workspace"), count: associatedProjects.length }];
 
   const effectiveActiveTab: ProfileTabId = !resolvedProfile.canViewFull
     ? "projects"
@@ -774,10 +793,10 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
       ? "tasks"
       : activeTab;
 
-  const availabilityOptions = (Object.keys(AVAILABILITY_META) as UserAvailabilityStatus[]).map(
+  const availabilityOptions = (Object.keys(availabilityMeta) as UserAvailabilityStatus[]).map(
     (st) => ({
       value: st,
-      label: AVAILABILITY_META[st].label,
+      label: availabilityMeta[st].label,
       icon: <UserPresenceDot status={st} />,
     })
   );
@@ -811,12 +830,12 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                 className="h-[28px] px-2.5 rw-squircle-control bg-black/75 hover:bg-black text-[11.5px] text-[#f1f3f5] border border-white/15 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Camera className="w-3.5 h-3.5" />
-                <span>Cambia copertina</span>
+                <span>{t.profilePage.changeCover}</span>
               </button>
               <button
                 type="button"
                 onClick={() => void persistProfilePatch({ coverUrl: null, coverGradient: null })}
-                aria-label="Rimuovi copertina"
+                aria-label={t.profilePage.removeCover}
                 className="w-7 h-7 rw-squircle-control bg-black/75 hover:bg-black text-[#9ea4b0] hover:text-rose-300 border border-white/15 inline-flex items-center justify-center cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -852,7 +871,12 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
           {!resolvedProfile.canViewFull && (
             <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#8a909e]">
               <Lock className="w-3.5 h-3.5" />
-              <span>Vista base membro (dettagli completi solo per Admin)</span>
+              <span>
+                {tr(
+                  "Basic member view (full details visible to Admins only)",
+                  "Vista base membro (dettagli completi solo per Admin)"
+                )}
+              </span>
             </span>
           )}
         </div>
@@ -880,7 +904,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                 {resolvedProfile.canEdit && (
                   <button
                     type="button"
-                    aria-label="Cambia foto profilo"
+                    aria-label={tr("Change profile photo", "Cambia foto profilo")}
                     onClick={() => avatarInputRef.current?.click()}
                     className="absolute inset-0 rw-squircle-card bg-black/70 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity cursor-pointer"
                   >
@@ -903,11 +927,11 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                     {resolvedProfile.name}
                   </h1>
                   <span className="px-2 py-0.5 rw-squircle-badge-sm bg-[#22252f] text-[11px] font-mono text-[#d4d8e0]">
-                    {ROLE_LABELS[resolvedProfile.roleLevel] || resolvedProfile.roleLevel}
+                    {roleLabels[resolvedProfile.roleLevel] || resolvedProfile.roleLevel}
                   </span>
                   {resolvedProfile.isSelf && (
                     <span className="px-2 py-0.5 rw-squircle-badge-sm bg-white/10 text-[11px] font-medium text-[#f1f3f5]">
-                      Tu
+                      {tr("You", "Tu")}
                     </span>
                   )}
                 </div>
@@ -942,7 +966,10 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                           }).then((ok) => {
                             if (ok) {
                               onNotify(
-                                `Stato impostato su ${AVAILABILITY_META[val as UserAvailabilityStatus]?.label || val}.`
+                                tf("Status set to {status}.", "Stato impostato su {status}.", {
+                                  status:
+                                    availabilityMeta[val as UserAvailabilityStatus]?.label || val,
+                                })
                               );
                             }
                           })
@@ -969,7 +996,9 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                         }).then((ok) => {
                           if (ok) {
                             setEditingStatusNote(false);
-                            onNotify("Messaggio di stato aggiornato.");
+                            onNotify(
+                              tr("Status message updated.", "Messaggio di stato aggiornato.")
+                            );
                           }
                         });
                       }}
@@ -980,7 +1009,10 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                         value={statusNoteDraft}
                         onChange={(e) => setStatusNoteDraft(e.target.value)}
                         maxLength={100}
-                        placeholder="Stato attuale (es. In cantiere fino alle 17)"
+                        placeholder={tr(
+                          "Current status (e.g. On site until 5 PM)",
+                          "Stato attuale (es. In cantiere fino alle 17)"
+                        )}
                         className="h-[28px] w-60 px-2.5 rw-squircle-control bg-[#121317] border border-[#2c303c] text-[12px] text-[#f1f3f5] outline-none"
                       />
                       <button
@@ -988,14 +1020,14 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                         disabled={savingProfile}
                         className="h-[28px] px-2.5 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[11.5px] font-semibold cursor-pointer"
                       >
-                        Salva
+                        {t.common.save}
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingStatusNote(false)}
                         className="h-[28px] px-2 rw-squircle-control text-[11.5px] text-[#9ea4b0] hover:text-white cursor-pointer"
                       >
-                        Annulla
+                        {t.common.cancel}
                       </button>
                     </form>
                   ) : resolvedProfile.statusText ? (
@@ -1025,7 +1057,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                         }}
                         className="h-[28px] px-2.5 rw-squircle-control text-[11.5px] text-[#7c8290] hover:text-[#d4d8e0] hover:bg-white/[0.04] cursor-pointer"
                       >
-                        + Imposta messaggio di stato
+                        {tr("+ Set status message", "+ Imposta messaggio di stato")}
                       </button>
                     )
                   )}
@@ -1042,7 +1074,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   className="h-[30px] px-3 rw-squircle-control bg-[#1b1d25] hover:bg-[#232632] border border-[#2c303c] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Edit3 className="w-3.5 h-3.5 text-[#9ea4b0]" />
-                  <span>Modifica profilo</span>
+                  <span>{t.profilePage.editProfile}</span>
                 </button>
               )}
               {resolvedProfile.canEdit && !hasCover && (
@@ -1052,7 +1084,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   className="h-[30px] px-3 rw-squircle-control bg-[#1b1d25] hover:bg-[#232632] border border-[#2c303c] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5 text-[#9ea4b0]" />
-                  <span>Copertina</span>
+                  <span>{tr("Cover", "Copertina")}</span>
                 </button>
               )}
               {resolvedProfile.canViewFull && (
@@ -1062,7 +1094,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   className="h-[30px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Assegna issue</span>
+                  <span>{t.profilePage.assignTask}</span>
                 </button>
               )}
               <button
@@ -1073,7 +1105,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   void navigator.clipboard.writeText(url);
                   setCopiedLink(true);
                   setTimeout(() => setCopiedLink(false), 1800);
-                  onNotify("Link profilo copiato.");
+                  onNotify(tr("Profile link copied.", "Link profilo copiato."));
                 }}
                 className="h-[30px] px-3 rw-squircle-control bg-[#1b1d25] hover:bg-[#232632] border border-[#2c303c] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
               >
@@ -1082,7 +1114,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                 ) : (
                   <Link2 className="w-3.5 h-3.5 text-[#9ea4b0]" />
                 )}
-                <span>{copiedLink ? "Copiato" : "Copia link"}</span>
+                <span>{copiedLink ? t.common.copied : t.profilePage.copyProfileLink}</span>
               </button>
             </div>
           </div>
@@ -1128,10 +1160,11 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
               <span className="inline-flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-[#7c8290]" />
                 <span>
-                  Nel team da{" "}
-                  {new Date(resolvedProfile.createdAt).toLocaleDateString("it-IT", {
-                    month: "short",
-                    year: "numeric",
+                  {tf("Member since {date}", "Nel team da {date}", {
+                    date: formatDate(resolvedProfile.createdAt, {
+                      month: "short",
+                      year: "numeric",
+                    }),
                   })}
                 </span>
               </span>
@@ -1170,7 +1203,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                 className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
               >
                 <Globe className="w-3.5 h-3.5 text-[#7c8290]" />
-                <span>Sito web</span>
+                <span>{tr("Website", "Sito web")}</span>
               </a>
             )}
           </div>
@@ -1178,7 +1211,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
 
         {/* Plane Section Heading Tabs + Animated Panel Transition */}
         <PlaneSectionHeadingTabs
-          title="Panoramica"
+          title={tr("Overview", "Panoramica")}
           tabs={availableTabs}
           activeTab={effectiveActiveTab}
           onChangeTab={(nextId) => {
@@ -1196,29 +1229,29 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
         />
 
         <TabPanelTransition tabKey={effectiveActiveTab}>
-          {/* TAB 1: Issue assegnate (Self or Admin only) */}
+          {/* TAB 1: Assigned issues (Self or Admin only) */}
           {effectiveActiveTab === "tasks" && resolvedProfile.canViewFull && (
             <div
               role="tabpanel"
-              aria-label="Issue assegnate"
+              aria-label={t.profilePage.assignedTasks}
               className="flex flex-col gap-3.5"
             >
               {assignedIssues.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1 p-1 rw-squircle-tray w-fit">
                   {(
                     [
-                      { id: "all", label: `Tutte (${assignedIssues.length})` },
+                      { id: "all", label: `${t.profilePage.allTasks} (${assignedIssues.length})` },
                       {
                         id: "in_progress",
-                        label: `In corso (${assignedIssues.filter((i) => i.status === "in_progress").length})`,
+                        label: `${t.profilePage.inProgress} (${assignedIssues.filter((i) => i.status === "in_progress").length})`,
                       },
                       {
                         id: "todo",
-                        label: `Da fare (${assignedIssues.filter((i) => i.status === "todo" || i.status === "backlog").length})`,
+                        label: `${t.profilePage.todo} (${assignedIssues.filter((i) => i.status === "todo" || i.status === "backlog").length})`,
                       },
                       {
                         id: "done",
-                        label: `Completate (${assignedIssues.filter((i) => i.status === "done").length})`,
+                        label: `${t.profilePage.completed} (${assignedIssues.filter((i) => i.status === "done").length})`,
                       },
                     ] as const
                   ).map((f) => (
@@ -1241,7 +1274,10 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
 
               {filteredIssues.length === 0 ? (
                 <div className="rw-squircle-tray p-6 text-[12.5px] text-[#8a909e]">
-                  Nessuna issue assegnata con il filtro selezionato.
+                  {tr(
+                    "No issues assigned with the selected filter.",
+                    "Nessuna issue assegnata con il filtro selezionato."
+                  )}
                 </div>
               ) : (
                 <div className="flex flex-col gap-1.5">
@@ -1270,7 +1306,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                             </span>
                           )}
                           <span className="hidden md:inline text-[11px] text-[#7c8290]">
-                            {ISSUE_STATUS_META[iss.status]?.label}
+                            {issueStatusMeta[iss.status]?.label}
                           </span>
                           <PriorityGlyph priority={iss.priority} />
                         </div>
@@ -1282,16 +1318,19 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
             </div>
           )}
 
-          {/* TAB 2: Progetti associati (Shared workspace projects) */}
+          {/* TAB 2: Associated projects (Shared workspace projects) */}
           {effectiveActiveTab === "projects" && (
             <div
               role="tabpanel"
-              aria-label="Progetti associati"
+              aria-label={t.profilePage.associatedProjects}
               className="flex flex-col gap-3"
             >
               {associatedProjects.length === 0 ? (
                 <div className="rw-squircle-tray p-6 text-[12.5px] text-[#8a909e]">
-                  Nessun progetto associato in questo workspace.
+                  {tr(
+                    "No projects associated in this workspace.",
+                    "Nessun progetto associato in questo workspace."
+                  )}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1327,7 +1366,10 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                       </div>
 
                       <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#9ea4b0]">
-                        <span>{item.status}</span>
+                        <span>
+                          {projectStatusMeta[item.status as ProjectStatus]?.label ||
+                            translateTerm(item.status)}
+                        </span>
                         <span className="inline-flex items-center gap-1.5 font-mono">
                           <CompletionRing percent={item.progress} size={14} strokeWidth={2.2} />
                           <span>{item.progress}%</span>
@@ -1340,16 +1382,16 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
             </div>
           )}
 
-          {/* TAB 3: Attivita recente (Self or Admin only) */}
+          {/* TAB 3: Recent activity (Self or Admin only) */}
           {effectiveActiveTab === "activity" && resolvedProfile.canViewFull && (
             <div
               role="tabpanel"
-              aria-label="Attivita recente"
+              aria-label={t.profilePage.recentActivity}
               className="flex flex-col gap-2"
             >
               {recentActivities.length === 0 ? (
                 <div className="rw-squircle-tray p-6 text-[12.5px] text-[#8a909e]">
-                  Nessuna attività recente registrata per questo utente.
+                  {t.profilePage.noRecentActivity}
                 </div>
               ) : (
                 recentActivities.map((ev) => (
@@ -1364,7 +1406,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                           {ev.action} ({ev.entityTitle})
                         </span>
                         <span className="text-[11px] font-mono text-[#7c8290]">
-                          {new Date(ev.timestamp).toLocaleString("it-IT", {
+                          {formatDate(ev.timestamp, {
                             day: "2-digit",
                             month: "short",
                             hour: "2-digit",
@@ -1384,33 +1426,38 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
             </div>
           )}
 
-          {/* TAB 4: Dati amministrativi (Admin / Owner only) */}
+          {/* TAB 4: Admin details (Admin / Owner only) */}
           {effectiveActiveTab === "admin" && resolvedProfile.viewerIsAdmin && (
             <div
               role="tabpanel"
-              aria-label="Dati amministrativi"
+              aria-label={tr("Admin details", "Dati amministrativi")}
               className="flex flex-col gap-4"
             >
               <div className="rw-squircle-card bg-[#14151a] p-5 flex flex-col gap-4">
                 <div className="flex items-center gap-2 text-[13px] font-semibold text-[#f1f3f5]">
                   <ShieldCheck className="w-4 h-4 text-[#9ea4b0]" />
-                  <span>Identificativi di sistema e contatti verificati</span>
+                  <span>
+                    {tr(
+                      "System identifiers and verified contacts",
+                      "Identificativi di sistema e contatti verificati"
+                    )}
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px]">
                   <div className="rw-squircle-tray p-3 flex items-center justify-between gap-2">
                     <div className="flex flex-col min-w-0">
-                      <span className="text-[11px] text-[#7c8290]">Account ID</span>
+                      <span className="text-[11px] text-[#7c8290]">{t.profilePage.accountId}</span>
                       <span className="font-mono text-[#e4e6eb] truncate">{resolvedProfile.id}</span>
                     </div>
                     <button
                       type="button"
-                      aria-label="Copia Account ID"
+                      aria-label={tr("Copy Account ID", "Copia Account ID")}
                       onClick={() => {
                         void navigator.clipboard.writeText(resolvedProfile.id);
                         setCopiedId(true);
                         setTimeout(() => setCopiedId(false), 1600);
-                        onNotify("Account ID copiato.");
+                        onNotify(tr("Account ID copied.", "Account ID copiato."));
                       }}
                       className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white inline-flex items-center justify-center cursor-pointer shrink-0"
                     >
@@ -1419,16 +1466,16 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   </div>
 
                   <div className="rw-squircle-tray p-3 flex flex-col min-w-0">
-                    <span className="text-[11px] text-[#7c8290]">Internal ID</span>
+                    <span className="text-[11px] text-[#7c8290]">{t.profilePage.internalId}</span>
                     <span className="font-mono text-[#e4e6eb] truncate">
                       {resolvedProfile.internalId || `usr_${resolvedProfile.id}`}
                     </span>
                   </div>
 
                   <div className="rw-squircle-tray p-3 flex flex-col min-w-0">
-                    <span className="text-[11px] text-[#7c8290]">Email verificata</span>
+                    <span className="text-[11px] text-[#7c8290]">{t.profilePage.verifiedEmail}</span>
                     <span className="font-mono text-[#e4e6eb] truncate">
-                      {resolvedProfile.email || "Non impostata"}
+                      {resolvedProfile.email || tr("Not set", "Non impostata")}
                     </span>
                   </div>
                 </div>
@@ -1436,29 +1483,44 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
 
               <div className="rw-squircle-card bg-[#14151a] p-5 flex flex-col gap-4">
                 <span className="text-[13px] font-semibold text-[#f1f3f5]">
-                  Privilegi e dipartimento nel workspace {workspaceName}
+                  {tf(
+                    "Privileges and department in workspace {workspace}",
+                    "Privilegi e dipartimento nel workspace {workspace}",
+                    { workspace: workspaceName }
+                  )}
                 </span>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1.5 text-[12px]">
-                    <span className="text-[#9ea4b0]">Ruolo nel workspace</span>
+                    <span className="text-[#9ea4b0]">
+                      {tr("Workspace role", "Ruolo nel workspace")}
+                    </span>
                     <CompactDropdown
                       fullWidth
                       options={[
                         ...(resolvedProfile.viewerRole === "owner"
                           ? [
-                              { value: "owner", label: "Owner (Proprietario)" },
-                              { value: "admin", label: "Admin (Amministratore)" },
+                              { value: "owner", label: tr("Owner", "Owner (Proprietario)") },
+                              {
+                                value: "admin",
+                                label: tr("Admin (Administrator)", "Admin (Amministratore)"),
+                              },
                             ]
                           : []),
-                        { value: "member", label: "Associato" },
-                        { value: "guest", label: "Ospite (Sola lettura)" },
+                        { value: "member", label: t.membersSettings.roleMember },
+                        { value: "guest", label: tr("Guest (Read-only)", "Ospite (Sola lettura)") },
                       ]}
                       value={resolvedProfile.roleLevel}
                       onChange={(nextRole) => {
                         void persistProfilePatch({ roleLevel: nextRole as AccountRole }).then(
                           (ok) => {
-                            if (ok) onNotify(`Ruolo aggiornato a ${ROLE_LABELS[nextRole as AccountRole] || nextRole}.`);
+                            if (ok) {
+                              onNotify(
+                                tf("Role updated to {role}.", "Ruolo aggiornato a {role}.", {
+                                  role: roleLabels[nextRole as AccountRole] || nextRole,
+                                })
+                              );
+                            }
                           }
                         );
                       }}
@@ -1466,14 +1528,22 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   </div>
 
                   <div className="flex flex-col gap-1.5 text-[12px]">
-                    <span className="text-[#9ea4b0]">Dipartimento</span>
+                    <span className="text-[#9ea4b0]">{t.profilePage.department}</span>
                     <CompactDropdown
                       fullWidth
-                      options={DEPARTMENT_OPTIONS}
+                      options={departmentOptions}
                       value={resolvedProfile.department || "Engineering"}
                       onChange={(nextDept) => {
                         void persistProfilePatch({ department: nextDept }).then((ok) => {
-                          if (ok) onNotify(`Dipartimento aggiornato a ${nextDept}.`);
+                          if (ok) {
+                            const deptLabel =
+                              departmentOptions.find((d) => d.value === nextDept)?.label || nextDept;
+                            onNotify(
+                              tf("Department updated to {dept}.", "Dipartimento aggiornato a {dept}.", {
+                                dept: deptLabel,
+                              })
+                            );
+                          }
                         });
                       }}
                     />
@@ -1484,10 +1554,14 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-col">
                       <span className="text-[12.5px] font-medium text-rose-300">
-                        Revoca accesso al workspace
+                        {tr("Revoke workspace access", "Revoca accesso al workspace")}
                       </span>
                       <span className="text-[11.5px] text-[#7c8290]">
-                        Rimuove il membro da {workspaceName}. Le issue assegnate restano nello storico.
+                        {tf(
+                          "Removes the member from {workspace}. Assigned issues remain in history.",
+                          "Rimuove il membro da {workspace}. Le issue assegnate restano nello storico.",
+                          { workspace: workspaceName }
+                        )}
                       </span>
                     </div>
                     <button
@@ -1496,7 +1570,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                       className="h-[30px] px-3 rw-squircle-control border border-rose-500/30 hover:bg-rose-500/15 text-[12px] text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Rimuovi membro</span>
+                      <span>{t.membersSettings.removeMember}</span>
                     </button>
                   </div>
                 )}
@@ -1515,7 +1589,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
         supabaseAssets={supabaseMedia}
         onSave={({ coverUrl, coverGradient }) => {
           void persistProfilePatch({ coverUrl, coverGradient }).then((ok) => {
-            if (ok) onNotify("Copertina aggiornata.");
+            if (ok) onNotify(tr("Cover updated.", "Copertina aggiornata."));
           });
           setCoverPickerOpen(false);
         }}
@@ -1525,18 +1599,18 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
       <RwNativeDialog
         open={editOpen}
         onClose={() => setEditOpen(false)}
-        ariaLabel="Modifica profilo"
+        ariaLabel={t.profilePage.editProfile}
         maxWidth="36rem"
         className="p-5 sm:p-6 max-h-[90dvh] flex flex-col bg-[#14161c]"
       >
         <div className="flex items-center justify-between gap-3 pb-3 shrink-0">
           <h2 className="rw-font-display text-[17px] font-semibold text-[#f1f3f5]">
-            Modifica profilo
+            {t.profilePage.editProfile}
           </h2>
           <button
             type="button"
             onClick={() => setEditOpen(false)}
-            aria-label="Chiudi modifica profilo"
+            aria-label={tr("Close edit profile", "Chiudi modifica profilo")}
             className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -1554,8 +1628,12 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   size="lg"
                 />
                 <div className="flex flex-col">
-                  <span className="text-[12.5px] font-medium text-[#f1f3f5]">Foto profilo</span>
-                  <span className="text-[11px] text-[#7c8290]">PNG, JPG o WebP fino a 3 MB</span>
+                  <span className="text-[12.5px] font-medium text-[#f1f3f5]">
+                    {tr("Profile photo", "Foto profilo")}
+                  </span>
+                  <span className="text-[11px] text-[#7c8290]">
+                    {tr("PNG, JPG, or WebP up to 3 MB", "PNG, JPG o WebP fino a 3 MB")}
+                  </span>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -1564,7 +1642,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   onClick={() => avatarInputRef.current?.click()}
                   className="h-[28px] px-3 rw-squircle-control bg-[#232632] hover:bg-[#2c3040] text-[12px] text-[#f1f3f5] cursor-pointer"
                 >
-                  Carica foto
+                  {tr("Upload photo", "Carica foto")}
                 </button>
                 {resolvedProfile.avatarUrl && (
                   <button
@@ -1572,7 +1650,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                     onClick={() => void persistProfilePatch({ avatarUrl: null })}
                     className="h-[28px] px-2.5 rw-squircle-control text-[12px] text-rose-300 hover:bg-rose-500/15 cursor-pointer"
                   >
-                    Rimuovi
+                    {tr("Remove", "Rimuovi")}
                   </button>
                 )}
               </div>
@@ -1581,7 +1659,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${formId}-name`} className="text-[#9ea4b0]">
-                  Nome completo *
+                  {tr("Full name *", "Nome completo *")}
                 </label>
                 <input
                   id={`${formId}-name`}
@@ -1594,14 +1672,14 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
               </div>
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${formId}-title`} className="text-[#9ea4b0]">
-                  Titolo / Mansione
+                  {tr("Title / Job role", "Titolo / Mansione")}
                 </label>
                 <input
                   id={`${formId}-title`}
                   type="text"
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
-                  placeholder="Es. System Architect"
+                  placeholder={tr("e.g. System Architect", "Es. System Architect")}
                   className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
                 />
               </div>
@@ -1609,7 +1687,9 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
               <div className="flex flex-col gap-1">
-                <span className="text-[#9ea4b0]">Stato di presenza</span>
+                <span className="text-[#9ea4b0]">
+                  {tr("Presence status", "Stato di presenza")}
+                </span>
                 <CompactDropdown
                   fullWidth
                   options={availabilityOptions}
@@ -1619,7 +1699,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
               </div>
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${formId}-status-text`} className="text-[#9ea4b0]">
-                  Nota di stato
+                  {tr("Status note", "Nota di stato")}
                 </label>
                 <input
                   id={`${formId}-status-text`}
@@ -1627,7 +1707,10 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   maxLength={100}
                   value={formStatusText}
                   onChange={(e) => setFormStatusText(e.target.value)}
-                  placeholder="Es. Disponibile fino alle 18"
+                  placeholder={tr(
+                    "e.g. Available until 6 PM",
+                    "Es. Disponibile fino alle 18"
+                  )}
                   className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
                 />
               </div>
@@ -1635,24 +1718,24 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
               <div className="flex flex-col gap-1">
-                <span className="text-[#9ea4b0]">Dipartimento</span>
+                <span className="text-[#9ea4b0]">{t.profilePage.department}</span>
                 <CompactDropdown
                   fullWidth
-                  options={DEPARTMENT_OPTIONS}
+                  options={departmentOptions}
                   value={formDepartment}
                   onChange={setFormDepartment}
                 />
               </div>
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${formId}-location`} className="text-[#9ea4b0]">
-                  Sede / Citta
+                  {tr("Location / City", "Sede / Città")}
                 </label>
                 <input
                   id={`${formId}-location`}
                   type="text"
                   value={formLocation}
                   onChange={(e) => setFormLocation(e.target.value)}
-                  placeholder="Milano, Italia"
+                  placeholder={tr("Milan, Italy", "Milano, Italia")}
                   className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none"
                 />
               </div>
@@ -1661,20 +1744,20 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${formId}-phone`} className="text-[#9ea4b0]">
-                  Telefono
+                  {tr("Phone", "Telefono")}
                 </label>
                 <input
                   id={`${formId}-phone`}
                   type="tel"
                   value={formPhone}
                   onChange={(e) => setFormPhone(e.target.value)}
-                  placeholder="+39 02 1234567"
+                  placeholder={tr("+1 555 123 4567", "+39 02 1234567")}
                   className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] font-mono text-[#f1f3f5] outline-none"
                 />
               </div>
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${formId}-tz`} className="text-[#9ea4b0]">
-                  Fuso orario
+                  {t.profilePage.timezone}
                 </label>
                 <input
                   id={`${formId}-tz`}
@@ -1688,14 +1771,17 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
 
             <div className="flex flex-col gap-1 text-[12px]">
               <label htmlFor={`${formId}-bio`} className="text-[#9ea4b0]">
-                Biografia e responsabilita
+                {tr("Bio and responsibilities", "Biografia e responsabilità")}
               </label>
               <textarea
                 id={`${formId}-bio`}
                 rows={3}
                 value={formBio}
                 onChange={(e) => setFormBio(e.target.value)}
-                placeholder="Breve descrizione del ruolo operativo..."
+                placeholder={tr(
+                  "Brief description of operational role...",
+                  "Breve descrizione del ruolo operativo..."
+                )}
                 className="p-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[#f1f3f5] outline-none resize-none leading-relaxed"
               />
             </div>
@@ -1729,7 +1815,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
               </div>
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${formId}-website`} className="text-[#9ea4b0]">
-                  Sito web
+                  {tr("Website", "Sito web")}
                 </label>
                 <input
                   id={`${formId}-website`}
@@ -1749,14 +1835,14 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
               onClick={() => setEditOpen(false)}
               className="h-[32px] px-3.5 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-white cursor-pointer"
             >
-              Annulla
+              {t.common.cancel}
             </button>
             <button
               type="submit"
               disabled={savingProfile || !formName.trim()}
               className="h-[32px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
             >
-              {savingProfile ? "Salvataggio..." : "Salva modifiche"}
+              {savingProfile ? tr("Saving...", "Salvataggio...") : t.profilePage.saveChanges}
             </button>
           </div>
         </form>
@@ -1766,16 +1852,22 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
       <RwNativeDialog
         open={removeDialogOpen}
         onClose={() => setRemoveDialogOpen(false)}
-        ariaLabel="Conferma rimozione membro"
+        ariaLabel={tr("Confirm member removal", "Conferma rimozione membro")}
         maxWidth="26rem"
         className="p-5 flex flex-col gap-4 bg-[#14161c]"
       >
         <div className="flex flex-col gap-1.5">
           <h2 className="rw-font-display text-[16px] font-semibold text-[#f1f3f5]">
-            Rimuovi {resolvedProfile.name} dal workspace
+            {tf("Remove {name} from workspace", "Rimuovi {name} dal workspace", {
+              name: resolvedProfile.name,
+            })}
           </h2>
           <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">
-            L&apos;accesso a {workspaceName} verrà revocato subito. Le issue assegnate resteranno nello storico progetti.
+            {tf(
+              "Access to {workspace} will be revoked immediately. Assigned issues will remain in project history.",
+              "L'accesso a {workspace} verrà revocato subito. Le issue assegnate resteranno nello storico progetti.",
+              { workspace: workspaceName }
+            )}
           </p>
         </div>
         <div className="flex items-center justify-end gap-2">
@@ -1784,7 +1876,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
             onClick={() => setRemoveDialogOpen(false)}
             className="h-[30px] px-3 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-white cursor-pointer"
           >
-            Annulla
+            {t.common.cancel}
           </button>
           <button
             type="button"
@@ -1804,7 +1896,9 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                   );
                   if (!res.ok) {
                     const data = await res.json().catch(() => ({}));
-                    onNotify(data.error || "Rimozione membro non riuscita.");
+                    onNotify(
+                      data.error || tr("Failed to remove member.", "Rimozione membro non riuscita.")
+                    );
                     return;
                   }
                 }
@@ -1813,7 +1907,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
             }}
             className="h-[30px] px-3.5 rw-squircle-control bg-rose-500 hover:bg-rose-400 text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
           >
-            Conferma rimozione
+            {tr("Confirm removal", "Conferma rimozione")}
           </button>
         </div>
       </RwNativeDialog>

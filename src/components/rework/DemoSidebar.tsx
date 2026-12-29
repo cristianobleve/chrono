@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   CheckSquare,
@@ -25,6 +25,7 @@ import type { DemoProject, DemoUser } from "./demoData";
 import { KbdHint, RwUserAvatar, UserPresenceDot } from "./SaaSPrimitives";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import { WorkspaceIcon } from "@/components/workspaces/WorkspaceIcon";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export type DemoRouteId =
@@ -109,7 +110,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
   openIssueCount,
   nodeCount,
   inboxCount = 3,
-  workspaceName = "Personal Workspace",
+  workspaceName,
   activeWorkspace,
   activeOperator,
   toolLinks,
@@ -125,6 +126,8 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
   mobileOpen,
   onCloseMobile,
 }) => {
+  const { tr, tf } = useTranslation();
+  const effectiveWorkspaceName = workspaceName ?? tr("Personal Workspace", "Workspace Personale");
   const [expandedProjectIds, setExpandedProjectIds] = useState<Record<string, boolean>>(() =>
     projects[0]?.id ? { [projects[0].id]: true } : { "p-chrono": true }
   );
@@ -141,32 +144,42 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
     setExpandedProjectIds((prev) => ({ ...prev, [pid]: !prev[pid] }));
   };
 
-  const navItems: Array<{
-    id: DemoRouteId;
-    label: string;
-    badge?: number;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    { id: "inbox", label: "Inbox", badge: inboxCount, icon: Inbox },
-    { id: "issues", label: "Le mie Issue", badge: openIssueCount, icon: CheckSquare },
-    { id: "projects", label: "Progetti", badge: projects.length, icon: FolderKanban },
-    { id: "clients", label: "Clienti", badge: clientCount, icon: Users },
-    { id: "costs", label: "Costi e DDT", icon: Receipt },
-    { id: "nodes", label: "Nodes e Plugin", badge: nodeCount, icon: Workflow },
-    { id: "settings", label: "Impostazioni", icon: Settings },
-  ];
+  const navItems = useMemo<
+    Array<{
+      id: DemoRouteId;
+      label: string;
+      badge?: number;
+      icon: React.ComponentType<{ className?: string }>;
+    }>
+  >(
+    () => [
+      { id: "inbox", label: tr("Inbox", "Inbox"), badge: inboxCount, icon: Inbox },
+      { id: "issues", label: tr("My Issues", "Le mie Issue"), badge: openIssueCount, icon: CheckSquare },
+      { id: "projects", label: tr("Projects", "Progetti"), badge: projects.length, icon: FolderKanban },
+      { id: "clients", label: tr("Clients", "Clienti"), badge: clientCount, icon: Users },
+      { id: "costs", label: tr("Costs & DDT", "Costi e DDT"), icon: Receipt },
+      { id: "nodes", label: tr("Nodes & Plugins", "Nodes e Plugin"), badge: nodeCount, icon: Workflow },
+      { id: "settings", label: tr("Settings", "Impostazioni"), icon: Settings },
+    ],
+    [tr, inboxCount, openIssueCount, projects.length, clientCount, nodeCount]
+  );
 
-  const subProjectTabs: Array<{
-    id: ProjectDetailTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    { id: "overview", label: "Home", icon: Home },
-    { id: "issues", label: "Issue", icon: CheckSquare },
-    { id: "milestones", label: "Milestone", icon: Milestone },
-    { id: "costs", label: "Costi e DDT", icon: Receipt },
-    { id: "nodes", label: "Nodes", icon: Workflow },
-  ];
+  const subProjectTabs = useMemo<
+    Array<{
+      id: ProjectDetailTab;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+    }>
+  >(
+    () => [
+      { id: "overview", label: tr("Home", "Home"), icon: Home },
+      { id: "issues", label: tr("Issues", "Issue"), icon: CheckSquare },
+      { id: "milestones", label: tr("Milestones", "Milestone"), icon: Milestone },
+      { id: "costs", label: tr("Costs & DDT", "Costi e DDT"), icon: Receipt },
+      { id: "nodes", label: tr("Nodes", "Nodes"), icon: Workflow },
+    ],
+    [tr]
+  );
 
   const renderToolIcon = (key?: SidebarToolLink["iconKey"], active?: boolean) => {
     const cls = cn(
@@ -203,7 +216,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
               onNavigate("projects");
               onCloseMobile();
             }}
-            aria-label="Chrono Workspace"
+            aria-label={tr("Chrono Workspace", "Workspace Chrono")}
             className="flex items-center px-2 py-1.5 rw-squircle-control hover:bg-white/[0.045] min-w-0 cursor-pointer transition-colors"
           >
             <img
@@ -217,7 +230,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
             <button
               type="button"
               onClick={onCloseMobile}
-              aria-label="Chiudi menu"
+              aria-label={tr("Close menu", "Chiudi menu")}
               className="lg:hidden w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
@@ -234,7 +247,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
           >
             <span className="inline-flex items-center gap-2 truncate">
               <Search className="w-3.5 h-3.5 shrink-0 text-[#9ea4b0]" />
-              <span className="truncate">Cerca o comando...</span>
+              <span className="truncate">{tr("Search or command...", "Cerca o comando...")}</span>
             </span>
             <KbdHint>⌘K</KbdHint>
           </button>
@@ -242,7 +255,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
 
         {/* Scrollable Nav & Plane Nested Project Tree */}
         <div className="px-2.5 py-1 flex flex-col gap-5 overflow-y-auto chrono-rework-scroll">
-          <nav aria-label="Navigazione principale" className="flex flex-col gap-0.5">
+          <nav aria-label={tr("Main navigation", "Navigazione principale")} className="flex flex-col gap-0.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeRoute === item.id;
@@ -288,7 +301,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
           {/* Plane-Style Expandable Nested Project Tree */}
           <div className="flex flex-col gap-1">
             <div className="px-2.5 pb-0.5 flex items-center justify-between text-[0.8125rem] font-semibold text-[#9ea4b0]">
-              <span>Progetti</span>
+              <span>{tr("Projects", "Progetti")}</span>
               <span className="font-mono text-[0.75rem]">{projects.length}</span>
             </div>
 
@@ -313,7 +326,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
                       <button
                         type="button"
                         onClick={(e) => toggleProjectExpand(proj.id, e)}
-                        aria-label={`Espandi ${proj.name}`}
+                        aria-label={tf("Expand {name}", "Espandi {name}", { name: proj.name })}
                         aria-expanded={isExpanded}
                         className="w-5 h-5 rw-squircle-control hover:bg-white/[0.07] flex items-center justify-center text-[#9ea4b0] hover:text-white shrink-0 cursor-pointer"
                       >
@@ -414,7 +427,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
                       )}
                     />
                   </span>
-                  <span className="truncate">Strumenti</span>
+                  <span className="truncate">{tr("Tools", "Strumenti")}</span>
                 </span>
                 <span className="pr-1.5 font-mono text-[0.75rem] text-[#8b92a1]">
                   {toolLinks.length}
@@ -503,7 +516,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
         <div className="flex items-center gap-1">
         <button
           type="button"
-          aria-label="Apri il tuo profilo"
+          aria-label={tr("Open your profile", "Apri il tuo profilo")}
           onClick={() => {
             if (onOpenProfile) onOpenProfile();
             else onNavigate("settings");
@@ -540,17 +553,17 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
                   iconBg={activeWorkspace?.iconBg}
                   iconColor={activeWorkspace?.iconColor}
                   logoUrl={activeWorkspace?.logoUrl}
-                  name={activeWorkspace?.name || workspaceName}
+                  name={activeWorkspace?.name || effectiveWorkspaceName}
                   size="xs"
                 />
-                <span className="truncate">{activeWorkspace?.name || workspaceName}</span>
+                <span className="truncate">{activeWorkspace?.name || effectiveWorkspaceName}</span>
               </span>
             </div>
           </div>
         </button>
         <button
           type="button"
-          aria-label="Impostazioni"
+          aria-label={tr("Settings", "Impostazioni")}
           onClick={() => {
             onNavigate("settings");
             onCloseMobile();

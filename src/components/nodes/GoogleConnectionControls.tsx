@@ -30,6 +30,7 @@ import {
 } from "@/lib/nodes/googlePickerClient";
 import { CompactDropdown, type CompactOption } from "@/components/rework/SaaSPrimitives";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 const REQUIRED_SERVICE_SCOPE: Record<GoogleOAuthServiceId, string> = {
   google_drive: "https://www.googleapis.com/auth/drive.file",
@@ -70,6 +71,7 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
   onSelectIdentityId,
   onOAuthCompleted,
 }) => {
+  const { tr, tf } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -87,11 +89,16 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
   const needsReconnect = activeIdentity?.status === "needs_reconnect";
 
   const identityOptions: CompactOption[] = [
-    { value: "__new__", label: "Nuovo account Google via OAuth" },
+    { value: "__new__", label: tr("New Google account via OAuth", "Nuovo account Google via OAuth") },
     ...googleIdentities.map((idItem) => ({
       value: idItem.id,
       label: idItem.email,
-      hint: idItem.status === "needs_reconnect" ? "Da ricollegare" : `${idItem.grantedScopes.length} permessi`,
+      hint:
+        idItem.status === "needs_reconnect"
+          ? tr("Needs reconnect", "Da ricollegare")
+          : tf("{{count}} permissions", "{{count}} permessi", {
+              count: idItem.grantedScopes.length,
+            }),
     })),
   ];
 
@@ -108,7 +115,10 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
         forceConsent,
       });
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error || "Collegamento Google non riuscito." });
+        setFeedback({
+          ok: false,
+          text: res.error || tr("Google connection failed.", "Collegamento Google non riuscito."),
+        });
         return;
       }
       if (res.redirected) return;
@@ -118,8 +128,12 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
       setFeedback({
         ok: true,
         text: res.email
-          ? `Account ${res.email} collegato e cifrato sul server.`
-          : "Autorizzazione Google completata.",
+          ? tf(
+              "Account {{email}} connected and encrypted on server.",
+              "Account {{email}} collegato e cifrato sul server.",
+              { email: res.email }
+            )
+          : tr("Google authorization completed.", "Autorizzazione Google completata."),
       });
       await onOAuthCompleted({
         connectionId: res.connectionId,
@@ -144,11 +158,17 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
         revokeRemote: true,
       });
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error || "Revoca non riuscita." });
+        setFeedback({
+          ok: false,
+          text: res.error || tr("Revocation failed.", "Revoca non riuscita."),
+        });
         return;
       }
       onSelectIdentityId(null);
-      setFeedback({ ok: true, text: "Collegamento OAuth scollegato e revocato." });
+      setFeedback({
+        ok: true,
+        text: tr("OAuth connection disconnected and revoked.", "Collegamento OAuth scollegato e revocato."),
+      });
       await onOAuthCompleted({});
     } finally {
       setRevoking(false);
@@ -163,10 +183,13 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col min-w-0">
           <span className="text-[12.5px] font-medium text-[#f1f3f5]">
-            Account Google OAuth 2.0
+            {tr("Google OAuth 2.0 Account", "Account Google OAuth 2.0")}
           </span>
           <span className="text-[11px] text-[#7c8290]">
-            Refresh automatico lato server cifrato AES-256-GCM (nessun token esposto al browser).
+            {tr(
+              "Automatic server-side refresh encrypted with AES-256-GCM (no token exposed to browser).",
+              "Refresh automatico lato server cifrato AES-256-GCM (nessun token esposto al browser)."
+            )}
           </span>
         </div>
 
@@ -182,14 +205,14 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
             )}
           >
             {needsReconnect
-              ? "Da ricollegare"
+              ? tr("Needs reconnect", "Da ricollegare")
               : hasRequiredScope
-                ? "Autorizzato"
-                : "Permesso mancante"}
+                ? tr("Authorized", "Autorizzato")
+                : tr("Missing permission", "Permesso mancante")}
           </span>
         ) : (
           <span className="px-2 py-0.5 rw-squircle-badge-sm text-[11px] border border-[#2c303b] text-[#9ea4b0]">
-            Non collegato
+            {tr("Not connected", "Non collegato")}
           </span>
         )}
       </div>
@@ -198,7 +221,10 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
         <div className="p-2.5 rw-squircle-control bg-amber-500/10 border border-amber-500/30 text-[11.5px] text-amber-200 flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            Questo setup usa un vecchio token statico deprecato (scade in 60 minuti). Collega il tuo account Google OAuth qui sotto per sostituirlo in sicurezza.
+            {tr(
+              "This setup uses a deprecated static token (expires in 60 minutes). Connect your Google OAuth account below to replace it securely.",
+              "Questo setup usa un vecchio token statico deprecato (scade in 60 minuti). Collega il tuo account Google OAuth qui sotto per sostituirlo in sicurezza."
+            )}
           </span>
         </div>
       )}
@@ -206,10 +232,16 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
       {!googleOAuthConfigured && (
         <div className="p-2.5 rw-squircle-control bg-[#17191f] border border-[#2c303b] text-[11.5px] text-[#aeb5c2] flex flex-col gap-1">
           <span className="font-medium text-[#f1f3f5]">
-            Configurazione Google Cloud richiesta nel file .env
+            {tr("Google Cloud configuration required in .env", "Configurazione Google Cloud richiesta nel file .env")}
           </span>
           <span>
-            Imposta <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>OAUTH_ENCRYPTION_KEY</code> e <code>NEXT_PUBLIC_GOOGLE_PICKER_API_KEY</code>, quindi autorizza su Google Cloud questo URI di reindirizzamento:
+            {tr("Set", "Imposta")} <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>,{" "}
+            <code>OAUTH_ENCRYPTION_KEY</code> {tr("and", "e")}{" "}
+            <code>NEXT_PUBLIC_GOOGLE_PICKER_API_KEY</code>,{" "}
+            {tr(
+              "then authorize this redirect URI in Google Cloud:",
+              "quindi autorizza su Google Cloud questo URI di reindirizzamento:"
+            )}
           </span>
           <code className="text-[11px] font-mono text-[#d4d8e0] break-all">
             {originHint}/api/nodes/oauth/google/callback
@@ -220,12 +252,12 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
       {googleIdentities.length > 0 && (
         <div className="flex flex-col gap-1">
           <span className="text-[11px] text-[#9ea4b0]">
-            Identita Google condivisa nel workspace
+            {tr("Shared Google identity in workspace", "Identità Google condivisa nel workspace")}
           </span>
           <CompactDropdown
             fullWidth
             size="md"
-            ariaLabel="Seleziona identita Google"
+            ariaLabel={tr("Select Google identity", "Seleziona identità Google")}
             options={identityOptions}
             value={activeIdentity?.id || "__new__"}
             triggerClassName="bg-[#17191f]"
@@ -267,7 +299,7 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
             className="h-[28px] px-2.5 rw-squircle-control border border-rose-500/35 text-[11px] text-rose-300 hover:bg-rose-500/10 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             <Unlink className="w-3 h-3" />
-            <span>{revoking ? "Revoca..." : "Scollega"}</span>
+            <span>{revoking ? tr("Revoking...", "Revoca...") : tr("Disconnect", "Scollega")}</span>
           </button>
         </div>
       )}
@@ -282,14 +314,14 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
           <Link2 className="w-3.5 h-3.5" />
           <span>
             {busy
-              ? "Autorizzazione in corso..."
+              ? tr("Authorizing...", "Autorizzazione in corso...")
               : needsReconnect
-                ? "Ricollega account Google"
+                ? tr("Reconnect Google account", "Ricollega account Google")
                 : activeIdentity && !hasRequiredScope
-                  ? "Autorizza permesso mancante"
+                  ? tr("Authorize missing permission", "Autorizza permesso mancante")
                   : activeIdentity
-                    ? "Cambia o aggiorna account Google"
-                    : "Collega account Google"}
+                    ? tr("Switch or refresh Google account", "Cambia o aggiorna account Google")
+                    : tr("Connect Google account", "Collega account Google")}
           </span>
         </button>
       </div>
@@ -348,6 +380,7 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
   onChangeConfig,
   inboundWebhookUrl,
 }) => {
+  const { tr, tf } = useTranslation();
   const [picking, setPicking] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -415,7 +448,9 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
         });
         setResourceMsg({
           ok: true,
-          text: `Cartella selezionata: ${res.name || res.id}`,
+          text: tf("Selected folder: {{name}}", "Cartella selezionata: {{name}}", {
+            name: res.name || res.id,
+          }),
         });
       } else {
         onChangeConfig({
@@ -424,7 +459,9 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
         });
         setResourceMsg({
           ok: true,
-          text: `Foglio selezionato: ${res.name || res.id}`,
+          text: tf("Selected sheet: {{name}}", "Foglio selezionato: {{name}}", {
+            name: res.name || res.id,
+          }),
         });
       }
     } finally {
@@ -447,7 +484,10 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
         parentFolderId: provider === "google_drive" ? config.parentFolderId || "" : undefined,
       });
       if (!res.ok || !res.id) {
-        setResourceMsg({ ok: false, text: res.error || "Creazione risorsa non riuscita." });
+        setResourceMsg({
+          ok: false,
+          text: res.error || tr("Failed to create resource.", "Creazione risorsa non riuscita."),
+        });
         return;
       }
       if (provider === "google_drive") {
@@ -468,7 +508,9 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
       setCreateOpen(false);
       setResourceMsg({
         ok: true,
-        text: `Creato su Google: ${res.name || cleanName}`,
+        text: tf("Created on Google: {{name}}", "Creato su Google: {{name}}", {
+          name: res.name || cleanName,
+        }),
       });
     } finally {
       setCreating(false);
@@ -485,8 +527,8 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[12.5px] font-medium text-[#f1f3f5]">
           {provider === "google_drive"
-            ? "Cartella di destinazione Google Drive"
-            : "Foglio e scheda Google Sheets"}
+            ? tr("Google Drive destination folder", "Cartella di destinazione Google Drive")
+            : tr("Google Sheets file & tab", "Foglio e scheda Google Sheets")}
         </span>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -503,10 +545,10 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
             )}
             <span>
               {picking
-                ? "Apertura..."
+                ? tr("Opening...", "Apertura...")
                 : provider === "google_drive"
-                  ? "Scegli cartella"
-                  : "Scegli foglio"}
+                  ? tr("Choose folder", "Scegli cartella")
+                  : tr("Choose sheet", "Scegli foglio")}
             </span>
           </button>
 
@@ -517,7 +559,7 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
             className="h-[28px] px-2.5 rw-squircle-control bg-[#17191f] hover:bg-[#1e212a] disabled:opacity-45 border border-[#262932] text-[11.5px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <FolderPlus className="w-3.5 h-3.5" />
-            <span>Crea nuovo</span>
+            <span>{tr("Create new", "Crea nuovo")}</span>
           </button>
         </div>
       </div>
@@ -530,8 +572,8 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
             onChange={(e) => setNewName(e.target.value)}
             placeholder={
               provider === "google_drive"
-                ? "Nome nuova cartella Drive"
-                : "Nome nuovo Spreadsheet"
+                ? tr("New Drive folder name", "Nome nuova cartella Drive")
+                : tr("New Spreadsheet name", "Nome nuovo Spreadsheet")
             }
             className="flex-1 h-[32px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
           />
@@ -541,7 +583,7 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
             onClick={() => void handleCreateNew()}
             className="h-[32px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#090a0d] text-[12px] font-semibold cursor-pointer shrink-0"
           >
-            {creating ? "Creazione..." : "Crea su Google"}
+            {creating ? tr("Creating...", "Creazione...") : tr("Create on Google", "Crea su Google")}
           </button>
         </div>
       )}
@@ -551,7 +593,7 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
           {config.parentFolderId && (
             <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rw-squircle-control bg-[#17191f] border border-[#242731] text-[11.5px]">
               <span className="text-[#d4d8e0] truncate">
-                {config.parentFolderName || "Cartella selezionata"} (
+                {config.parentFolderName || tr("Selected folder", "Cartella selezionata")} (
                 <code className="font-mono text-[#9ea4b0]">{config.parentFolderId}</code>)
               </span>
               <button
@@ -561,7 +603,7 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
                 }
                 className="text-[11px] text-[#7c8290] hover:text-rose-300 cursor-pointer shrink-0"
               >
-                Usa root Drive
+                {tr("Use Drive root", "Usa root Drive")}
               </button>
             </div>
           )}
@@ -569,11 +611,18 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
               type="text"
               value={config.parentFolderId || ""}
               onChange={(e) => onChangeConfig({ parentFolderId: e.target.value })}
-              placeholder="ID cartella selezionata via Picker (opzionale, vuoto = root)"
+              placeholder={tr(
+                "Folder ID selected via Picker (optional, empty = root)",
+                "ID cartella selezionata via Picker (opzionale, vuoto = root)"
+              )}
               className="h-[38px] px-3 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
             />
           <p className="text-[11px] text-[#7c8290]">
-            Con scope <code>drive.file</code> seleziona eventuali cartelle esistenti tramite Scegli cartella oppure creane una nuova da qui.
+            {tr("With scope", "Con scope")} <code>drive.file</code>{" "}
+            {tr(
+              "select existing folders using Choose folder or create a new one here.",
+              "seleziona eventuali cartelle esistenti tramite Scegli cartella oppure creane una nuova da qui."
+            )}
           </p>
         </div>
       ) : (
@@ -586,7 +635,10 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
               type="text"
               value={config.spreadsheetId || ""}
               onChange={(e) => onChangeConfig({ spreadsheetId: e.target.value })}
-              placeholder="Seleziona con Scegli foglio oppure crea nuovo"
+              placeholder={tr(
+                "Select with Choose sheet or create new",
+                "Seleziona con Scegli foglio oppure crea nuovo"
+              )}
               className="h-[38px] px-3 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
             />
           </div>
@@ -594,7 +646,7 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] text-[#9ea4b0]">Scheda / Tab</span>
+                <span className="text-[11px] text-[#9ea4b0]">{tr("Sheet / Tab", "Scheda / Tab")}</span>
                 {loadingTabs && (
                   <RefreshCw className="w-3 h-3 animate-spin text-[#7c8290]" />
                 )}
@@ -602,7 +654,7 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
               <CompactDropdown
                 fullWidth
                 size="md"
-                ariaLabel="Scheda Google Sheets"
+                ariaLabel={tr("Google Sheets tab", "Scheda Google Sheets")}
                 options={tabOptions}
                 value={currentTab}
                 triggerClassName="bg-[#17191f]"
@@ -613,7 +665,9 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] text-[#9ea4b0]">Intervallo colonne</label>
+              <label className="text-[11px] text-[#9ea4b0]">
+                {tr("Column range", "Intervallo colonne")}
+              </label>
               <input
                 type="text"
                 value={currentCols}
@@ -637,15 +691,20 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
               <Code2 className="w-3 h-3" />
               <span>
                 {snippetOpen
-                  ? "Nascondi Apps Script per sheets.row_added"
-                  : "Trigger sheets.row_added: Apps Script HMAC"}
+                  ? tr("Hide Apps Script for sheets.row_added", "Nascondi Apps Script per sheets.row_added")
+                  : tr("Trigger sheets.row_added: HMAC Apps Script", "Trigger sheets.row_added: Apps Script HMAC")}
               </span>
             </button>
 
             {snippetOpen && (
               <div className="p-2.5 rw-squircle-control bg-[#0c0d10] border border-[#242731] flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2 text-[11px] text-[#9ea4b0]">
-                  <span>Incolla in Estensioni &gt; Apps Script sul foglio con trigger su modifica</span>
+                  <span>
+                    {tr(
+                      "Paste into Extensions > Apps Script on the sheet with an on-edit trigger",
+                      "Incolla in Estensioni > Apps Script sul foglio con trigger su modifica"
+                    )}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
@@ -658,7 +717,7 @@ export const GoogleResourceConfigPanel: React.FC<GoogleResourceConfigPanelProps>
                     className="h-[24px] px-2 rw-squircle-control bg-[#17191f] border border-[#2d303c] text-[11px] text-[#f1f3f5] inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     {copiedSnippet ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedSnippet ? "Copiato" : "Copia"}</span>
+                    <span>{copiedSnippet ? tr("Copied", "Copiato") : tr("Copy", "Copia")}</span>
                   </button>
                 </div>
                 <pre className="text-[11px] font-mono text-[#d4d8e0] overflow-x-auto leading-relaxed">

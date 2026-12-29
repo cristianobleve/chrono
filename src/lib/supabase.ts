@@ -1,5 +1,6 @@
 import { createBrowserClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { trStatic } from "@/i18n/translator";
 import { isDesktopApp } from "./desktop";
 import {
   getEffectiveSupabaseCredentials,
@@ -16,20 +17,33 @@ let cachedClient: AnySupabaseClient | null = null;
 let cachedSignature = "";
 
 function createUnconfiguredClient(): AnySupabaseClient {
-  const unconfiguredResult = {
+  const getUnconfiguredResult = () => ({
     data: null,
-    error: { message: "Modalita locale attiva: nessun account Chrono cloud configurato." },
-  };
+    error: {
+      message: trStatic(
+        "Local mode active: no Chrono cloud account configured.",
+        "Modalità locale attiva: nessun account Chrono cloud configurato."
+      ),
+    },
+  });
 
   const createQueryBuilder = (): any => {
-    const promise = Promise.resolve(unconfiguredResult);
     const builder: any = new Proxy(
       () => builder,
       {
         get(_target, prop) {
-          if (prop === "then") return promise.then.bind(promise);
-          if (prop === "catch") return promise.catch.bind(promise);
-          if (prop === "finally") return promise.finally.bind(promise);
+          if (prop === "then") {
+            const p = Promise.resolve(getUnconfiguredResult());
+            return p.then.bind(p);
+          }
+          if (prop === "catch") {
+            const p = Promise.resolve(getUnconfiguredResult());
+            return p.catch.bind(p);
+          }
+          if (prop === "finally") {
+            const p = Promise.resolve(getUnconfiguredResult());
+            return p.finally.bind(p);
+          }
           return () => builder;
         },
         apply() {
@@ -55,30 +69,49 @@ function createUnconfiguredClient(): AnySupabaseClient {
       }),
       signInWithPassword: async () => ({
         data: { user: null, session: null },
-        error: new Error("Nessun server Supabase o istanza Chrono configurata."),
+        error: new Error(
+          trStatic(
+            "No Supabase server or Chrono instance configured.",
+            "Nessun server Supabase o istanza Chrono configurata."
+          )
+        ),
       }),
       signInWithOAuth: async () => ({
         data: { provider: "google", url: null },
-        error: new Error("Nessun server Supabase configurato per OAuth."),
+        error: new Error(
+          trStatic(
+            "No Supabase server configured for OAuth.",
+            "Nessun server Supabase configurato per OAuth."
+          )
+        ),
       }),
       signUp: async () => ({
         data: { user: null, session: null },
-        error: new Error("Nessun server Supabase o istanza Chrono configurata."),
+        error: new Error(
+          trStatic(
+            "No Supabase server or Chrono instance configured.",
+            "Nessun server Supabase o istanza Chrono configurata."
+          )
+        ),
       }),
       signOut: async () => ({ error: null }),
       resetPasswordForEmail: async () => ({
         data: null,
-        error: new Error("Nessun server Supabase configurato."),
+        error: new Error(
+          trStatic("No Supabase server configured.", "Nessun server Supabase configurato.")
+        ),
       }),
       updateUser: async () => ({
         data: { user: null },
-        error: new Error("Nessun server Supabase configurato."),
+        error: new Error(
+          trStatic("No Supabase server configured.", "Nessun server Supabase configurato.")
+        ),
       }),
     },
     from: () => createQueryBuilder(),
     channel: () => noopChannel,
     removeChannel: async () => "ok",
-    rpc: async () => unconfiguredResult,
+    rpc: async () => getUnconfiguredResult(),
   };
 
   return stub as AnySupabaseClient;

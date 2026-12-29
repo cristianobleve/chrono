@@ -289,20 +289,20 @@ impl SupabaseClient {
             return None;
         }
         let cfg = self.get_config();
+        let base = if cfg.public_media_base_url.trim().is_empty() {
+            format!("http://{}", cfg.listen_addr)
+        } else {
+            cfg.public_media_base_url.trim_end_matches('/').to_string()
+        };
         let bucket_marker = format!("/storage/v1/object/public/{}/", cfg.supabase_bucket);
         if let Some(idx) = trimmed.find(&bucket_marker) {
             let tail = trimmed[idx + bucket_marker.len()..].trim_start_matches('/');
-            return Some(format!("{}/media/{}", cfg.public_media_base_url, tail));
-        }
-        let legacy_marker = "/storage/v1/object/public/chrono-media/";
-        if let Some(idx) = trimmed.find(legacy_marker) {
-            let tail = trimmed[idx + legacy_marker.len()..].trim_start_matches('/');
-            return Some(format!("{}/media/{}", cfg.public_media_base_url, tail));
+            return Some(format!("{}/media/{}", base, tail));
         }
         if let Some(tail) = trimmed.strip_prefix("/media/") {
             return Some(format!(
                 "{}/media/{}",
-                cfg.public_media_base_url,
+                base,
                 tail.trim_start_matches('/')
             ));
         }
@@ -324,9 +324,14 @@ impl SupabaseClient {
 
     pub fn build_media_url(&self, storage_path: &str) -> String {
         let cfg = self.get_config();
+        let base = if cfg.public_media_base_url.trim().is_empty() {
+            format!("http://{}", cfg.listen_addr)
+        } else {
+            cfg.public_media_base_url.trim_end_matches('/').to_string()
+        };
         format!(
             "{}/media/{}",
-            cfg.public_media_base_url,
+            base,
             storage_path.trim_start_matches('/')
         )
     }
@@ -337,7 +342,7 @@ impl SupabaseClient {
     {
         let cfg = self.get_config();
         if cfg.is_offline_mode() {
-            return Err("Modalita locale offline attiva: nessuna connessione Supabase configurata o abilitata".to_string());
+            return Err("Local offline mode active: no remote Supabase connection configured or enabled".to_string());
         }
         let agent = self.http_agent();
         let max_retries = cfg.max_retry_attempts;
@@ -391,6 +396,99 @@ impl SupabaseClient {
                 Ok(r) => r
                     .into_json::<Value>()
                     .map_err(|e| (false, format!("Invalid JSON response: {}", e))),
+                Err(ureq::Error::Status(code, r)) => {
+                    let retryable = code == 429 || code >= 500;
+                    let txt = r.into_string().unwrap_or_default();
+                    Err((retryable, format!("Supabase REST GET HTTP {}: {}", code, txt)))
+                }
+                Err(e) => Err((true, format!("Supabase REST GET transport error: {}", e))),
+            }
+        })
+    }
+
+    pub fn rest_get_fast(&self, path_and_query: &str) -> Result<Value, String> {
+        let cfg = self.get_config();
+        let url_empty = cfg.supabase_url.trim().is_empty();
+        let key_empty = cfg.supabase_secret_key.trim().is_empty();
+        if cfg.local_offline_mode || (url_empty && key_empty) {
+            self.set_last_error(None);
+            return Err("Offline mode is active".to_string());
+        }
+        if !cfg.supabase_configured() {
+            let msg = "Incomplete Supabase setup: provide both Supabase URL and Secret Key".to_string();
+            self.set_last_error(Some(msg.clone()));
+            return Err(msg);
+        }
+        let clean_url = cfg.supabase_url.trim();
+        if !clean_url.starts_with("https://") && !clean_url.starts_with("http://") {
+            let msg = "Invalid Supabase URL: must start with http:// or https://".to_string();
+            self.set_last_error(Some(msg.clone()));
+            return Err(msg);
+        }
+        let suffix = path_and_query.trim_start_matches('/');
+        let url = format!("{}{}/{}", clean_url, cfg.supabase_rest_path, suffix);
+        let fast_agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(4))
+            .timeout_read(Duration::from_secs(4))
+            .build();
+        self.supabase_requests.fetch_add(1, Ordering::Relaxed);
+        match fast_agent
+            .get(&url)
+            .set("apikey", &cfg.supabase_secret_key)
+            .set("Authorization", &format!("Bearer {}", cfg.supabase_secret_key))
+            .call()
+        {
+            Ok(r) => match r.into_json::<Value>() {
+                Ok(val) => {
+                    self.set_last_error(None);
+                    Ok(val)
+                }
+                Err(e) => {
+                    let msg = format!("Invalid Supabase JSON response: {}", e);
+                    self.set_last_error(Some(msg.clone()));
+                    Err(msg)
+                }
+            },
+            Err(ureq::Error::Status(code, r)) => {
+                let txt = r.into_string().unwrap_or_default();
+                let short = if txt.len() > 140 {
+                    format!("{}...", &txt[..140])
+                } else {
+                    txt
+                };
+                let msg = format!("Supabase HTTP {}: {}", code, short);
+                self.set_last_error(Some(msg.clone()));
+                Err(msg)
+            }
+            Err(e) => {
+                let msg = format!("Supabase unreachable: {}", e);
+                self.set_last_error(Some(msg.clone()));
+                Err(msg)
+            }
+        }
+    }
+
+    pub fn rest_get_with_count(&self, path_and_query: &str) -> Result<(Value, Option<u64>), String> {
+        let suffix = path_and_query.trim_start_matches('/').to_string();
+        self.execute_with_retry("REST GET COUNT", |cfg, agent| {
+            let url = format!("{}{}/{}", cfg.supabase_url, cfg.supabase_rest_path, suffix);
+            match agent
+                .get(&url)
+                .set("apikey", &cfg.supabase_secret_key)
+                .set("Authorization", &format!("Bearer {}", cfg.supabase_secret_key))
+                .set("Prefer", "count=exact")
+                .call()
+            {
+                Ok(r) => {
+                    let total = r
+                        .header("content-range")
+                        .and_then(|cr| cr.rsplit('/').next())
+                        .and_then(|num| num.trim().parse::<u64>().ok());
+                    let data = r
+                        .into_json::<Value>()
+                        .map_err(|e| (false, format!("Invalid JSON response: {}", e)))?;
+                    Ok((data, total))
+                }
                 Err(ureq::Error::Status(code, r)) => {
                     let retryable = code == 429 || code >= 500;
                     let txt = r.into_string().unwrap_or_default();
@@ -522,6 +620,93 @@ impl SupabaseClient {
         })
     }
 
+    pub fn storage_bucket_info(&self) -> Result<Value, String> {
+        self.execute_with_retry("Storage Bucket Info", |cfg, agent| {
+            let url = format!(
+                "{}{}/bucket/{}",
+                cfg.supabase_url, cfg.supabase_storage_path, url_encode(&cfg.supabase_bucket)
+            );
+            match agent
+                .get(&url)
+                .set("apikey", &cfg.supabase_secret_key)
+                .set("Authorization", &format!("Bearer {}", cfg.supabase_secret_key))
+                .call()
+            {
+                Ok(r) => r
+                    .into_json::<Value>()
+                    .map_err(|e| (false, format!("Invalid JSON response: {}", e))),
+                Err(ureq::Error::Status(code, r)) => {
+                    let retryable = code == 429 || code >= 500;
+                    let txt = r.into_string().unwrap_or_default();
+                    Err((retryable, format!("Supabase Storage Bucket HTTP {}: {}", code, txt)))
+                }
+                Err(e) => Err((true, format!("Supabase Storage transport error: {}", e))),
+            }
+        })
+    }
+
+    pub fn storage_list_objects(&self, prefix: &str, limit: usize, offset: usize) -> Result<Value, String> {
+        let clean_prefix = prefix.trim().trim_start_matches('/').to_string();
+        let body = json!({
+            "prefix": clean_prefix,
+            "limit": limit.clamp(1, 200),
+            "offset": offset,
+            "sortBy": { "column": "updated_at", "order": "desc" }
+        });
+        self.execute_with_retry("Storage List", |cfg, agent| {
+            let url = format!(
+                "{}{}/object/list/{}",
+                cfg.supabase_url, cfg.supabase_storage_path, url_encode(&cfg.supabase_bucket)
+            );
+            match agent
+                .post(&url)
+                .set("apikey", &cfg.supabase_secret_key)
+                .set("Authorization", &format!("Bearer {}", cfg.supabase_secret_key))
+                .set("Content-Type", "application/json")
+                .send_json(&body)
+            {
+                Ok(r) => r
+                    .into_json::<Value>()
+                    .map_err(|e| (false, format!("Invalid JSON response: {}", e))),
+                Err(ureq::Error::Status(code, r)) => {
+                    let retryable = code == 429 || code >= 500;
+                    let txt = r.into_string().unwrap_or_default();
+                    Err((retryable, format!("Supabase Storage List HTTP {}: {}", code, txt)))
+                }
+                Err(e) => Err((true, format!("Supabase Storage transport error: {}", e))),
+            }
+        })
+    }
+
+    pub fn storage_delete_object(&self, object_path: &str) -> Result<(), String> {
+        let clean = object_path.trim().trim_start_matches('/').to_string();
+        if clean.is_empty() {
+            return Err("Storage object path is required".to_string());
+        }
+        let body = json!({ "prefixes": [clean] });
+        self.execute_with_retry("Storage Delete", |cfg, agent| {
+            let url = format!(
+                "{}{}/object/{}",
+                cfg.supabase_url, cfg.supabase_storage_path, url_encode(&cfg.supabase_bucket)
+            );
+            match agent
+                .request("DELETE", &url)
+                .set("apikey", &cfg.supabase_secret_key)
+                .set("Authorization", &format!("Bearer {}", cfg.supabase_secret_key))
+                .set("Content-Type", "application/json")
+                .send_json(&body)
+            {
+                Ok(_) => Ok(()),
+                Err(ureq::Error::Status(code, r)) => {
+                    let retryable = code == 429 || code >= 500;
+                    let txt = r.into_string().unwrap_or_default();
+                    Err((retryable, format!("Supabase Storage Delete HTTP {}: {}", code, txt)))
+                }
+                Err(e) => Err((true, format!("Supabase Storage transport error: {}", e))),
+            }
+        })
+    }
+
     pub fn fetch_remote_bytes(&self, url: &str) -> Result<(Vec<u8>, Option<String>), String> {
         let lower = url.to_ascii_lowercase();
         if lower.contains("localhost") || lower.contains("127.0.0.1") || lower.contains("169.254.") {
@@ -554,7 +739,7 @@ impl SupabaseClient {
     ) -> Result<AuthContext, String> {
         let cfg = self.get_config();
         if cfg.is_offline_mode() {
-            return Err("Modalita locale offline attiva: operazioni cloud non disponibili".to_string());
+            return Err("Local offline mode active: cloud operations are disabled".to_string());
         }
         let raw_token = if let Some(tok) = bearer_token.map(str::trim).filter(|s| !s.is_empty()) {
             Some(tok.to_string())

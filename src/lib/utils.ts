@@ -1,6 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type { Milestone } from "@/types";
+import { getRuntimeLanguage } from "@/i18n/translator";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -36,7 +37,8 @@ export function formatFriendlyDate(
     if (isNaN(d.getTime())) return typeof date === "string" ? date : "";
     const currentYear = new Date().getFullYear();
     const isThisYear = d.getFullYear() === currentYear;
-    return d.toLocaleDateString("it-IT", {
+    const locale = getRuntimeLanguage() === "it" ? "it-IT" : "en-US";
+    return d.toLocaleDateString(locale, {
       day: options?.twoDigitDay ? "2-digit" : "numeric",
       month: "short",
       ...(isThisYear ? {} : { year: "numeric" }),

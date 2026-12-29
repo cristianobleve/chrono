@@ -50,6 +50,9 @@ fn static_vcruntime() {
 }
 
 fn main() {
+    println!("cargo:rerun-if-changed=app.rc");
+    println!("cargo:rerun-if-changed=connector.manifest");
+    println!("cargo:rerun-if-changed=assets/icon.ico");
     #[cfg(target_os = "windows")]
     {
         let _ = embed_resource::compile("app.rc", embed_resource::NONE);

@@ -17,8 +17,10 @@ import { cn } from "@/lib/utils";
 import { formatUserDisplayName, useHydrated } from "@/lib/userUtils";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { performClientSignOut } from "@/lib/authClient";
+import { useTranslation } from "@/i18n";
 
 export const AccountSwitcherMenu: React.FC = () => {
+  const { tr } = useTranslation();
   const {
     currentUser,
     preferences,
@@ -35,7 +37,7 @@ export const AccountSwitcherMenu: React.FC = () => {
 
   const currentPrimaryName = isHydrated
     ? formatUserDisplayName(currentUser, preferences?.displayNames)
-    : (currentUser.name || "User");
+    : (currentUser.name || tr("User", "Utente"));
 
   const currentSecondaryName = isHydrated
     ? (preferences?.displayNames === "username" ? currentUser.name : `@${currentUser.username || "user"}`)
@@ -81,7 +83,7 @@ export const AccountSwitcherMenu: React.FC = () => {
     }
     return (
       <span className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-zinc-800 text-zinc-400 uppercase tracking-wider border border-white/5 shrink-0">
-        Associato
+        {tr("Member", "Associato")}
       </span>
     );
   };
@@ -162,7 +164,7 @@ export const AccountSwitcherMenu: React.FC = () => {
                 className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-400 hover:text-white hover:bg-white/[0.06] text-xs transition-colors cursor-pointer group"
               >
                 <UserPlus className="w-3.5 h-3.5 text-zinc-400 group-hover:text-white transition-colors" />
-                <span>Invita un membro...</span>
+                <span>{tr("Invite a member...", "Invita un membro...")}</span>
               </button>
             )}
 
@@ -172,7 +174,7 @@ export const AccountSwitcherMenu: React.FC = () => {
               className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-400 hover:text-white hover:bg-white/[0.06] text-xs transition-colors cursor-pointer group"
             >
               <UserIcon className="w-3.5 h-3.5 text-zinc-400 group-hover:text-white transition-colors" />
-              <span>Scheda Profilo</span>
+              <span>{tr("Profile", "Scheda Profilo")}</span>
             </Link>
 
             <Link
@@ -181,7 +183,7 @@ export const AccountSwitcherMenu: React.FC = () => {
               className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-400 hover:text-white hover:bg-white/[0.06] text-xs transition-colors cursor-pointer group"
             >
               <Users className="w-3.5 h-3.5 text-zinc-400 group-hover:text-white transition-colors" />
-              <span>Gestione Membri</span>
+              <span>{tr("Manage Members", "Gestione Membri")}</span>
             </Link>
 
             <Link
@@ -190,7 +192,7 @@ export const AccountSwitcherMenu: React.FC = () => {
               className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-400 hover:text-white hover:bg-white/[0.06] text-xs transition-colors cursor-pointer group"
             >
               <Settings className="w-3.5 h-3.5 text-zinc-400 group-hover:text-white transition-colors" />
-              <span>Impostazioni Profilo</span>
+              <span>{tr("Profile Settings", "Impostazioni Profilo")}</span>
             </Link>
 
             {isDesktopApp() && getCloudConfig().mode === "local" ? (
@@ -200,7 +202,7 @@ export const AccountSwitcherMenu: React.FC = () => {
                 className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-300 hover:text-white hover:bg-white/[0.06] text-xs transition-colors cursor-pointer group"
               >
                 <LogOut className="w-3.5 h-3.5 text-zinc-400 group-hover:text-white transition-colors" />
-                <span>Collega account Chrono</span>
+                <span>{tr("Connect Chrono account", "Collega account Chrono")}</span>
               </Link>
             ) : (
               <button
@@ -209,7 +211,11 @@ export const AccountSwitcherMenu: React.FC = () => {
                 className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 text-xs transition-colors cursor-pointer group"
               >
                 <LogOut className="w-3.5 h-3.5 text-rose-400" />
-                <span>{isDesktopApp() ? "Passa in modalita locale" : "Esci dall'account"}</span>
+                <span>
+                  {isDesktopApp()
+                    ? tr("Switch to local mode", "Passa in modalita locale")
+                    : tr("Sign out", "Esci dall'account")}
+                </span>
               </button>
             )}
           </div>

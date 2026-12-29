@@ -22,25 +22,10 @@ import { InternalIdBadge } from "@/components/ui/InternalIdBadge";
 import { ProjectIconBadge } from "@/components/ui/ProjectIconBadge";
 import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
 import { cn } from "@/lib/utils";
-
-const MONTH_NAMES = [
-  "Gennaio",
-  "Febbraio",
-  "Marzo",
-  "Aprile",
-  "Maggio",
-  "Giugno",
-  "Luglio",
-  "Agosto",
-  "Settembre",
-  "Ottobre",
-  "Novembre",
-  "Dicembre",
-];
-
-const DAY_NAMES = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+import { useTranslation } from "@/i18n";
 
 export const CalendarView: React.FC = () => {
+  const { isIt, tr, tf, formatDate } = useTranslation();
   const {
     issues,
     createIssue,
@@ -53,9 +38,13 @@ export const CalendarView: React.FC = () => {
   } = useLinearStore();
 
   const isSundayFirst = preferences?.firstDayOfWeek === "sunday";
-  const dayNames = isSundayFirst
-    ? ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"]
-    : ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+  const dayNames = isIt
+    ? isSundayFirst
+      ? ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"]
+      : ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
+    : isSundayFirst
+      ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+      : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -104,8 +93,8 @@ export const CalendarView: React.FC = () => {
 
     setQuickTitle("");
     addToast({
-      title: "Task aggiunta al calendario",
-      description: `${quickTitle} • ${dateStr}`,
+      title: tr("Task added to calendar", "Task aggiunta al calendario"),
+      description: `${quickTitle} - ${dateStr}`,
       type: "success",
     });
   };
@@ -114,8 +103,8 @@ export const CalendarView: React.FC = () => {
     if (!draggedIssueId) return;
     updateIssue(draggedIssueId, { dueDate: dateStr });
     addToast({
-      title: "Data di scadenza aggiornata",
-      description: `Task spostata al ${dateStr}`,
+      title: tr("Due date updated", "Data di scadenza aggiornata"),
+      description: tf("Task moved to {{date}}", "Task spostata al {{date}}", { date: dateStr }),
       type: "info",
     });
     setDraggedIssueId(null);
@@ -162,7 +151,7 @@ export const CalendarView: React.FC = () => {
   const projectOptions: SelectOption[] = [
     {
       value: "all",
-      label: "Tutti i Progetti",
+      label: tr("All Projects", "Tutti i Progetti"),
       icon: <Box className="w-3.5 h-3.5 text-ink-tertiary" />,
     },
     ...projects.map((p) => ({
@@ -173,6 +162,8 @@ export const CalendarView: React.FC = () => {
   ];
 
   const todayStr = new Date().toISOString().split("T")[0];
+  const monthTitle = formatDate(new Date(year, month, 1), { month: "long", year: "numeric" });
+  const formattedMonthTitle = monthTitle.charAt(0).toUpperCase() + monthTitle.slice(1);
 
   return (
     <div className="flex-1 flex min-w-0 flex-col h-full bg-black select-none text-ink pb-16 overflow-hidden">
@@ -184,7 +175,7 @@ export const CalendarView: React.FC = () => {
               <CalendarIcon className="w-4 h-4" />
             </div>
             <h1 className="text-base font-bold text-white tracking-tight font-heading">
-              {MONTH_NAMES[month]} {year}
+              {formattedMonthTitle}
             </h1>
           </div>
 
@@ -192,7 +183,7 @@ export const CalendarView: React.FC = () => {
             <button
               onClick={prevMonth}
               className="p-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              title="Mese precedente"
+              title={tr("Previous month", "Mese precedente")}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -200,12 +191,12 @@ export const CalendarView: React.FC = () => {
               onClick={jumpToToday}
               className="px-2.5 py-1 rounded-md text-[11px] font-medium text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             >
-              Oggi
+              {tr("Today", "Oggi")}
             </button>
             <button
               onClick={nextMonth}
               className="p-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              title="Mese successivo"
+              title={tr("Next month", "Mese successivo")}
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -324,7 +315,7 @@ export const CalendarView: React.FC = () => {
 
                   {cellIssues.length > 3 && (
                     <span className="text-[9px] text-zinc-400 font-medium text-center">
-                      +{cellIssues.length - 3} altre
+                      +{cellIssues.length - 3} {tr("more", "altre")}
                     </span>
                   )}
                 </div>
@@ -339,7 +330,7 @@ export const CalendarView: React.FC = () => {
                   className="opacity-0 group-hover:opacity-100 py-0.5 text-[9px] text-zinc-400 hover:text-white flex items-center justify-center gap-1 transition-opacity cursor-pointer"
                 >
                   <Plus className="w-2.5 h-2.5" />
-                  <span>Nuova task</span>
+                  <span>{tr("New task", "Nuova task")}</span>
                 </button>
               </div>
             );
@@ -359,7 +350,10 @@ export const CalendarView: React.FC = () => {
             </div>
             <input
               type="text"
-              placeholder="Scrivi una task per questo giorno e premi Invio..."
+              placeholder={tr(
+                "Write a task for this day and press Enter...",
+                "Scrivi una task per questo giorno e premi Invio..."
+              )}
               value={quickTitle}
               onChange={(e) => setQuickTitle(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleCreateTaskForDate(selectedDate)}
@@ -370,7 +364,7 @@ export const CalendarView: React.FC = () => {
               disabled={!quickTitle.trim()}
               className="px-4 py-1.5 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-40 text-black font-semibold text-xs transition-all shadow-sm shrink-0 cursor-pointer"
             >
-              Aggiungi
+              {tr("Add", "Aggiungi")}
             </button>
           </div>
         </div>

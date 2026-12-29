@@ -1,13 +1,17 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod assets;
 mod config;
+mod db_admin;
 mod handlers;
 mod logger;
 mod media;
 mod queue;
+mod setup;
 mod supabase;
 mod tray;
 mod webui;
+mod webui_setup;
 mod win;
 
 use config::ConnectorConfig;
@@ -185,15 +189,31 @@ fn run_tray_and_server(wait_replace: bool, headless: bool) -> Result<(), String>
                     &body_buf,
                 );
 
-                let payload = reply.raw_body.unwrap_or_else(|| {
-                    serde_json::to_string(&reply.body)
-                        .unwrap_or_else(|_| json!({ "error": "serialization error" }).to_string())
-                });
                 let ct_header =
                     Header::from_bytes(&b"Content-Type"[..], reply.content_type.as_bytes()).unwrap();
-                let resp = Response::from_string(payload)
-                    .with_status_code(StatusCode(reply.status))
-                    .with_header(ct_header);
+                let mut resp = if let Some(owned) = reply.owned_bytes {
+                    Response::from_data(owned).with_status_code(StatusCode(reply.status))
+                } else if let Some(raw) = reply.raw_bytes {
+                    Response::from_data(raw).with_status_code(StatusCode(reply.status))
+                } else {
+                    let payload = reply.raw_body.unwrap_or_else(|| {
+                        serde_json::to_string(&reply.body)
+                            .unwrap_or_else(|_| json!({ "error": "serialization error" }).to_string())
+                    });
+                    Response::from_string(payload).with_status_code(StatusCode(reply.status))
+                }
+                .with_header(ct_header);
+
+                if let Some(cc) = reply.cache_control {
+                    if let Ok(cc_header) = Header::from_bytes(&b"Cache-Control"[..], cc.as_bytes()) {
+                        resp = resp.with_header(cc_header);
+                    }
+                }
+                if let Some(loc) = reply.location {
+                    if let Ok(loc_header) = Header::from_bytes(&b"Location"[..], loc.as_bytes()) {
+                        resp = resp.with_header(loc_header);
+                    }
+                }
                 let _ = req.respond(resp);
             }
         }));
@@ -220,15 +240,28 @@ fn run_tray_and_server(wait_replace: bool, headless: bool) -> Result<(), String>
     Ok(())
 }
 
+fn parse_positional_command(args: &[String]) -> &str {
+    let mut i = 0usize;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if arg == "--config-dir" {
+            i += 2;
+            continue;
+        }
+        if arg.starts_with("--") {
+            i += 1;
+            continue;
+        }
+        return arg;
+    }
+    "tray"
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let wait_replace = args.iter().any(|a| a == "--replace");
     let headless = args.iter().any(|a| a == "--headless");
-    let cmd = args
-        .iter()
-        .find(|a| !a.starts_with("--"))
-        .map(String::as_str)
-        .unwrap_or("tray");
+    let cmd = parse_positional_command(&args);
 
     let addr = env::var("CHRONO_CONNECTOR_ADDR")
         .ok()

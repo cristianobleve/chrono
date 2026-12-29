@@ -1,4 +1,4 @@
-export type SupportedLanguage = "it" | "en" | "de" | "fr" | "es" | "ru";
+export type SupportedLanguage = "en" | "it";
 
 export interface LanguageInfo {
   code: SupportedLanguage;

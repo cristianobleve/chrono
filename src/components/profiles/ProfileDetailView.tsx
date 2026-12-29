@@ -61,21 +61,23 @@ export interface ProfileDetailViewProps {
   userId?: string;
 }
 
-const DEPARTMENT_OPTIONS = [
-  { value: "Engineering", label: "Engineering" },
-  { value: "Product", label: "Product" },
-  { value: "Design", label: "Design" },
-  { value: "Operations", label: "Operations" },
-  { value: "Marketing", label: "Marketing" },
-  { value: "Security", label: "Security & Compliance" },
-  { value: "Research", label: "Research & AI" },
-  { value: "Customer Support", label: "Customer Support" },
-  { value: "Executive", label: "Leadership & Exec" },
-];
-
 export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) => {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, tr, tf, formatDate, formatTime } = useTranslation();
+  const departmentOptions = useMemo(
+    () => [
+      { value: "Engineering", label: "Engineering" },
+      { value: "Product", label: "Product" },
+      { value: "Design", label: "Design" },
+      { value: "Operations", label: "Operations" },
+      { value: "Marketing", label: "Marketing" },
+      { value: "Security", label: tr("Security & Compliance", "Sicurezza & Conformità") },
+      { value: "Research", label: tr("Research & AI", "Ricerca & AI") },
+      { value: "Customer Support", label: tr("Customer Support", "Supporto Clienti") },
+      { value: "Executive", label: tr("Leadership & Exec", "Direzione") },
+    ],
+    [tr]
+  );
   const {
     currentUser,
     accounts,
@@ -127,13 +129,13 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
         id: currentUser.id || found?.id || "user-1",
         identifier: currentUser.identifier || found?.identifier || "USR-1",
         internalId: currentUser.internalId || found?.internalId || `usr_${currentUser.id}`,
-        name: currentUser.name || found?.name || "Utente",
-        username: currentUser.username || found?.username || "utente",
+        name: currentUser.name || found?.name || tr("User", "Utente"),
+        username: currentUser.username || found?.username || tr("user", "utente"),
         email: currentUser.email || found?.email || "",
         avatarUrl: currentUser.avatarUrl || currentUser.avatar || found?.avatarUrl || null,
         role: (workspace?.role as AccountRole) || (currentUser.role as AccountRole) || found?.role || "member",
         department: currentUser.department || found?.department || "Engineering",
-        title: currentUser.title || found?.title || "Collaboratore del team",
+        title: currentUser.title || found?.title || tr("Team collaborator", "Collaboratore del team"),
         bio: currentUser.bio || found?.bio || null,
         location: currentUser.location || found?.location || null,
         timezone: currentUser.timezone || found?.timezone || "Europe/Rome (UTC+1)",
@@ -361,8 +363,11 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
 
     if (file.size > 2.5 * 1024 * 1024) {
       addToast({
-        title: "File troppo grande",
-        description: "L'immagine selezionata supera il limite di 2.5MB.",
+        title: tr("File too large", "File troppo grande"),
+        description: tr(
+          "The selected image exceeds the 2.5MB limit.",
+          "L'immagine selezionata supera il limite di 2.5MB."
+        ),
         type: "warning",
       });
       return;
@@ -378,15 +383,21 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
           }
           updateAccount(targetId, { avatarUrl: res.url });
           addToast({
-            title: "Foto profilo aggiornata",
-            description: "Immagine del profilo salvata e sincronizzata.",
+            title: tr("Profile photo updated", "Foto profilo aggiornata"),
+            description: tr(
+              "Profile image saved and synced.",
+              "Immagine del profilo salvata e sincronizzata."
+            ),
             type: "success",
           });
         })
         .catch(() => {
           addToast({
-            title: "Errore di caricamento",
-            description: "Impossibile caricare l'immagine sul server.",
+            title: tr("Upload error", "Errore di caricamento"),
+            description: tr(
+              "Unable to upload the image to the server.",
+              "Impossibile caricare l'immagine sul server."
+            ),
             type: "error",
           });
         });
@@ -405,15 +416,18 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
           }
           updateAccount(targetId, { avatarUrl: localRef });
           addToast({
-            title: "Foto profilo aggiornata",
-            description: "Immagine del profilo salvata e sincronizzata.",
+            title: tr("Profile photo updated", "Foto profilo aggiornata"),
+            description: tr(
+              "Profile image saved and synced.",
+              "Immagine del profilo salvata e sincronizzata."
+            ),
             type: "success",
           });
         })
         .catch(() => {
           addToast({
-            title: "Errore di caricamento",
-            description: "Impossibile salvare l'immagine.",
+            title: tr("Upload error", "Errore di caricamento"),
+            description: tr("Unable to save image.", "Impossibile salvare l'immagine."),
             type: "error",
           });
         });
@@ -430,7 +444,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
     }
     updateAccount(targetId, { avatarUrl: null });
     addToast({
-      title: "Foto profilo rimossa",
+      title: tr("Profile photo removed", "Foto profilo rimossa"),
       type: "info",
     });
   };
@@ -488,7 +502,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
     updateAccount(targetAccount.id, { coverUrl: finalCoverUrl, coverGradient });
     addToast({
       title: t.profilePage.profileUpdated,
-      description: "Copertina del profilo aggiornata.",
+      description: tr("Profile cover updated.", "Copertina del profilo aggiornata."),
       type: "success",
     });
   };
@@ -514,7 +528,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
       setCopiedId(true);
       setTimeout(() => setCopiedId(false), 2000);
       addToast({
-        title: "ID copiato",
+        title: tr("ID copied", "ID copiato"),
         description: idVal,
         type: "info",
       });
@@ -525,8 +539,11 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
     if (!viewerIsAdmin) return;
     updateAccount(targetAccount.id, { role: newRole as AccountRole });
     addToast({
-      title: "Ruolo aggiornato",
-      description: `Il ruolo di ${targetAccount.name} è ora impostato su ${newRole}.`,
+      title: tr("Role updated", "Ruolo aggiornato"),
+      description: tf("Role for {{name}} is now set to {{role}}.", "Il ruolo di {{name}} è ora impostato su {{role}}.", {
+        name: targetAccount.name,
+        role: newRole,
+      }),
       type: "success",
     });
   };
@@ -538,8 +555,8 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
     }
     updateAccount(targetAccount.id, { department: newDept });
     addToast({
-      title: "Dipartimento aggiornato",
-      description: `Dipartimento: ${newDept}`,
+      title: tr("Department updated", "Dipartimento aggiornato"),
+      description: `${t.profilePage.department}: ${newDept}`,
       type: "success",
     });
   };
@@ -589,7 +606,10 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
     setShowEditModal(false);
     addToast({
       title: t.profilePage.profileUpdated,
-      description: "Tutte le informazioni del profilo sono state salvate.",
+      description: tr(
+        "All profile information has been saved.",
+        "Tutte le informazioni del profilo sono state salvate."
+      ),
       type: "success",
     });
   };
@@ -603,10 +623,10 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
       guest: "bg-zinc-900 border-white/5 text-zinc-500",
     };
     const roleLabel: Record<AccountRole, string> = {
-      owner: "Owner",
-      admin: "Admin",
-      member: "Associato",
-      guest: "Ospite",
+      owner: t.membersSettings.roleOwner,
+      admin: t.membersSettings.roleAdmin,
+      member: tr("Member", "Associato"),
+      guest: t.membersSettings.roleGuest,
     };
     return (
       <span
@@ -625,7 +645,11 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
       <div className="flex-1 w-full flex flex-col items-center justify-center min-h-[70vh] bg-[#08090a] text-ink px-6">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="w-5 h-5 animate-spin text-ink-muted" />
-          <p className="text-sm text-ink-muted">Ricerca profilo @{cleanHandle || decoded}...</p>
+          <p className="text-sm text-ink-muted">
+            {tf("Searching profile @{{handle}}...", "Ricerca profilo @{{handle}}...", {
+              handle: cleanHandle || decoded,
+            })}
+          </p>
         </div>
       </div>
     );
@@ -643,11 +667,12 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
             <div className="flex flex-col items-start gap-1.5">
               <span className="text-xs font-mono text-ink-muted">404</span>
               <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
-                Profilo non trovato
+                {tr("Profile not found", "Profilo non trovato")}
               </h1>
               <p className="text-sm text-ink-muted leading-relaxed">
-                Nessun account corrisponde a{" "}
-                <span className="text-ink font-medium">@{cleanHandle || decoded}</span> nei workspace accessibili.
+                {tr("No account matches", "Nessun account corrisponde a")}{" "}
+                <span className="text-ink font-medium">@{cleanHandle || decoded}</span>{" "}
+                {tr("in accessible workspaces.", "nei workspace accessibili.")}
               </p>
             </div>
           </div>
@@ -656,7 +681,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
             <div className="w-full pt-4 border-t border-white/10 flex flex-col items-start gap-3">
               <div className="flex items-center gap-2 text-xs text-ink-muted">
                 <Users className="w-3.5 h-3.5" />
-                <span>Membri disponibili nei tuoi workspace</span>
+                <span>{tr("Available members in your workspaces", "Membri disponibili nei tuoi workspace")}</span>
               </div>
               <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {suggestedMembers.map((member) => {
@@ -685,14 +710,14 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
               href="/u"
               className="inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-white text-[#08090a] text-xs font-medium hover:bg-white/90 transition-colors"
             >
-              Vai al tuo profilo
+              {tr("Go to your profile", "Vai al tuo profilo")}
             </Link>
             <Link
               href="/projects"
               className="inline-flex items-center gap-2 h-9 px-4 rounded-lg border border-white/10 bg-[#18191d] hover:bg-[#202227] text-xs font-medium text-ink transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Torna ai progetti</span>
+              <span>{tr("Back to projects", "Torna ai progetti")}</span>
             </Link>
           </div>
         </div>
@@ -774,10 +799,10 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                 type="button"
                 onClick={() => avatarFileInputRef.current?.click()}
                 className="absolute inset-0 rounded-[22px] sm:rounded-[24px] bg-black/75 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-medium transition-opacity cursor-pointer gap-1 shadow-inner"
-                title="Carica o cambia foto profilo"
+                title={tr("Upload or change profile photo", "Carica o cambia foto profilo")}
               >
                 <Camera className="w-5 h-5 text-white" />
-                <span>Foto</span>
+                <span>{tr("Photo", "Foto")}</span>
               </button>
             )}
           </div>
@@ -800,17 +825,17 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
             {/* Subtitle & Role Chips - Logical hierarchy placed right with the identity info */}
             <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-400">
               <span className="font-mono text-zinc-300">
-                @{targetAccount.username || "utente"}
+                @{targetAccount.username || tr("user", "utente")}
               </span>
               {targetAccount.title && (
                 <>
-                  <span className="text-zinc-600">·</span>
+                  <span className="text-zinc-600">-</span>
                   <span className="text-zinc-300">{targetAccount.title}</span>
                 </>
               )}
               {targetAccount.department && (
                 <>
-                  <span className="text-zinc-600">·</span>
+                  <span className="text-zinc-600">-</span>
                   <span className="text-zinc-400">{targetAccount.department}</span>
                 </>
               )}
@@ -818,7 +843,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
               <div className="flex items-center gap-1.5 ml-1">
                 {isSelf && (
                   <span className="px-2 py-0.5 rounded bg-white/10 text-zinc-300 border border-white/15 text-[10px] font-semibold uppercase tracking-wider">
-                    Tu
+                    {tr("You", "Tu")}
                   </span>
                 )}
                 {getRoleBadge(targetAccount.role)}
@@ -862,7 +887,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
               <Calendar className="w-3.5 h-3.5 text-zinc-500" />
               <span>
                 {t.profilePage.joinedDate}:{" "}
-                {new Date(targetAccount.createdAt || Date.now()).toLocaleDateString("it-IT", {
+                {formatDate(targetAccount.createdAt || Date.now(), {
                   month: "short",
                   year: "numeric",
                 })}
@@ -904,10 +929,10 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                       target="_blank"
                       rel="noopener noreferrer"
                       className="hover:text-white transition-colors flex items-center gap-1"
-                      title="Sito web"
+                      title={tr("Website", "Sito web")}
                     >
                       <Globe className="w-3.5 h-3.5 text-zinc-500 hover:text-white" />
-                      <span className="text-[11px] text-zinc-400">Sito web</span>
+                      <span className="text-[11px] text-zinc-400">{tr("Website", "Sito web")}</span>
                       <ArrowUpRight className="w-3 h-3 text-zinc-600" />
                     </a>
                   )}
@@ -934,10 +959,10 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                 type="button"
                 onClick={() => setShowCoverPicker(true)}
                 className="h-8 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 hover:border-white/20 text-zinc-300 hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Aggiungi una copertina personalizzata"
+                title={tr("Add a custom cover", "Aggiungi una copertina personalizzata")}
               >
                 <Camera className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Aggiungi copertina</span>
+                <span>{tr("Add cover", "Aggiungi copertina")}</span>
               </button>
             )}
 
@@ -970,7 +995,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
               {copiedLink ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-emerald-400">Copiato</span>
+                  <span className="text-emerald-400">{t.common.copied}</span>
                 </>
               ) : (
                 <>
@@ -990,12 +1015,12 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
               {copiedId ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-emerald-400">ID copiato</span>
+                  <span className="text-emerald-400">{tr("ID copied", "ID copiato")}</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Copia ID</span>
+                  <span>{t.issueDrawer.copyId}</span>
                 </>
               )}
             </button>
@@ -1140,7 +1165,10 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                       {t.profilePage.noTasksAssigned}
                     </span>
                     <span className="text-xs text-zinc-400 leading-relaxed max-w-lg">
-                      Usa il pulsante in alto per assegnare una nuova issue a questo profilo.
+                      {tr(
+                        "Use the button above to assign a new issue to this profile.",
+                        "Usa il pulsante in alto per assegnare una nuova issue a questo profilo."
+                      )}
                     </span>
                   </div>
                 </div>
@@ -1182,7 +1210,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
 
                         {issue.dueDate && (
                           <span className="text-[11px] text-zinc-500 font-mono">
-                            {new Date(issue.dueDate).toLocaleDateString("it-IT", {
+                            {formatDate(issue.dueDate, {
                               day: "2-digit",
                               month: "short",
                             })}
@@ -1212,7 +1240,10 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                     {t.profilePage.noProjectsAssociated}
                   </span>
                   <span className="text-xs text-zinc-400 leading-relaxed max-w-lg">
-                    Questo utente non risulta attualmente lead o collaboratore di progetti attivi.
+                    {tr(
+                      "This user is not currently a lead or collaborator on active projects.",
+                      "Questo utente non risulta attualmente lead o collaboratore di progetti attivi."
+                    )}
                   </span>
                 </div>
               </div>
@@ -1252,17 +1283,20 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                             {project.name}
                           </span>
                           <span className="text-xs text-zinc-500 line-clamp-2">
-                            {project.description || "Nessuna descrizione del progetto."}
+                            {project.description ||
+                              tr("No project description.", "Nessuna descrizione del progetto.")}
                           </span>
                         </div>
                       </div>
 
                       <div className="pt-3 border-t border-white/5 flex items-center justify-between text-xs text-zinc-400">
                         <span>
-                          {totalMs > 0 ? `${completedMs}/${totalMs} milestone` : project.status}
+                          {totalMs > 0
+                            ? `${completedMs}/${totalMs} ${t.projects.milestones.toLowerCase()}`
+                            : project.status}
                         </span>
                         <div className="flex items-center gap-1 group-hover:translate-x-0.5 transition-transform text-zinc-300 font-medium text-[11px]">
-                          <span>Apri</span>
+                          <span>{t.common.open}</span>
                           <ExternalLink className="w-3 h-3 text-zinc-500" />
                         </div>
                       </div>
@@ -1287,7 +1321,10 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                     {t.profilePage.noRecentActivity}
                   </span>
                   <span className="text-xs text-zinc-400 leading-relaxed max-w-lg">
-                    Le azioni svolte nel workspace verranno registrate automaticamente qui.
+                    {tr(
+                      "Actions performed in the workspace will be automatically recorded here.",
+                      "Le azioni svolte nel workspace verranno registrate automaticamente qui."
+                    )}
                   </span>
                 </div>
               </div>
@@ -1304,12 +1341,8 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                           {ev.action} - {ev.entityTitle}
                         </span>
                         <span className="text-[11px] text-zinc-500">
-                          {new Date(ev.timestamp).toLocaleString("it-IT", {
-                            day: "2-digit",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
+                          {formatDate(ev.timestamp, { day: "2-digit", month: "short" })}{" "}
+                          {formatTime(ev.timestamp, { hour: "2-digit", minute: "2-digit" })}
                         </span>
                       </div>
                       {ev.description && (
@@ -1344,7 +1377,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
             {/* Technical Identifiers & Database Keys */}
             <div className="p-5 rounded-xl bg-[#121316] border border-white/5 flex flex-col gap-4">
               <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                Identificativi di Sistema & Accesso
+                {tr("System Identifiers & Access", "Identificativi di Sistema & Accesso")}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
@@ -1357,7 +1390,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                       type="button"
                       onClick={() => handleCopyId(targetAccount.id)}
                       className="p-1 text-zinc-500 hover:text-white transition-colors cursor-pointer"
-                      title="Copia ID"
+                      title={t.issueDrawer.copyId}
                     >
                       <Copy className="w-3.5 h-3.5" />
                     </button>
@@ -1375,7 +1408,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                       type="button"
                       onClick={() => handleCopyId(targetAccount.internalId || `usr_${targetAccount.id}`)}
                       className="p-1 text-zinc-500 hover:text-white transition-colors cursor-pointer"
-                      title="Copia Internal ID"
+                      title={tr("Copy Internal ID", "Copia Internal ID")}
                     >
                       <Copy className="w-3.5 h-3.5" />
                     </button>
@@ -1388,7 +1421,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
                     <span className="font-mono text-zinc-200 truncate">
-                      {targetAccount.email || "Non impostata"}
+                      {targetAccount.email || tr("Not set", "Non impostata")}
                     </span>
                   </div>
                 </div>
@@ -1398,7 +1431,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
             {/* Role & Department Management */}
             <div className="p-5 rounded-xl bg-[#121316] border border-white/5 flex flex-col gap-5">
               <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                Gestione Privilegi Workspace
+                {tr("Workspace Privileges Management", "Gestione Privilegi Workspace")}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1409,10 +1442,14 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                   </label>
                   <LinearSelect
                     options={[
-                      ...(viewerIsOwner ? [{ value: "owner", label: "Owner (Proprietario)" }] : []),
-                      ...(viewerIsOwner ? [{ value: "admin", label: "Admin (Amministratore)" }] : []),
-                      { value: "member", label: "Associato (Collaboratore)" },
-                      { value: "guest", label: "Ospite (Sola lettura)" },
+                      ...(viewerIsOwner
+                        ? [{ value: "owner", label: tr("Owner", "Owner (Proprietario)") }]
+                        : []),
+                      ...(viewerIsOwner
+                        ? [{ value: "admin", label: tr("Admin (Administrator)", "Admin (Amministratore)") }]
+                        : []),
+                      { value: "member", label: tr("Member (Collaborator)", "Associato (Collaboratore)") },
+                      { value: "guest", label: tr("Guest (Read-only)", "Ospite (Sola lettura)") },
                     ]}
                     value={targetAccount.role || "member"}
                     onChange={handleRoleChange}
@@ -1420,7 +1457,10 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                     fullWidth
                   />
                   <span className="text-[11px] text-zinc-500">
-                    Gli Admin hanno accesso a impostazioni e configurazioni. Gli Owner hanno il pieno controllo del workspace.
+                    {tr(
+                      "Admins can access settings and configurations. Owners have full control over the workspace.",
+                      "Gli Admin hanno accesso a impostazioni e configurazioni. Gli Owner hanno il pieno controllo del workspace."
+                    )}
                   </span>
                 </div>
 
@@ -1430,34 +1470,47 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                     {t.profilePage.department}
                   </label>
                   <LinearSelect
-                    options={DEPARTMENT_OPTIONS}
+                    options={departmentOptions}
                     value={targetAccount.department || "Engineering"}
                     onChange={handleDepartmentChange}
                     size="md"
                     fullWidth
                   />
                   <span className="text-[11px] text-zinc-500">
-                    Dipartimento funzionale utilizzato per raggruppare i filtri dei membri e la pianificazione.
+                    {tr(
+                      "Functional department used to group member filters and planning.",
+                      "Dipartimento funzionale utilizzato per raggruppare i filtri dei membri e la pianificazione."
+                    )}
                   </span>
                 </div>
               </div>
 
               {/* Advanced Security & RLS Capabilities */}
               <div className="pt-4 border-t border-white/5 flex flex-col gap-2.5 text-xs">
-                <span className="font-semibold text-zinc-300">Criteri di Sicurezza & Accesso RLS</span>
+                <span className="font-semibold text-zinc-300">
+                  {tr("Security Policies & RLS Access", "Criteri di Sicurezza & Accesso RLS")}
+                </span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-3 rounded-lg bg-zinc-950/60 border border-white/5 flex flex-col gap-1">
                     <span className="text-zinc-500 text-[11px]">Tenant RLS</span>
-                    <span className="font-medium text-emerald-400">Attivo su {workspace?.name}</span>
+                    <span className="font-medium text-emerald-400">
+                      {tf("Active on {{name}}", "Attivo su {{name}}", { name: workspace?.name })}
+                    </span>
                   </div>
                   <div className="p-3 rounded-lg bg-zinc-950/60 border border-white/5 flex flex-col gap-1">
-                    <span className="text-zinc-500 text-[11px]">Protocollo MCP</span>
-                    <span className="font-medium text-white">Accesso standard autorizzato</span>
-                  </div>
-                  <div className="p-3 rounded-lg bg-zinc-950/60 border border-white/5 flex flex-col gap-1">
-                    <span className="text-zinc-500 text-[11px]">Esportazione CSV / Dump</span>
+                    <span className="text-zinc-500 text-[11px]">{tr("MCP Protocol", "Protocollo MCP")}</span>
                     <span className="font-medium text-white">
-                      {targetAccount.role === "guest" ? "Disabilitata" : "Abilitata"}
+                      {tr("Standard authorized access", "Accesso standard autorizzato")}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-zinc-950/60 border border-white/5 flex flex-col gap-1">
+                    <span className="text-zinc-500 text-[11px]">
+                      {tr("CSV / Dump Export", "Esportazione CSV / Dump")}
+                    </span>
+                    <span className="font-medium text-white">
+                      {targetAccount.role === "guest"
+                        ? tr("Disabled", "Disabilitata")
+                        : tr("Enabled", "Abilitata")}
                     </span>
                   </div>
                 </div>
@@ -1468,21 +1521,36 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                 <div className="pt-4 border-t border-red-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex flex-col">
                     <span className="text-xs font-semibold text-red-400">
-                      Revoca Accesso al Workspace
+                      {tr("Revoke Workspace Access", "Revoca Accesso al Workspace")}
                     </span>
                     <span className="text-[11px] text-zinc-500">
-                      Rimuove il profilo da questo workspace. Le issue assegnate rimarranno storicizzate.
+                      {tr(
+                        "Removes this profile from the workspace. Assigned issues remain archived in history.",
+                        "Rimuove il profilo da questo workspace. Le issue assegnate rimarranno storicizzate."
+                      )}
                     </span>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => {
-                      if (confirm(`Sei sicuro di voler rimuovere ${targetAccount.name} da questo workspace?`)) {
+                      if (
+                        confirm(
+                          tf(
+                            "Are you sure you want to remove {{name}} from this workspace?",
+                            "Sei sicuro di voler rimuovere {{name}} da questo workspace?",
+                            { name: targetAccount.name }
+                          )
+                        )
+                      ) {
                         deleteAccount(targetAccount.id);
                         addToast({
-                          title: "Membro rimosso",
-                          description: `${targetAccount.name} è stato rimosso dal workspace.`,
+                          title: tr("Member removed", "Membro rimosso"),
+                          description: tf(
+                            "{{name}} has been removed from the workspace.",
+                            "{{name}} è stato rimosso dal workspace.",
+                            { name: targetAccount.name }
+                          ),
                           type: "info",
                         });
                         router.push("/settings/members");
@@ -1523,6 +1591,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
               <button
                 type="button"
                 onClick={() => setShowEditModal(false)}
+                aria-label={t.common.close}
                 className="text-zinc-400 hover:text-white transition-colors cursor-pointer text-sm"
               >
                 ✕
@@ -1539,7 +1608,9 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                   className="w-14 h-14 rounded-[14px] ring-2 ring-white/10 shrink-0"
                 />
                 <div className="flex flex-col gap-1.5 min-w-0">
-                  <span className="text-zinc-200 font-semibold text-xs">Foto del profilo</span>
+                  <span className="text-zinc-200 font-semibold text-xs">
+                    {tr("Profile photo", "Foto del profilo")}
+                  </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -1547,7 +1618,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                       className="px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/15 text-white text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5"
                     >
                       <Camera className="w-3.5 h-3.5" />
-                      <span>Carica foto</span>
+                      <span>{t.generalSettings.uploadPhoto}</span>
                     </button>
                     {targetAccount.avatarUrl && (
                       <button
@@ -1556,7 +1627,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                         className="px-2.5 py-1.5 rounded-md bg-transparent hover:bg-rose-500/10 text-rose-400 hover:text-rose-300 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1"
                       >
                         <Trash2 className="w-3 h-3" />
-                        <span>Rimuovi</span>
+                        <span>{t.generalSettings.removePhoto}</span>
                       </button>
                     )}
                   </div>
@@ -1565,7 +1636,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
 
               {/* Name */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-zinc-300 font-semibold">Nome Completo</label>
+                <label className="text-zinc-300 font-semibold">{t.generalSettings.fullNameLabel}</label>
                 <input
                   type="text"
                   value={formName}
@@ -1591,7 +1662,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
               <div className="flex flex-col gap-1.5">
                 <label className="text-zinc-300 font-semibold">{t.profilePage.department}</label>
                 <LinearSelect
-                  options={DEPARTMENT_OPTIONS}
+                  options={departmentOptions}
                   value={formDept}
                   onChange={setFormDept}
                   size="md"
@@ -1604,7 +1675,10 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                 <label className="text-zinc-300 font-semibold">{t.profilePage.bio}</label>
                 <textarea
                   rows={3}
-                  placeholder="Una breve descrizione del tuo ruolo e delle tue aree di competenza..."
+                  placeholder={tr(
+                    "A short description of your role and areas of expertise...",
+                    "Una breve descrizione del tuo ruolo e delle tue aree di competenza..."
+                  )}
                   value={formBio}
                   onChange={(e) => setFormBio(e.target.value)}
                   className="p-3 rounded-lg bg-zinc-950 border border-white/10 text-white placeholder:text-zinc-600 resize-none focus:outline-none focus:border-white/30 leading-relaxed"
@@ -1617,14 +1691,14 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                   <label className="text-zinc-300 font-semibold">{t.profilePage.location}</label>
                   <input
                     type="text"
-                    placeholder="Milano, Italia"
+                    placeholder={tr("Milan, Italy", "Milano, Italia")}
                     value={formLocation}
                     onChange={(e) => setFormLocation(e.target.value)}
                     className="h-9 px-3 rounded-lg bg-zinc-950 border border-white/10 text-white placeholder:text-zinc-600 focus:outline-none focus:border-white/30"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-zinc-300 font-semibold">Telefono</label>
+                  <label className="text-zinc-300 font-semibold">{tr("Phone", "Telefono")}</label>
                   <input
                     type="text"
                     placeholder="+39 02 1234567"
@@ -1658,7 +1732,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-zinc-300 font-semibold">Sito Web</label>
+                  <label className="text-zinc-300 font-semibold">{tr("Website", "Sito Web")}</label>
                   <input
                     type="text"
                     placeholder="https://example.com"

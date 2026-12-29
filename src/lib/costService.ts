@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import { getRuntimeLanguage, tf, type SupportedLanguage } from "@/i18n/translator";
 import type { AuthenticatedApiContext } from "./apiAuth";
 import { getSupabaseAdmin } from "./supabaseStorage";
 import type { CostEntry, CostEntryType } from "@/types";
@@ -56,6 +57,7 @@ export interface DdtDocumentPayload {
   recipientAddress?: string | null;
   transportReason: string;
   notes?: string | null;
+  lang?: SupportedLanguage;
   items: DdtLineItem[];
   totals: {
     netTotal: number;
@@ -322,7 +324,9 @@ export function buildDdtDocumentPayload(params: {
   transportReason?: string;
   notes?: string | null;
   documentNumber?: string;
+  lang?: SupportedLanguage;
 }): DdtDocumentPayload {
+  const lang = params.lang || getRuntimeLanguage();
   const issueDate = new Date().toISOString().slice(0, 10);
   const stamp = Date.now().toString().slice(-5);
   const documentNumber =
@@ -358,14 +362,17 @@ export function buildDdtDocumentPayload(params: {
     recipientName:
       params.recipientName?.trim() ||
       params.entries.find((e) => e.counterpartyName)?.counterpartyName ||
-      "Cliente / Destinatario da definire",
+      tf(lang, "Client / Recipient to be defined", "Cliente / Destinatario da definire"),
     recipientVat:
       params.recipientVat?.trim() ||
       params.entries.find((e) => e.counterpartyVat)?.counterpartyVat ||
       null,
     recipientAddress: params.recipientAddress?.trim() || null,
-    transportReason: params.transportReason?.trim() || "Vendita / Consegna materiale",
+    transportReason:
+      params.transportReason?.trim() ||
+      tf(lang, "Sale / Material delivery", "Vendita / Consegna materiale"),
     notes: params.notes?.trim() || null,
+    lang,
     items,
     totals: {
       netTotal,
@@ -385,7 +392,11 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, "&#39;");
 }
 
-export function renderDdtPrintableHtml(doc: DdtDocumentPayload): string {
+export function renderDdtPrintableHtml(
+  doc: DdtDocumentPayload,
+  lang?: SupportedLanguage
+): string {
+  const activeLang = lang || doc.lang || getRuntimeLanguage();
   const rowsHtml = doc.items
     .map(
       (item, idx) => `
@@ -400,8 +411,33 @@ export function renderDdtPrintableHtml(doc: DdtDocumentPayload): string {
     )
     .join("");
 
+  const printLabel = tf(activeLang, "Print or save PDF", "Stampa o salva PDF");
+  const titleLabel = tf(activeLang, "Delivery Note (DDT)", "Documento di Trasporto (DDT)");
+  const numberLabel = tf(activeLang, "Number", "Numero");
+  const dateLabel = tf(activeLang, "Date", "Data");
+  const projectLabel = tf(activeLang, "Chrono Project", "Commessa Chrono");
+  const reasonLabel = tf(activeLang, "Reason", "Causale");
+  const recipientLabel = tf(activeLang, "Recipient", "Destinatario");
+  const vatPrefix = tf(activeLang, "VAT / Tax ID", "P.IVA / CF");
+  const notesLabel = tf(activeLang, "Operational notes", "Note operative");
+  const noNotesLabel = tf(activeLang, "No additional notes.", "Nessuna nota aggiuntiva.");
+  const colDescLabel = tf(activeLang, "Item or service description", "Descrizione bene o servizio");
+  const colQtyLabel = tf(activeLang, "Quantity", "Quantita");
+  const colUnitPriceLabel = tf(activeLang, "Unit price", "Prezzo unit.");
+  const colVatLabel = tf(activeLang, "VAT", "IVA");
+  const colNetLabel = tf(activeLang, "Taxable", "Imponibile");
+  const totalNetLabel = tf(activeLang, "Total taxable", "Imponibile totale");
+  const totalVatLabel = tf(activeLang, "Estimated VAT", "IVA stimata");
+  const totalGrossLabel = tf(activeLang, "Document total", "Totale documento");
+  const driverSignLabel = tf(activeLang, "Driver / carrier signature", "Firma conducente / vettore");
+  const recipientSignLabel = tf(
+    activeLang,
+    "Recipient signature for receipt",
+    "Firma destinatario per ricevuta"
+  );
+
   return `<!doctype html>
-<html lang="it">
+<html lang="${activeLang}">
 <head>
   <meta charset="utf-8" />
   <title>${escapeHtml(doc.documentNumber)} - ${escapeHtml(doc.projectName)}</title>
@@ -425,30 +461,30 @@ export function renderDdtPrintableHtml(doc: DdtDocumentPayload): string {
 </head>
 <body>
   <div class="no-print" style="margin-bottom:20px;display:flex;justify-content:flex-end;">
-    <button onclick="window.print()" style="padding:8px 14px;background:#09090b;color:#fff;border:0;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;">Stampa o salva PDF</button>
+    <button onclick="window.print()" style="padding:8px 14px;background:#09090b;color:#fff;border:0;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;">${escapeHtml(printLabel)}</button>
   </div>
   <div class="header">
     <div>
-      <h1 class="title">Documento di Trasporto (DDT)</h1>
-      <div class="meta">Numero: <strong>${escapeHtml(doc.documentNumber)}</strong> | Data: <strong>${escapeHtml(doc.issueDate)}</strong></div>
-      <div class="meta">Commessa Chrono: ${escapeHtml(doc.projectIdentifier)} - ${escapeHtml(doc.projectName)}</div>
+      <h1 class="title">${escapeHtml(titleLabel)}</h1>
+      <div class="meta">${escapeHtml(numberLabel)}: <strong>${escapeHtml(doc.documentNumber)}</strong> | ${escapeHtml(dateLabel)}: <strong>${escapeHtml(doc.issueDate)}</strong></div>
+      <div class="meta">${escapeHtml(projectLabel)}: ${escapeHtml(doc.projectIdentifier)} - ${escapeHtml(doc.projectName)}</div>
     </div>
     <div style="text-align:right;font-size:13px;">
       <div style="font-weight:700;">${escapeHtml(doc.workspaceName)}</div>
-      <div class="meta">Causale: ${escapeHtml(doc.transportReason)}</div>
+      <div class="meta">${escapeHtml(reasonLabel)}: ${escapeHtml(doc.transportReason)}</div>
     </div>
   </div>
 
   <div class="grid">
     <div class="box">
-      <div class="label">Destinatario</div>
+      <div class="label">${escapeHtml(recipientLabel)}</div>
       <div style="font-weight:600;">${escapeHtml(doc.recipientName)}</div>
-      ${doc.recipientVat ? `<div class="meta">P.IVA / CF: ${escapeHtml(doc.recipientVat)}</div>` : ""}
+      ${doc.recipientVat ? `<div class="meta">${escapeHtml(vatPrefix)}: ${escapeHtml(doc.recipientVat)}</div>` : ""}
       ${doc.recipientAddress ? `<div class="meta">${escapeHtml(doc.recipientAddress)}</div>` : ""}
     </div>
     <div class="box">
-      <div class="label">Note operative</div>
-      <div>${doc.notes ? escapeHtml(doc.notes) : "Nessuna nota aggiuntiva."}</div>
+      <div class="label">${escapeHtml(notesLabel)}</div>
+      <div>${doc.notes ? escapeHtml(doc.notes) : escapeHtml(noNotesLabel)}</div>
     </div>
   </div>
 
@@ -456,11 +492,11 @@ export function renderDdtPrintableHtml(doc: DdtDocumentPayload): string {
     <thead>
       <tr>
         <th style="width:36px;">#</th>
-        <th>Descrizione bene o servizio</th>
-        <th style="text-align:right;">Quantita</th>
-        <th style="text-align:right;">Prezzo unit.</th>
-        <th style="text-align:right;">IVA</th>
-        <th style="text-align:right;">Imponibile</th>
+        <th>${escapeHtml(colDescLabel)}</th>
+        <th style="text-align:right;">${escapeHtml(colQtyLabel)}</th>
+        <th style="text-align:right;">${escapeHtml(colUnitPriceLabel)}</th>
+        <th style="text-align:right;">${escapeHtml(colVatLabel)}</th>
+        <th style="text-align:right;">${escapeHtml(colNetLabel)}</th>
       </tr>
     </thead>
     <tbody>
@@ -469,14 +505,14 @@ export function renderDdtPrintableHtml(doc: DdtDocumentPayload): string {
   </table>
 
   <div class="totals">
-    <div class="totals-row"><span>Imponibile totale</span><span style="font-family:monospace;">${doc.totals.netTotal.toFixed(2)} ${escapeHtml(doc.totals.currency)}</span></div>
-    <div class="totals-row"><span>IVA stimata</span><span style="font-family:monospace;">${doc.totals.vatTotal.toFixed(2)} ${escapeHtml(doc.totals.currency)}</span></div>
-    <div class="totals-final"><span>Totale documento</span><span style="font-family:monospace;">${doc.totals.grossTotal.toFixed(2)} ${escapeHtml(doc.totals.currency)}</span></div>
+    <div class="totals-row"><span>${escapeHtml(totalNetLabel)}</span><span style="font-family:monospace;">${doc.totals.netTotal.toFixed(2)} ${escapeHtml(doc.totals.currency)}</span></div>
+    <div class="totals-row"><span>${escapeHtml(totalVatLabel)}</span><span style="font-family:monospace;">${doc.totals.vatTotal.toFixed(2)} ${escapeHtml(doc.totals.currency)}</span></div>
+    <div class="totals-final"><span>${escapeHtml(totalGrossLabel)}</span><span style="font-family:monospace;">${doc.totals.grossTotal.toFixed(2)} ${escapeHtml(doc.totals.currency)}</span></div>
   </div>
 
   <div class="sign">
-    <div class="sign-line">Firma conducente / vettore</div>
-    <div class="sign-line">Firma destinatario per ricevuta</div>
+    <div class="sign-line">${escapeHtml(driverSignLabel)}</div>
+    <div class="sign-line">${escapeHtml(recipientSignLabel)}</div>
   </div>
 </body>
 </html>`;

@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import type { NodePluginDefinition } from "@/lib/nodes/types";
 import {
   getValidGoogleAccessToken,
@@ -28,63 +29,137 @@ export const googleDrivePlugin: NodePluginDefinition = {
   id: "google_drive",
   name: "Google Drive",
   category: "storage",
-  description:
-    "Crea cartelle progetto e report Markdown su Google Drive tramite OAuth 2.0 sicuro e Google Picker (scope drive.file).",
+  get description() {
+    return trStatic(
+      "Create project folders and Markdown reports on Google Drive via secure OAuth 2.0 and Google Picker (drive.file scope).",
+      "Crea cartelle progetto e report Markdown su Google Drive tramite OAuth 2.0 sicuro e Google Picker (scope drive.file)."
+    );
+  },
   authType: "oauth2",
   credentialFields: [],
   configFields: [
     {
       name: "parentFolderId",
-      label: "Cartella radice (selezionata via Picker o creata)",
+      get label() {
+        return trStatic(
+          "Root folder (selected via Picker or created)",
+          "Cartella radice (selezionata via Picker o creata)"
+        );
+      },
       type: "text",
-      placeholder: "Seleziona tramite Picker oppure lascia vuoto per root",
+      get placeholder() {
+        return trStatic(
+          "Select via Picker or leave empty for root",
+          "Seleziona tramite Picker oppure lascia vuoto per root"
+        );
+      },
     },
     {
       name: "parentFolderName",
-      label: "Nome cartella selezionata",
+      get label() {
+        return trStatic("Selected folder name", "Nome cartella selezionata");
+      },
       type: "text",
-      placeholder: "Cartella Drive",
+      get placeholder() {
+        return trStatic("Drive Folder", "Cartella Drive");
+      },
     },
   ],
   triggers: [
     {
       id: "drive.file_uploaded",
-      label: "File caricato o condiviso su Drive",
-      description: "Scatta quando Google Drive Watch o Apps Script segnala un nuovo file.",
+      get label() {
+        return trStatic("File uploaded or shared on Drive", "File caricato o condiviso su Drive");
+      },
+      get description() {
+        return trStatic(
+          "Fires when Google Drive Watch or Apps Script reports a new file.",
+          "Scatta quando Google Drive Watch o Apps Script segnala un nuovo file."
+        );
+      },
       inboundWebhook: true,
-      samplePayload: { fileId: "1XyZ", name: "Preventivo.pdf", webViewLink: "https://drive.google.com/file/d/1XyZ" },
+      samplePayload: {
+        fileId: "1XyZ",
+        get name() {
+          return trStatic("Quote.pdf", "Preventivo.pdf");
+        },
+        webViewLink: "https://drive.google.com/file/d/1XyZ",
+      },
     },
   ],
   actions: [
     {
       id: "create_project_folder",
-      label: "Crea cartella su Google Drive",
-      description: "Crea una nuova cartella per commessa o progetto dentro Drive.",
+      get label() {
+        return trStatic("Create folder on Google Drive", "Crea cartella su Google Drive");
+      },
+      get description() {
+        return trStatic(
+          "Creates a new folder for a job or project inside Drive.",
+          "Crea una nuova cartella per commessa o progetto dentro Drive."
+        );
+      },
       requiresConnection: true,
       paramFields: [
         {
           name: "folderName",
-          label: "Nome cartella",
+          get label() {
+            return trStatic("Folder name", "Nome cartella");
+          },
           type: "text",
           required: true,
           placeholder: "{{project.identifier}} - {{project.name}}",
         },
         {
           name: "parentFolderId",
-          label: "Parent Folder ID (opzionale)",
+          get label() {
+            return trStatic("Parent Folder ID (optional)", "Parent Folder ID (opzionale)");
+          },
           type: "text",
         },
       ],
     },
     {
       id: "create_markdown_report",
-      label: "Salva report testuale / README su Drive",
-      description: "Crea un file di riepilogo Markdown o TXT dentro la cartella progetto Drive.",
+      get label() {
+        return trStatic(
+          "Save text report / README on Drive",
+          "Salva report testuale / README su Drive"
+        );
+      },
+      get description() {
+        return trStatic(
+          "Creates a Markdown or TXT summary file inside the Drive project folder.",
+          "Crea un file di riepilogo Markdown o TXT dentro la cartella progetto Drive."
+        );
+      },
       requiresConnection: true,
       paramFields: [
-        { name: "filename", label: "Nome file", type: "text", required: true, placeholder: "report-{{project.identifier}}.md" },
-        { name: "content", label: "Contenuto testuale", type: "textarea", required: true, placeholder: "{{update.body}}" },
-        { name: "parentFolderId", label: "Parent Folder ID (opzionale)", type: "text" },
+        {
+          name: "filename",
+          get label() {
+            return trStatic("File name", "Nome file");
+          },
+          type: "text",
+          required: true,
+          placeholder: "report-{{project.identifier}}.md",
+        },
+        {
+          name: "content",
+          get label() {
+            return trStatic("Text content", "Contenuto testuale");
+          },
+          type: "textarea",
+          required: true,
+          placeholder: "{{update.body}}",
+        },
+        {
+          name: "parentFolderId",
+          get label() {
+            return trStatic("Parent Folder ID (optional)", "Parent Folder ID (opzionale)");
+          },
+          type: "text",
+        },
       ],
     },
   ],
@@ -93,7 +168,10 @@ export const googleDrivePlugin: NodePluginDefinition = {
     if (!legacyToken) {
       return {
         ok: false,
-        message: "Account Google non collegato. Usa il pulsante Collega account Google.",
+        message: trStatic(
+          "Google account not connected. Use the Connect Google account button.",
+          "Account Google non collegato. Usa il pulsante Collega account Google."
+        ),
       };
     }
 
@@ -107,13 +185,21 @@ export const googleDrivePlugin: NodePluginDefinition = {
     if (!res.ok) {
       return {
         ok: false,
-        message: `Token legacy non valido o scaduto (HTTP ${res.status}). Migra al collegamento OAuth.`,
+        message: trStatic(
+          "Invalid or expired legacy token (HTTP {{status}}). Migrate to OAuth connection.",
+          "Token legacy non valido o scaduto (HTTP {{status}}). Migra al collegamento OAuth.",
+          { status: res.status }
+        ),
       };
     }
     const about = (res.data || {}) as DriveAboutJson;
     return {
       ok: true,
-      message: `Drive connesso in modalita token legacy (${about.user?.emailAddress || "account Google"}). Ricollega con OAuth per evitare scadenze a 60 minuti.`,
+      message: trStatic(
+        "Drive connected in legacy token mode ({{email}}). Reconnect with OAuth to avoid 60-minute expirations.",
+        "Drive connesso in modalita token legacy ({{email}}). Ricollega con OAuth per evitare scadenze a 60 minuti.",
+        { email: about.user?.emailAddress || trStatic("Google account", "account Google") }
+      ),
     };
   },
   async executeAction(actionId, params, ctx) {
@@ -122,7 +208,10 @@ export const googleDrivePlugin: NodePluginDefinition = {
     if (!identityId && !legacyToken) {
       return {
         ok: false,
-        error: "Connessione Google Drive non autorizzata. Collega il tuo account Google OAuth.",
+        error: trStatic(
+          "Google Drive connection unauthorized. Connect your Google OAuth account.",
+          "Connessione Google Drive non autorizzata. Collega il tuo account Google OAuth."
+        ),
       };
     }
 
@@ -168,7 +257,11 @@ export const googleDrivePlugin: NodePluginDefinition = {
         if (!res.ok) {
           return {
             ok: false,
-            error: `Errore Drive Upload (HTTP ${res.status}): ${res.text.slice(0, 180)}`,
+            error: trStatic(
+              "Drive Upload error (HTTP {{status}}): {{detail}}",
+              "Errore Drive Upload (HTTP {{status}}): {{detail}}",
+              { status: res.status, detail: res.text.slice(0, 180) }
+            ),
           };
         }
         const fileData = (res.data || {}) as DriveCreatedFileJson;
@@ -183,10 +276,19 @@ export const googleDrivePlugin: NodePluginDefinition = {
       }
 
       if (actionId !== "create_project_folder") {
-        return { ok: false, error: `Azione Google Drive non supportata: ${actionId}` };
+        return {
+          ok: false,
+          error: trStatic(
+            "Unsupported Google Drive action: {{action}}",
+            "Azione Google Drive non supportata: {{action}}",
+            { action: actionId }
+          ),
+        };
       }
 
-      const folderName = readTemplateParam(params, "folderName", ctx) || "Progetto Chrono";
+      const folderName =
+        readTemplateParam(params, "folderName", ctx) ||
+        trStatic("Chrono Project", "Progetto Chrono");
       const parentId =
         readTemplateParam(params, "parentFolderId", ctx) ||
         String(ctx.connection?.config?.parentFolderId || "").trim();
@@ -209,7 +311,11 @@ export const googleDrivePlugin: NodePluginDefinition = {
       if (!res.ok) {
         return {
           ok: false,
-          error: `Errore Drive API (HTTP ${res.status}): ${res.text.slice(0, 200)}`,
+          error: trStatic(
+            "Drive API error (HTTP {{status}}): {{detail}}",
+            "Errore Drive API (HTTP {{status}}): {{detail}}",
+            { status: res.status, detail: res.text.slice(0, 200) }
+          ),
         };
       }
 
@@ -228,7 +334,10 @@ export const googleDrivePlugin: NodePluginDefinition = {
       }
       return {
         ok: false,
-        error: err instanceof Error ? err.message : "Errore esecuzione Google Drive",
+        error:
+          err instanceof Error
+            ? err.message
+            : trStatic("Google Drive execution error", "Errore esecuzione Google Drive"),
       };
     }
   },
@@ -238,60 +347,112 @@ export const googleSheetsPlugin: NodePluginDefinition = {
   id: "google_sheets",
   name: "Google Sheets",
   category: "storage",
-  description:
-    "Aggiunge righe di avanzamento o costi su Google Sheets con OAuth 2.0 gestito, Google Picker e lettura dinamica dei fogli.",
+  get description() {
+    return trStatic(
+      "Appends progress or cost rows to Google Sheets with managed OAuth 2.0, Google Picker, and dynamic sheet lookup.",
+      "Aggiunge righe di avanzamento o costi su Google Sheets con OAuth 2.0 gestito, Google Picker e lettura dinamica dei fogli."
+    );
+  },
   authType: "oauth2",
   credentialFields: [],
   configFields: [
     {
       name: "spreadsheetId",
-      label: "Foglio di calcolo (seleziona via Google Picker)",
+      get label() {
+        return trStatic(
+          "Spreadsheet (select via Google Picker)",
+          "Foglio di calcolo (seleziona via Google Picker)"
+        );
+      },
       type: "text",
-      placeholder: "Seleziona con Google Picker",
+      get placeholder() {
+        return trStatic("Select with Google Picker", "Seleziona con Google Picker");
+      },
     },
     {
       name: "spreadsheetTitle",
-      label: "Titolo foglio selezionato",
+      get label() {
+        return trStatic("Selected spreadsheet title", "Titolo foglio selezionato");
+      },
       type: "text",
-      placeholder: "Foglio costi Chrono",
+      get placeholder() {
+        return trStatic("Chrono costs sheet", "Foglio costi Chrono");
+      },
     },
     {
       name: "range",
-      label: "Scheda e intervallo (es. Costi!A:F)",
+      get label() {
+        return trStatic("Tab and range (e.g. Costs!A:F)", "Scheda e intervallo (es. Costi!A:F)");
+      },
       type: "text",
-      defaultValue: "Foglio1!A:F",
+      get defaultValue() {
+        return trStatic("Sheet1!A:F", "Foglio1!A:F");
+      },
     },
   ],
   triggers: [
     {
       id: "sheets.row_added",
-      label: "Nuova riga su Google Sheets",
-      description: "Scatta quando Google Apps Script invia una nuova riga verso il webhook Chrono.",
+      get label() {
+        return trStatic("New row on Google Sheets", "Nuova riga su Google Sheets");
+      },
+      get description() {
+        return trStatic(
+          "Fires when Google Apps Script sends a new row to the Chrono webhook.",
+          "Scatta quando Google Apps Script invia una nuova riga verso il webhook Chrono."
+        );
+      },
       inboundWebhook: true,
-      samplePayload: { sheet: "Costi", rowNumber: 42, values: ["Cavi cat.6", 20, 4.5] },
+      samplePayload: {
+        get sheet() {
+          return trStatic("Costs", "Costi");
+        },
+        rowNumber: 42,
+        get values() {
+          return [trStatic("Cat.6 cables", "Cavi cat.6"), 20, 4.5];
+        },
+      },
     },
   ],
   actions: [
     {
       id: "append_row",
-      label: "Aggiungi riga su Google Sheets",
-      description: "Appende i valori separati da | o JSON array al foglio configurato.",
+      get label() {
+        return trStatic("Append row on Google Sheets", "Aggiungi riga su Google Sheets");
+      },
+      get description() {
+        return trStatic(
+          "Appends pipe-separated values or a JSON array to the configured sheet.",
+          "Appende i valori separati da | o JSON array al foglio configurato."
+        );
+      },
       requiresConnection: true,
       paramFields: [
         {
           name: "spreadsheetId",
-          label: "Spreadsheet ID (vuoto = predefinito)",
+          get label() {
+            return trStatic(
+              "Spreadsheet ID (empty = default)",
+              "Spreadsheet ID (vuoto = predefinito)"
+            );
+          },
           type: "text",
         },
         {
           name: "range",
-          label: "Intervallo (es. Costi!A:E)",
+          get label() {
+            return trStatic("Range (e.g. Costs!A:E)", "Intervallo (es. Costi!A:E)");
+          },
           type: "text",
-          defaultValue: "Foglio1!A:E",
+          get defaultValue() {
+            return trStatic("Sheet1!A:E", "Foglio1!A:E");
+          },
         },
         {
           name: "rowValues",
-          label: "Valori riga (separati da | )",
+          get label() {
+            return trStatic("Row values (separated by | )", "Valori riga (separati da | )");
+          },
           type: "text",
           required: true,
           placeholder: "{{cost.entryDate}} | {{cost.description}} | {{cost.quantity}} | {{cost.unitPrice}} | {{cost.currency}}",
@@ -305,13 +466,19 @@ export const googleSheetsPlugin: NodePluginDefinition = {
     if (!legacyToken) {
       return {
         ok: false,
-        message: "Account Google non collegato. Usa il pulsante Collega account Google.",
+        message: trStatic(
+          "Google account not connected. Use the Connect Google account button.",
+          "Account Google non collegato. Usa il pulsante Collega account Google."
+        ),
       };
     }
     if (!spreadsheetId) {
       return {
         ok: false,
-        message: "Seleziona uno Spreadsheet tramite Google Picker per verificare l'accesso al foglio.",
+        message: trStatic(
+          "Select a Spreadsheet via Google Picker to verify access.",
+          "Seleziona uno Spreadsheet tramite Google Picker per verificare l'accesso al foglio."
+        ),
       };
     }
 
@@ -325,18 +492,33 @@ export const googleSheetsPlugin: NodePluginDefinition = {
     if (!res.ok) {
       return {
         ok: false,
-        message: `Token legacy non valido o foglio non accessibile (HTTP ${res.status}). Migra al collegamento OAuth.`,
+        message: trStatic(
+          "Invalid legacy token or inaccessible sheet (HTTP {{status}}). Migrate to OAuth connection.",
+          "Token legacy non valido o foglio non accessibile (HTTP {{status}}). Migra al collegamento OAuth.",
+          { status: res.status }
+        ),
       };
     }
     const meta = (res.data || {}) as SheetsMetaJson;
     return {
       ok: true,
-      message: `Foglio connesso in modalita legacy: ${meta.properties?.title || spreadsheetId}`,
+      message: trStatic(
+        "Sheet connected in legacy mode: {{title}}",
+        "Foglio connesso in modalita legacy: {{title}}",
+        { title: meta.properties?.title || spreadsheetId }
+      ),
     };
   },
   async executeAction(actionId, params, ctx) {
     if (actionId !== "append_row") {
-      return { ok: false, error: `Azione Google Sheets non supportata: ${actionId}` };
+      return {
+        ok: false,
+        error: trStatic(
+          "Unsupported Google Sheets action: {{action}}",
+          "Azione Google Sheets non supportata: {{action}}",
+          { action: actionId }
+        ),
+      };
     }
 
     const identityId = ctx.connection?.oauthIdentityId?.trim() || "";
@@ -346,17 +528,26 @@ export const googleSheetsPlugin: NodePluginDefinition = {
       String(ctx.connection?.config?.spreadsheetId || "").trim();
     const range =
       readTemplateParam(params, "range", ctx) ||
-      String(ctx.connection?.config?.range || "Foglio1!A:F").trim();
+      String(ctx.connection?.config?.range || trStatic("Sheet1!A:F", "Foglio1!A:F")).trim();
     const rawValues = readTemplateParam(params, "rowValues", ctx);
 
     if (!identityId && !legacyToken) {
       return {
         ok: false,
-        error: "Connessione Google Sheets non autorizzata. Collega il tuo account Google OAuth.",
+        error: trStatic(
+          "Google Sheets connection unauthorized. Connect your Google OAuth account.",
+          "Connessione Google Sheets non autorizzata. Collega il tuo account Google OAuth."
+        ),
       };
     }
     if (!spreadsheetId || !rawValues) {
-      return { ok: false, error: "Spreadsheet ID o valori riga mancanti" };
+      return {
+        ok: false,
+        error: trStatic(
+          "Spreadsheet ID or row values missing",
+          "Spreadsheet ID o valori riga mancanti"
+        ),
+      };
     }
 
     const values = rawValues.split("|").map((cell) => cell.trim());
@@ -389,7 +580,11 @@ export const googleSheetsPlugin: NodePluginDefinition = {
       if (!res.ok) {
         return {
           ok: false,
-          error: `Errore Sheets API (HTTP ${res.status}): ${res.text.slice(0, 200)}`,
+          error: trStatic(
+            "Sheets API error (HTTP {{status}}): {{detail}}",
+            "Errore Sheets API (HTTP {{status}}): {{detail}}",
+            { status: res.status, detail: res.text.slice(0, 200) }
+          ),
         };
       }
 
@@ -407,7 +602,10 @@ export const googleSheetsPlugin: NodePluginDefinition = {
       }
       return {
         ok: false,
-        error: err instanceof Error ? err.message : "Errore esecuzione Google Sheets",
+        error:
+          err instanceof Error
+            ? err.message
+            : trStatic("Google Sheets execution error", "Errore esecuzione Google Sheets"),
       };
     }
   },
@@ -440,18 +638,30 @@ export async function verifyGoogleOAuthConnection(params: {
         if (!res.ok) {
           return {
             ok: false,
-            message: `Cartella radice Drive non accessibile con drive.file (HTTP ${res.status}). Selezionala tramite Google Picker.`,
+            message: trStatic(
+              "Drive root folder inaccessible with drive.file (HTTP {{status}}). Select it via Google Picker.",
+              "Cartella radice Drive non accessibile con drive.file (HTTP {{status}}). Selezionala tramite Google Picker.",
+              { status: res.status }
+            ),
           };
         }
         const folderMeta = (res.data || {}) as DriveCreatedFileJson;
         return {
           ok: true,
-          message: `Google Drive attivo (${tokenInfo.email}) - Cartella: ${folderMeta.name || folderId}`,
+          message: trStatic(
+            "Google Drive active ({{email}}) - Folder: {{folder}}",
+            "Google Drive attivo ({{email}}) - Cartella: {{folder}}",
+            { email: tokenInfo.email, folder: folderMeta.name || folderId }
+          ),
         };
       }
       return {
         ok: true,
-        message: `Google Drive attivo su account OAuth ${tokenInfo.email}.`,
+        message: trStatic(
+          "Google Drive active on OAuth account {{email}}.",
+          "Google Drive attivo su account OAuth {{email}}.",
+          { email: tokenInfo.email }
+        ),
       };
     }
 
@@ -464,7 +674,11 @@ export async function verifyGoogleOAuthConnection(params: {
     if (!spreadsheetId) {
       return {
         ok: true,
-        message: `Google Sheets autorizzato (${tokenInfo.email}). Scegli un foglio tramite Picker per testare lo schema tab.`,
+        message: trStatic(
+          "Google Sheets authorized ({{email}}). Choose a sheet via Picker to test tab schema.",
+          "Google Sheets autorizzato ({{email}}). Scegli un foglio tramite Picker per testare lo schema tab.",
+          { email: tokenInfo.email }
+        ),
       };
     }
     const res = await googleAuthorizedFetch({
@@ -479,13 +693,21 @@ export async function verifyGoogleOAuthConnection(params: {
     if (!res.ok) {
       return {
         ok: false,
-        message: `Foglio Google Sheets non accessibile (HTTP ${res.status}). Selezionalo di nuovo con Google Picker.`,
+        message: trStatic(
+          "Google Sheets spreadsheet inaccessible (HTTP {{status}}). Select it again with Google Picker.",
+          "Foglio Google Sheets non accessibile (HTTP {{status}}). Selezionalo di nuovo con Google Picker.",
+          { status: res.status }
+        ),
       };
     }
     const meta = (res.data || {}) as SheetsMetaJson;
     return {
       ok: true,
-      message: `Google Sheets attivo (${tokenInfo.email}) - Foglio: ${meta.properties?.title || spreadsheetId}`,
+      message: trStatic(
+        "Google Sheets active ({{email}}) - Sheet: {{title}}",
+        "Google Sheets attivo ({{email}}) - Foglio: {{title}}",
+        { email: tokenInfo.email, title: meta.properties?.title || spreadsheetId }
+      ),
     };
   } catch (err: unknown) {
     if (err instanceof GoogleOAuthError) {
@@ -493,7 +715,10 @@ export async function verifyGoogleOAuthConnection(params: {
     }
     return {
       ok: false,
-      message: err instanceof Error ? err.message : "Verifica Google OAuth fallita.",
+      message:
+        err instanceof Error
+          ? err.message
+          : trStatic("Google OAuth verification failed.", "Verifica Google OAuth fallita."),
     };
   }
 }

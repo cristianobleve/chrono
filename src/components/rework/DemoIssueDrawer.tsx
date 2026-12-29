@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   FileSearch,
@@ -17,13 +17,13 @@ import type { IssueAttachment, IssuePriority, IssueStatus } from "@/types";
 import type { DemoIssue, DemoProject, DemoUser } from "./demoData";
 import {
   CompactDropdown,
-  ISSUE_STATUS_META,
   IssueStatusGlyph,
-  PRIORITY_META,
   PriorityGlyph,
+  useReworkMeta,
 } from "./SaaSPrimitives";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import type { AdaptiveMediaMode } from "@/components/extpackets/AdaptiveMediaModal";
+import { useTranslation } from "@/i18n";
 
 const AdaptiveMediaModal = dynamic(
   () => import("@/components/extpackets/AdaptiveMediaModal").then((m) => m.AdaptiveMediaModal),
@@ -52,6 +52,8 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
   onUpdate,
   onAddComment,
 }) => {
+  const { tr, tf, translateTerm } = useTranslation();
+  const { issueStatusMeta, priorityMeta } = useReworkMeta();
   const [commentText, setCommentText] = useState("");
   const [showUploader, setShowUploader] = useState(false);
   const [viewerState, setViewerState] = useState<{
@@ -60,6 +62,55 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
     src: string | null;
     title: string;
   }>({ open: false, mode: "pdf_visualizer", src: null, title: "" });
+
+  const statusOptions = useMemo(
+    () =>
+      (["backlog", "todo", "in_progress", "done", "canceled"] as const).map((s) => ({
+        value: s,
+        label: issueStatusMeta[s].label,
+        icon: <IssueStatusGlyph status={s} />,
+      })),
+    [issueStatusMeta]
+  );
+
+  const priorityOptions = useMemo(
+    () =>
+      (["urgent", "high", "medium", "low", "none"] as const).map((p) => ({
+        value: p,
+        label: priorityMeta[p].label,
+        icon: <PriorityGlyph priority={p} />,
+      })),
+    [priorityMeta]
+  );
+
+  const assigneeOptions = useMemo(
+    () => [
+      { value: "none", label: tr("Unassigned", "Non assegnata") },
+      ...users.map((u) => ({ value: u.id, label: u.name, hint: u.initials })),
+    ],
+    [tr, users]
+  );
+
+  const projectOptions = useMemo(
+    () => [
+      { value: "none", label: tr("No project", "Nessun progetto") },
+      ...projects.map((p) => ({
+        value: p.id,
+        label: p.name,
+        hint: p.identifier,
+        icon: (
+          <ProjectSquircleBadge
+            iconKey={p.iconKey}
+            icon={p.icon}
+            iconBg={p.iconBg}
+            iconColor={p.iconColor}
+            size="xs"
+          />
+        ),
+      })),
+    ],
+    [tr, projects]
+  );
 
   if (!issue) return null;
 
@@ -103,43 +154,6 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
 
   const currentProject = projects.find((p) => p.id === issue.projectId);
 
-  const statusOptions = (["backlog", "todo", "in_progress", "done", "canceled"] as const).map(
-    (s) => ({
-      value: s,
-      label: ISSUE_STATUS_META[s].label,
-      icon: <IssueStatusGlyph status={s} />,
-    })
-  );
-
-  const priorityOptions = (["urgent", "high", "medium", "low", "none"] as const).map((p) => ({
-    value: p,
-    label: PRIORITY_META[p].label,
-    icon: <PriorityGlyph priority={p} />,
-  }));
-
-  const assigneeOptions = [
-    { value: "none", label: "Non assegnata" },
-    ...users.map((u) => ({ value: u.id, label: u.name, hint: u.initials })),
-  ];
-
-  const projectOptions = [
-    { value: "none", label: "Nessun progetto" },
-    ...projects.map((p) => ({
-      value: p.id,
-      label: p.name,
-      hint: p.identifier,
-      icon: (
-        <ProjectSquircleBadge
-          iconKey={p.iconKey}
-          icon={p.icon}
-          iconBg={p.iconBg}
-          iconColor={p.iconColor}
-          size="xs"
-        />
-      ),
-    })),
-  ];
-
   const submitComment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!commentText.trim()) return;
@@ -156,7 +170,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
 
       <aside
         role="dialog"
-        aria-label={`Dettagli ${issue.identifier}`}
+        aria-label={tf("Details for {id}", "Dettagli {id}", { id: issue.identifier })}
         className="relative z-10 w-full max-w-[460px] h-full bg-[#121317] border-l border-[#262932] shadow-2xl flex flex-col"
       >
         <div className="px-5 pt-4 pb-2 flex items-center justify-between shrink-0">
@@ -182,7 +196,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Chiudi dettagli"
+            aria-label={tr("Close details", "Chiudi dettagli")}
             className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -200,7 +214,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
           </div>
 
           <div className="grid grid-cols-[100px_minmax(0,1fr)] items-center gap-y-2.5 text-[12.5px]">
-            <span className="text-[#6c727f]">Stato</span>
+            <span className="text-[#6c727f]">{tr("Status", "Stato")}</span>
             <CompactDropdown
               size="md"
               options={statusOptions}
@@ -209,7 +223,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
               fullWidth
             />
 
-            <span className="text-[#6c727f]">Priorità</span>
+            <span className="text-[#6c727f]">{tr("Priority", "Priorità")}</span>
             <CompactDropdown
               size="md"
               options={priorityOptions}
@@ -218,7 +232,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
               fullWidth
             />
 
-            <span className="text-[#6c727f]">Assegnatario</span>
+            <span className="text-[#6c727f]">{tr("Assignee", "Assegnatario")}</span>
             <CompactDropdown
               size="md"
               options={assigneeOptions}
@@ -227,7 +241,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
               fullWidth
             />
 
-            <span className="text-[#6c727f]">Progetto</span>
+            <span className="text-[#6c727f]">{tr("Project", "Progetto")}</span>
             <CompactDropdown
               size="md"
               options={projectOptions}
@@ -242,14 +256,14 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-[12px] font-medium text-[#6c727f]">
                 <Paperclip className="w-3.5 h-3.5" />
-                <span>Allegati ({attachments.length})</span>
+                <span>{tf("Attachments ({count})", "Allegati ({count})", { count: attachments.length })}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowUploader((v) => !v)}
                 className="h-[24px] px-2.5 rw-squircle-control border border-[#2c303b] bg-[#17191f] hover:border-[#414757] text-[11px] text-[#f1f3f5] cursor-pointer"
               >
-                {showUploader ? "Chiudi upload" : "+ Allega file"}
+                {showUploader ? tr("Close upload", "Chiudi upload") : tr("+ Attach file", "+ Allega file")}
               </button>
             </div>
 
@@ -302,7 +316,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
 
                       <button
                         type="button"
-                        aria-label={`Rimuovi ${att.name}`}
+                        aria-label={tf("Remove {name}", "Rimuovi {name}", { name: att.name })}
                         onClick={() =>
                           onUpdate(issue.id, {
                             attachments: attachments.filter((a) => a.id !== att.id),
@@ -322,14 +336,14 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
           <div className="pt-2 flex flex-col gap-3">
             <div className="flex items-center gap-2 text-[12px] font-medium text-[#6c727f]">
               <MessageSquare className="w-3.5 h-3.5" />
-              <span>Attività ({issue.comments.length})</span>
+              <span>{tf("Activity ({count})", "Attività ({count})", { count: issue.comments.length })}</span>
             </div>
 
             {issue.comments.map((c) => (
               <div key={c.id} className="p-3 rw-squircle-card flex flex-col gap-1">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-medium text-[#f1f3f5]">{c.authorName}</span>
-                  <span className="text-[#6c727f]">{c.createdAt}</span>
+                  <span className="text-[#6c727f]">{translateTerm(c.createdAt)}</span>
                 </div>
                 <p className="text-[12.5px] text-[#d4d8e0] leading-relaxed">{c.body}</p>
               </div>
@@ -340,7 +354,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
                 type="text"
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
-                placeholder="Scrivi un aggiornamento..."
+                placeholder={tr("Write an update...", "Scrivi un aggiornamento...")}
                 className="flex-1 h-[32px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] focus:outline-none"
               />
               <button
@@ -349,7 +363,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
                 className="h-[32px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-35 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Send className="w-3 h-3" />
-                <span>Invia</span>
+                <span>{tr("Send", "Invia")}</span>
               </button>
             </form>
           </div>

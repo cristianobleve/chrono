@@ -2,8 +2,8 @@ import { Metadata } from "next";
 import { TimelineView } from "@/components/timeline/TimelineView";
 
 export const metadata: Metadata = {
-  title: "Cronoprogramma & Timeline Storica | Chrono",
-  description: "Visualizzazione cronologica e audit log di tutte le modifiche, creazioni e avanzamenti di progetti e issue.",
+  title: "Roadmap & Historical Timeline | Chrono",
+  description: "Chronological view and audit log of every change, creation, and progress update across projects and issues.",
 };
 
 export default function TimelinePage() {

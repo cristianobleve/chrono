@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
-import { useTranslation, SupportedLanguage } from "@/i18n";
+import { useTranslation, getTranslation, SupportedLanguage } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { isDesktopApp } from "@/lib/desktop";
 import { DesktopSettingsSection } from "./DesktopSettingsSection";
@@ -19,7 +19,7 @@ import { Bell, Volume2 } from "lucide-react";
 
 export const PreferencesView: React.FC = () => {
   const { preferences, updatePreferences, addToast } = useLinearStore();
-  const { t, lang, setLanguage, languages } = useTranslation();
+  const { t, lang, setLanguage, languages, tr } = useTranslation();
   const [desktopMode, setDesktopMode] = useState(false);
   const [notifPermission, setNotifPermission] = useState<NotificationPermissionState>("default");
 
@@ -32,7 +32,9 @@ export const PreferencesView: React.FC = () => {
     updatePreferences({ usePointerCursors: !preferences.usePointerCursors });
     addToast({
       title: t.preferences.usePointerCursors,
-      description: !preferences.usePointerCursors ? "Attivato" : "Disattivato",
+      description: !preferences.usePointerCursors
+        ? tr("Enabled", "Attivato")
+        : tr("Disabled", "Disattivato"),
       type: "info",
     });
   };
@@ -42,18 +44,27 @@ export const PreferencesView: React.FC = () => {
     setNotifPermission(nextPerm);
     if (nextPerm === "granted") {
       playNotificationChime();
-      await sendDesktopNotification("Notifiche Chrono attivate", {
-        body: "Riceverai promemoria per scadenze, issue e timer Pomodoro.",
-      });
+      await sendDesktopNotification(
+        tr("Chrono notifications enabled", "Notifiche Chrono attivate"),
+        {
+          body: tr(
+            "You will receive reminders for due dates, issues, and the Pomodoro timer.",
+            "Riceverai promemoria per scadenze, issue e timer Pomodoro."
+          ),
+        }
+      );
       addToast({
-        title: "Notifiche attive",
-        description: "I promemoria di sistema sono abilitati.",
+        title: tr("Notifications enabled", "Notifiche attive"),
+        description: tr("System reminders are enabled.", "I promemoria di sistema sono abilitati."),
         type: "success",
       });
     } else {
       addToast({
-        title: "Permesso non concesso",
-        description: "Abilita le notifiche dalle impostazioni del browser per ricevere i promemoria.",
+        title: tr("Permission not granted", "Permesso non concesso"),
+        description: tr(
+          "Enable notifications in your browser settings to receive reminders.",
+          "Abilita le notifiche dalle impostazioni del browser per ricevere i promemoria."
+        ),
         type: "warning",
       });
     }
@@ -61,20 +72,28 @@ export const PreferencesView: React.FC = () => {
 
   const handleTestNotification = async () => {
     playNotificationChime();
-    await sendDesktopNotification("Test notifica Chrono", {
-      body: "Audio e avvisi di sistema funzionano correttamente.",
-    });
+    await sendDesktopNotification(
+      tr("Chrono notification test", "Test notifica Chrono"),
+      {
+        body: tr(
+          "Sound and system alerts are working properly.",
+          "Audio e avvisi di sistema funzionano correttamente."
+        ),
+      }
+    );
     addToast({
-      title: "Notifica inviata",
-      description: "Segnale acustico e notifica attivati.",
+      title: tr("Notification sent", "Notifica inviata"),
+      description: tr("Audio chime and notification triggered.", "Segnale acustico e notifica attivati."),
       type: "info",
     });
   };
 
-  const languageOptions: SelectOption[] = languages.map((l) => ({
-    value: l.code,
-    label: l.nativeName,
-  }));
+  const languageOptions: SelectOption[] = languages
+    .filter((l) => l.code === "en" || l.code === "it")
+    .map((l) => ({
+      value: l.code,
+      label: l.nativeName,
+    }));
 
   const homeViewOptions: SelectOption[] = [
     { value: "projects", label: t.projects.title },
@@ -97,17 +116,20 @@ export const PreferencesView: React.FC = () => {
     <div className="flex-1 p-5 md:p-8 w-full max-w-4xl flex flex-col gap-8 text-[#f1f3f5] select-none pb-24">
       <header className="flex flex-col gap-1 pb-2">
         <h1 className="rw-font-display text-xl md:text-2xl font-semibold text-[#f1f3f5] tracking-tight">
-          Preferenze
+          {t.preferences.title}
         </h1>
         <p className="text-[12.5px] text-[#9ea4b0]">
-          Personalizza lingua, vista iniziale, calendario, notifiche e aspetto dell&apos;interfaccia.
+          {tr(
+            "Customize language, home view, calendar, notifications, and interface appearance.",
+            "Personalizza lingua, vista iniziale, calendario, notifiche e aspetto dell'interfaccia."
+          )}
         </p>
       </header>
 
       {/* General Section */}
       <section className="flex flex-col gap-3">
         <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-          Esperienza e Navigazione
+          {tr("Experience and Navigation", "Esperienza e Navigazione")}
         </h2>
 
         <div className="rw-squircle-card p-3 flex flex-col gap-1 text-[12.5px]">
@@ -120,8 +142,9 @@ export const PreferencesView: React.FC = () => {
               options={languageOptions}
               value={lang}
               onChange={(val) => {
-                setLanguage(val as SupportedLanguage);
-                addToast({ title: t.preferences.languageUpdatedToast, type: "info" });
+                const nextLang = val as SupportedLanguage;
+                setLanguage(nextLang);
+                addToast({ title: getTranslation(nextLang).preferences.languageUpdatedToast, type: "info" });
               }}
               searchable={false}
               align="right"
@@ -206,22 +229,24 @@ export const PreferencesView: React.FC = () => {
       {/* Notifications & Audio */}
       <section className="flex flex-col gap-3">
         <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-          Notifiche e Promemoria
+          {tr("Notifications and Reminders", "Notifiche e Promemoria")}
         </h2>
 
         <div className="rw-squircle-tray p-4 md:px-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between text-[12.5px]">
           <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="font-medium text-[#f1f3f5]">Avvisi di sistema e segnale acustico</span>
+            <span className="font-medium text-[#f1f3f5]">
+              {tr("System alerts and audio chime", "Avvisi di sistema e segnale acustico")}
+            </span>
             <span className="text-[11.5px] text-[#9ea4b0]">
-              Stato attuale:{" "}
+              {tr("Current status:", "Stato attuale:")}{" "}
               <span className="text-[#f1f3f5] font-medium">
                 {notifPermission === "granted"
-                  ? "Abilitate"
+                  ? tr("Enabled", "Abilitate")
                   : notifPermission === "denied"
-                    ? "Bloccate dal browser"
+                    ? tr("Blocked by browser", "Bloccate dal browser")
                     : notifPermission === "unsupported"
-                      ? "Non supportate in questo browser"
-                      : "Da autorizzare"}
+                      ? tr("Not supported in this browser", "Non supportate in questo browser")
+                      : tr("Permission needed", "Da autorizzare")}
               </span>
             </span>
           </div>
@@ -234,7 +259,7 @@ export const PreferencesView: React.FC = () => {
                 className="min-h-10 md:min-h-[34px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] font-semibold text-[12px] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Bell className="w-3.5 h-3.5" />
-                <span>Abilita notifiche</span>
+                <span>{tr("Enable notifications", "Abilita notifiche")}</span>
               </button>
             )}
             <button
@@ -243,7 +268,7 @@ export const PreferencesView: React.FC = () => {
               className="min-h-10 md:min-h-[34px] px-3.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#262932] text-[#d4d8e0] hover:text-[#f1f3f5] font-medium text-[12px] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5 text-[#9ea4b0]" />
-              <span>Test notifica e audio</span>
+              <span>{tr("Test notification and sound", "Test notifica e audio")}</span>
             </button>
           </div>
         </div>
@@ -252,13 +277,16 @@ export const PreferencesView: React.FC = () => {
       {/* Onboarding Tour */}
       <section className="flex flex-col gap-3">
         <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-          Guida rapida
+          {tr("Quick guide", "Guida rapida")}
         </h2>
         <div className="rw-squircle-tray p-4 md:px-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between text-[12.5px]">
           <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="font-medium text-[#f1f3f5]">Tour introduttivo</span>
+            <span className="font-medium text-[#f1f3f5]">{tr("Product tour", "Tour introduttivo")}</span>
             <span className="text-[11.5px] text-[#9ea4b0]">
-              Ripercorri navigazione, viste operative e scorciatoie da tastiera (Cmd/Ctrl+K, C).
+              {tr(
+                "Walk through navigation, operational views, and keyboard shortcuts (Cmd/Ctrl+K, C).",
+                "Ripercorri navigazione, viste operative e scorciatoie da tastiera (Cmd/Ctrl+K, C)."
+              )}
             </span>
           </div>
           <button
@@ -266,7 +294,7 @@ export const PreferencesView: React.FC = () => {
             onClick={() => startChronoTour({ force: true })}
             className="min-h-10 md:min-h-[34px] px-3.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#262932] text-[#f1f3f5] font-medium text-[12px] transition-colors cursor-pointer shrink-0 self-start md:self-auto"
           >
-            Avvia tour
+            {tr("Start tour", "Avvia tour")}
           </button>
         </div>
       </section>

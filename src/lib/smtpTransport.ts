@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import { decryptSecrets } from "@/lib/nodes/crypto";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
+import { getRuntimeLanguage, tf, type SupportedLanguage } from "@/i18n/translator";
 
 export type SmtpEncryptionMode = "tls" | "starttls" | "none";
 
@@ -75,16 +76,27 @@ export function formatFromIdentity(fromEmail?: string, fromName?: string): strin
   return cleanEmail;
 }
 
-export function validateSmtpParams(params: SmtpTransportParams): string | null {
+export function validateSmtpParams(
+  params: SmtpTransportParams,
+  lang: SupportedLanguage = getRuntimeLanguage()
+): string | null {
   const host = sanitizeHeaderText(params.host, 253);
   if (!host || /\s/.test(host)) {
-    return "Host SMTP mancante o non valido.";
+    return tf(lang, "Missing or invalid SMTP host.", "Host SMTP mancante o non valido.");
   }
   if (!Number.isInteger(params.port) || params.port < 1 || params.port > 65535) {
-    return "La porta SMTP deve essere compresa tra 1 e 65535.";
+    return tf(
+      lang,
+      "SMTP port must be between 1 and 65535.",
+      "La porta SMTP deve essere compresa tra 1 e 65535."
+    );
   }
   if (params.fromEmail && !params.fromEmail.includes("@")) {
-    return "Inserisci un indirizzo email mittente valido.";
+    return tf(
+      lang,
+      "Enter a valid sender email address.",
+      "Inserisci un indirizzo email mittente valido."
+    );
   }
   return null;
 }
@@ -114,25 +126,55 @@ export function createSmtpTransporter(params: SmtpTransportParams) {
   });
 }
 
-function formatSmtpErrorMessage(err: unknown, host: string, port: number): string {
-  const raw = err instanceof Error ? err.message : String(err || "Errore SMTP sconosciuto");
+function formatSmtpErrorMessage(
+  err: unknown,
+  host: string,
+  port: number,
+  lang: SupportedLanguage = getRuntimeLanguage()
+): string {
+  const raw =
+    err instanceof Error
+      ? err.message
+      : String(err || tf(lang, "Unknown SMTP error", "Errore SMTP sconosciuto"));
   if (/EAUTH|535|Invalid login|Username and Password not accepted/i.test(raw)) {
-    return "Autenticazione SMTP rifiutata: verifica username, password o App Password.";
+    return tf(
+      lang,
+      "SMTP authentication rejected: verify username, password, or App Password.",
+      "Autenticazione SMTP rifiutata: verifica username, password o App Password."
+    );
   }
   if (/wrong version number|SSL routines|TLSV1_ALERT|self-signed|certificate/i.test(raw)) {
-    return `Errore handshake TLS su ${host}:${port}. Controlla la modalità TLS/STARTTLS o la verifica del certificato.`;
+    return tf(
+      lang,
+      "TLS handshake error on {{host}}:{{port}}. Check TLS/STARTTLS mode or certificate verification.",
+      "Errore handshake TLS su {{host}}:{{port}}. Controlla la modalità TLS/STARTTLS o la verifica del certificato.",
+      { host, port }
+    );
   }
   if (/ENOTFOUND|EAI_AGAIN/i.test(raw)) {
-    return `Host SMTP '${host}' non raggiungibile o inesistente.`;
+    return tf(
+      lang,
+      "SMTP host '{{host}}' is unreachable or does not exist.",
+      "Host SMTP '{{host}}' non raggiungibile o inesistente.",
+      { host }
+    );
   }
   if (/ECONNREFUSED|ETIMEDOUT|timeout/i.test(raw)) {
-    return `Connessione rifiutata o scaduta verso ${host}:${port}.`;
+    return tf(
+      lang,
+      "Connection refused or timed out to {{host}}:{{port}}.",
+      "Connessione rifiutata o scaduta verso {{host}}:{{port}}.",
+      { host, port }
+    );
   }
-  return `Verifica SMTP fallita: ${raw}`;
+  return tf(lang, "SMTP verification failed: {{raw}}", "Verifica SMTP fallita: {{raw}}", { raw });
 }
 
-export async function verifySmtpConnection(params: SmtpTransportParams): Promise<SmtpVerifyResult> {
-  const validationErr = validateSmtpParams(params);
+export async function verifySmtpConnection(
+  params: SmtpTransportParams,
+  lang: SupportedLanguage = getRuntimeLanguage()
+): Promise<SmtpVerifyResult> {
+  const validationErr = validateSmtpParams(params, lang);
   if (validationErr) {
     return { ok: false, message: validationErr };
   }
@@ -142,13 +184,18 @@ export async function verifySmtpConnection(params: SmtpTransportParams): Promise
     await transporter.verify();
     const modeLabel =
       params.encryption === "tls"
-        ? "TLS implicito"
+        ? tf(lang, "Implicit TLS", "TLS implicito")
         : params.encryption === "starttls"
           ? "STARTTLS"
           : "Plain";
     return {
       ok: true,
-      message: `Connessione SMTP verificata su ${params.host}:${params.port} (${modeLabel}).`,
+      message: tf(
+        lang,
+        "SMTP connection verified on {{host}}:{{port}} ({{modeLabel}}).",
+        "Connessione SMTP verificata su {{host}}:{{port}} ({{modeLabel}}).",
+        { host: params.host, port: params.port, modeLabel }
+      ),
       details: {
         host: params.host,
         port: params.port,
@@ -158,7 +205,7 @@ export async function verifySmtpConnection(params: SmtpTransportParams): Promise
   } catch (err) {
     return {
       ok: false,
-      message: formatSmtpErrorMessage(err, params.host, params.port),
+      message: formatSmtpErrorMessage(err, params.host, params.port, lang),
     };
   } finally {
     transporter.close();
@@ -167,13 +214,21 @@ export async function verifySmtpConnection(params: SmtpTransportParams): Promise
 
 export async function sendSmtpTestEmail(
   params: SmtpTransportParams,
-  recipientEmail: string
+  recipientEmail: string,
+  lang: SupportedLanguage = getRuntimeLanguage()
 ): Promise<SmtpVerifyResult> {
   const cleanRecipient = sanitizeHeaderText(recipientEmail, 254);
   if (!cleanRecipient || !cleanRecipient.includes("@")) {
-    return { ok: false, message: "Inserisci un indirizzo email destinatario valido per il test." };
+    return {
+      ok: false,
+      message: tf(
+        lang,
+        "Enter a valid recipient email address for testing.",
+        "Inserisci un indirizzo email destinatario valido per il test."
+      ),
+    };
   }
-  const validationErr = validateSmtpParams(params);
+  const validationErr = validateSmtpParams(params, lang);
   if (validationErr) {
     return { ok: false, message: validationErr };
   }
@@ -185,24 +240,39 @@ export async function sendSmtpTestEmail(
     const info = await transporter.sendMail({
       from,
       to: cleanRecipient,
-      subject: "Verifica server SMTP personalizzato - Chrono",
+      subject: tf(
+        lang,
+        "Custom SMTP server verification - Chrono",
+        "Verifica server SMTP personalizzato - Chrono"
+      ),
       text: [
-        "Questa email conferma che il server SMTP personalizzato è configurato e funzionante su Chrono.",
+        tf(
+          lang,
+          "This email confirms that the custom SMTP server is configured and working on Chrono.",
+          "Questa email conferma che il server SMTP personalizzato è configurato e funzionante su Chrono."
+        ),
         "",
         `Host: ${params.host}:${params.port}`,
-        `Crittografia: ${params.encryption.toUpperCase()}`,
-        `Mittente: ${from}`,
+        tf(lang, "Encryption: {{enc}}", "Crittografia: {{enc}}", {
+          enc: params.encryption.toUpperCase(),
+        }),
+        tf(lang, "Sender: {{from}}", "Mittente: {{from}}", { from }),
       ].join("\n"),
     });
     return {
       ok: true,
-      message: `Email di test inviata a ${cleanRecipient}.`,
+      message: tf(
+        lang,
+        "Test email sent to {{recipient}}.",
+        "Email di test inviata a {{recipient}}.",
+        { recipient: cleanRecipient }
+      ),
       details: { messageId: info.messageId },
     };
   } catch (err) {
     return {
       ok: false,
-      message: formatSmtpErrorMessage(err, params.host, params.port),
+      message: formatSmtpErrorMessage(err, params.host, params.port, lang),
     };
   } finally {
     transporter.close();

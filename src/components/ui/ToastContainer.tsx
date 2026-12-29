@@ -5,8 +5,10 @@ import { useLinearStore } from "@/store/useLinearStore";
 import { CheckCircle2, X, AlertTriangle, Info, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 export const ToastContainer: React.FC = () => {
+  const { tr } = useTranslation();
   const { toasts, removeToast } = useLinearStore();
 
   if (toasts.length === 0) return null;
@@ -68,7 +70,7 @@ export const ToastContainer: React.FC = () => {
               <button
                 onClick={() => removeToast(toast.id)}
                 type="button"
-                aria-label="Chiudi notifica"
+                aria-label={tr("Close notification", "Chiudi notifica")}
                 className="text-ink-tertiary hover:text-ink transition-colors p-0.5 rounded"
               >
                 <X className="w-3.5 h-3.5" />

@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import { apiFetch } from "@/lib/cloudConfig";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import type { GoogleOAuthServiceId } from "@/types";
@@ -96,7 +97,11 @@ let pickerScriptPromise: Promise<void> | null = null;
 
 function loadGooglePickerApiScript(): Promise<void> {
   if (typeof window === "undefined") {
-    return Promise.reject(new Error("Picker disponibile solo nel browser."));
+    return Promise.reject(
+      new Error(
+        trStatic("Picker is only available in the browser.", "Picker disponibile solo nel browser.")
+      )
+    );
   }
   if (window.google?.picker) {
     return Promise.resolve();
@@ -108,7 +113,14 @@ function loadGooglePickerApiScript(): Promise<void> {
   pickerScriptPromise = new Promise<void>((resolve, reject) => {
     const onGapiReady = () => {
       if (!window.gapi) {
-        reject(new Error("Libreria Google Picker gapi non inizializzata."));
+        reject(
+          new Error(
+            trStatic(
+              "Google Picker gapi library not initialized.",
+              "Libreria Google Picker gapi non inizializzata."
+            )
+          )
+        );
         return;
       }
       window.gapi.load("picker", {
@@ -116,12 +128,26 @@ function loadGooglePickerApiScript(): Promise<void> {
           if (window.google?.picker) {
             resolve();
           } else {
-            reject(new Error("Modulo google.picker non disponibile dopo il caricamento."));
+            reject(
+              new Error(
+                trStatic(
+                  "google.picker module unavailable after loading.",
+                  "Modulo google.picker non disponibile dopo il caricamento."
+                )
+              )
+            );
           }
         },
         onerror: () => {
           pickerScriptPromise = null;
-          reject(new Error("Caricamento del modulo google.picker non riuscito."));
+          reject(
+            new Error(
+              trStatic(
+                "Failed to load google.picker module.",
+                "Caricamento del modulo google.picker non riuscito."
+              )
+            )
+          );
         },
       });
     };
@@ -138,7 +164,14 @@ function loadGooglePickerApiScript(): Promise<void> {
           "error",
           () => {
             pickerScriptPromise = null;
-            reject(new Error("Impossibile scaricare https://apis.google.com/js/api.js."));
+            reject(
+              new Error(
+                trStatic(
+                  "Unable to download https://apis.google.com/js/api.js.",
+                  "Impossibile scaricare https://apis.google.com/js/api.js."
+                )
+              )
+            );
           },
           { once: true }
         );
@@ -153,7 +186,14 @@ function loadGooglePickerApiScript(): Promise<void> {
     script.onload = onGapiReady;
     script.onerror = () => {
       pickerScriptPromise = null;
-      reject(new Error("Impossibile caricare Google Picker (https://apis.google.com/js/api.js)."));
+      reject(
+        new Error(
+          trStatic(
+            "Unable to load Google Picker (https://apis.google.com/js/api.js).",
+            "Impossibile caricare Google Picker (https://apis.google.com/js/api.js)."
+          )
+        )
+      );
     };
     document.head.appendChild(script);
   });
@@ -190,7 +230,12 @@ export async function startGoogleOAuthFlow(params: {
   if (!res.ok || !data.authorizeUrl) {
     return {
       ok: false,
-      error: data.error || "Impossibile avviare il collegamento Google OAuth.",
+      error:
+        data.error ||
+        trStatic(
+          "Unable to start Google OAuth connection.",
+          "Impossibile avviare il collegamento Google OAuth."
+        ),
     };
   }
 
@@ -252,7 +297,10 @@ export async function startGoogleOAuthFlow(params: {
           cleanup();
           resolve({
             ok: false,
-            error: "Finestra di autorizzazione Google chiusa prima del completamento.",
+            error: trStatic(
+              "Google authorization window closed before completion.",
+              "Finestra di autorizzazione Google chiusa prima del completamento."
+            ),
           });
         }
       } catch {
@@ -281,7 +329,10 @@ export async function disconnectGoogleOAuthFlow(params: {
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) {
-    return { ok: false, error: data.error || "Disconnessione non riuscita." };
+    return {
+      ok: false,
+      error: data.error || trStatic("Disconnection failed.", "Disconnessione non riuscita."),
+    };
   }
   return { ok: true };
 }
@@ -313,7 +364,12 @@ export async function openGoogleResourcePicker(params: {
   if (!tokenRes.ok || !tokenData.accessToken) {
     return {
       picked: false,
-      error: tokenData.error || "Impossibile ottenere il token temporaneo per Google Picker.",
+      error:
+        tokenData.error ||
+        trStatic(
+          "Unable to obtain temporary token for Google Picker.",
+          "Impossibile ottenere il token temporaneo per Google Picker."
+        ),
     };
   }
 
@@ -324,8 +380,10 @@ export async function openGoogleResourcePicker(params: {
   if (!developerKey) {
     return {
       picked: false,
-      error:
-        "NEXT_PUBLIC_GOOGLE_PICKER_API_KEY non configurata. Aggiungi la chiave pubblica Picker (ristretta per Referrer HTTP) oppure usa Crea nuova.",
+      error: trStatic(
+        "NEXT_PUBLIC_GOOGLE_PICKER_API_KEY is not configured. Add the public Picker key (restricted by HTTP Referrer) or use Create new.",
+        "NEXT_PUBLIC_GOOGLE_PICKER_API_KEY non configurata. Aggiungi la chiave pubblica Picker (ristretta per Referrer HTTP) oppure usa Crea nuova."
+      ),
     };
   }
 
@@ -334,13 +392,19 @@ export async function openGoogleResourcePicker(params: {
   } catch (err: unknown) {
     return {
       picked: false,
-      error: err instanceof Error ? err.message : "Errore caricamento Google Picker.",
+      error:
+        err instanceof Error
+          ? err.message
+          : trStatic("Failed to load Google Picker.", "Errore caricamento Google Picker."),
     };
   }
 
   const pickerNs = window.google?.picker;
   if (!pickerNs) {
-    return { picked: false, error: "API google.picker non disponibile." };
+    return {
+      picked: false,
+      error: trStatic("google.picker API not available.", "API google.picker non disponibile."),
+    };
   }
 
   return new Promise<GooglePickerPickResult>((resolve) => {
@@ -358,8 +422,8 @@ export async function openGoogleResourcePicker(params: {
       .addView(view)
       .setTitle(
         params.mode === "folder"
-          ? "Seleziona cartella Google Drive"
-          : "Seleziona foglio Google Sheets"
+          ? trStatic("Select Google Drive folder", "Seleziona cartella Google Drive")
+          : trStatic("Select Google Sheets spreadsheet", "Seleziona foglio Google Sheets")
       )
       .setCallback((cbData: PickerCallbackResponse) => {
         if (cbData.action === pickerNs.Action.PICKED && cbData.docs?.[0]?.id) {
@@ -409,7 +473,12 @@ export async function fetchGoogleSheetsMetadata(params: {
   if (!res.ok) {
     return {
       ok: false,
-      error: data.error || "Impossibile leggere i tab del foglio Google Sheets.",
+      error:
+        data.error ||
+        trStatic(
+          "Unable to read tabs from Google Sheets spreadsheet.",
+          "Impossibile leggere i tab del foglio Google Sheets."
+        ),
     };
   }
   return {
@@ -450,7 +519,9 @@ export async function createGoogleResource(params: {
   if (!res.ok || !data.id) {
     return {
       ok: false,
-      error: data.error || "Impossibile creare la risorsa Google.",
+      error:
+        data.error ||
+        trStatic("Unable to create Google resource.", "Impossibile creare la risorsa Google."),
     };
   }
   return {
@@ -463,10 +534,16 @@ export async function createGoogleResource(params: {
 }
 
 export function buildAppsScriptHmacSnippet(webhookUrl?: string): string {
-  const targetUrl = webhookUrl || "https://tuo-dominio/api/nodes/webhooks/<nodeId>";
+  const targetUrl =
+    webhookUrl ||
+    trStatic(
+      "https://your-domain/api/nodes/webhooks/<nodeId>",
+      "https://tuo-dominio/api/nodes/webhooks/<nodeId>"
+    );
+  const secretPlaceholder = trStatic("whsec_enter_your_secret", "whsec_inserisci_il_tuo_secret");
   return [
     "const CHRONO_WEBHOOK_URL = '" + targetUrl + "';",
-    "const CHRONO_HMAC_SECRET = 'whsec_inserisci_il_tuo_secret';",
+    "const CHRONO_HMAC_SECRET = '" + secretPlaceholder + "';",
     "",
     "function onChronoSheetRowAdded(e) {",
     "  if (!e || !e.range) return;",

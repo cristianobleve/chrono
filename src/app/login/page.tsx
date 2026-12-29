@@ -24,8 +24,7 @@ function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { addToast, ensureLocalStandaloneWorkspace } = useLinearStore();
-  const { lang } = useTranslation();
-  const isIt = lang === "it";
+  const { tr, tf, isIt } = useTranslation();
 
   const nextParam = searchParams?.get("next");
   const signupHref = nextParam ? `/signup?next=${encodeURIComponent(nextParam)}` : "/signup";
@@ -94,9 +93,10 @@ function LoginContent() {
     e.preventDefault();
     if (!hasNetworkConnection()) {
       setFormError(
-        isIt
-          ? "Connessione internet assente. Usa Chrono in modalita locale (Offline)."
-          : "No internet connection. Use Chrono in local offline mode."
+        tr(
+          "No internet connection. Use Chrono in local offline mode.",
+          "Connessione internet assente. Usa Chrono in modalità locale (Offline)."
+        )
       );
       return;
     }
@@ -114,7 +114,7 @@ function LoginContent() {
       if (isDesktop && serverUrl.trim()) {
         const res = await probeChronoServer(serverUrl.trim());
         if (!res.ok || !res.supabaseUrl || !res.supabaseAnonKey) {
-          throw new Error(res.error || "Server Chrono non raggiungibile.");
+          throw new Error(res.error || tr("Chrono server unreachable.", "Server Chrono non raggiungibile."));
         }
         saveCloudConfig({
           mode: "cloud",
@@ -126,9 +126,10 @@ function LoginContent() {
         refreshSupabaseClient();
       } else if (isDesktop && !isSupabaseConfigured()) {
         throw new Error(
-          isIt
-            ? "Inserisci URL istanza Chrono (es. https://chrono.cristianobleve.com) o continua in modalita locale."
-            : "Enter a Chrono instance URL or continue locally."
+          tr(
+            "Enter a Chrono instance URL (e.g. https://chrono.cristianobleve.com) or continue in local mode.",
+            "Inserisci URL istanza Chrono (es. https://chrono.cristianobleve.com) o continua in modalità locale."
+          )
         );
       } else {
         saveCloudConfig({ mode: "cloud", offlineMode: false });
@@ -143,7 +144,7 @@ function LoginContent() {
         throw error;
       }
       if (!data.session) {
-        throw new Error("Sessione non disponibile. Riprova tra qualche secondo.");
+        throw new Error(tr("Session unavailable. Try again in a few seconds.", "Sessione non disponibile. Riprova tra qualche secondo."));
       }
 
       saveCloudConfig({
@@ -153,8 +154,8 @@ function LoginContent() {
       });
 
       addToast({
-        title: "Accesso Effettuato",
-        description: "Benvenuto su Chrono.",
+        title: tr("Signed in", "Accesso Effettuato"),
+        description: tr("Welcome to Chrono.", "Benvenuto su Chrono."),
         type: "success",
       });
 
@@ -169,12 +170,13 @@ function LoginContent() {
       const msg =
         err instanceof Error && err.message
           ? err.message
-          : isIt
-            ? "Impossibile completare l'accesso. Verifica le credenziali."
-            : "Unable to sign in. Check your credentials.";
+          : tr(
+              "Unable to sign in. Check your credentials.",
+              "Impossibile completare l'accesso. Verifica le credenziali."
+            );
       setFormError(msg);
       addToast({
-        title: isIt ? "Accesso non riuscito" : "Sign in failed",
+        title: tr("Sign in failed", "Accesso non riuscito"),
         description: msg,
         type: "error",
       });
@@ -185,8 +187,11 @@ function LoginContent() {
 
   const handlePasskeyAuth = async () => {
     addToast({
-      title: "Passkey non configurata",
-      description: "La verifica WebAuthn deve essere collegata a Supabase Auth prima di poter essere usata.",
+      title: tr("Passkey not configured", "Passkey non configurata"),
+      description: tr(
+        "WebAuthn verification must be connected to Supabase Auth before use.",
+        "La verifica WebAuthn deve essere collegata a Supabase Auth prima di poter essere usata."
+      ),
       type: "warning",
     });
   };
@@ -207,10 +212,16 @@ function LoginContent() {
     });
 
     if (!result.ok) {
-      const msg = result.error || `Accesso con ${provider.toUpperCase()} non riuscito.`;
+      const msg =
+        result.error ||
+        tf("Sign in with {provider} failed.", "Accesso con {provider} non riuscito.", {
+          provider: provider.toUpperCase(),
+        });
       setFormError(msg);
       addToast({
-        title: `Accesso con ${provider.toUpperCase()} non riuscito`,
+        title: tf("Sign in with {provider} failed", "Accesso con {provider} non riuscito", {
+          provider: provider.toUpperCase(),
+        }),
         description: msg,
         type: "error",
       });
@@ -267,7 +278,7 @@ function LoginContent() {
               <HardDrive className="w-4 h-4 shrink-0" />
               <span>
                 {isIt
-                  ? "Usa Chrono in modalita locale (Offline)"
+                  ? "Usa Chrono in modalità locale (Offline)"
                   : "Use Chrono in local mode (Offline)"}
               </span>
             </button>
@@ -293,7 +304,7 @@ function LoginContent() {
               disabled={!networkOnline || loading}
               onClick={() => handleOAuthLogin("google")}
               className="min-h-[40px] flex items-center justify-center gap-2 py-2 px-3 rw-squircle-control bg-[#17191f] hover:bg-[#1c1e25] border border-[#262932] hover:border-[#323642] disabled:opacity-45 text-[#f1f3f5] text-[12px] font-medium transition-colors cursor-pointer"
-              aria-label="Sign in with Google"
+              aria-label={tr("Sign in with Google", "Accedi con Google")}
             >
               <svg viewBox="0 0 24 24" width="15" height="15" className="shrink-0">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -309,7 +320,7 @@ function LoginContent() {
               disabled={!networkOnline || loading}
               onClick={() => handleOAuthLogin("github")}
               className="min-h-[40px] flex items-center justify-center gap-2 py-2 px-3 rw-squircle-control bg-[#17191f] hover:bg-[#1c1e25] border border-[#262932] hover:border-[#323642] disabled:opacity-45 text-[#f1f3f5] text-[12px] font-medium transition-colors cursor-pointer"
-              aria-label="Sign in with GitHub"
+              aria-label={tr("Sign in with GitHub", "Accedi con GitHub")}
             >
               <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" className="shrink-0 text-[#f1f3f5]">
                 <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
@@ -322,7 +333,7 @@ function LoginContent() {
               disabled={!networkOnline || loading}
               onClick={() => handleOAuthLogin("discord")}
               className="min-h-[40px] flex items-center justify-center gap-2 py-2 px-3 rw-squircle-control bg-[#17191f] hover:bg-[#1c1e25] border border-[#262932] hover:border-[#323642] disabled:opacity-45 text-[#f1f3f5] text-[12px] font-medium transition-colors cursor-pointer"
-              aria-label="Sign in with Discord"
+              aria-label={tr("Sign in with Discord", "Accedi con Discord")}
             >
               <svg viewBox="0 0 24 24" width="15" height="15" fill="#5865F2" className="shrink-0">
                 <path d="M19.27 5.33C17.94 4.71 16.5 4.26 15 4a.09.09 0 0 0-.07.03c-.18.33-.39.76-.53 1.09a16.09 16.09 0 0 0-4.8 0c-.14-.34-.35-.76-.54-1.09c-.01-.02-.04-.03-.07-.03c-1.5.26-2.93.71-4.27 1.33c-.01 0-.02.01-.03.02c-2.72 4.07-3.47 8.03-3.1 11.95c0 .02.01.04.03.05c1.8 1.32 3.53 2.12 5.24 2.65c.03.01.06 0 .07-.02c.4-.55.76-1.13 1.07-1.74c.02-.04 0-.08-.04-.09c-.57-.22-1.11-.48-1.64-.78c-.04-.02-.04-.08-.01-.11c.11-.08.22-.17.33-.25c.02-.02.05-.02.07-.01c3.44 1.57 7.15 1.57 10.55 0c.02-.01.05-.01.07.01c.11.09.22.17.33.26c.04.03.04.09-.01.11c-.52.31-1.07.56-1.64.78c-.04.01-.05.06-.04.09c.32.61.68 1.19 1.07 1.74c.02.02.05.03.08.02c1.71-.53 3.45-1.33 5.25-2.65c.02-.01.03-.03.03-.05c.44-4.53-.73-8.46-3.1-11.95c-.01-.01-.02-.02-.04-.02zM8.52 14.91c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12c0 1.17-.84 2.12-1.89 2.12zm6.97 0c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12c0 1.17-.83 2.12-1.89 2.12z"/>

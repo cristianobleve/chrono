@@ -23,6 +23,19 @@ import {
   isProviderOAuthIdClient,
   PROVIDER_OAUTH_UI_META,
 } from "@/lib/nodes/providerOAuthClient";
+import { useTranslation } from "@/i18n";
+
+const EN_MANUAL_FALLBACK_LABELS: Record<OAuthProviderId, string> = {
+  vercel: "manual API Token or Deploy Hook",
+  github: "manual Personal Access Token",
+  gitlab: "manual Personal Access Token",
+  linear: "manual Personal API Key",
+  notion: "manual Internal Integration Secret",
+  supabase: "manual Service Role Key & Project URL",
+  fatture_in_cloud: "manual Access Token",
+  slack: "manual Bot Token or Webhook",
+  discord: "manual Webhook URL or Bot Token",
+};
 
 export interface NodeConnectionModalProps {
   isOpen: boolean;
@@ -49,6 +62,7 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
   onClose,
   onSaved,
 }) => {
+  const { t, isIt, tr, tf } = useTranslation();
   const [name, setName] = useState("");
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [config, setConfig] = useState<Record<string, string>>({});
@@ -116,10 +130,20 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
       const data = await res.json();
       setTestResult({
         ok: Boolean(data.ok),
-        message: data.message || (data.ok ? "Verifica completata" : "Verifica fallita"),
+        message:
+          data.message ||
+          (data.ok
+            ? tr("Check completed", "Verifica completata")
+            : tr("Check failed", "Verifica fallita")),
       });
     } catch {
-      setTestResult({ ok: false, message: "Impossibile contattare il server per il test." });
+      setTestResult({
+        ok: false,
+        message: tr(
+          "Unable to contact the server for testing.",
+          "Impossibile contattare il server per il test."
+        ),
+      });
     } finally {
       setTesting(false);
     }
@@ -138,7 +162,12 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
       if (isProviderOAuthIdClient(plugin.id)) {
         setShowProviderManualFallback(true);
       }
-      setErrorMsg("Collega un account OAuth oppure inserisci le credenziali richieste.");
+      setErrorMsg(
+        tr(
+          "Connect an OAuth account or enter the required credentials.",
+          "Collega un account OAuth oppure inserisci le credenziali richieste."
+        )
+      );
       return;
     }
     setSaving(true);
@@ -171,13 +200,17 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Salvataggio connessione non riuscito.");
+        setErrorMsg(
+          data.error || tr("Failed to save connection.", "Salvataggio connessione non riuscito.")
+        );
         return;
       }
       onSaved(data.connection);
       onClose();
     } catch (err: any) {
-      setErrorMsg(err?.message || "Errore di rete durante il salvataggio.");
+      setErrorMsg(
+        err?.message || tr("Network error while saving.", "Errore di rete durante il salvataggio.")
+      );
     } finally {
       setSaving(false);
     }
@@ -202,7 +235,7 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 id="node-conn-modal-title" className="text-sm font-semibold text-white truncate">
-                Collega {plugin.name}
+                {tf("Connect {{name}}", "Collega {{name}}", { name: plugin.name })}
               </h2>
               <p className="text-[11px] text-zinc-400 truncate">{plugin.description}</p>
             </div>
@@ -210,7 +243,7 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Chiudi finestra"
+            aria-label={t.common.close}
             className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-[8px] text-zinc-400 hover:text-white hover:bg-white/5 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -220,7 +253,7 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
         <form onSubmit={handleSave} className="p-5 flex flex-col gap-4 max-h-[75vh] overflow-y-auto">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="conn-name" className="text-xs font-medium text-zinc-300">
-              Nome connessione
+              {tr("Connection name", "Nome connessione")}
             </label>
             <input
               id="conn-name"
@@ -301,8 +334,12 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
                   className="self-start text-[11.5px] text-zinc-400 hover:text-white cursor-pointer"
                 >
                   {showProviderManualFallback
-                    ? "Nascondi credenziali manuali"
-                    : `Oppure inserisci ${PROVIDER_OAUTH_UI_META[plugin.id as OAuthProviderId].manualFallbackLabel}`}
+                    ? tr("Hide manual credentials", "Nascondi credenziali manuali")
+                    : tf("Or enter {{label}}", "Oppure inserisci {{label}}", {
+                        label: isIt
+                          ? PROVIDER_OAUTH_UI_META[plugin.id as OAuthProviderId].manualFallbackLabel
+                          : EN_MANUAL_FALLBACK_LABELS[plugin.id as OAuthProviderId],
+                      })}
                 </button>
               )}
             </>
@@ -315,8 +352,11 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
               className="self-start text-[11.5px] text-zinc-400 hover:text-white cursor-pointer"
             >
               {showGmailSmtpFallback
-                ? "Nascondi impostazioni SMTP manuali"
-                : "Usa credenziali SMTP personalizzate invece di Gmail OAuth"}
+                ? tr("Hide manual SMTP settings", "Nascondi impostazioni SMTP manuali")
+                : tr(
+                    "Use custom SMTP credentials instead of Gmail OAuth",
+                    "Usa credenziali SMTP personalizzate invece di Gmail OAuth"
+                  )}
             </button>
           )}
 
@@ -428,7 +468,7 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
               className="min-h-[38px] px-3.5 rounded-[8px] bg-[#18191d] hover:bg-[#22242a] border border-white/10 text-xs font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {testing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{testing ? "Verifica..." : "Verifica connessione"}</span>
+              <span>{testing ? tr("Testing...", "Verifica...") : tr("Test connection", "Verifica connessione")}</span>
             </button>
 
             <div className="flex items-center gap-2">
@@ -437,14 +477,14 @@ export const NodeConnectionModal: React.FC<NodeConnectionModalProps> = ({
                 onClick={onClose}
                 className="min-h-[38px] px-3.5 rounded-[8px] text-xs text-zinc-400 hover:text-white cursor-pointer"
               >
-                Annulla
+                {t.common.cancel}
               </button>
               <button
                 type="submit"
                 disabled={saving || !name.trim()}
                 className="min-h-[38px] px-4 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-40"
               >
-                {saving ? "Salvataggio..." : "Salva connessione"}
+                {saving ? tr("Saving...", "Salvataggio...") : tr("Save connection", "Salva connessione")}
               </button>
             </div>
           </div>

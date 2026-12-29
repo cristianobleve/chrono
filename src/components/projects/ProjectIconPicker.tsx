@@ -21,6 +21,7 @@ import { hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { uploadMediaFile } from "@/lib/storage";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import { RwNativeDialog } from "@/components/rework/SaaSPrimitives";
+import { useTranslation } from "@/i18n";
 
 export interface SupabaseIconAsset {
   path: string;
@@ -68,6 +69,7 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
   supabaseAssets = [],
   onSave,
 }) => {
+  const { t, tr, tf } = useTranslation();
   const [selectedBg, setSelectedBg] = useState(iconBg || "#18181b");
   const [selectedColor, setSelectedColor] = useState(iconColor || "#f4f4f5");
   const [currentSelectedIcon, setCurrentSelectedIcon] = useState(
@@ -159,6 +161,17 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
     onClose();
   };
 
+  const categoryLabelMap: Record<IconCategory, string> = {
+    all: tr("All (331)", "Tutte (331)"),
+    dev: tr("Development (23)", "Sviluppo (23)"),
+    design: tr("Design (33)", "Design (33)"),
+    business: tr("Business (38)", "Business (38)"),
+    security: tr("Security (28)", "Sicurezza (28)"),
+    workflow: tr("Workflow (53)", "Attività (53)"),
+    communication: tr("Communication (35)", "Comunicazione (35)"),
+    system: tr("System (121)", "Sistema (121)"),
+  };
+
   return (
     <RwNativeDialog
       open={isOpen}
@@ -182,10 +195,14 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
               id="rw-icon-picker-title"
               className="rw-font-display text-[15px] font-semibold text-[#f1f3f5] tracking-tight truncate"
             >
-              {projectName || "Icona progetto"}
+              {projectName || tr("Project icon", "Icona progetto")}
             </h1>
             <span className="text-[12px] text-[#8b92a1] truncate">
-              {imageUrl ? "Asset immagine personalizzato" : `Simbolo attivo: ${currentSelectedIcon}`}
+              {imageUrl
+                ? tr("Custom image asset", "Asset immagine personalizzato")
+                : tf("Active icon: {{icon}}", "Simbolo attivo: {{icon}}", {
+                    icon: currentSelectedIcon,
+                  })}
             </span>
           </div>
         </div>
@@ -193,7 +210,7 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Chiudi finestra"
+          aria-label={t.common.close}
           className="w-7 h-7 rw-squircle-control text-[#6c727f] hover:text-[#f1f3f5] hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer shrink-0"
         >
           <X size={15} />
@@ -203,14 +220,14 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
       {/* Flowless Mode Tray */}
       <div className="p-1 rw-squircle-tray grid grid-cols-4 gap-1 bg-[#181a21]">
         {[
-          { id: "reicon" as const, label: "Simboli", icon: <Bolt size={13} /> },
+          { id: "reicon" as const, label: tr("Icons", "Simboli"), icon: <Bolt size={13} /> },
           {
             id: "supabase" as const,
             label: `Media (${supabaseAssets.filter((a) => a.kind === "icon" || a.kind === "other").length})`,
             icon: <ImageIcon size={13} />,
           },
-          { id: "presets" as const, label: "Colori", icon: <Palette size={13} /> },
-          { id: "image" as const, label: "Upload", icon: <Upload size={13} /> },
+          { id: "presets" as const, label: tr("Colors", "Colori"), icon: <Palette size={13} /> },
+          { id: "image" as const, label: tr("Upload", "Upload"), icon: <Upload size={13} /> },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -241,8 +258,11 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={
               mode === "supabase"
-                ? "Filtra asset su Supabase chrono-media..."
-                : "Cerca tra 331 simboli (database, terminal, git, security)..."
+                ? tr("Filter assets on Supabase chrono-media...", "Filtra asset su Supabase chrono-media...")
+                : tr(
+                    "Search 331 icons (database, terminal, git, security)...",
+                    "Cerca tra 331 simboli (database, terminal, git, security)..."
+                  )
             }
             className="w-full h-9 pl-9 pr-3 rw-squircle-control bg-[#191b22] border border-[#262932] focus:border-[#4c5160] text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] focus:outline-none"
           />
@@ -266,7 +286,7 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
                       : "text-[#8b92a1] hover:text-[#f1f3f5] hover:bg-white/[0.045]"
                   )}
                 >
-                  {cat.label}
+                  {categoryLabelMap[cat.id] || cat.label}
                 </button>
               );
             })}
@@ -297,7 +317,7 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
 
           <div className="flex items-center gap-2.5 pt-1">
             <label htmlFor="rw-custom-reicon-id" className="text-[11.5px] text-[#8b92a1] shrink-0">
-              Simbolo manuale
+              {tr("Manual icon ID", "Simbolo manuale")}
             </label>
             <input
               id="rw-custom-reicon-id"
@@ -307,7 +327,7 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
                 setCurrentSelectedIcon(e.target.value);
                 setImageUrl("");
               }}
-              placeholder="Es. database, rocket, flame..."
+              placeholder={tr("e.g. database, rocket, flame...", "Es. database, rocket, flame...")}
               className="flex-1 h-8 px-2.5 rw-squircle-control bg-[#191b22] border border-[#262932] focus:border-[#4c5160] text-[#f1f3f5] text-[12px] font-mono focus:outline-none"
             />
           </div>
@@ -318,7 +338,10 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[240px] overflow-y-auto chrono-rework-scroll pr-1">
           {supabaseIcons.length === 0 ? (
             <div className="col-span-full py-8 text-center text-[12px] text-[#8b92a1]">
-              Nessuna icona corrispondente su chrono-media. Caricala da Upload.
+              {tr(
+                "No matching icon found in chrono-media. Upload one from Upload.",
+                "Nessuna icona corrispondente su chrono-media. Caricala da Upload."
+              )}
             </div>
           ) : (
             supabaseIcons.map((asset) => {
@@ -382,11 +405,11 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
 
           <div className="grid grid-cols-2 gap-3 pt-1">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11.5px] text-[#8b92a1]">Sfondo (Hex)</label>
+              <label className="text-[11.5px] text-[#8b92a1]">{tr("Background (Hex)", "Sfondo (Hex)")}</label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
-                  aria-label="Scegli colore sfondo"
+                  aria-label={tr("Choose background color", "Scegli colore sfondo")}
                   value={/^#[0-9a-f]{6}$/i.test(selectedBg) ? selectedBg : "#18181b"}
                   onChange={(e) => setSelectedBg(e.target.value)}
                   className="w-8 h-8 rounded-lg bg-transparent border-0 p-0 cursor-pointer shrink-0"
@@ -402,11 +425,11 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11.5px] text-[#8b92a1]">Simbolo (Hex)</label>
+              <label className="text-[11.5px] text-[#8b92a1]">{tr("Icon (Hex)", "Simbolo (Hex)")}</label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
-                  aria-label="Scegli colore simbolo"
+                  aria-label={tr("Choose icon color", "Scegli colore simbolo")}
                   value={/^#[0-9a-f]{6}$/i.test(selectedColor) ? selectedColor : "#f4f4f5"}
                   onChange={(e) => setSelectedColor(e.target.value)}
                   className="w-8 h-8 rounded-lg bg-transparent border-0 p-0 cursor-pointer shrink-0"
@@ -428,10 +451,15 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
           <label className="border border-dashed border-[#323642] hover:border-[#4f5565] rw-squircle-control p-6 flex flex-col items-center justify-center gap-2 cursor-pointer bg-[#191b22]/75 transition-colors">
             <Upload size={18} className="text-[#9ea4b0]" />
             <span className="text-[12.5px] text-[#f1f3f5] font-medium">
-              {isUploading ? "Ottimizzazione icona in corso..." : "Carica icona dal dispositivo"}
+              {isUploading
+                ? tr("Optimizing icon...", "Ottimizzazione icona in corso...")
+                : tr("Upload icon from device", "Carica icona dal dispositivo")}
             </span>
             <span className="text-[11px] text-[#6c727f]">
-              PNG, JPG, SVG o WebP con salvataggio automatico in chrono-media
+              {tr(
+                "PNG, JPG, SVG or WebP saved automatically to chrono-media",
+                "PNG, JPG, SVG o WebP con salvataggio automatico in chrono-media"
+              )}
             </span>
             <input
               type="file"
@@ -444,7 +472,7 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="rw-icon-custom-url" className="text-[11.5px] text-[#8b92a1]">
-              URL immagine diretto
+              {tr("Direct image URL", "URL immagine diretto")}
             </label>
             <input
               id="rw-icon-custom-url"
@@ -452,7 +480,7 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
               autoFocus
               value={imageUrl}
               onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://... o /chrono-icon.svg"
+              placeholder={tr("https://... or /chrono-icon.svg", "https://... o /chrono-icon.svg")}
               className="h-9 px-3 rw-squircle-control bg-[#191b22] border border-[#262932] focus:border-[#4c5160] text-[#f1f3f5] text-[12px] font-mono focus:outline-none"
             />
           </div>
@@ -466,7 +494,7 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
           onClick={onClose}
           className="h-8 px-3 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer"
         >
-          Annulla
+          {t.common.cancel}
         </button>
         <button
           type="button"
@@ -474,7 +502,7 @@ export const ProjectIconPicker: React.FC<ProjectIconPickerProps> = ({
           className="h-8 px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] font-semibold text-[12px] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Check size={14} strokeWidth={2.5} />
-          <span>Salva icona</span>
+          <span>{tr("Save icon", "Salva icona")}</span>
         </button>
       </div>
     </RwNativeDialog>

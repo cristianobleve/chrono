@@ -6,6 +6,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "crypto";
+import { trStatic } from "@/i18n/translator";
 
 const LEGACY_PREFIX = "v1";
 const DEDICATED_PREFIX = "v2";
@@ -29,7 +30,10 @@ function getEncryptionTarget(): { prefix: string; key: Buffer } {
   const fallback = (process.env.SUPABASE_SECRET_KEY || "").trim();
   if (!fallback) {
     throw new Error(
-      "Missing NODES_ENCRYPTION_KEY or SUPABASE_SECRET_KEY for node secret encryption"
+      trStatic(
+        "Missing NODES_ENCRYPTION_KEY or SUPABASE_SECRET_KEY for node secret encryption",
+        "NODES_ENCRYPTION_KEY o SUPABASE_SECRET_KEY mancante per la cifratura dei segreti Node"
+      )
     );
   }
 
@@ -43,7 +47,10 @@ function getDecryptionCandidateKeys(prefix: string): Buffer[] {
   if (prefix === DEDICATED_PREFIX) {
     if (!dedicated) {
       throw new Error(
-        "NODES_ENCRYPTION_KEY mancante: impossibile decifrare le credenziali salvate."
+        trStatic(
+          "Missing NODES_ENCRYPTION_KEY: unable to decrypt saved credentials.",
+          "NODES_ENCRYPTION_KEY mancante: impossibile decifrare le credenziali salvate."
+        )
       );
     }
     return [deriveKey(dedicated)];
@@ -54,7 +61,10 @@ function getDecryptionCandidateKeys(prefix: string): Buffer[] {
   if (dedicated) candidates.push(deriveKey(dedicated));
   if (candidates.length === 0) {
     throw new Error(
-      "Missing NODES_ENCRYPTION_KEY or SUPABASE_SECRET_KEY for node secret decryption"
+      trStatic(
+        "Missing NODES_ENCRYPTION_KEY or SUPABASE_SECRET_KEY for node secret decryption",
+        "NODES_ENCRYPTION_KEY o SUPABASE_SECRET_KEY mancante per la decifratura dei segreti Node"
+      )
     );
   }
   return candidates;
@@ -98,7 +108,12 @@ export function decryptSecrets(payload: string | null | undefined): Record<strin
     parts.length !== 4 ||
     (parts[0] !== LEGACY_PREFIX && parts[0] !== DEDICATED_PREFIX)
   ) {
-    throw new Error("Unsupported encrypted secret format");
+    throw new Error(
+      trStatic(
+        "Unsupported encrypted secret format",
+        "Formato segreto cifrato non supportato"
+      )
+    );
   }
 
   const [prefix, ivB64, tagB64, dataB64] = parts;
@@ -120,7 +135,12 @@ export function decryptSecrets(payload: string | null | undefined): Record<strin
   }
 
   if (!decrypted) {
-    throw new Error("Impossibile decifrare le credenziali del plugin con la chiave configurata.");
+    throw new Error(
+      trStatic(
+        "Unable to decrypt plugin credentials with the configured key.",
+        "Impossibile decifrare le credenziali del plugin con la chiave configurata."
+      )
+    );
   }
 
   const parsed = JSON.parse(decrypted.toString("utf8"));
@@ -144,7 +164,7 @@ export function buildCredentialHint(secrets: Record<string, string>): string | n
       return `...${trimmed.slice(-4)}`;
     }
     if (trimmed.length > 0) {
-      return "configurata";
+      return trStatic("configured", "configurata");
     }
   }
   return null;
@@ -194,11 +214,13 @@ export function assertSafeOutboundUrl(rawUrl: string): URL {
   try {
     parsed = new URL(rawUrl.trim());
   } catch {
-    throw new Error("URL destinazione non valido");
+    throw new Error(trStatic("Invalid destination URL", "URL destinazione non valido"));
   }
 
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    throw new Error("Sono supportati solo URL http o https");
+    throw new Error(
+      trStatic("Only http or https URLs are supported", "Sono supportati solo URL http o https")
+    );
   }
 
   const host = parsed.hostname.toLowerCase();
@@ -211,18 +233,27 @@ export function assertSafeOutboundUrl(rawUrl: string): URL {
     host.endsWith(".local") ||
     host.endsWith(".internal")
   ) {
-    throw new Error("Host locale o interno non consentito per sicurezza SSRF");
+    throw new Error(
+      trStatic(
+        "Local or internal host is not allowed for SSRF protection",
+        "Host locale o interno non consentito per sicurezza SSRF"
+      )
+    );
   }
 
   if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host)) {
-    throw new Error("Indirizzo IP privato non consentito");
+    throw new Error(
+      trStatic("Private IP address is not allowed", "Indirizzo IP privato non consentito")
+    );
   }
 
   const match172 = host.match(/^172\.(\d+)\./);
   if (match172) {
     const secondOctet = Number(match172[1]);
     if (secondOctet >= 16 && secondOctet <= 31) {
-      throw new Error("Indirizzo IP privato non consentito");
+      throw new Error(
+        trStatic("Private IP address is not allowed", "Indirizzo IP privato non consentito")
+      );
     }
   }
 

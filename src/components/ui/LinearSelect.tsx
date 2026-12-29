@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from
 import { createPortal } from "react-dom";
 import { ChevronDown, Check, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 export interface SelectOption {
   value: string;
@@ -42,7 +43,7 @@ export const LinearSelect: React.FC<LinearSelectProps> = ({
   options,
   value,
   onChange,
-  placeholder = "Select...",
+  placeholder,
   className,
   triggerClassName,
   dropdownClassName,
@@ -52,6 +53,8 @@ export const LinearSelect: React.FC<LinearSelectProps> = ({
   disabled = false,
   fullWidth = false,
 }) => {
+  const { tr } = useTranslation();
+  const resolvedPlaceholder = placeholder ?? tr("Select...", "Seleziona...");
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [mounted, setMounted] = useState(false);
@@ -224,7 +227,7 @@ export const LinearSelect: React.FC<LinearSelectProps> = ({
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Cerca opzione..."
+                placeholder={tr("Search option...", "Cerca opzione...")}
                 onClick={(e) => e.stopPropagation()}
                 className="w-full bg-transparent text-white text-xs placeholder:text-zinc-500 focus:outline-none"
               />
@@ -236,7 +239,7 @@ export const LinearSelect: React.FC<LinearSelectProps> = ({
         <div className="flex flex-col gap-0.5 overflow-y-auto max-h-[220px] p-0.5">
           {filteredOptions.length === 0 ? (
             <div className="px-3 py-3 text-center text-xs text-zinc-500 italic">
-              Nessun risultato
+              {tr("No results", "Nessun risultato")}
             </div>
           ) : (
             filteredOptions.map((option) => {
@@ -307,7 +310,7 @@ export const LinearSelect: React.FC<LinearSelectProps> = ({
         <div className="flex items-center gap-2 truncate min-w-0 flex-1">
           {selectedOption?.icon && <span className="shrink-0 flex items-center">{selectedOption.icon}</span>}
           <span className={cn("truncate", selectedOption?.toneClassName || "text-white")}>
-            {selectedOption ? selectedOption.label : placeholder}
+            {selectedOption ? selectedOption.label : resolvedPlaceholder}
           </span>
         </div>
         <ChevronDown

@@ -5,6 +5,7 @@ import { Check, Copy, Hash } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLinearStore } from "@/store/useLinearStore";
 import { DecryptedText } from "@/components/ui/react-bits/DecryptedText";
+import { useTranslation } from "@/i18n";
 
 interface InternalIdBadgeProps {
   id: string; // e.g. "PRJ-1", "CHR-4", or "USR-01"
@@ -23,6 +24,7 @@ export const InternalIdBadge: React.FC<InternalIdBadgeProps> = ({
   showPrefixIcon = true,
   copyable = true,
 }) => {
+  const { tr, tf } = useTranslation();
   const [copied, setCopied] = useState(false);
   const { addToast } = useLinearStore();
 
@@ -37,7 +39,7 @@ export const InternalIdBadge: React.FC<InternalIdBadgeProps> = ({
     setTimeout(() => setCopied(false), 2000);
 
     addToast({
-      title: "ID Copiato",
+      title: tr("ID Copied", "ID Copiato"),
       description: `ID: ${textToCopy}`,
       type: "info",
     });
@@ -55,7 +57,9 @@ export const InternalIdBadge: React.FC<InternalIdBadgeProps> = ({
       onClick={handleCopy}
       title={
         copyable
-          ? `ID Interno: ${internalId || id} (Clicca per copiare)`
+          ? tf("Internal ID: {id} (Click to copy)", "ID Interno: {id} (Clicca per copiare)", {
+              id: internalId || id,
+            })
           : `ID: ${id}`
       }
       className={cn(

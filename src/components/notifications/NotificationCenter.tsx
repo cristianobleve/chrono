@@ -39,7 +39,7 @@ interface NotificationItem {
 function formatRelativeTime(
   dateString: string,
   t: TranslationDictionary["notifications"],
-  lang: string
+  isIt: boolean
 ): string {
   try {
     const date = new Date(dateString);
@@ -54,15 +54,7 @@ function formatRelativeTime(
     if (diffHours < 24) return `${diffHours}h`;
     if (diffDays === 1) return t.yesterday;
     if (diffDays < 7) return `${diffDays}d`;
-    const localeMap: Record<string, string> = {
-      it: "it-IT",
-      en: "en-US",
-      de: "de-DE",
-      fr: "fr-FR",
-      es: "es-ES",
-      ru: "ru-RU",
-    };
-    return date.toLocaleDateString(localeMap[lang] || "it-IT", {
+    return date.toLocaleDateString(isIt ? "it-IT" : "en-US", {
       day: "numeric",
       month: "short",
     });
@@ -71,18 +63,22 @@ function formatRelativeTime(
   }
 }
 
-function formatDueDateLabel(dueDate: string, todayStr: string): { label: string; isOverdue: boolean } {
+function formatDueDateLabel(
+  dueDate: string,
+  todayStr: string,
+  isIt: boolean
+): { label: string; isOverdue: boolean } {
   if (dueDate < todayStr) {
-    return { label: "Scaduta", isOverdue: true };
+    return { label: isIt ? "Scaduta" : "Overdue", isOverdue: true };
   }
   if (dueDate === todayStr) {
-    return { label: "Oggi", isOverdue: false };
+    return { label: isIt ? "Oggi" : "Today", isOverdue: false };
   }
   return { label: dueDate, isOverdue: false };
 }
 
 export function NotificationCenter() {
-  const { t, lang } = useTranslation();
+  const { t, tr, isIt } = useTranslation();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"all" | "unread">("all");
@@ -255,19 +251,22 @@ export function NotificationCenter() {
       const data = await res.json();
       if (!res.ok) {
         addToast({
-          title: "Azione non riuscita",
-          description: data.error || "Impossibile elaborare l'invito.",
+          title: tr("Action failed", "Azione non riuscita"),
+          description: data.error || tr("Unable to process invitation.", "Impossibile elaborare l'invito."),
           type: "error",
         });
         return;
       }
 
       addToast({
-        title: action === "accept" ? "Invito accettato" : "Invito rifiutato",
+        title:
+          action === "accept"
+            ? tr("Invitation accepted", "Invito accettato")
+            : tr("Invitation declined", "Invito rifiutato"),
         description:
           action === "accept"
-            ? "Il workspace è stato aggiunto al tuo account."
-            : "L'invito è stato rimosso.",
+            ? tr("The workspace has been added to your account.", "Il workspace e stato aggiunto al tuo account.")
+            : tr("The invitation has been removed.", "L'invito e stato rimosso."),
         type: "success",
       });
 
@@ -283,8 +282,8 @@ export function NotificationCenter() {
       }
     } catch (err) {
       addToast({
-        title: "Errore di connessione",
-        description: err instanceof Error ? err.message : "Riprova tra poco.",
+        title: tr("Connection error", "Errore di connessione"),
+        description: err instanceof Error ? err.message : tr("Please try again shortly.", "Riprova tra poco."),
         type: "error",
       });
     } finally {
@@ -331,13 +330,13 @@ export function NotificationCenter() {
         <div
           id="chrono-notifications-popover"
           role="dialog"
-          aria-label="Centro notifiche"
+          aria-label={tr("Notification center", "Centro notifiche")}
           className="t-menu-dropdown absolute right-0 top-[calc(100%+10px)] z-[100] w-[min(calc(100vw-2rem),400px)] overflow-hidden rounded-[12px] border border-white/[0.12] bg-[#101014] text-white shadow-[0_20px_50px_rgba(0,0,0,0.85)] select-none"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3 bg-[#101014]">
             <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold text-white">Notifiche</span>
+              <span className="text-xs font-semibold text-white">{t.notifications.title}</span>
               <div className="flex items-center gap-0.5 bg-[#08080a] p-0.5 rounded-[7px] border border-white/[0.08]">
                 <button
                   type="button"
@@ -378,7 +377,7 @@ export function NotificationCenter() {
                 className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-white transition-colors cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Segna lette</span>
+                <span>{tr("Mark read", "Segna lette")}</span>
               </button>
             )}
           </div>
@@ -390,13 +389,16 @@ export function NotificationCenter() {
                 <div className="flex flex-col gap-1">
                   <p className="text-xs font-medium text-white">
                     {tab === "unread"
-                      ? "Nessuna notifica non letta"
-                      : "Nessuna notifica recente"}
+                      ? tr("No unread notifications", "Nessuna notifica non letta")
+                      : tr("No recent notifications", "Nessuna notifica recente")}
                   </p>
                   <p className="text-xs text-zinc-400 leading-relaxed max-w-[44ch]">
                     {tab === "unread"
-                      ? "Hai letto tutti gli avvisi del workspace."
-                      : "Inviti al workspace, menzioni e scadenze imminenti compaiono qui appena disponibili."}
+                      ? tr("You have read all workspace alerts.", "Hai letto tutti gli avvisi del workspace.")
+                      : tr(
+                          "Workspace invitations, mentions, and upcoming due dates appear here as soon as they arrive.",
+                          "Inviti al workspace, menzioni e scadenze imminenti compaiono qui appena disponibili."
+                        )}
                   </p>
                 </div>
 
@@ -406,14 +408,14 @@ export function NotificationCenter() {
                     onClick={() => setOpen(false)}
                     className="px-3 py-1.5 rounded-[7px] bg-[#18191e] hover:bg-[#22242b] border border-white/10 text-[11px] font-medium text-zinc-200 hover:text-white transition-colors"
                   >
-                    Apri scadenze
+                    {tr("Open inbox", "Apri scadenze")}
                   </Link>
                   <Link
                     href="/settings/preferences"
                     onClick={() => setOpen(false)}
                     className="px-3 py-1.5 rounded-[7px] border border-transparent hover:border-white/10 text-[11px] font-medium text-zinc-400 hover:text-white transition-colors"
                   >
-                    Configura avvisi
+                    {tr("Alert settings", "Configura avvisi")}
                   </Link>
                 </div>
               </div>
@@ -457,7 +459,7 @@ export function NotificationCenter() {
                               {isUnread && (
                                 <span
                                   className="h-1.5 w-1.5 rounded-full bg-white shrink-0"
-                                  aria-label="Non letta"
+                                  aria-label={tr("Unread", "Non letta")}
                                 />
                               )}
                               <p className="text-xs font-medium text-white truncate">
@@ -465,7 +467,7 @@ export function NotificationCenter() {
                               </p>
                             </div>
                             <time className="text-[11px] text-zinc-500 font-mono tabular-nums shrink-0">
-                              {formatRelativeTime(item.created_at, t.notifications, lang)}
+                              {formatRelativeTime(item.created_at, t.notifications, isIt)}
                             </time>
                           </div>
 
@@ -517,7 +519,7 @@ export function NotificationCenter() {
                     <div className="px-4 py-2 flex items-center justify-between border-b border-white/[0.06]">
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
                         <CalendarClock className="w-3.5 h-3.5 text-zinc-500" />
-                        <span>Scadenze e promemoria</span>
+                        <span>{tr("Due dates and reminders", "Scadenze e promemoria")}</span>
                       </span>
                       <span className="text-[11px] font-mono tabular-nums text-zinc-500">
                         {dueReminders.length}
@@ -527,7 +529,7 @@ export function NotificationCenter() {
                     <div className="divide-y divide-white/[0.05]">
                       {dueReminders.map((issue) => {
                         const dateRef = issue.dueDate || issue.reminderDate || todayStr;
-                        const { label, isOverdue } = formatDueDateLabel(dateRef, todayStr);
+                        const { label, isOverdue } = formatDueDateLabel(dateRef, todayStr, isIt);
                         return (
                           <button
                             key={issue.id}
@@ -572,14 +574,14 @@ export function NotificationCenter() {
               onClick={() => setOpen(false)}
               className="text-zinc-400 hover:text-white transition-colors"
             >
-              Preferenze avvisi
+              {tr("Notification preferences", "Preferenze avvisi")}
             </Link>
             <Link
               href="/settings/members"
               onClick={() => setOpen(false)}
               className="text-zinc-400 hover:text-white transition-colors"
             >
-              Gestisci collaboratori
+              {tr("Manage members", "Gestisci collaboratori")}
             </Link>
           </div>
         </div>

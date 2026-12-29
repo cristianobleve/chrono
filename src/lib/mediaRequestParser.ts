@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import { type MediaKind, type MediaTargetFormat } from "./mediaOptimizer";
 import { decodeDataUrlOrBase64, fetchRemoteImageBuffer } from "./supabaseStorage";
 
@@ -54,7 +55,10 @@ export async function parseMediaUploadRequest(req: Request): Promise<ParsedMedia
       allowedPrefixes.some((p) => fileMime.startsWith(p)) || allowedExact.has(fileMime);
     if (!isAllowed) {
       throw new MediaRequestError(
-        "Formato non supportato: carica immagini, PDF, video (MP4/WebM), audio o CSV/JSON",
+        trStatic(
+          "Unsupported format: upload images, PDF, video (MP4/WebM), audio, or CSV/JSON",
+          "Formato non supportato: carica immagini, PDF, video (MP4/WebM), audio o CSV/JSON"
+        ),
         415
       );
     }

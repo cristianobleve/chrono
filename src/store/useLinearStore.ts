@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage, StateStorage } from "zustand/middleware";
 import { hasConsent } from "@/lib/privacy/consent";
+import { normalizeLanguage, setRuntimeLanguage, trStatic, type SupportedLanguage } from "@/i18n/translator";
 import {
   Project,
   Issue,
@@ -119,39 +120,16 @@ const initialTeam: Team = {
   members: [],
 };
 
-const initialSessionId = "session-1";
-const initialChatSessions: AgentChatSession[] = [
-  {
-    id: initialSessionId,
-    title: "Chrono Agent",
-    messages: [
-      {
-        id: "msg-welcome-1",
-        sender: "agent",
-        text: `Ciao! Sono il tuo **Chrono Agent** collegato in tempo reale al workspace.
-
-Come posso supportare il tuo team oggi?
-- Scomporre feature e requisiti in issue dettagliate
-- Pianificare nuovi progetti e definire roadmap ad alta precisione
-- Monitorare l'avanzamento dei task nel backlog ed eseguire azioni di massa`,
-        timestamp: "12:00",
-      },
-    ],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-];
-
-const getSavedLang = (): "it" | "en" | "de" | "fr" | "es" | "ru" => {
+const getSavedLang = (): SupportedLanguage => {
   if (typeof window !== "undefined" && (hasConsent("preferences") || isDesktopApp())) {
     try {
       const saved = window.localStorage.getItem("chrono_language");
-      if (saved && ["it", "en", "de", "fr", "es", "ru"].includes(saved)) {
-        return saved as any;
+      if (saved) {
+        return setRuntimeLanguage(saved);
       }
     } catch (_) {}
   }
-  return "en";
+  return setRuntimeLanguage("en");
 };
 
 const initialPreferences: UserPreferences = {
@@ -168,6 +146,37 @@ const initialPreferences: UserPreferences = {
   geminiApiKey: "",
   aiModel: "gemini-flash-lite-latest",
 };
+
+const initialSessionId = "session-1";
+const initialChatSessions: AgentChatSession[] = [
+  {
+    id: initialSessionId,
+    title: "Chrono Agent",
+    messages: [
+      {
+        id: "msg-welcome-1",
+        sender: "agent",
+        text: trStatic(
+          `Hello! I am your **Chrono Agent**, connected in real time to your workspace.
+
+How can I support your team today?
+- Break down features and requirements into detailed issues
+- Plan new projects and define high-precision roadmaps
+- Track task progress in the backlog and execute bulk actions`,
+          `Ciao! Sono il tuo **Chrono Agent** collegato in tempo reale al workspace.
+
+Come posso supportare il tuo team oggi?
+- Scomporre feature e requisiti in issue dettagliate
+- Pianificare nuovi progetti e definire roadmap ad alta precisione
+- Monitorare l'avanzamento dei task nel backlog ed eseguire azioni di massa`
+        ),
+        timestamp: "12:00",
+      },
+    ],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+];
 
 const initialTimelineEvents: TimelineEvent[] = [];
 
@@ -446,7 +455,7 @@ export const useLinearStore = create<LinearState>()(
           timestamp: new Date().toISOString(),
           workspaceId: targetWorkspaceId,
           authorId: author.id || "user",
-          authorName: author.name || "Utente",
+          authorName: author.name || trStatic("User", "Utente"),
           authorUsername: author.username || "user",
           authorAvatar: author.avatarUrl || null,
           authorRole: author.role || "member",
@@ -488,8 +497,11 @@ export const useLinearStore = create<LinearState>()(
           timelineEvents: targetWs ? s.timelineEvents.filter((e) => e.workspaceId !== targetWs) : [],
         }));
         get().addToast({
-          title: "Cronologia Azzerata",
-          description: "La cronologia del workspace è stata ripulita.",
+          title: trStatic("History Cleared", "Cronologia Azzerata"),
+          description: trStatic(
+            "Workspace timeline history has been cleared.",
+            "La cronologia del workspace è stata ripulita."
+          ),
           type: "info",
         });
       },
@@ -539,12 +551,20 @@ export const useLinearStore = create<LinearState>()(
           entityType: item.category as any,
           entityId: item.originalId,
           entityTitle: item.title,
-          description: `Ripristinato dal Cestino: "${item.title}"`,
+          description: trStatic(
+            'Restored from Trash: "{{title}}"',
+            'Ripristinato dal Cestino: "{{title}}"',
+            { title: item.title }
+          ),
         });
 
         get().addToast({
-          title: "Elemento Ripristinato",
-          description: `"${item.title}" è stato ripristinato dal Cestino.`,
+          title: trStatic("Item Restored", "Elemento Ripristinato"),
+          description: trStatic(
+            '"{{title}}" has been restored from Trash.',
+            '"{{title}}" è stato ripristinato dal Cestino.',
+            { title: item.title }
+          ),
           type: "success",
         });
       },
@@ -572,8 +592,12 @@ export const useLinearStore = create<LinearState>()(
         }
 
         get().addToast({
-          title: "Eliminazione Definitiva",
-          description: `"${item.title}" è stato rimosso per sempre.`,
+          title: trStatic("Permanently Deleted", "Eliminazione Definitiva"),
+          description: trStatic(
+            '"{{title}}" has been permanently removed.',
+            '"{{title}}" è stato rimosso per sempre.',
+            { title: item.title }
+          ),
           type: "info",
         });
       },
@@ -585,15 +609,22 @@ export const useLinearStore = create<LinearState>()(
             trash: state.trash.filter((t) => t.category !== category),
           });
           get().addToast({
-            title: "Cestino Svuotato",
-            description: `Tutti gli elementi nella categoria ${category} sono stati eliminati.`,
+            title: trStatic("Trash Emptied", "Cestino Svuotato"),
+            description: trStatic(
+              "All items in category {{category}} have been deleted.",
+              "Tutti gli elementi nella categoria {{category}} sono stati eliminati.",
+              { category }
+            ),
             type: "info",
           });
         } else {
           set({ trash: [] });
           get().addToast({
-            title: "Cestino Svuotato",
-            description: "Tutti gli elementi nel cestino sono stati eliminati.",
+            title: trStatic("Trash Emptied", "Cestino Svuotato"),
+            description: trStatic(
+              "All items in Trash have been deleted.",
+              "Tutti gli elementi nel cestino sono stati eliminati."
+            ),
             type: "info",
           });
         }
@@ -645,8 +676,12 @@ export const useLinearStore = create<LinearState>()(
         }
 
         get().addToast({
-          title: "Workspace Attivo",
-          description: `Passato al workspace "${targetWorkspace.name}"`,
+          title: trStatic("Active Workspace", "Workspace Attivo"),
+          description: trStatic(
+            'Switched to workspace "{{name}}"',
+            'Passato al workspace "{{name}}"',
+            { name: targetWorkspace.name }
+          ),
           type: "info",
         });
       },
@@ -665,7 +700,7 @@ export const useLinearStore = create<LinearState>()(
           id,
           identifier: workspaceData.identifier || `WS-${wsCount}`,
           internalId: workspaceData.internalId || `wrk_${Math.random().toString(36).substring(2, 9)}`,
-          name: workspaceData.name || "Nuovo Workspace",
+          name: workspaceData.name || trStatic("New Workspace", "Nuovo Workspace"),
           slug,
           icon: workspaceData.icon || "chrono",
           iconBg: workspaceData.iconBg || "#121419",
@@ -683,7 +718,13 @@ export const useLinearStore = create<LinearState>()(
           if (isDesktopApp() || isOfflineModeActive()) {
             console.warn("[Local Mode] Supabase sync skipped; continuing with local storage.", syncResult.error);
           } else {
-            throw new Error(syncResult.error || "Impossibile salvare il workspace su Supabase.");
+            throw new Error(
+              syncResult.error ||
+                trStatic(
+                  "Unable to save workspace to Supabase.",
+                  "Impossibile salvare il workspace su Supabase."
+                )
+            );
           }
         }
 
@@ -705,13 +746,21 @@ export const useLinearStore = create<LinearState>()(
           entityId: newWorkspace.id,
           entityIdentifier: newWorkspace.identifier,
           entityTitle: newWorkspace.name,
-          description: `Inizializzato nuovo workspace "${newWorkspace.name}"`,
+          description: trStatic(
+            'Initialized new workspace "{{name}}"',
+            'Inizializzato nuovo workspace "{{name}}"',
+            { name: newWorkspace.name }
+          ),
           workspaceId: newWorkspace.id,
         });
 
         get().addToast({
-          title: "Workspace Creato",
-          description: `Il workspace "${newWorkspace.name}" è ora attivo e salvato su Supabase.`,
+          title: trStatic("Workspace Created", "Workspace Creato"),
+          description: trStatic(
+            'Workspace "{{name}}" is now active and saved to Supabase.',
+            'Il workspace "{{name}}" è ora attivo e salvato su Supabase.',
+            { name: newWorkspace.name }
+          ),
           type: "success",
         });
 
@@ -743,8 +792,11 @@ export const useLinearStore = create<LinearState>()(
         const state = get();
         if (state.workspaces.length <= 1) {
           get().addToast({
-            title: "Operazione Non Consentita",
-            description: "Devi mantenere almeno un workspace attivo.",
+            title: trStatic("Action Not Allowed", "Operazione Non Consentita"),
+            description: trStatic(
+              "You must keep at least one active workspace.",
+              "Devi mantenere almeno un workspace attivo."
+            ),
             type: "warning",
           });
           return;
@@ -762,8 +814,11 @@ export const useLinearStore = create<LinearState>()(
         supabaseSync.deleteWorkspace(id);
 
         get().addToast({
-          title: "Workspace Eliminato",
-          description: "Il workspace è stato rimosso anche da Supabase.",
+          title: trStatic("Workspace Deleted", "Workspace Eliminato"),
+          description: trStatic(
+            "The workspace has also been removed from Supabase.",
+            "Il workspace è stato rimosso anche da Supabase."
+          ),
           type: "info",
         });
       },
@@ -791,8 +846,10 @@ export const useLinearStore = create<LinearState>()(
         });
 
         get().addToast({
-          title: "Account Cambiato",
-          description: `Accesso effettuato come ${targetAcc.name}`,
+          title: trStatic("Account Switched", "Account Cambiato"),
+          description: trStatic("Signed in as {{name}}", "Accesso effettuato come {{name}}", {
+            name: targetAcc.name,
+          }),
           type: "info",
         });
       },
@@ -806,7 +863,7 @@ export const useLinearStore = create<LinearState>()(
           id,
           identifier: accountData.identifier || `ACC-${accCount}`,
           internalId: accountData.internalId || `acc_${Math.random().toString(36).substring(2, 9)}`,
-          name: accountData.name || "Nuovo Membro",
+          name: accountData.name || trStatic("New Member", "Nuovo Membro"),
           username: accountData.username || `user_${Math.random().toString(36).substring(2, 6)}`,
           email: accountData.email || `user${accCount}@chrono.engineering`,
           avatarUrl: accountData.avatarUrl || null,
@@ -830,8 +887,12 @@ export const useLinearStore = create<LinearState>()(
         });
 
         get().addToast({
-          title: "Account Aggiunto",
-          description: `Account per ${newAccount.name} registrato.`,
+          title: trStatic("Account Added", "Account Aggiunto"),
+          description: trStatic(
+            "Account for {{name}} registered.",
+            "Account per {{name}} registrato.",
+            { name: newAccount.name }
+          ),
           type: "success",
         });
 
@@ -938,8 +999,11 @@ export const useLinearStore = create<LinearState>()(
         });
 
         get().addToast({
-          title: "Profilo Salvato",
-          description: "Le impostazioni del tuo account sono state aggiornate e sincronizzate.",
+          title: trStatic("Profile Saved", "Profilo Salvato"),
+          description: trStatic(
+            "Your account settings have been updated and synced.",
+            "Le impostazioni del tuo account sono state aggiornate e sincronizzate."
+          ),
           type: "success",
         });
       },
@@ -948,8 +1012,11 @@ export const useLinearStore = create<LinearState>()(
         const state = get();
         if (state.accounts.length <= 1) {
           get().addToast({
-            title: "Operazione Non Consentita",
-            description: "Devi mantenere almeno un account attivo.",
+            title: trStatic("Action Not Allowed", "Operazione Non Consentita"),
+            description: trStatic(
+              "You must keep at least one active account.",
+              "Devi mantenere almeno un account attivo."
+            ),
             type: "warning",
           });
           return;
@@ -976,15 +1043,21 @@ export const useLinearStore = create<LinearState>()(
         if (health.connected) {
           set({ supabaseStatus: "connected" });
           get().addToast({
-            title: "Supabase Connesso",
-            description: `PostgreSQL online con latenza ${health.latencyMs}ms`,
+            title: trStatic("Supabase Connected", "Supabase Connesso"),
+            description: trStatic(
+              "PostgreSQL online with {{latency}}ms latency",
+              "PostgreSQL online con latenza {{latency}}ms",
+              { latency: health.latencyMs }
+            ),
             type: "success",
           });
         } else {
           set({ supabaseStatus: "error" });
           get().addToast({
-            title: "Connessione Supabase Fallita",
-            description: health.error || "Impossibile raggiungere il database",
+            title: trStatic("Supabase Connection Failed", "Connessione Supabase Fallita"),
+            description:
+              health.error ||
+              trStatic("Unable to reach the database", "Impossibile raggiungere il database"),
             type: "error",
           });
         }
@@ -1020,8 +1093,8 @@ export const useLinearStore = create<LinearState>()(
           id: state.currentUser.id || LOCAL_USER_ID,
           identifier: state.currentUser.identifier || "USR-1",
           internalId: state.currentUser.internalId || "usr_local_owner",
-          name: state.currentUser.name || "Utente Locale",
-          username: state.currentUser.username || "locale",
+          name: state.currentUser.name || trStatic("Local User", "Utente Locale"),
+          username: state.currentUser.username || trStatic("local", "locale"),
           email: state.currentUser.email || "",
           role:
             state.currentUser.role === "member" && !state.currentUser.id
@@ -1070,8 +1143,8 @@ export const useLinearStore = create<LinearState>()(
           id: targetId,
           identifier: "CHR-1",
           internalId: "ws_local_personal",
-          name: "Workspace Personale",
-          slug: "workspace-personale",
+          name: trStatic("Personal Workspace", "Workspace Personale"),
+          slug: trStatic("personal-workspace", "workspace-personale"),
           icon: "chrono",
           iconBg: "#121419",
           iconColor: "#e4e4e7",
@@ -1129,13 +1202,19 @@ export const useLinearStore = create<LinearState>()(
         const targetId = workspaceId || state.currentWorkspaceId || state.workspace?.id;
         const sourceWs = state.workspaces.find((w) => w.id === targetId);
         if (!sourceWs) {
-          return { success: false, error: "Workspace locale non trovato." };
+          return {
+            success: false,
+            error: trStatic("Local workspace not found.", "Workspace locale non trovato."),
+          };
         }
 
         if (!isSupabaseConfigured()) {
           return {
             success: false,
-            error: "Configura prima l'indirizzo del server Chrono nelle impostazioni.",
+            error: trStatic(
+              "Configure the Chrono server address in Settings first.",
+              "Configura prima l'indirizzo del server Chrono nelle impostazioni."
+            ),
           };
         }
 
@@ -1145,15 +1224,20 @@ export const useLinearStore = create<LinearState>()(
         if (!session?.access_token) {
           return {
             success: false,
-            error: "Accedi prima al tuo account Chrono online per sincronizzare.",
+            error: trStatic(
+              "Sign in to your online Chrono account first to sync.",
+              "Accedi prima al tuo account Chrono online per sincronizzare."
+            ),
           };
         }
 
         if (!hasRemoteApiBackend()) {
           return {
             success: false,
-            error:
-              "Inserisci l'URL della tua istanza Chrono online (es. https://tuo-dominio.com) per completare il caricamento su database.",
+            error: trStatic(
+              "Enter the URL of your online Chrono instance (e.g. https://your-domain.com) to complete database upload.",
+              "Inserisci l'URL della tua istanza Chrono online (es. https://tuo-dominio.com) per completare il caricamento su database."
+            ),
           };
         }
 
@@ -1181,7 +1265,12 @@ export const useLinearStore = create<LinearState>()(
           set({ supabaseStatus: "error" });
           return {
             success: false,
-            error: wsSyncRes.error || "Creazione workspace remoto non riuscita.",
+            error:
+              wsSyncRes.error ||
+              trStatic(
+                "Remote workspace creation failed.",
+                "Creazione workspace remoto non riuscita."
+              ),
           };
         }
 
@@ -1285,7 +1374,12 @@ export const useLinearStore = create<LinearState>()(
           set({ supabaseStatus: "error" });
           return {
             success: false,
-            error: pushRes.error || "Sincronizzazione entita workspace non riuscita.",
+            error:
+              pushRes.error ||
+              trStatic(
+                "Workspace entities synchronization failed.",
+                "Sincronizzazione entità workspace non riuscita."
+              ),
           };
         }
 
@@ -1315,8 +1409,11 @@ export const useLinearStore = create<LinearState>()(
           set({ supabaseStatus: "local" });
           get().ensureLocalStandaloneWorkspace();
           get().addToast({
-            title: "Modalita locale attiva",
-            description: "Account online disconnesso. I dati locali su questo PC restano salvati.",
+            title: trStatic("Local mode active", "Modalità locale attiva"),
+            description: trStatic(
+              "Online account disconnected. Local data on this device remains saved.",
+              "Account online disconnesso. I dati locali su questo PC restano salvati."
+            ),
             type: "info",
           });
         } else {
@@ -1344,11 +1441,17 @@ export const useLinearStore = create<LinearState>()(
         if (!isSupabaseConfigured() || isOfflineModeActive()) {
           set({ supabaseStatus: isDesktopApp() || getCloudConfig().mode === "local" ? "local" : "offline" });
           get().addToast({
-            title: "Modalita locale attiva",
-            description: "Collega un account Chrono online per sincronizzare su database remoto.",
+            title: trStatic("Local mode active", "Modalità locale attiva"),
+            description: trStatic(
+              "Connect an online Chrono account to sync to a remote database.",
+              "Collega un account Chrono online per sincronizzare su database remoto."
+            ),
             type: "info",
           });
-          return { success: false, error: "Modalita locale attiva" };
+          return {
+            success: false,
+            error: trStatic("Local mode active", "Modalità locale attiva"),
+          };
         }
         const state = get();
         if (state.workspaces.length === 0 || !state.currentWorkspaceId) {
@@ -1375,16 +1478,19 @@ export const useLinearStore = create<LinearState>()(
           saveCloudConfig({ lastSyncedAt: new Date().toISOString() });
           set({ supabaseStatus: "connected" });
           get().addToast({
-            title: "Cloud Sync Completato",
-            description: "Tutti i dati locali sono stati sincronizzati su Supabase",
+            title: trStatic("Cloud Sync Completed", "Cloud Sync Completato"),
+            description: trStatic(
+              "All local data has been synced to Supabase",
+              "Tutti i dati locali sono stati sincronizzati su Supabase"
+            ),
             type: "success",
           });
           return { success: true };
         } else {
           set({ supabaseStatus: "error" });
           get().addToast({
-            title: "Errore Cloud Sync",
-            description: res.error || "Errore durante il push",
+            title: trStatic("Cloud Sync Error", "Errore Cloud Sync"),
+            description: res.error || trStatic("Error during push", "Errore durante il push"),
             type: "error",
           });
           return { success: false, error: res.error };
@@ -1857,14 +1963,22 @@ export const useLinearStore = create<LinearState>()(
           entityIdentifier: newProject.identifier,
           entityTitle: newProject.name,
           entityHref: `/project/${newProject.slug}`,
-          description: `Creato nuovo progetto "${newProject.name}" con stato ${newProject.status} e priorità ${newProject.priority}`,
+          description: trStatic(
+            'Created new project "{{name}}" with status {{status}} and priority {{priority}}',
+            'Creato nuovo progetto "{{name}}" con stato {{status}} e priorità {{priority}}',
+            { name: newProject.name, status: newProject.status, priority: newProject.priority }
+          ),
           workspaceId: targetWorkspaceId,
         });
 
         get().addToast({
-          title: "Progetto Creato",
-          description: `"${newProject.name}" salvato nel workspace attivo.`,
-          actionLabel: "Apri Progetto",
+          title: trStatic("Project Created", "Progetto Creato"),
+          description: trStatic(
+            '"{{name}}" saved to the active workspace.',
+            '"{{name}}" salvato nel workspace attivo.',
+            { name: newProject.name }
+          ),
+          actionLabel: trStatic("Open Project", "Apri Progetto"),
           actionHref: `/project/${newProject.slug}`,
           type: "success",
         });
@@ -1925,7 +2039,11 @@ export const useLinearStore = create<LinearState>()(
           updates: [
             {
               id: `upd-${Date.now()}`,
-              body: `Progetto importato con successo da specifica Markdown contenente ${parsedData.issues.length} issue e ${milestones.length} milestone.`,
+              body: trStatic(
+                "Project successfully imported from Markdown specification with {{issues}} issues and {{milestones}} milestones.",
+                "Progetto importato con successo da specifica Markdown contenente {{issues}} issue e {{milestones}} milestone.",
+                { issues: parsedData.issues.length, milestones: milestones.length }
+              ),
               status: "on_track",
               projectId,
               authorId: state.currentUser.id,
@@ -1985,9 +2103,13 @@ export const useLinearStore = create<LinearState>()(
         newIssues.forEach((iss) => supabaseSync.syncIssue(iss));
 
         get().addToast({
-          title: "Progetto importato con successo",
-          description: `${newProject.name} (${newIssues.length} issue create)`,
-          actionLabel: "Apri Progetto",
+          title: trStatic("Project imported", "Progetto importato con successo"),
+          description: trStatic(
+            "{{name}} ({{count}} issues created)",
+            "{{name}} ({{count}} issue create)",
+            { name: newProject.name, count: newIssues.length }
+          ),
+          actionLabel: trStatic("Open Project", "Apri Progetto"),
           actionHref: `/project/${newProject.slug}`,
           type: "success",
         });
@@ -2114,9 +2236,13 @@ export const useLinearStore = create<LinearState>()(
         allNewIssues.forEach((iss) => supabaseSync.syncIssue(iss));
 
         get().addToast({
-          title: "Importazione Multi-Progetto Completata",
-          description: `${createdProjects.length} progetti importati (${allNewIssues.length} task create)`,
-          actionLabel: "Vedi Progetti",
+          title: trStatic("Multi-Project Import Completed", "Importazione Multi-Progetto Completata"),
+          description: trStatic(
+            "{{projects}} projects imported ({{issues}} tasks created)",
+            "{{projects}} progetti importati ({{issues}} task create)",
+            { projects: createdProjects.length, issues: allNewIssues.length }
+          ),
+          actionLabel: trStatic("View Projects", "Vedi Progetti"),
           actionHref: `/projects`,
           type: "success",
         });
@@ -2188,15 +2314,32 @@ export const useLinearStore = create<LinearState>()(
         if (prev) {
           const diff: TimelineDiffItem[] = [];
           if (normalizedUpdates.status && normalizedUpdates.status !== prev.status) {
-            diff.push({ field: "status", label: "Stato", oldValue: prev.status, newValue: normalizedUpdates.status });
+            diff.push({
+              field: "status",
+              label: trStatic("Status", "Stato"),
+              oldValue: prev.status,
+              newValue: normalizedUpdates.status,
+            });
           }
           if (normalizedUpdates.priority && normalizedUpdates.priority !== prev.priority) {
-            diff.push({ field: "priority", label: "Priorità", oldValue: prev.priority, newValue: normalizedUpdates.priority });
+            diff.push({
+              field: "priority",
+              label: trStatic("Priority", "Priorità"),
+              oldValue: prev.priority,
+              newValue: normalizedUpdates.priority,
+            });
           }
           if (normalizedUpdates.name && normalizedUpdates.name !== prev.name) {
-            diff.push({ field: "name", label: "Titolo", oldValue: prev.name, newValue: normalizedUpdates.name });
+            diff.push({
+              field: "name",
+              label: trStatic("Title", "Titolo"),
+              oldValue: prev.name,
+              newValue: normalizedUpdates.name,
+            });
           }
 
+          const diffSummary =
+            diff.length > 0 ? ` (${diff.map((d) => `${d.label}: ${d.newValue}`).join(", ")})` : "";
           get().addTimelineEvent({
             action: "project_updated",
             entityType: "project",
@@ -2204,9 +2347,12 @@ export const useLinearStore = create<LinearState>()(
             entityIdentifier: prev.identifier,
             entityTitle: normalizedUpdates.name || prev.name,
             entityHref: `/project/${prev.slug}`,
-            description: `Aggiornato il progetto "${normalizedUpdates.name || prev.name}"${
-              diff.length > 0 ? ` (${diff.map((d) => `${d.label}: ${d.newValue}`).join(", ")})` : ""
-            }`,
+            description:
+              trStatic(
+                'Updated project "{{name}}"',
+                'Aggiornato il progetto "{{name}}"',
+                { name: normalizedUpdates.name || prev.name }
+              ) + diffSummary,
             diff: diff.length > 0 ? diff : undefined,
             workspaceId: prev.workspaceId,
           });
@@ -2319,14 +2465,22 @@ export const useLinearStore = create<LinearState>()(
           entityId: project.id,
           entityIdentifier: project.identifier,
           entityTitle: project.name,
-          description: `Spostato nel Cestino il progetto "${project.name}"`,
+          description: trStatic(
+            'Moved project "{{name}}" to Trash',
+            'Spostato nel Cestino il progetto "{{name}}"',
+            { name: project.name }
+          ),
           workspaceId: project.workspaceId,
         });
 
         get().addToast({
-          title: "Progetto Spostato nel Cestino",
-          description: `"${project.name}" è ora nel Cestino.`,
-          actionLabel: "Apri Cestino",
+          title: trStatic("Project Moved to Trash", "Progetto Spostato nel Cestino"),
+          description: trStatic(
+            '"{{name}}" is now in Trash.',
+            '"{{name}}" è ora nel Cestino.',
+            { name: project.name }
+          ),
+          actionLabel: trStatic("Open Trash", "Apri Cestino"),
           actionHref: "/trash",
           type: "info",
         });
@@ -2406,7 +2560,16 @@ export const useLinearStore = create<LinearState>()(
           entityIdentifier: newIssue.identifier,
           entityTitle: newIssue.title,
           entityHref: `/issues`,
-          description: `Creata nuova issue "${newIssue.title}" (${newIssue.identifier}) con stato ${newIssue.status.toUpperCase()} e priorità ${newIssue.priority.toUpperCase()}`,
+          description: trStatic(
+            'Created new issue "{{title}}" ({{identifier}}) with status {{status}} and priority {{priority}}',
+            'Creata nuova issue "{{title}}" ({{identifier}}) con stato {{status}} e priorità {{priority}}',
+            {
+              title: newIssue.title,
+              identifier: newIssue.identifier,
+              status: newIssue.status.toUpperCase(),
+              priority: newIssue.priority.toUpperCase(),
+            }
+          ),
           workspaceId: targetWorkspaceId,
           metadata: {
             projectId: newIssue.projectId,
@@ -2416,9 +2579,9 @@ export const useLinearStore = create<LinearState>()(
         });
 
         get().addToast({
-          title: "Issue Creata",
+          title: trStatic("Issue Created", "Issue Creata"),
           description: `${identifier} - ${newIssue.title}`,
-          actionLabel: "Vedi Issue",
+          actionLabel: trStatic("View Issues", "Vedi Issue"),
           actionHref: `/issues`,
           type: "success",
         });
@@ -2453,14 +2616,26 @@ export const useLinearStore = create<LinearState>()(
           let actionType: TimelineActionType = "issue_updated";
 
           if (updates.status && updates.status !== prev.status) {
-            diff.push({ field: "status", label: "Stato", oldValue: prev.status, newValue: updates.status });
+            diff.push({
+              field: "status",
+              label: trStatic("Status", "Stato"),
+              oldValue: prev.status,
+              newValue: updates.status,
+            });
             actionType = "issue_status_changed";
           }
           if (updates.priority && updates.priority !== prev.priority) {
-            diff.push({ field: "priority", label: "Priorità", oldValue: prev.priority, newValue: updates.priority });
+            diff.push({
+              field: "priority",
+              label: trStatic("Priority", "Priorità"),
+              oldValue: prev.priority,
+              newValue: updates.priority,
+            });
             if (actionType === "issue_updated") actionType = "issue_priority_changed";
           }
 
+          const diffSummary =
+            diff.length > 0 ? ` [${diff.map((d) => `${d.label}: ${d.newValue}`).join(", ")}]` : "";
           get().addTimelineEvent({
             action: actionType,
             entityType: "issue",
@@ -2468,9 +2643,12 @@ export const useLinearStore = create<LinearState>()(
             entityIdentifier: prev.identifier,
             entityTitle: updates.title || prev.title,
             entityHref: `/issues`,
-            description: `Modificata issue "${updates.title || prev.title}" (${prev.identifier})${
-              diff.length > 0 ? ` [${diff.map((d) => `${d.label}: ${d.newValue}`).join(", ")}]` : ""
-            }`,
+            description:
+              trStatic(
+                'Updated issue "{{title}}" ({{identifier}})',
+                'Modificata issue "{{title}}" ({{identifier}})',
+                { title: updates.title || prev.title, identifier: prev.identifier }
+              ) + diffSummary,
             diff: diff.length > 0 ? diff : undefined,
             workspaceId: prev.workspaceId || state.currentWorkspaceId,
             metadata: {
@@ -2591,7 +2769,11 @@ export const useLinearStore = create<LinearState>()(
           entityId: issue.id,
           entityIdentifier: issue.identifier,
           entityTitle: issue.title,
-          description: `Spostata nel Cestino l'issue "${issue.title}" (${issue.identifier})`,
+          description: trStatic(
+            'Moved issue "{{title}}" ({{identifier}}) to Trash',
+            'Spostata nel Cestino l\'issue "{{title}}" ({{identifier}})',
+            { title: issue.title, identifier: issue.identifier }
+          ),
           workspaceId: issue.workspaceId || state.currentWorkspaceId,
           metadata: {
             projectId: issue.projectId,
@@ -2599,9 +2781,13 @@ export const useLinearStore = create<LinearState>()(
         });
 
         get().addToast({
-          title: "Issue Spostata nel Cestino",
-          description: `${issue.identifier} è stata rimossa.`,
-          actionLabel: "Apri Cestino",
+          title: trStatic("Issue Moved to Trash", "Issue Spostata nel Cestino"),
+          description: trStatic(
+            "{{identifier}} has been removed.",
+            "{{identifier}} è stata rimossa.",
+            { identifier: issue.identifier }
+          ),
+          actionLabel: trStatic("Open Trash", "Apri Cestino"),
           actionHref: "/trash",
           type: "info",
         });
@@ -2615,7 +2801,7 @@ export const useLinearStore = create<LinearState>()(
           completedAt: status === "done" ? new Date().toISOString() : null,
         });
         get().addToast({
-          title: "Stato Aggiornato",
+          title: trStatic("Status Updated", "Stato Aggiornato"),
           description: `${issue.identifier} -> ${status.toUpperCase().replace("_", " ")}`,
           type: "info",
         });
@@ -2626,8 +2812,12 @@ export const useLinearStore = create<LinearState>()(
         if (!issue) return;
         get().updateIssue(issue.id, { eisenhowerQuadrant: quadrant });
         get().addToast({
-          title: "Matrice Eisenhower",
-          description: `${issue.identifier} spostata nel quadrante ${quadrant.toUpperCase()}`,
+          title: trStatic("Eisenhower Matrix", "Matrice Eisenhower"),
+          description: trStatic(
+            "{{identifier}} moved to quadrant {{quadrant}}",
+            "{{identifier}} spostata nel quadrante {{quadrant}}",
+            { identifier: issue.identifier, quadrant: quadrant.toUpperCase() }
+          ),
           type: "info",
         });
       },
@@ -2662,9 +2852,13 @@ export const useLinearStore = create<LinearState>()(
         });
 
         get().addToast({
-          title: "Issue spostate nel Cestino",
-          description: `${targets.length} issue rimosse.`,
-          actionLabel: "Apri Cestino",
+          title: trStatic("Issues moved to Trash", "Issue spostate nel Cestino"),
+          description: trStatic(
+            "{{count}} issues removed.",
+            "{{count}} issue rimosse.",
+            { count: targets.length }
+          ),
+          actionLabel: trStatic("Open Trash", "Apri Cestino"),
           actionHref: "/trash",
           type: "info",
         });
@@ -2683,7 +2877,7 @@ export const useLinearStore = create<LinearState>()(
           issueId: issue.id,
           workspaceId: issue.workspaceId || state.currentWorkspaceId,
           authorId: state.currentUser.id || "user-1",
-          authorName: state.currentUser.name || "Utente",
+          authorName: state.currentUser.name || trStatic("User", "Utente"),
           body: cleanBody,
           attachments,
           source: "user",
@@ -2703,7 +2897,11 @@ export const useLinearStore = create<LinearState>()(
           entityId: issue.id,
           entityIdentifier: issue.identifier,
           entityTitle: issue.title,
-          description: `Commento aggiunto su ${issue.identifier}: "${cleanBody.slice(0, 90)}"`,
+          description: trStatic(
+            'Comment added on {{identifier}}: "{{snippet}}"',
+            'Commento aggiunto su {{identifier}}: "{{snippet}}"',
+            { identifier: issue.identifier, snippet: cleanBody.slice(0, 90) }
+          ),
           workspaceId: issue.workspaceId || state.currentWorkspaceId,
           metadata: { projectId: issue.projectId },
         });
@@ -2729,8 +2927,12 @@ export const useLinearStore = create<LinearState>()(
 
         if (!exists && (blocker.blockedByIds || []).includes(target.id)) {
           state.addToast({
-            title: "Dipendenza circolare bloccata",
-            description: `${blocker.identifier} dipende già da ${target.identifier}.`,
+            title: trStatic("Circular dependency blocked", "Dipendenza circolare bloccata"),
+            description: trStatic(
+              "{{blocker}} already depends on {{target}}.",
+              "{{blocker}} dipende già da {{target}}.",
+              { blocker: blocker.identifier, target: target.identifier }
+            ),
             type: "warning",
           });
           return;
@@ -2754,7 +2956,11 @@ export const useLinearStore = create<LinearState>()(
         };
         set((state) => ({ habits: [newHabit, ...state.habits] }));
         supabaseSync.syncHabit(newHabit, get().currentWorkspaceId, get().currentUser.id);
-        get().addToast({ title: "Nuova Abitudine Creata", description: newHabit.title, type: "success" });
+        get().addToast({
+          title: trStatic("New Habit Created", "Nuova Abitudine Creata"),
+          description: newHabit.title,
+          type: "success",
+        });
         return newHabit;
       },
 
@@ -2787,7 +2993,9 @@ export const useLinearStore = create<LinearState>()(
           originalId: habit.id,
           category: "habit",
           title: habit.title,
-          description: `Categoria: ${habit.category}`,
+          description: trStatic("Category: {{category}}", "Categoria: {{category}}", {
+            category: habit.category,
+          }),
           workspaceId: state.currentWorkspaceId,
           deletedAt: new Date().toISOString(),
           deletedBy: state.currentUser.name,
@@ -2800,7 +3008,10 @@ export const useLinearStore = create<LinearState>()(
         }));
 
         supabaseSync.deleteHabit(habitId);
-        get().addToast({ title: "Abitudine Spostata nel Cestino", type: "info" });
+        get().addToast({
+          title: trStatic("Habit Moved to Trash", "Abitudine Spostata nel Cestino"),
+          type: "info",
+        });
       },
 
       // Tag Implementation
@@ -2811,7 +3022,11 @@ export const useLinearStore = create<LinearState>()(
         };
         set((state) => ({ tags: [...state.tags, newTag] }));
         supabaseSync.syncTag(newTag, get().currentWorkspaceId);
-        get().addToast({ title: "Tag Creato", description: `#${newTag.name}`, type: "success" });
+        get().addToast({
+          title: trStatic("Tag Created", "Tag Creato"),
+          description: `#${newTag.name}`,
+          type: "success",
+        });
         return newTag;
       },
 
@@ -2844,7 +3059,10 @@ export const useLinearStore = create<LinearState>()(
         }));
 
         supabaseSync.deleteTag(id);
-        get().addToast({ title: "Tag Spostato nel Cestino", type: "info" });
+        get().addToast({
+          title: trStatic("Tag Moved to Trash", "Tag Spostato nel Cestino"),
+          type: "info",
+        });
       },
 
       createIssueList: (listData) => {
@@ -2884,7 +3102,11 @@ export const useLinearStore = create<LinearState>()(
         };
         set((state) => ({ projectFolders: [...state.projectFolders, newFolder] }));
         supabaseSync.syncFolder(newFolder, get().currentWorkspaceId);
-        get().addToast({ title: "Cartella Creata", description: newFolder.name, type: "success" });
+        get().addToast({
+          title: trStatic("Folder Created", "Cartella Creata"),
+          description: newFolder.name,
+          type: "success",
+        });
         return newFolder;
       },
 
@@ -2898,7 +3120,7 @@ export const useLinearStore = create<LinearState>()(
           originalId: folder.id,
           category: "folder",
           title: folder.name,
-          description: "Cartella Progetti",
+          description: trStatic("Projects Folder", "Cartella Progetti"),
           workspaceId: state.currentWorkspaceId,
           deletedAt: new Date().toISOString(),
           deletedBy: state.currentUser.name,
@@ -2911,7 +3133,10 @@ export const useLinearStore = create<LinearState>()(
         }));
 
         supabaseSync.deleteFolder(id);
-        get().addToast({ title: "Cartella Spostata nel Cestino", type: "info" });
+        get().addToast({
+          title: trStatic("Folder Moved to Trash", "Cartella Spostata nel Cestino"),
+          type: "info",
+        });
       },
 
       // Pomodoro Implementation
@@ -2967,12 +3192,12 @@ export const useLinearStore = create<LinearState>()(
           get().addToast({
             title:
               pomodoro.mode === "focus"
-                ? "Sessione Pomodoro completata"
-                : "Pausa terminata! Pronto a ripartire?",
+                ? trStatic("Pomodoro session completed", "Sessione Pomodoro completata")
+                : trStatic("Break finished! Ready to continue?", "Pausa terminata! Pronto a ripartire?"),
             description:
               pomodoro.mode === "focus"
-                ? "Ottimo lavoro! Fai una pausa di 5 minuti."
-                : "Inizia un nuovo blocco di lavoro.",
+                ? trStatic("Great work! Take a 5-minute break.", "Ottimo lavoro! Fai una pausa di 5 minuti.")
+                : trStatic("Start a new work block.", "Inizia un nuovo blocco di lavoro."),
             type: "success",
           });
         }
@@ -3020,7 +3245,14 @@ export const useLinearStore = create<LinearState>()(
           entityId: newMilestone.id,
           entityTitle: newMilestone.name,
           entityHref: `/project/${targetProj?.slug || projectId}`,
-          description: `Aggiunta nuova milestone "${newMilestone.name}" a ${targetProj?.name || "progetto"}`,
+          description: trStatic(
+            'Added new milestone "{{milestone}}" to {{project}}',
+            'Aggiunta nuova milestone "{{milestone}}" a {{project}}',
+            {
+              milestone: newMilestone.name,
+              project: targetProj?.name || trStatic("project", "progetto"),
+            }
+          ),
           workspaceId: targetProj?.workspaceId || state.currentWorkspaceId,
           metadata: { projectId: targetProj?.id },
         });
@@ -3055,8 +3287,16 @@ export const useLinearStore = create<LinearState>()(
             entityTitle: targetMs.name,
             entityHref: `/project/${targetProj.slug}`,
             description: nextCompleted
-              ? `Milestone "${targetMs.name}" completata con successo al 100% per ${targetProj.name}`
-              : `Milestone "${targetMs.name}" riaperta come da completare`,
+              ? trStatic(
+                  'Milestone "{{milestone}}" completed at 100% for {{project}}',
+                  'Milestone "{{milestone}}" completata con successo al 100% per {{project}}',
+                  { milestone: targetMs.name, project: targetProj.name }
+                )
+              : trStatic(
+                  'Milestone "{{milestone}}" reopened as incomplete',
+                  'Milestone "{{milestone}}" riaperta come da completare',
+                  { milestone: targetMs.name }
+                ),
             workspaceId: targetProj.workspaceId || state.currentWorkspaceId,
             metadata: { projectId: targetProj.id },
           });
@@ -3110,8 +3350,16 @@ export const useLinearStore = create<LinearState>()(
       },
 
       updatePreferences: (updates) => {
+        const nextLang = updates.language ? normalizeLanguage(updates.language) : undefined;
+        if (nextLang) {
+          setRuntimeLanguage(nextLang);
+        }
         set((state) => ({
-          preferences: { ...state.preferences, ...updates },
+          preferences: {
+            ...state.preferences,
+            ...updates,
+            ...(nextLang ? { language: nextLang } : {}),
+          },
         }));
 
         if (typeof document !== "undefined") {
@@ -3119,14 +3367,14 @@ export const useLinearStore = create<LinearState>()(
           if (updates.defaultHomeView && canPersistPref) {
             document.cookie = `chrono_default_home=${updates.defaultHomeView}; path=/; max-age=31536000; SameSite=Lax`;
           }
-          if (updates.language) {
+          if (nextLang) {
             if (canPersistPref) {
               try {
-                window.localStorage.setItem("chrono_language", updates.language);
+                window.localStorage.setItem("chrono_language", nextLang);
               } catch (_) {}
-              document.cookie = `chrono_language=${updates.language}; path=/; max-age=31536000; SameSite=Lax`;
+              document.cookie = `chrono_language=${nextLang}; path=/; max-age=31536000; SameSite=Lax`;
             }
-            document.documentElement.lang = updates.language;
+            document.documentElement.lang = nextLang;
           }
         }
       },
@@ -3142,12 +3390,15 @@ export const useLinearStore = create<LinearState>()(
         const id = "session-" + Date.now();
         const newSession: AgentChatSession = {
           id,
-          title: title || "Nuova Sessione",
+          title: title || trStatic("New Session", "Nuova Sessione"),
           messages: [
             {
               id: "msg-start-" + Date.now(),
               sender: "agent",
-              text: "Come posso aiutarti in questa sessione?",
+              text: trStatic(
+                "How can I help you in this session?",
+                "Come posso aiutarti in questa sessione?"
+              ),
               timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
             },
           ],
@@ -3193,7 +3444,7 @@ export const useLinearStore = create<LinearState>()(
             const newId = "session-" + Date.now();
             const newSession: AgentChatSession = {
               id: newId,
-              title: msg.text.substring(0, 30) || "Nuova Sessione",
+              title: msg.text.substring(0, 30) || trStatic("New Session", "Nuova Sessione"),
               messages: [msg],
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
@@ -3207,8 +3458,9 @@ export const useLinearStore = create<LinearState>()(
           const updatedSessions = state.chatSessions.map((s) => {
             if (s.id === state.activeSessionId) {
               const updatedMessages = [...s.messages, msg];
+              const isDefaultTitle = s.title === "Nuova Sessione" || s.title === "New Session";
               const newTitle =
-                s.title === "Nuova Sessione" && msg.sender === "user"
+                isDefaultTitle && msg.sender === "user"
                   ? msg.text.substring(0, 32)
                   : s.title;
 
@@ -3260,16 +3512,42 @@ export const useLinearStore = create<LinearState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {
-          if (state.preferences?.defaultHomeView === "agent") {
-            state.preferences = { ...state.preferences, defaultHomeView: "projects" };
+          const normalizedLang = normalizeLanguage(state.preferences?.language);
+          setRuntimeLanguage(normalizedLang);
+          if (
+            state.preferences?.defaultHomeView === "agent" ||
+            state.preferences?.language !== normalizedLang
+          ) {
+            state.preferences = {
+              ...state.preferences,
+              defaultHomeView:
+                state.preferences?.defaultHomeView === "agent"
+                  ? "projects"
+                  : state.preferences?.defaultHomeView || "projects",
+              language: normalizedLang,
+            };
           }
           state.setHasHydrated(true);
         }
         queueMicrotask(() => {
           try {
             const store = useLinearStore.getState();
-            if (store.preferences?.defaultHomeView === "agent") {
-              store.updatePreferences({ defaultHomeView: "projects" });
+            const normalizedLang = normalizeLanguage(store.preferences?.language);
+            setRuntimeLanguage(normalizedLang);
+            if (typeof document !== "undefined") {
+              document.documentElement.lang = normalizedLang;
+            }
+            if (
+              store.preferences?.defaultHomeView === "agent" ||
+              store.preferences?.language !== normalizedLang
+            ) {
+              store.updatePreferences({
+                defaultHomeView:
+                  store.preferences?.defaultHomeView === "agent"
+                    ? "projects"
+                    : store.preferences?.defaultHomeView,
+                language: normalizedLang,
+              });
             }
             store.setHasHydrated(true);
           } catch {

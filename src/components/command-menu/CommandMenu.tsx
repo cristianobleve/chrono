@@ -34,7 +34,7 @@ export const CommandMenu: React.FC = () => {
     setSelectedIssueId,
     setTimelineDrawerOpen,
   } = useLinearStore();
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -57,7 +57,7 @@ export const CommandMenu: React.FC = () => {
         className="w-full max-w-xl bg-[#101013] border border-white/[0.11] squircle-shell shadow-[0_24px_48px_-12px_rgba(0,0,0,0.85)] overflow-hidden text-xs select-none animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <Command label="Command Menu" className="w-full flex flex-col">
+        <Command label={tr("Command Menu", "Menu Comandi")} className="w-full flex flex-col">
           {/* Search bar input */}
           <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/[0.07] bg-[#141418]">
             <Search className="w-4 h-4 text-zinc-400 shrink-0" />
@@ -130,7 +130,7 @@ export const CommandMenu: React.FC = () => {
                 className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Vai a Chrono Agent</span>
+                <span>{tr("Go to Chrono Agent", "Vai a Chrono Agent")}</span>
               </Command.Item>
 
               <Command.Item
@@ -141,7 +141,7 @@ export const CommandMenu: React.FC = () => {
                 className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer transition-colors"
               >
                 <Box className="w-3.5 h-3.5 text-zinc-500" />
-                <span>Vai ai Progetti</span>
+                <span>{tr("Go to Projects", "Vai ai Progetti")}</span>
               </Command.Item>
 
               <Command.Item
@@ -152,7 +152,7 @@ export const CommandMenu: React.FC = () => {
                 className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer transition-colors"
               >
                 <CheckSquare className="w-3.5 h-3.5 text-zinc-500" />
-                <span>Vai a Issues</span>
+                <span>{tr("Go to Issues", "Vai a Issues")}</span>
               </Command.Item>
 
               <Command.Item
@@ -163,7 +163,7 @@ export const CommandMenu: React.FC = () => {
                 className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer transition-colors"
               >
                 <Clock className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Apri Cronologia Rapida (Timeline Drawer)</span>
+                <span>{tr("Open Quick Timeline (Drawer)", "Apri Cronologia Rapida (Timeline Drawer)")}</span>
               </Command.Item>
 
               <Command.Item
@@ -174,7 +174,7 @@ export const CommandMenu: React.FC = () => {
                 className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer transition-colors"
               >
                 <Clock className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Vai a Cronoprogramma & Audit Storico</span>
+                <span>{tr("Go to Timeline & Audit Log", "Vai a Cronoprogramma e Audit Storico")}</span>
               </Command.Item>
 
               <Command.Item
@@ -185,7 +185,7 @@ export const CommandMenu: React.FC = () => {
                 className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer transition-colors"
               >
                 <Workflow className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Vai a Nodes e Plugin</span>
+                <span>{tr("Go to Nodes and Plugins", "Vai a Nodes e Plugin")}</span>
               </Command.Item>
 
               <Command.Item
@@ -196,7 +196,7 @@ export const CommandMenu: React.FC = () => {
                 className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer transition-colors"
               >
                 <Settings className="w-3.5 h-3.5 text-zinc-500" />
-                <span>Vai a Impostazioni & Preferenze</span>
+                <span>{tr("Go to Settings & Preferences", "Vai a Impostazioni e Preferenze")}</span>
               </Command.Item>
 
               <Command.Item
@@ -207,13 +207,13 @@ export const CommandMenu: React.FC = () => {
                 className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                <span>Vai al Cestino</span>
+                <span>{tr("Go to Trash", "Vai al Cestino")}</span>
               </Command.Item>
             </Command.Group>
 
             {/* Projects list */}
             {projects.length > 0 && (
-              <Command.Group heading={<span className="px-2 py-1 text-[10px] font-semibold text-zinc-500 tracking-wider uppercase">Progetti</span>}>
+              <Command.Group heading={<span className="px-2 py-1 text-[10px] font-semibold text-zinc-500 tracking-wider uppercase">{t.projects.title}</span>}>
                 {projects.map((proj) => (
                   <Command.Item
                     key={proj.id}
@@ -232,7 +232,7 @@ export const CommandMenu: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] text-zinc-500 shrink-0">Progetto</span>
+                    <span className="text-[11px] text-zinc-500 shrink-0">{tr("Project", "Progetto")}</span>
                   </Command.Item>
                 ))}
               </Command.Group>
@@ -240,7 +240,7 @@ export const CommandMenu: React.FC = () => {
 
             {/* Issues list */}
             {issues.length > 0 && (
-              <Command.Group heading={<span className="px-2 py-1 text-[10px] font-semibold text-zinc-500 tracking-wider uppercase">Issue</span>}>
+              <Command.Group heading={<span className="px-2 py-1 text-[10px] font-semibold text-zinc-500 tracking-wider uppercase">{t.issues.title}</span>}>
                 {issues.map((issue) => (
                   <Command.Item
                     key={issue.id}
@@ -270,8 +270,8 @@ export const CommandMenu: React.FC = () => {
           {/* Footer toolbar info */}
           <div className="px-4 py-2.5 border-t border-white/[0.07] bg-[#141418] flex items-center justify-between text-[11px] text-zinc-500">
             <div className="flex items-center gap-3">
-              <span>Naviga <span className="px-1 py-0.5 squircle-badge bg-[#1c1c22] border border-white/10 text-zinc-400 font-mono text-[9px]">↑</span> <span className="px-1 py-0.5 squircle-badge bg-[#1c1c22] border border-white/10 text-zinc-400 font-mono text-[9px]">↓</span></span>
-              <span>Seleziona <span className="px-1 py-0.5 squircle-badge bg-[#1c1c22] border border-white/10 text-zinc-400 font-mono text-[9px]">↵</span></span>
+              <span>{tr("Navigate", "Naviga")} <span className="px-1 py-0.5 squircle-badge bg-[#1c1c22] border border-white/10 text-zinc-400 font-mono text-[9px]">↑</span> <span className="px-1 py-0.5 squircle-badge bg-[#1c1c22] border border-white/10 text-zinc-400 font-mono text-[9px]">↓</span></span>
+              <span>{tr("Select", "Seleziona")} <span className="px-1 py-0.5 squircle-badge bg-[#1c1c22] border border-white/10 text-zinc-400 font-mono text-[9px]">↵</span></span>
             </div>
             <span>Chrono Command Palette</span>
           </div>

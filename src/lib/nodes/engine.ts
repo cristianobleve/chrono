@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import { trStatic } from "@/i18n/translator";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 import { isMissingRelationError } from "@/lib/costService";
 import { decryptSecrets } from "@/lib/nodes/crypto";
@@ -264,8 +265,19 @@ export async function executeNodeWorkflow(params: {
       startMs: 0,
       durationMs: 4,
       status: "success",
-      detail: `Trigger ricevuto: ${params.node.triggerEvent}`,
-      logs: [`[+0ms] Trigger ${params.node.triggerProvider}.${params.node.triggerEvent} ricevuto`],
+      detail: trStatic("Trigger received: {{event}}", "Trigger ricevuto: {{event}}", {
+        event: params.node.triggerEvent,
+      }),
+      logs: [
+        trStatic(
+          "[+0ms] Trigger {{provider}}.{{event}} received",
+          "[+0ms] Trigger {{provider}}.{{event}} ricevuto",
+          {
+            provider: params.node.triggerProvider,
+            event: params.node.triggerEvent,
+          }
+        ),
+      ],
       output: normalizedPayload,
     },
     ...steps.map((st, idx) => ({
@@ -275,7 +287,7 @@ export async function executeNodeWorkflow(params: {
       startMs: 0,
       durationMs: 0,
       status: "pending" as const,
-      detail: "In attesa nella sequenza",
+      detail: trStatic("Waiting in sequence", "In attesa nella sequenza"),
       logs: [] as string[],
       error: null,
     })),
@@ -346,7 +358,9 @@ export async function executeNodeWorkflow(params: {
       const filterCheck = evaluateWorkflowCondition(triggerFilter, buildEvalContext());
       if (!filterCheck.pass) {
         finalStatus = "skipped";
-        errorMessage = `Trigger filtrato: ${filterCheck.reason}`;
+        errorMessage = trStatic("Trigger filtered: {{reason}}", "Trigger filtrato: {{reason}}", {
+          reason: filterCheck.reason,
+        });
         executionSpans[0] = {
           ...executionSpans[0],
           status: "skipped",
@@ -357,8 +371,11 @@ export async function executeNodeWorkflow(params: {
           executionSpans[rem] = {
             ...executionSpans[rem],
             status: "skipped",
-            detail: "Saltato: filtro trigger non soddisfatto",
-            logs: ["Step saltato dal filtro sul trigger"],
+            detail: trStatic(
+              "Skipped: trigger filter not matched",
+              "Saltato: filtro trigger non soddisfatto"
+            ),
+            logs: [trStatic("Step skipped by trigger filter", "Step saltato dal filtro sul trigger")],
           };
         }
       }
@@ -388,7 +405,11 @@ export async function executeNodeWorkflow(params: {
         if (safety.condition) {
           const condRes = evaluateWorkflowCondition(safety.condition, buildEvalContext());
           if (!condRes.pass) {
-            const skipReason = `Condizione non soddisfatta: ${condRes.reason}`;
+            const skipReason = trStatic(
+              "Condition not matched: {{reason}}",
+              "Condizione non soddisfatta: {{reason}}",
+              { reason: condRes.reason }
+            );
             const skippedOut = { ok: false, skipped: true, reason: condRes.reason };
             const alias = registerStepOutput(skippedOut);
             executionSpans[spanIndex] = {
@@ -397,7 +418,18 @@ export async function executeNodeWorkflow(params: {
               durationMs: Math.max(1, Date.now() - startedAt - stepStartMs),
               status: "skipped",
               detail: skipReason,
-              logs: [`[+${stepStartMs}ms] Step ${idx + 1} (${alias}) saltato: ${condRes.reason}`],
+              logs: [
+                trStatic(
+                  "[+{{ms}}ms] Step {{step}} ({{alias}}) skipped: {{reason}}",
+                  "[+{{ms}}ms] Step {{step}} ({{alias}}) saltato: {{reason}}",
+                  {
+                    ms: stepStartMs,
+                    step: idx + 1,
+                    alias,
+                    reason: condRes.reason,
+                  }
+                ),
+              ],
               output: skippedOut,
             };
             params.onProgress?.({
@@ -416,9 +448,23 @@ export async function executeNodeWorkflow(params: {
           startMs: stepStartMs,
           durationMs: 0,
           status: "running",
-          detail: `Esecuzione ${actionDef?.label || step.action}...`,
+          detail: trStatic("Running {{action}}...", "Esecuzione {{action}}...", {
+            action: actionDef?.label || step.action,
+          }),
           logs: [
-            `[+${stepStartMs}ms] Avvio step ${idx + 1}/${steps.length}: ${step.provider}.${step.action} (timeout ${safety.timeoutMs}ms, retry max ${safety.retryCount})`,
+            trStatic(
+              "[+{{ms}}ms] Starting step {{step}}/{{total}}: {{provider}}.{{action}} (timeout {{timeout}}ms, max retry {{retry}})",
+              "[+{{ms}}ms] Avvio step {{step}}/{{total}}: {{provider}}.{{action}} (timeout {{timeout}}ms, retry max {{retry}})",
+              {
+                ms: stepStartMs,
+                step: idx + 1,
+                total: steps.length,
+                provider: step.provider,
+                action: step.action,
+                timeout: safety.timeoutMs,
+                retry: safety.retryCount,
+              }
+            ),
           ],
         };
 
@@ -435,8 +481,11 @@ export async function executeNodeWorkflow(params: {
             executionSpans[rem] = {
               ...executionSpans[rem],
               status: "skipped",
-              detail: "Saltato a causa dell'errore nello step precedente",
-              logs: ["Step saltato per blocco precedente"],
+              detail: trStatic(
+                "Skipped due to error in previous step",
+                "Saltato a causa dell'errore nello step precedente"
+              ),
+              logs: [trStatic("Step skipped due to previous failure", "Step saltato per blocco precedente")],
             };
           }
         };
@@ -446,16 +495,30 @@ export async function executeNodeWorkflow(params: {
           if (safety.continueOnError) {
             const softOut = { ok: false, failed: true, error: msg };
             registerStepOutput(softOut);
-            nonFatalWarnings.push(`Step ${idx + 1} (${step.provider}): ${msg}`);
+            nonFatalWarnings.push(
+              trStatic(
+                "Step {{step}} ({{provider}}): {{msg}}",
+                "Step {{step}} ({{provider}}): {{msg}}",
+                { step: idx + 1, provider: step.provider, msg }
+              )
+            );
             executionSpans[spanIndex] = {
               ...executionSpans[spanIndex],
               durationMs: stepDurationMs,
               status: "failed",
-              detail: `${msg} (proseguito per sicurezza continueOnError)`,
+              detail: trStatic(
+                "{{msg}} (continued via continueOnError)",
+                "{{msg}} (proseguito per sicurezza continueOnError)",
+                { msg }
+              ),
               error: msg,
               logs: [
                 ...(executionSpans[spanIndex].logs || []),
-                `[+${stepStartMs + stepDurationMs}ms] AVVISO NON BLOCCANTE: ${msg}`,
+                trStatic(
+                  "[+{{ms}}ms] NON-BLOCKING WARNING: {{msg}}",
+                  "[+{{ms}}ms] AVVISO NON BLOCCANTE: {{msg}}",
+                  { ms: stepStartMs + stepDurationMs, msg }
+                ),
               ],
               output: softOut,
             };
@@ -477,7 +540,10 @@ export async function executeNodeWorkflow(params: {
             error: msg,
             logs: [
               ...(executionSpans[spanIndex].logs || []),
-              `[+${stepStartMs + stepDurationMs}ms] ERRORE: ${msg}`,
+              trStatic("[+{{ms}}ms] ERROR: {{msg}}", "[+{{ms}}ms] ERRORE: {{msg}}", {
+                ms: stepStartMs + stepDurationMs,
+                msg,
+              }),
             ],
           };
           markRemainingSkipped();
@@ -491,13 +557,21 @@ export async function executeNodeWorkflow(params: {
         };
 
         if (!plugin) {
-          const msg = `Plugin '${step.provider}' non registrato`;
+          const msg = trStatic(
+            "Plugin '{{provider}}' is not registered",
+            "Plugin '{{provider}}' non registrato",
+            { provider: step.provider }
+          );
           if (handleStepFailure(msg)) continue;
           throw new Error(msg);
         }
 
         if (!actionDef) {
-          const msg = `Azione '${step.action}' non trovata su plugin '${step.provider}'`;
+          const msg = trStatic(
+            "Action '{{action}}' not found on plugin '{{provider}}'",
+            "Azione '{{action}}' non trovata su plugin '{{provider}}'",
+            { action: step.action, provider: step.provider }
+          );
           if (handleStepFailure(msg)) continue;
           throw new Error(msg);
         }
@@ -506,12 +580,20 @@ export async function executeNodeWorkflow(params: {
         if (step.connectionId) {
           connection = await loadConnectionMaterial(params.node.workspaceId, step.connectionId);
           if (!connection) {
-            const msg = `Connessione '${step.connectionId}' non trovata`;
+            const msg = trStatic(
+              "Connection '{{connectionId}}' not found",
+              "Connessione '{{connectionId}}' non trovata",
+              { connectionId: step.connectionId }
+            );
             if (handleStepFailure(msg)) continue;
             throw new Error(msg);
           }
         } else if (actionDef.requiresConnection) {
-          const msg = `Azione '${actionDef.label}' richiede una connessione '${plugin.name}'`;
+          const msg = trStatic(
+            "Action '{{action}}' requires a '{{plugin}}' connection",
+            "Azione '{{action}}' richiede una connessione '{{plugin}}'",
+            { action: actionDef.label, plugin: plugin.name }
+          );
           if (handleStepFailure(msg)) continue;
           throw new Error(msg);
         }
@@ -530,12 +612,22 @@ export async function executeNodeWorkflow(params: {
         const stepLogs = [...(executionSpans[spanIndex].logs || [])];
         stepLogs.push(
           connection
-            ? `[+${stepStartMs + 2}ms] Setup: ${connection.name}`
-            : `[+${stepStartMs + 2}ms] Esecuzione diretta senza setup esterno`
+            ? trStatic("[+{{ms}}ms] Setup: {{name}}", "[+{{ms}}ms] Setup: {{name}}", {
+                ms: stepStartMs + 2,
+                name: connection.name,
+              })
+            : trStatic(
+                "[+{{ms}}ms] Direct execution without external setup",
+                "[+{{ms}}ms] Esecuzione diretta senza setup esterno",
+                { ms: stepStartMs + 2 }
+              )
         );
 
         const maxAttempts = 1 + safety.retryCount;
-        let res: NodeActionResult = { ok: false, error: "Errore step sconosciuto" };
+        let res: NodeActionResult = {
+          ok: false,
+          error: trStatic("Unknown step error", "Errore step sconosciuto"),
+        };
 
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
           const attemptNum = attempt + 1;
@@ -543,23 +635,41 @@ export async function executeNodeWorkflow(params: {
             res = await runWithTimeout(
               plugin.executeAction(step.action, step.params || {}, ctx),
               safety.timeoutMs,
-              `Timeout step ${idx + 1} (${plugin.name}) dopo ${safety.timeoutMs}ms`
+              trStatic(
+                "Step {{step}} ({{plugin}}) timed out after {{timeout}}ms",
+                "Timeout step {{step}} ({{plugin}}) dopo {{timeout}}ms",
+                { step: idx + 1, plugin: plugin.name, timeout: safety.timeoutMs }
+              )
             );
           } catch (attemptErr: unknown) {
             const errMsg =
               attemptErr instanceof Error && attemptErr.message
                 ? attemptErr.message
-                : "Errore imprevisto durante esecuzione step";
+                : trStatic(
+                    "Unexpected error during step execution",
+                    "Errore imprevisto durante esecuzione step"
+                  );
             res = { ok: false, error: errMsg };
           }
 
           if (res.ok) break;
 
-          const errText = res.error || `Errore step ${idx + 1}`;
+          const errText =
+            res.error || trStatic("Step {{step}} error", "Errore step {{step}}", { step: idx + 1 });
           if (attempt + 1 < maxAttempts && !isPermanentStepError(errText)) {
             const waitMs = computeRetryDelayMs(safety.retryDelayMs, attempt);
             stepLogs.push(
-              `[+${Date.now() - startedAt}ms] Tentativo ${attemptNum}/${maxAttempts} fallito (${errText}). Riprovo tra ${waitMs}ms...`
+              trStatic(
+                "[+{{ms}}ms] Attempt {{attempt}}/{{max}} failed ({{err}}). Retrying in {{wait}}ms...",
+                "[+{{ms}}ms] Tentativo {{attempt}}/{{max}} fallito ({{err}}). Riprovo tra {{wait}}ms...",
+                {
+                  ms: Date.now() - startedAt,
+                  attempt: attemptNum,
+                  max: maxAttempts,
+                  err: errText,
+                  wait: waitMs,
+                }
+              )
             );
             await new Promise((resolve) => setTimeout(resolve, waitMs));
             continue;
@@ -570,7 +680,13 @@ export async function executeNodeWorkflow(params: {
         const stepDurationMs = Math.max(1, Date.now() - startedAt - stepStartMs);
         if (!res.ok) {
           executionSpans[spanIndex].logs = stepLogs;
-          const errMsg = res.error || `Errore nello step ${idx + 1} (${plugin.name})`;
+          const errMsg =
+            res.error ||
+            trStatic(
+              "Error in step {{step}} ({{plugin}})",
+              "Errore nello step {{step}} ({{plugin}})",
+              { step: idx + 1, plugin: plugin.name }
+            );
           if (handleStepFailure(errMsg)) continue;
           throw new Error(errMsg);
         }
@@ -582,8 +698,12 @@ export async function executeNodeWorkflow(params: {
           typeof res.output?.summary === "string"
             ? res.output.summary
             : typeof res.output?.documentNumber === "string"
-              ? `Documento ${res.output.documentNumber}`
-              : `Step ${actionDef.label} completato`;
+              ? trStatic("Document {{num}}", "Documento {{num}}", {
+                  num: res.output.documentNumber,
+                })
+              : trStatic("Step {{action}} completed", "Step {{action}} completato", {
+                  action: actionDef.label,
+                });
 
         stepLogs.push(
           `[+${stepStartMs + stepDurationMs}ms] OK (${stepDurationMs}ms): ${detailSummary}`
@@ -609,12 +729,21 @@ export async function executeNodeWorkflow(params: {
       }
 
       if (nonFatalWarnings.length > 0) {
-        errorMessage = `Completato con ${nonFatalWarnings.length} avvisi non bloccanti: ${nonFatalWarnings.join(" | ")}`;
+        errorMessage = trStatic(
+          "Completed with {{count}} non-blocking warnings: {{details}}",
+          "Completato con {{count}} avvisi non bloccanti: {{details}}",
+          {
+            count: nonFatalWarnings.length,
+            details: nonFatalWarnings.join(" | "),
+          }
+        );
       }
     }
   } catch (err: any) {
     finalStatus = "failed";
-    errorMessage = err?.message || "Errore durante esecuzione Node";
+    errorMessage =
+      err?.message ||
+      trStatic("Error during Node execution", "Errore durante esecuzione Node");
   }
 
   const persistedOutputPayload: Record<string, unknown> = {

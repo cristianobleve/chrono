@@ -586,14 +586,14 @@ export function HomeLanding() {
 
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <label className="inline-flex items-center gap-2.5 text-[12.5px] font-mono text-neutral-500 bg-neutral-50 border border-black/[0.07] rounded-[8px] px-3 h-[36px]">
-                <span>intensity</span>
+                <span>{isIt ? "intensità" : "intensity"}</span>
                 <input
                   type="range"
                   min={0.2}
                   max={1}
                   step={0.05}
                   value={intensity}
-                  aria-label="Motion intensity"
+                  aria-label={isIt ? "Intensità movimento" : "Motion intensity"}
                   onChange={(e) => setIntensity(parseFloat(e.target.value))}
                   className="w-20 accent-[#0a0a0a] cursor-pointer"
                 />
@@ -618,7 +618,7 @@ export function HomeLanding() {
                 ) : (
                   <Play className="w-3 h-3 text-emerald-600" />
                 )}
-                <span>play</span>
+                <span>{isIt ? (autoPlayFigures ? "attivo" : "riproduci") : autoPlayFigures ? "pause" : "play"}</span>
               </button>
             </div>
           </div>

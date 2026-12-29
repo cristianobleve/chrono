@@ -21,7 +21,7 @@ import { ProjectIconBadge } from "@/components/ui/ProjectIconBadge";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
 import { cn, sortMilestones } from "@/lib/utils";
-import { useTranslation } from "@/i18n";
+import { getLocalizedProjectStatusMeta, useTranslation } from "@/i18n";
 
 export interface ProjectRoadmapPanelProps {
   initialProjectFilter?: string;
@@ -86,23 +86,6 @@ function resolveProjectSpan(project: Project, milestones: Milestone[]): DateSpan
   };
 }
 
-function getStatusLabel(status: Project["status"]): string {
-  switch (status) {
-    case "In Progress":
-      return "In corso";
-    case "Planned":
-      return "Pianificato";
-    case "Completed":
-      return "Completato";
-    case "Paused":
-      return "In pausa";
-    case "Canceled":
-      return "Annullato";
-    default:
-      return "Backlog";
-  }
-}
-
 function getStatusPillClass(status: Project["status"]): string {
   switch (status) {
     case "Completed":
@@ -120,7 +103,8 @@ function getStatusPillClass(status: Project["status"]): string {
 export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
   initialProjectFilter,
 }) => {
-  const { lang } = useTranslation();
+  const { t, lang, isIt, tr, tf, formatDate } = useTranslation();
+  const projectStatusMeta = useMemo(() => getLocalizedProjectStatusMeta(lang), [lang]);
   const {
     projects,
     issues,
@@ -153,13 +137,13 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
   }, [projects, currentWorkspaceId]);
 
   const statusOptions: SelectOption[] = [
-    { value: "all", label: "Tutti gli stati", icon: <Layers className="w-3.5 h-3.5 text-zinc-400" /> },
-    { value: "In Progress", label: "In corso" },
-    { value: "Planned", label: "Pianificati" },
-    { value: "Backlog", label: "Backlog" },
-    { value: "Completed", label: "Completati" },
-    { value: "Paused", label: "In pausa" },
-    { value: "Canceled", label: "Annullati" },
+    { value: "all", label: tr("All statuses", "Tutti gli stati"), icon: <Layers className="w-3.5 h-3.5 text-zinc-400" /> },
+    { value: "In Progress", label: t.projects.inProgress },
+    { value: "Planned", label: t.projects.planned },
+    { value: "Backlog", label: t.projects.backlog },
+    { value: "Completed", label: t.projects.completed },
+    { value: "Paused", label: t.projects.paused },
+    { value: "Canceled", label: t.projects.canceled },
   ];
 
   const filteredProjects = useMemo(() => {
@@ -190,7 +174,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
     for (let i = 0; i < horizonMonths; i += 1) {
       const mStart = new Date(start.getFullYear(), start.getMonth() + i, 1);
       const mEnd = new Date(start.getFullYear(), start.getMonth() + i + 1, 0, 23, 59, 59);
-      const monthName = mStart.toLocaleDateString(lang || "it", { month: "short" });
+      const monthName = mStart.toLocaleDateString(isIt ? "it-IT" : "en-US", { month: "short" });
       cols.push({
         key: `${mStart.getFullYear()}-${mStart.getMonth()}`,
         label: monthName.charAt(0).toUpperCase() + monthName.slice(1),
@@ -201,7 +185,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
     }
 
     return { windowStart: start, windowEnd: end, months: cols };
-  }, [horizonMonths, windowOffsetMonths, lang]);
+  }, [horizonMonths, windowOffsetMonths, isIt]);
 
   const totalSpanMs = Math.max(1, windowEnd.getTime() - windowStart.getTime());
   const todayMs = toDayStart(new Date()).getTime();
@@ -225,7 +209,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
       m.id === milestoneId ? { ...m, completed: !m.completed } : m
     );
     updateProject(project.id, { milestones: updated });
-    addToast({ title: "Milestone aggiornata", type: "success" });
+    addToast({ title: tr("Milestone updated", "Milestone aggiornata"), type: "success" });
   };
 
   return (
@@ -234,7 +218,9 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="p-3.5 rounded-xl bg-zinc-900/40 border border-white/10 flex items-center justify-between">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] font-medium text-zinc-400">Progetti in vista</span>
+            <span className="text-[11px] font-medium text-zinc-400">
+              {tr("Projects in view", "Progetti in vista")}
+            </span>
             <span className="text-xl font-bold text-white font-mono">{summaryStats.total}</span>
           </div>
           <Layers className="w-4 h-4 text-zinc-500" />
@@ -242,7 +228,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
 
         <div className="p-3.5 rounded-xl bg-zinc-900/40 border border-white/10 flex items-center justify-between">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] font-medium text-zinc-400">In corso</span>
+            <span className="text-[11px] font-medium text-zinc-400">{t.projects.inProgress}</span>
             <span className="text-xl font-bold text-white font-mono">{summaryStats.active}</span>
           </div>
           <Clock className="w-4 h-4 text-zinc-500" />
@@ -250,7 +236,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
 
         <div className="p-3.5 rounded-xl bg-zinc-900/40 border border-white/10 flex items-center justify-between">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] font-medium text-zinc-400">Completati</span>
+            <span className="text-[11px] font-medium text-zinc-400">{t.projects.completed}</span>
             <span className="text-xl font-bold text-white font-mono">{summaryStats.completed}</span>
           </div>
           <Check className="w-4 h-4 text-emerald-400" />
@@ -258,7 +244,9 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
 
         <div className="p-3.5 rounded-xl bg-zinc-900/40 border border-white/10 flex items-center justify-between">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] font-medium text-zinc-400">Oltre scadenza</span>
+            <span className="text-[11px] font-medium text-zinc-400">
+              {tr("Overdue", "Oltre scadenza")}
+            </span>
             <span
               className={cn(
                 "text-xl font-bold font-mono",
@@ -286,7 +274,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filtra progetti nella roadmap..."
+              placeholder={tr("Filter projects in roadmap...", "Filtra progetti nella roadmap...")}
               className="h-8 w-full bg-zinc-900/80 border border-white/10 focus:border-white/25 rounded-lg pl-8 pr-7 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
             />
             {searchQuery && (
@@ -294,7 +282,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                 type="button"
                 onClick={() => setSearchQuery("")}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
-                aria-label="Svuota filtro"
+                aria-label={tr("Clear filter", "Svuota filtro")}
               >
                 <X className="w-3 h-3" />
               </button>
@@ -314,7 +302,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
               onClick={() => setHighlightedProjectId("all")}
               className="h-8 px-2.5 rounded-lg bg-zinc-900 border border-white/15 text-xs text-zinc-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <span>Mostra tutti i progetti</span>
+              <span>{tr("Show all projects", "Mostra tutti i progetti")}</span>
               <X className="w-3 h-3" />
             </button>
           )}
@@ -327,8 +315,8 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
               type="button"
               onClick={() => setWindowOffsetMonths((prev) => prev - 1)}
               className="h-full px-2 rounded-md text-zinc-400 hover:text-white transition-colors cursor-pointer"
-              title="Mese precedente"
-              aria-label="Mese precedente"
+              title={tr("Previous month", "Mese precedente")}
+              aria-label={tr("Previous month", "Mese precedente")}
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -337,14 +325,14 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
               onClick={() => setWindowOffsetMonths(-1)}
               className="h-full px-2.5 rounded-md text-xs font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
             >
-              Oggi
+              {t.timeline.groupToday}
             </button>
             <button
               type="button"
               onClick={() => setWindowOffsetMonths((prev) => prev + 1)}
               className="h-full px-2 rounded-md text-zinc-400 hover:text-white transition-colors cursor-pointer"
-              title="Mese successivo"
-              aria-label="Mese successivo"
+              title={tr("Next month", "Mese successivo")}
+              aria-label={tr("Next month", "Mese successivo")}
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -353,9 +341,9 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
           {/* Horizon Zoom */}
           <div className="flex items-center h-8 rounded-lg bg-zinc-900/80 border border-white/10 p-0.5 text-xs">
             {([
-              { value: 3 as HorizonMonths, label: "Trimestre" },
-              { value: 6 as HorizonMonths, label: "Semestre" },
-              { value: 12 as HorizonMonths, label: "Anno" },
+              { value: 3 as HorizonMonths, label: tr("Quarter", "Trimestre") },
+              { value: 6 as HorizonMonths, label: tr("6 Months", "Semestre") },
+              { value: 12 as HorizonMonths, label: tr("Year", "Anno") },
             ]).map((opt) => (
               <button
                 key={opt.value}
@@ -382,16 +370,21 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
             <Calendar className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-white">Nessun progetto nella roadmap</h3>
+            <h3 className="text-sm font-semibold text-white">
+              {tr("No projects in roadmap", "Nessun progetto nella roadmap")}
+            </h3>
             <p className="text-xs text-zinc-400 max-w-sm">
-              Modifica i filtri attuali oppure crea un nuovo progetto per visualizzare date e milestone.
+              {tr(
+                "Adjust your current filters or create a new project to display dates and milestones.",
+                "Modifica i filtri attuali oppure crea un nuovo progetto per visualizzare date e milestone."
+              )}
             </p>
           </div>
           <Link
             href="/projects"
             className="mt-1 px-3.5 py-2 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold transition-colors"
           >
-            Vai ai progetti
+            {tr("Go to projects", "Vai ai progetti")}
           </Link>
         </div>
       ) : (
@@ -402,8 +395,10 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
               {/* Time Scale Header Row */}
               <div className="flex border-b border-white/10 bg-[#101014]">
                 <div className="w-72 shrink-0 px-4 py-3 border-r border-white/10 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                  <span>Progetto</span>
-                  <span className="font-mono text-[10px] text-zinc-500">Avanzamento</span>
+                  <span>{tr("Project", "Progetto")}</span>
+                  <span className="font-mono text-[10px] text-zinc-500">
+                    {tr("Progress", "Avanzamento")}
+                  </span>
                 </div>
 
                 <div
@@ -502,7 +497,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                                   getStatusPillClass(proj.status)
                                 )}
                               >
-                                {getStatusLabel(proj.status)}
+                                {projectStatusMeta[proj.status]?.label || proj.status}
                               </span>
                               <button
                                 type="button"
@@ -510,14 +505,14 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                                   setEditingDatesProjectId(isEditingDates ? null : proj.id)
                                 }
                                 className="text-zinc-500 hover:text-white font-mono truncate cursor-pointer transition-colors"
-                                title="Modifica date inizio e target"
+                                title={tr("Edit start and target dates", "Modifica date inizio e target")}
                               >
-                                {span.start.toLocaleDateString(lang || "it", {
+                                {formatDate(span.start, {
                                   day: "2-digit",
                                   month: "short",
                                 })}{" "}
                                 -{" "}
-                                {span.end.toLocaleDateString(lang || "it", {
+                                {formatDate(span.end, {
                                   day: "2-digit",
                                   month: "short",
                                 })}
@@ -578,7 +573,10 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                                 left: `${leftPct}%`,
                                 width: `${widthPct}%`,
                               }}
-                              title={`${proj.name} (${progressPct}% completato)`}
+                              title={tf("{{name}} ({{pct}}% completed)", "{{name}} ({{pct}}% completato)", {
+                                name: proj.name,
+                                pct: progressPct,
+                              })}
                             >
                               {/* Completion Fill */}
                               <div
@@ -605,7 +603,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                             </div>
                           ) : (
                             <div className="px-4 text-[11px] text-zinc-600 font-mono z-10">
-                              Fuori dall'intervallo visualizzato
+                              {tr("Outside visible range", "Fuori dall'intervallo visualizzato")}
                             </div>
                           )}
 
@@ -639,7 +637,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                                       ? "bg-[#09090b] border-red-400"
                                       : "bg-[#09090b] border-white hover:bg-white/20"
                                   )}
-                                  title={`${ms.name} - ${msDate.toLocaleDateString(lang || "it")}`}
+                                  title={`${ms.name} - ${formatDate(msDate)}`}
                                   aria-label={`Milestone ${ms.name}`}
                                 />
 
@@ -649,7 +647,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                                       <div className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-400">
                                         <MilestoneIcon className="w-3 h-3" />
                                         <span>
-                                          {msDate.toLocaleDateString(lang || "it", {
+                                          {formatDate(msDate, {
                                             day: "2-digit",
                                             month: "short",
                                             year: "numeric",
@@ -660,7 +658,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                                         type="button"
                                         onClick={() => setSelectedMilestoneKey(null)}
                                         className="text-zinc-500 hover:text-white cursor-pointer"
-                                        aria-label="Chiudi dettaglio milestone"
+                                        aria-label={tr("Close milestone detail", "Chiudi dettaglio milestone")}
                                       >
                                         <X className="w-3 h-3" />
                                       </button>
@@ -674,13 +672,15 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                                         onClick={() => toggleMilestoneCompletion(proj, ms.id)}
                                         className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer transition-colors"
                                       >
-                                        {ms.completed ? "Riapri" : "Segna completata"}
+                                        {ms.completed
+                                          ? tr("Reopen", "Riapri")
+                                          : tr("Mark complete", "Segna completata")}
                                       </button>
                                       <Link
                                         href={`/project/${proj.slug}`}
                                         className="text-[11px] text-zinc-400 hover:text-white inline-flex items-center gap-1"
                                       >
-                                        <span>Apri</span>
+                                        <span>{t.common.open}</span>
                                         <ExternalLink className="w-3 h-3" />
                                       </Link>
                                     </div>
@@ -696,10 +696,11 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                       {isEditingDates && (
                         <div className="px-4 py-2.5 bg-[#101014] border-t border-white/5 flex flex-wrap items-center gap-4 text-xs">
                           <span className="text-zinc-400 font-medium">
-                            Date pianificate per <strong className="text-white">{proj.name}</strong>
+                            {tr("Scheduled dates for", "Date pianificate per")}{" "}
+                            <strong className="text-white">{proj.name}</strong>
                           </span>
                           <label className="flex items-center gap-2 text-zinc-400">
-                            <span>Inizio</span>
+                            <span>{tr("Start", "Inizio")}</span>
                             <input
                               type="date"
                               value={proj.startDate ? proj.startDate.slice(0, 10) : formatInputDate(span.start)}
@@ -712,7 +713,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                             />
                           </label>
                           <label className="flex items-center gap-2 text-zinc-400">
-                            <span>Scadenza</span>
+                            <span>{tr("Target", "Scadenza")}</span>
                             <input
                               type="date"
                               value={proj.targetDate ? proj.targetDate.slice(0, 10) : formatInputDate(span.end)}
@@ -729,7 +730,7 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
                             onClick={() => setEditingDatesProjectId(null)}
                             className="ml-auto px-2.5 py-1 rounded bg-white text-zinc-950 text-[11px] font-semibold cursor-pointer"
                           >
-                            Chiudi
+                            {t.common.close}
                           </button>
                         </div>
                       )}
@@ -745,20 +746,27 @@ export const ProjectRoadmapPanel: React.FC<ProjectRoadmapPanelProps> = ({
             <div className="flex flex-wrap items-center gap-4">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rotate-45 bg-emerald-400 border border-emerald-200 inline-block" />
-                <span>Milestone completata</span>
+                <span>{tr("Completed milestone", "Milestone completata")}</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rotate-45 bg-[#09090b] border border-white inline-block" />
-                <span>Milestone pianificata</span>
+                <span>{tr("Planned milestone", "Milestone pianificata")}</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-4 h-2 rounded-sm border border-dashed border-white/30 bg-zinc-900 inline-block" />
-                <span>Intervallo stimato (clicca le date a sinistra per impostarlo)</span>
+                <span>
+                  {tr(
+                    "Estimated range (click dates on the left to customize)",
+                    "Intervallo stimato (clicca le date a sinistra per impostarlo)"
+                  )}
+                </span>
               </span>
             </div>
             {showTodayMarker && (
               <span className="font-mono text-zinc-400">
-                Linea verticale: Oggi ({new Date().toLocaleDateString(lang || "it")})
+                {tf("Vertical line: Today ({{date}})", "Linea verticale: Oggi ({{date}})", {
+                  date: formatDate(new Date()),
+                })}
               </span>
             )}
           </div>

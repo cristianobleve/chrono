@@ -8,6 +8,7 @@ import {
 import { searchReicons } from "@/lib/icons/reiconRegistry";
 import { cn } from "@/lib/utils";
 import { Upload, X, Image as ImageIcon } from "lucide-react";
+import { useTranslation } from "@/i18n";
 
 export const WORKSPACE_COLOR_PALETTES = [
   { name: "Chrono Indigo", bg: "#121419", color: "#5e6ad2" },
@@ -44,6 +45,7 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
   name,
   onChange,
 }) => {
+  const { tr, isIt } = useTranslation();
   const [tab, setTab] = useState<"icons" | "reicon" | "upload" | "initial">(
     logoUrl ? "upload" : "icons"
   );
@@ -56,7 +58,7 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      alert("Selected image exceeds 5MB limit.");
+      alert(tr("Selected image exceeds the 5MB limit.", "L'immagine selezionata supera il limite di 5MB."));
       return;
     }
 
@@ -99,10 +101,10 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
         />
         <div className="flex flex-col min-w-0">
           <span className="text-xs font-semibold text-white truncate">
-            {logoUrl ? "Custom Image" : "Workspace Icon"}
+            {logoUrl ? tr("Custom Image", "Immagine personalizzata") : tr("Workspace Icon", "Icona Workspace")}
           </span>
           <span className="text-[10px] text-zinc-400 font-mono truncate">
-            {logoUrl ? "Uploaded logo" : `${selectedIcon} · ${selectedColor}`}
+            {logoUrl ? tr("Uploaded logo", "Logo caricato") : `${selectedIcon} - ${selectedColor}`}
           </span>
         </div>
       </div>
@@ -119,7 +121,7 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
               : "text-zinc-400 hover:text-white"
           )}
         >
-          Icons
+          {tr("Icons", "Icone")}
         </button>
         <button
           type="button"
@@ -131,7 +133,7 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
               : "text-zinc-400 hover:text-white"
           )}
         >
-          Libreria (331)
+          {tr("Library (331)", "Libreria (331)")}
         </button>
         <button
           type="button"
@@ -143,7 +145,7 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
               : "text-zinc-400 hover:text-white"
           )}
         >
-          Image
+          {tr("Image", "Immagine")}
         </button>
         <button
           type="button"
@@ -163,7 +165,7 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
               : "text-zinc-400 hover:text-white"
           )}
         >
-          Letter
+          {tr("Letter", "Lettera")}
         </button>
       </div>
 
@@ -191,7 +193,7 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
                     ? "bg-white/10 border-white/30 text-white ring-1 ring-white/20 shadow-sm"
                     : "bg-zinc-900 border-white/5 text-zinc-400 hover:text-white hover:border-white/20"
                 )}
-                title={item.label}
+                title={isIt ? item.labelIt : item.label}
               >
                 <IconComponent className="w-4 h-4 shrink-0" />
                 <span className="text-[8px] truncate w-full text-center opacity-70">
@@ -219,15 +221,15 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
               <div className="flex items-center gap-3 min-w-0">
                 <img
                   src={logoUrl}
-                  alt="Workspace logo"
+                  alt={tr("Workspace logo", "Logo workspace")}
                   className="w-8 h-8 rounded-md object-cover border border-white/10 shrink-0"
                 />
                 <div className="min-w-0">
                   <span className="text-xs text-white font-medium block truncate">
-                    Custom image loaded
+                    {tr("Custom image loaded", "Immagine personalizzata caricata")}
                   </span>
                   <span className="text-[10px] text-zinc-500 block">
-                    Base64 / Web image
+                    {tr("Base64 / Web image", "Immagine Base64 / Web")}
                   </span>
                 </div>
               </div>
@@ -235,7 +237,8 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
                 type="button"
                 onClick={handleRemoveImage}
                 className="p-1 text-zinc-400 hover:text-rose-400 transition-colors cursor-pointer"
-                title="Remove image"
+                title={tr("Remove image", "Rimuovi immagine")}
+                aria-label={tr("Remove image", "Rimuovi immagine")}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -251,10 +254,10 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="text-xs text-zinc-300 font-medium">
-                  Click to upload image
+                  {tr("Click to upload image", "Clicca per caricare un'immagine")}
                 </span>
                 <span className="text-[10px] text-zinc-500">
-                  PNG, JPG, SVG, WebP up to 5MB
+                  {tr("PNG, JPG, SVG, WebP up to 5MB", "PNG, JPG, SVG, WebP fino a 5MB")}
                 </span>
               </div>
             </button>
@@ -269,7 +272,10 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
             type="text"
             value={reiconQuery}
             onChange={(e) => setReiconQuery(e.target.value)}
-            placeholder="Cerca tra 331 icone (es. server, database, code)..."
+            placeholder={tr(
+              "Search 331 icons (e.g. server, database, code)...",
+              "Cerca tra 331 icone (es. server, database, code)..."
+            )}
             className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-white/10 text-white text-[11px] placeholder:text-zinc-500 focus:outline-none focus:border-white/30"
           />
           <div className="grid grid-cols-6 gap-1.5 max-h-40 overflow-y-auto pr-1 custom-scrollbar">
@@ -326,7 +332,7 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
             className="w-14 h-10 rounded-lg bg-zinc-900 border border-white/10 focus:border-white/30 text-white text-center font-bold text-sm focus:outline-none"
           />
           <span className="text-xs text-zinc-400 leading-tight">
-            1 or 2 characters for the workspace monogram.
+            {tr("1 or 2 characters for the workspace monogram.", "1 o 2 caratteri per il monogramma del workspace.")}
           </span>
         </div>
       )}
@@ -334,7 +340,7 @@ export const WorkspaceIconPicker: React.FC<WorkspaceIconPickerProps> = ({
       {/* Palette Color Selection */}
       <div className="flex flex-col gap-2 pt-2 border-t border-white/5">
         <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">
-          Background & Accent
+          {tr("Background & Accent", "Sfondo e Accento")}
         </span>
         <div className="grid grid-cols-8 gap-1.5">
           {WORKSPACE_COLOR_PALETTES.map((c) => {

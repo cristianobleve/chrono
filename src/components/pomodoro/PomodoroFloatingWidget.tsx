@@ -17,8 +17,10 @@ import {
   Maximize2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 export const PomodoroFloatingWidget: React.FC = () => {
+  const { t, tr, tf } = useTranslation();
   const {
     pomodoro,
     setPomodoroMode,
@@ -71,7 +73,7 @@ export const PomodoroFloatingWidget: React.FC = () => {
             {timeFormatted}
           </span>
           <span className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">
-            {pomodoro.mode === "focus" ? "Focus" : "Pausa"}
+            {pomodoro.mode === "focus" ? t.pomodoro.focus : tr("Break", "Pausa")}
           </span>
           <Maximize2 className="w-3 h-3 text-zinc-500 ml-1" />
         </div>
@@ -83,7 +85,7 @@ export const PomodoroFloatingWidget: React.FC = () => {
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-zinc-400" />
               <span className="font-bold text-xs text-white font-heading">
-                Pomodoro Focus
+                {tr("Pomodoro Focus", "Pomodoro Focus")}
               </span>
             </div>
 
@@ -91,14 +93,14 @@ export const PomodoroFloatingWidget: React.FC = () => {
               <button
                 onClick={() => setIsMinimized(true)}
                 className="p-1 text-zinc-500 hover:text-white rounded-md hover:bg-zinc-800 transition-colors cursor-pointer"
-                title="Minimizza"
+                title={tr("Minimize", "Minimizza")}
               >
                 <Minimize2 className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => setIsVisible(false)}
                 className="p-1 text-zinc-500 hover:text-white rounded-md hover:bg-zinc-800 transition-colors cursor-pointer"
-                title="Chiudi timer"
+                title={tr("Close timer", "Chiudi timer")}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -114,7 +116,7 @@ export const PomodoroFloatingWidget: React.FC = () => {
                 pomodoro.mode === "focus" ? "bg-zinc-800 text-white shadow-sm" : "text-zinc-500 hover:text-white"
               )}
             >
-              Focus 25m
+              {tr("Focus 25m", "Focus 25m")}
             </button>
             <button
               onClick={() => setPomodoroMode("short_break")}
@@ -123,7 +125,7 @@ export const PomodoroFloatingWidget: React.FC = () => {
                 pomodoro.mode === "short_break" ? "bg-zinc-800 text-white shadow-sm" : "text-zinc-500 hover:text-white"
               )}
             >
-              Pausa 5m
+              {tr("Break 5m", "Pausa 5m")}
             </button>
             <button
               onClick={() => setPomodoroMode("long_break")}
@@ -132,7 +134,7 @@ export const PomodoroFloatingWidget: React.FC = () => {
                 pomodoro.mode === "long_break" ? "bg-zinc-800 text-white shadow-sm" : "text-zinc-500 hover:text-white"
               )}
             >
-              Pausa 15m
+              {tr("Break 15m", "Pausa 15m")}
             </button>
           </div>
 
@@ -145,7 +147,9 @@ export const PomodoroFloatingWidget: React.FC = () => {
               {timeFormatted}
             </div>
             <span className="text-[10px] text-zinc-500 mt-1 block">
-              {pomodoro.completedSessions} sessioni completate oggi
+              {tf("{{count}} sessions completed today", "{{count}} sessioni completate oggi", {
+                count: pomodoro.completedSessions,
+              })}
             </span>
           </div>
 
@@ -154,7 +158,7 @@ export const PomodoroFloatingWidget: React.FC = () => {
             <button
               onClick={resetPomodoro}
               className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-white/10 transition-colors cursor-pointer"
-              title="Resetta"
+              title={t.pomodoro.reset}
             >
               <RotateCcw className="w-4 h-4" />
             </button>
@@ -166,12 +170,12 @@ export const PomodoroFloatingWidget: React.FC = () => {
               {pomodoro.isRunning ? (
                 <>
                   <Pause className="w-4 h-4 fill-black" />
-                  <span>Pausa</span>
+                  <span>{t.pomodoro.pause}</span>
                 </>
               ) : (
                 <>
                   <Play className="w-4 h-4 fill-black" />
-                  <span>Avvia Focus</span>
+                  <span>{tr("Start Focus", "Avvia Focus")}</span>
                 </>
               )}
             </button>

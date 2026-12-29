@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { useTranslation } from "@/i18n";
 import { useLinearStore } from "@/store/useLinearStore";
 import { supabase } from "@/lib/supabase";
 import {
@@ -22,7 +23,7 @@ import {
 import { supabaseSync } from "@/lib/supabaseSync";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import { resolveClientMediaUrl, type StoredMediaAssetItem } from "@/lib/mediaUrl";
-import type { NodePluginCatalogEntry, NodePluginCategory } from "@/lib/nodes/types";
+import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
 import { sanitizeStepSafetyConfig, sanitizeTriggerFilter } from "@/lib/nodes/safety";
 import { OFFLINE_FALLBACK_CATALOG } from "./DemoModals";
 import type {
@@ -60,28 +61,6 @@ export interface LiveInboxItem {
   targetRoute: DemoRouteId;
   projectId?: string;
   href?: string | null;
-}
-
-const CATEGORY_IT: Record<NodePluginCategory, DemoPluginConnection["category"]> = {
-  communication: "Comunicazione",
-  email: "Email",
-  finance: "Costi e Fisco",
-  dev: "Sviluppo",
-  storage: "Storage",
-  automation: "Automazione",
-};
-
-function formatRelativeTime(iso?: string | null): string {
-  if (!iso) return "Mai";
-  const ts = new Date(iso).getTime();
-  if (Number.isNaN(ts)) return iso;
-  const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
-  if (diffSec < 60) return "Adesso";
-  const diffMin = Math.round(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m`;
-  const diffHrs = Math.round(diffMin / 60);
-  if (diffHrs < 24) return `${diffHrs}h`;
-  return new Date(ts).toLocaleDateString("it-IT", { day: "2-digit", month: "short" });
 }
 
 export interface PreloadedSmtpState {
@@ -224,10 +203,27 @@ export function useConnectionState(): ConnectionSnapshot {
 }
 
 export function useLiveWorkspaceData(enabled: boolean) {
+  const { tr, tf, formatDate } = useTranslation();
   const store = useLinearStore();
   const connectionState = useConnectionState();
   const initialWsId = enabled ? store.currentWorkspaceId || store.workspace?.id || "" : "";
   const initialCached = initialWsId ? workspaceExtrasCache.get(initialWsId) : undefined;
+
+  const formatRelativeTime = useCallback(
+    (iso?: string | null): string => {
+      if (!iso) return tr("Never", "Mai");
+      const ts = new Date(iso).getTime();
+      if (Number.isNaN(ts)) return iso;
+      const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+      if (diffSec < 60) return tr("Just now", "Adesso");
+      const diffMin = Math.round(diffSec / 60);
+      if (diffMin < 60) return `${diffMin}m`;
+      const diffHrs = Math.round(diffMin / 60);
+      if (diffHrs < 24) return `${diffHrs}h`;
+      return formatDate(ts, { day: "2-digit", month: "short" });
+    },
+    [tr, formatDate]
+  );
 
   const [session, setSession] = useState<Session | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -740,10 +736,10 @@ export function useLiveWorkspaceData(enabled: boolean) {
     for (const acc of store.accounts) {
       map.set(acc.id, {
         id: acc.id,
-        name: acc.name || acc.email || "Utente",
+        name: acc.name || acc.email || tr("User", "Utente"),
         handle: acc.username || acc.email?.split("@")[0] || "user",
         initials: getInitials(acc.name || acc.email),
-        role: acc.title || acc.role || "Membro",
+        role: acc.title || acc.role || tr("Member", "Membro"),
         roleLevel: acc.role || "member",
         avatarUrl: acc.avatarUrl || null,
         email: acc.email,
@@ -766,8 +762,8 @@ export function useLiveWorkspaceData(enabled: boolean) {
     if (store.currentUser?.id && !map.has(store.currentUser.id)) {
       map.set(store.currentUser.id, {
         id: store.currentUser.id,
-        name: store.currentUser.name || store.currentUser.email || "Operatore",
-        handle: store.currentUser.username || "operatore",
+        name: store.currentUser.name || store.currentUser.email || tr("Operator", "Operatore"),
+        handle: store.currentUser.username || "operator",
         initials: getInitials(store.currentUser.name || store.currentUser.email),
         role: store.currentUser.title || store.currentUser.role || "Owner",
         roleLevel: (store.currentUser.role as any) || "owner",
@@ -790,7 +786,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       });
     }
     return Array.from(map.values());
-  }, [store.accounts, store.currentUser]);
+  }, [store.accounts, store.currentUser, tr]);
 
   const projects = useMemo<DemoProject[]>(() => {
     const wsProjects = store.projects.filter(
@@ -803,7 +799,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
         identifier: p.identifier || p.slug.toUpperCase().slice(0, 6),
         slug: p.slug,
         name: p.name,
-        summary: p.summary || "Nessuna descrizione di progetto.",
+        summary: p.summary || tr("No project description.", "Nessuna descrizione di progetto."),
         description: p.description || "",
         coverUrl: normalizedCover || (!p.coverGradient ? resolveProjectCover(null, p.id) : ""),
         coverGradient: p.coverGradient || null,
@@ -838,7 +834,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
         })),
       };
     });
-  }, [store.projects, activeWorkspaceId, users]);
+  }, [store.projects, activeWorkspaceId, users, tr]);
 
   const commentsByIssue = useMemo(() => {
     const map = new Map<string, DemoIssue["comments"]>();
@@ -846,14 +842,14 @@ export function useLiveWorkspaceData(enabled: boolean) {
       const list = map.get(c.issueId) || [];
       list.push({
         id: c.id,
-        authorName: c.authorName || "Utente",
+        authorName: c.authorName || tr("User", "Utente"),
         body: c.body,
         createdAt: formatRelativeTime(c.createdAt),
       });
       map.set(c.issueId, list);
     }
     return map;
-  }, [store.issueComments]);
+  }, [store.issueComments, formatRelativeTime, tr]);
 
   const issues = useMemo<DemoIssue[]>(() => {
     const wsIssues = store.issues.filter(
@@ -889,7 +885,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
         unitPrice: c.unitPrice,
         vatRate: c.vatRate,
         clientId: c.clientId || null,
-        counterparty: linked?.name || c.counterpartyName || "Cliente",
+        counterparty: linked?.name || c.counterpartyName || tr("Client", "Cliente"),
         counterpartyVat: linked?.vatNumber || linked?.taxCode || c.counterpartyVat,
         docStatus: c.syncStatus === "synced" ? "synced" : "draft",
         docNumber: c.externalDocId || c.documentRef || undefined,
@@ -897,7 +893,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
         date: c.entryDate,
       };
     });
-  }, [rawCosts, rawClients]);
+  }, [rawCosts, rawClients, tr]);
 
   const plugins = useMemo<DemoPluginConnection[]>(() => {
     const byProvider = new Map<NodeProviderId, NodeConnection[]>();
@@ -917,11 +913,11 @@ export function useLiveWorkspaceData(enabled: boolean) {
         connectionId: activeConn?.id,
         provider: pl.id,
         name: pl.name,
-        category: CATEGORY_IT[pl.category] || "Automazione",
+        category: pl.category,
         connected: native || Boolean(activeConn && activeConn.status === "active"),
         hint:
           conns.length > 1
-            ? `${conns.length} configurazioni`
+            ? tf("{count} setups", "{count} configurazioni", { count: conns.length })
             : activeConn?.credentialHint || (activeConn ? activeConn.name : undefined),
         status: activeConn?.status,
         lastTestedAt: activeConn?.lastTestedAt || null,
@@ -937,7 +933,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
         connectionsCount: conns.length,
       };
     });
-  }, [catalog, rawConnections]);
+  }, [catalog, rawConnections, tf]);
 
   const nodes = useMemo<DemoNodeItem[]>(() => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -1006,7 +1002,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
         inboundUrl: n.hasInboundWebhook ? `${origin}/api/nodes/webhooks/${n.id}` : undefined,
       };
     });
-  }, [rawNodes, catalog, rawConnections]);
+  }, [rawNodes, catalog, rawConnections, formatRelativeTime]);
 
   const hasActiveRuns = useMemo(
     () => rawRuns.some((r) => r.status === "running" || r.status === "pending"),
@@ -1073,7 +1069,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
               startMs: Number(sp.startMs ?? 0),
               durationMs: Math.max(0, Number(sp.durationMs ?? 0)),
               status: normalizeStatus(sp.status),
-              detail: String(sp.detail || "Completato"),
+              detail: String(sp.detail || tr("Completed", "Completato")),
               logs: Array.isArray(sp.logs) ? sp.logs.map(String) : undefined,
               error: typeof sp.error === "string" ? sp.error : null,
               output: sp.output,
@@ -1086,7 +1082,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
                 startMs: 0,
                 durationMs: Math.max(1, r.durationMs || 45),
                 status: normalizeStatus(r.status),
-                detail: r.errorMessage || "Esecuzione registrata",
+                detail: r.errorMessage || tr("Execution recorded", "Esecuzione registrata"),
                 error: r.errorMessage || null,
               },
             ];
@@ -1108,23 +1104,23 @@ export function useLiveWorkspaceData(enabled: boolean) {
         ),
         executedAt:
           runStatus === "running" || runStatus === "pending"
-            ? "In corso"
+            ? tr("Running", "In corso")
             : formatRelativeTime(r.executedAt),
         summary:
           r.errorMessage ||
           (runStatus === "running" || runStatus === "pending"
-            ? "Sequenza in esecuzione..."
-            : "Esecuzione completata"),
+            ? tr("Running sequence...", "Sequenza in esecuzione...")
+            : tr("Execution completed", "Esecuzione completata")),
         spans: parsedSpans,
       };
     });
-  }, [rawRuns, rawNodes]);
+  }, [rawRuns, rawNodes, tr, formatRelativeTime]);
 
   const inboxItems = useMemo<LiveInboxItem[]>(() => {
     if (rawNotifications.length > 0) {
       return rawNotifications.map((n) => ({
         id: n.id,
-        actor: n.title || "Notifica",
+        actor: n.title || tr("Notification", "Notifica"),
         verb: "",
         object: n.body || "",
         timeLabel: formatRelativeTime(n.created_at),
@@ -1144,7 +1140,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       for (const act of proj.activities || []) {
         acts.push({
           id: act.id,
-          actor: users.find((u) => u.id === act.userId)?.name || "Sistema",
+          actor: users.find((u) => u.id === act.userId)?.name || tr("System", "Sistema"),
           verb: act.action,
           object: act.details || proj.name,
           timeLabel: formatRelativeTime(act.createdAt),
@@ -1156,7 +1152,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       }
     }
     return acts.slice(0, 20);
-  }, [rawNotifications, store.projects, users]);
+  }, [rawNotifications, store.projects, users, tr, formatRelativeTime]);
 
   // Actions
   const mutateLocalCollection = useCallback(
@@ -1235,7 +1231,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || "Salvataggio scheda cliente non riuscito.");
+      throw new Error(data.error || tr("Failed to save client record.", "Salvataggio scheda cliente non riuscito."));
     }
     if (data.client) {
       const saved = data.client as ClientRecord;
@@ -1320,7 +1316,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || "Eliminazione cliente non riuscita.");
+        throw new Error(data.error || tr("Failed to delete client.", "Eliminazione cliente non riuscita."));
       }
     } catch (error) {
       setRawClients(prevClients);
@@ -1337,7 +1333,12 @@ export function useLiveWorkspaceData(enabled: boolean) {
 
   const importClientsFromFattureInCloud = async () => {
     if (isOfflineOrLocal) {
-      throw new Error("Importazione da Fatture in Cloud disponibile solo in modalita Cloud.");
+      throw new Error(
+        tr(
+          "Import from Fatture in Cloud is only available in Cloud mode.",
+          "Importazione da Fatture in Cloud disponibile solo in modalita Cloud."
+        )
+      );
     }
     if (!activeWorkspaceId) {
       return { importedCount: 0, updatedCount: 0, totalFetched: 0 };
@@ -1350,7 +1351,13 @@ export function useLiveWorkspaceData(enabled: boolean) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || "Importazione da Fatture in Cloud non riuscita.");
+      throw new Error(
+        data.error ||
+          tr(
+            "Import from Fatture in Cloud failed.",
+            "Importazione da Fatture in Cloud non riuscita."
+          )
+      );
     }
     await loadRemoteExtras();
     return {
@@ -1454,7 +1461,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || "Salvataggio costo non riuscito.");
+        throw new Error(data.error || tr("Failed to save cost entry.", "Salvataggio costo non riuscito."));
       }
 
       if (data.entry) {
@@ -1521,7 +1528,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || "Eliminazione voce non riuscita.");
+        throw new Error(data.error || tr("Failed to delete cost entry.", "Eliminazione voce non riuscita."));
       }
     } catch (error) {
       setRawCosts(prevCosts);
@@ -1540,12 +1547,15 @@ export function useLiveWorkspaceData(enabled: boolean) {
     mode: "internal_pdf" | "fatture_in_cloud";
     clientId?: string | null;
   }) => {
-    if (!activeWorkspaceId) return { ok: false, message: "Workspace non attivo" };
+    if (!activeWorkspaceId) return { ok: false, message: tr("No active workspace.", "Workspace non attivo") };
     if (isOfflineOrLocal) {
       if (params.mode === "fatture_in_cloud") {
         return {
           ok: false,
-          message: "Fatture in Cloud richiede modalita Cloud online. Usa DDT PDF locale.",
+          message: tr(
+            "Fatture in Cloud requires online Cloud mode. Use local DDT PDF instead.",
+            "Fatture in Cloud richiede modalita Cloud online. Usa DDT PDF locale."
+          ),
         };
       }
       const docNum = `DDT-LOC-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`;
@@ -1566,7 +1576,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       setRawCosts(nextCosts);
       return {
         ok: true,
-        message: `Documento ${docNum} registrato in locale.`,
+        message: tf("Document {docNum} saved locally.", "Documento {docNum} registrato in locale.", { docNum }),
       };
     }
     const linked = params.clientId
@@ -1592,15 +1602,17 @@ export function useLiveWorkspaceData(enabled: boolean) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return { ok: false, message: data.error || "Esportazione DDT non riuscita." };
+      return { ok: false, message: data.error || tr("DDT export failed.", "Esportazione DDT non riuscita.") };
     }
     await loadRemoteExtras();
     return {
       ok: true,
       message:
         params.mode === "fatture_in_cloud"
-          ? "Bozza DDT inviata a Fatture in Cloud."
-          : `Documento ${data.ddt?.documentNumber || "DDT"} pronto per PdfVisualizer.`,
+          ? tr("DDT draft sent to Fatture in Cloud.", "Bozza DDT inviata a Fatture in Cloud.")
+          : tf("Document {docNum} ready for PdfVisualizer.", "Documento {docNum} pronto per PdfVisualizer.", {
+              docNum: data.ddt?.documentNumber || "DDT",
+            }),
     };
   };
 
@@ -1680,7 +1692,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || "Creazione Node non riuscita.");
+      throw new Error(data.error || tr("Failed to create Node.", "Creazione Node non riuscita."));
     }
     if (data.node) {
       setRawNodes((prev) => [data.node, ...prev]);
@@ -1767,7 +1779,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       setRawNodes(prevSnapshot);
-      throw new Error(data.error || "Aggiornamento Node non riuscito.");
+      throw new Error(data.error || tr("Failed to update Node.", "Aggiornamento Node non riuscito."));
     }
     if (data.node) {
       setRawNodes((prev) => prev.map((n) => (n.id === draft.id ? data.node : n)));
@@ -1845,7 +1857,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || "Eliminazione Node non riuscita.");
+        throw new Error(data.error || tr("Failed to delete Node.", "Eliminazione Node non riuscita."));
       }
     } catch (error) {
       setRawNodes(prevSnapshot);
@@ -1874,8 +1886,8 @@ export function useLiveWorkspaceData(enabled: boolean) {
           startMs: 0,
           durationMs: 12,
           status: "success",
-          detail: "Trigger locale eseguito",
-          logs: ["[+0ms] Esecuzione test locale (SQLite)"],
+          detail: tr("Local trigger executed", "Trigger locale eseguito"),
+          logs: [tr("[+0ms] Local test run (SQLite)", "[+0ms] Esecuzione test locale (SQLite)")],
         },
         ...(targetNode.steps || []).map((st, idx) => ({
           id: `${runId}-s${idx + 1}`,
@@ -1884,8 +1896,12 @@ export function useLiveWorkspaceData(enabled: boolean) {
           startMs: 12 + idx * stepDur,
           durationMs: stepDur,
           status: "success",
-          detail: "Step simulato in modalita locale",
-          logs: [`[+${12 + (idx + 1) * stepDur}ms] Completato in modalita locale`],
+          detail: tr("Step simulated in local mode", "Step simulato in modalita locale"),
+          logs: [
+            tf("[+{ms}ms] Completed in local mode", "[+{ms}ms] Completato in modalita locale", {
+              ms: 12 + (idx + 1) * stepDur,
+            }),
+          ],
         })),
       ];
       const totalMs = 12 + (targetNode.steps || []).length * stepDur;
@@ -1933,8 +1949,8 @@ export function useLiveWorkspaceData(enabled: boolean) {
           startMs: 0,
           durationMs: 2,
           status: "success",
-          detail: "Avvio esecuzione manuale...",
-          logs: ["[+0ms] Invio richiesta al runner"],
+          detail: tr("Starting manual run...", "Avvio esecuzione manuale..."),
+          logs: [tr("[+0ms] Sending request to runner", "[+0ms] Invio richiesta al runner")],
         },
         ...(targetNode.steps || []).map((st, idx) => ({
           id: `${tempRunId}-s${idx + 1}`,
@@ -1943,7 +1959,10 @@ export function useLiveWorkspaceData(enabled: boolean) {
           startMs: 0,
           durationMs: 0,
           status: idx === 0 ? "running" : "pending",
-          detail: idx === 0 ? "Inizializzazione step..." : "In attesa nella sequenza",
+          detail:
+            idx === 0
+              ? tr("Initializing step...", "Inizializzazione step...")
+              : tr("Waiting in queue", "In attesa nella sequenza"),
           logs: [] as string[],
         })),
       ];
@@ -2037,7 +2056,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
                   ? {
                       ...r,
                       status: "failed",
-                      errorMessage: String(ev.error || "Esecuzione fallita"),
+                      errorMessage: String(ev.error || tr("Execution failed", "Esecuzione fallita")),
                     }
                   : r
               )
@@ -2103,7 +2122,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
               ? {
                   ...r,
                   status: "failed",
-                  errorMessage: data.error || "Esecuzione manuale fallita",
+                  errorMessage: data.error || tr("Manual execution failed", "Esecuzione manuale fallita"),
                 }
               : r
           )
@@ -2173,7 +2192,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
     config: Record<string, string>;
     credentials: Record<string, string>;
   }) => {
-    if (!activeWorkspaceId) return { ok: false, message: "Workspace non selezionato." };
+    if (!activeWorkspaceId) return { ok: false, message: tr("No workspace selected.", "Workspace non selezionato.") };
     if (isOfflineOrLocal) {
       const hasSecret = Object.values(payload.credentials).some(
         (v) => typeof v === "string" && v.trim().length > 0
@@ -2183,8 +2202,8 @@ export function useLiveWorkspaceData(enabled: boolean) {
       return {
         ok,
         message: ok
-          ? "Configurazione verificata in modalita locale."
-          : "Inserisci almeno una credenziale prima di testare.",
+          ? tr("Configuration verified in local mode.", "Configurazione verificata in modalita locale.")
+          : tr("Enter at least one credential before testing.", "Inserisci almeno una credenziale prima di testare."),
       };
     }
     const existingConnId = payload.existingConnectionId || payload.cloneFromConnectionId;
@@ -2204,7 +2223,11 @@ export function useLiveWorkspaceData(enabled: boolean) {
     const data = await res.json().catch(() => ({}));
     return {
       ok: Boolean(data.ok),
-      message: data.message || (data.ok ? "Connessione verificata." : "Verifica fallita."),
+      message:
+        data.message ||
+        (data.ok
+          ? tr("Connection verified.", "Connessione verificata.")
+          : tr("Verification failed.", "Verifica fallita.")),
     };
   };
 
@@ -2227,7 +2250,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       const nextHint = firstCred
         ? firstCred.length > 6
           ? `...${firstCred.slice(-4)}`
-          : "configurato"
+          : tr("configured", "configurato")
         : payload.config.identifier || null;
       const nextConnections = mutateLocalCollection<NodeConnection>(
         LOCAL_STORAGE_KEYS.nodeConnections,
@@ -2300,7 +2323,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || "Salvataggio connessione non riuscito.");
+      throw new Error(data.error || tr("Failed to save connection.", "Salvataggio connessione non riuscito."));
     }
     if (data.connection) {
       setRawConnections((prev) =>
@@ -2354,7 +2377,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || "Eliminazione configurazione non riuscita.");
+        throw new Error(data.error || tr("Failed to delete configuration.", "Eliminazione configurazione non riuscita."));
       }
     } catch (error) {
       setRawConnections(prevConnections);

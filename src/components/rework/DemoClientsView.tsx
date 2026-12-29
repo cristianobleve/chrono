@@ -21,6 +21,7 @@ import { DemoClientDetailView } from "./DemoClientDetailView";
 import { DemoClientModal } from "./DemoClientModal";
 import { NodeProviderBadge } from "./NodeProviderIcon";
 import { CompactDropdown } from "./SaaSPrimitives";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 interface DemoClientsViewProps {
@@ -58,6 +59,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
   onOpenProject,
   onOpenClient,
 }) => {
+  const { tr, tf } = useTranslation();
   const [typeFilter, setTypeFilter] = useState<"all" | "company" | "individual">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "prospect" | "archived">("all");
   const [query, setQuery] = useState("");
@@ -181,16 +183,28 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
     );
   }
 
+  const statusFilterOptions = useMemo(
+    () => [
+      { value: "all", label: tr("Status: All", "Stato: Tutti") },
+      { value: "active", label: tr("Status: Active", "Stato: Attivi") },
+      { value: "prospect", label: tr("Status: Prospect", "Stato: Prospect") },
+      { value: "archived", label: tr("Status: Archived", "Stato: Archiviati") },
+    ],
+    [tr]
+  );
+
   if (selectedClientId) {
     return (
       <div className="flex h-full min-h-0 flex-col items-center justify-center gap-2 text-center">
-        <p className="text-[13px] font-semibold text-[#f1f3f5]">Cliente non trovato</p>
+        <p className="text-[13px] font-semibold text-[#f1f3f5]">
+          {tr("Client not found", "Cliente non trovato")}
+        </p>
         <button
           type="button"
           onClick={() => onOpenClient?.(null)}
           className="text-[12px] text-[#9ea4b0] underline underline-offset-4 hover:text-white"
         >
-          Torna alla rubrica
+          {tr("Back to directory", "Torna alla rubrica")}
         </button>
       </div>
     );
@@ -203,7 +217,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="rw-font-display text-[18px] font-semibold tracking-tight text-[#f1f3f5]">
-              Clienti
+              {tr("Clients", "Clienti")}
             </h1>
             <span className="text-[11px] font-mono tabular-nums text-[#6c727f]">
               {filteredClients.length}
@@ -212,9 +226,9 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
             <div className="p-0.5 rw-squircle-tray inline-flex items-center gap-0.5">
               {(
                 [
-                  { id: "all", label: `Tutti (${clients.length})` },
-                  { id: "company", label: `Aziende (${companyCount})` },
-                  { id: "individual", label: `Persone (${individualCount})` },
+                  { id: "all", label: tf("All ({count})", "Tutti ({count})", { count: clients.length }) },
+                  { id: "company", label: tf("Companies ({count})", "Aziende ({count})", { count: companyCount }) },
+                  { id: "individual", label: tf("People ({count})", "Persone ({count})", { count: individualCount }) },
                 ] as const
               ).map((tabItem) => (
                 <button
@@ -234,12 +248,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
             </div>
 
             <CompactDropdown
-              options={[
-                { value: "all", label: "Stato: Tutti" },
-                { value: "active", label: "Stato: Attivi" },
-                { value: "prospect", label: "Stato: Prospect" },
-                { value: "archived", label: "Stato: Archiviati" },
-              ]}
+              options={statusFilterOptions}
               value={statusFilter}
               onChange={(v) => setStatusFilter(v as typeof statusFilter)}
               triggerClassName="h-[28px]"
@@ -252,7 +261,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Cerca ragione sociale, P.IVA, referente..."
+                  placeholder={tr("Search company name, VAT ID, contact...", "Cerca ragione sociale, P.IVA, referente...")}
                   className="h-[28px] w-48 sm:w-64 pl-7 pr-2.5 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
                 />
               </div>
@@ -276,7 +285,11 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
               >
                 <NodeProviderBadge provider="fatture_in_cloud" size="xs" />
                 <Download className="w-3 h-3 text-[#9ea4b0]" />
-                <span>{importingFic ? "Importazione..." : "Importa Fatture in Cloud"}</span>
+                <span>
+                  {importingFic
+                    ? tr("Importing...", "Importazione...")
+                    : tr("Import Fatture in Cloud", "Importa Fatture in Cloud")}
+                </span>
               </button>
             )}
 
@@ -289,7 +302,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
               className="h-[28px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.25]" />
-              <span>Nuovo Cliente</span>
+              <span>{tr("New Client", "Nuovo Cliente")}</span>
             </button>
           </div>
         </div>
@@ -298,7 +311,10 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
           <div className="rw-squircle-tray px-4 py-2.5 border border-amber-500/30 flex items-center gap-2.5 text-[12px] text-amber-200">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
             <span>
-              Tabella <code className="font-mono">public.clients</code> non ancora creata su Supabase. Applica la migrazione <code className="font-mono">supabase/migrations/20261227000000_clients_crm.sql</code> per abilitare il salvataggio persistente.
+              {tr("Table", "Tabella")} <code className="font-mono">public.clients</code>{" "}
+              {tr("is not created yet on Supabase. Apply migration", "non ancora creata su Supabase. Applica la migrazione")}{" "}
+              <code className="font-mono">supabase/migrations/20261227000000_clients_crm.sql</code>{" "}
+              {tr("to enable persistent saving.", "per abilitare il salvataggio persistente.")}
             </span>
           </div>
         )}
@@ -308,10 +324,13 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
           <div className="rw-squircle-tray p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex flex-col gap-1">
               <span className="text-[13.5px] font-semibold text-[#f1f3f5]">
-                Nessun cliente presente con questi filtri
+                {tr("No clients match these filters", "Nessun cliente presente con questi filtri")}
               </span>
               <span className="text-[12px] text-[#9ea4b0]">
-                Crea la prima scheda Azienda o Persona Fisica manualmente oppure autocompila da P.IVA, dominio web o Fatture in Cloud.
+                {tr(
+                  "Create your first Company or Individual record manually, or autofill from VAT ID, web domain, or Fatture in Cloud.",
+                  "Crea la prima scheda Azienda o Persona Fisica manualmente oppure autocompila da P.IVA, dominio web o Fatture in Cloud."
+                )}
               </span>
             </div>
             <button
@@ -323,14 +342,14 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
               className="h-[30px] px-3.5 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer self-start"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Aggiungi cliente</span>
+              <span>{tr("Add client", "Aggiungi cliente")}</span>
             </button>
           </div>
         ) : (
           <div
             tabIndex={0}
             role="region"
-            aria-label="Rubrica centralizzata clienti"
+            aria-label={tr("Centralized client directory", "Rubrica centralizzata clienti")}
             className="w-full"
           >
             {/* Mobile stacked client cards */}
@@ -364,10 +383,10 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                           </span>
                           <span className="text-[11px] text-[#7c8290] truncate">
                             {client.clientType === "company"
-                              ? client.legalForm || "Azienda"
+                              ? client.legalForm || tr("Company", "Azienda")
                               : companyParent
                                 ? `${companyParent.name}${client.companyRole ? ` (${client.companyRole})` : ""}`
-                                : "Persona autonoma"}
+                                : tr("Independent individual", "Persona autonoma")}
                           </span>
                         </div>
                       </div>
@@ -377,7 +396,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                       >
                         <button
                           type="button"
-                          aria-label={`Modifica ${client.name}`}
+                          aria-label={tf("Edit {name}", "Modifica {name}", { name: client.name })}
                           onClick={() => setEditingClientId(client.id)}
                           className="w-8 h-8 rw-squircle-control hover:bg-white/[0.08] text-[#9ea4b0] hover:text-white inline-flex items-center justify-center cursor-pointer"
                         >
@@ -386,7 +405,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                         <button
                           type="button"
                           disabled={deletingClientIds.has(client.id)}
-                          aria-label={`Elimina ${client.name}`}
+                          aria-label={tf("Delete {name}", "Elimina {name}", { name: client.name })}
                           onClick={() => void handleDeleteClientClick(client.id)}
                           className="w-8 h-8 rw-squircle-control hover:bg-rose-500/15 disabled:opacity-40 text-[#7c8290] hover:text-rose-400 inline-flex items-center justify-center cursor-pointer disabled:cursor-wait"
                         >
@@ -397,10 +416,13 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#9ea4b0]">
                       <span className="font-mono text-[#c5cad4]">
-                        {client.vatNumber || client.taxCode || "Dati fiscali mancanti"}
+                        {client.vatNumber || client.taxCode || tr("Missing tax details", "Dati fiscali mancanti")}
                       </span>
                       <span className="font-mono">
-                        {pCount} prog, {cCount} costi
+                        {tf("{pCount} proj, {cCount} costs", "{pCount} prog, {cCount} costi", {
+                          pCount,
+                          cCount,
+                        })}
                       </span>
                     </div>
 
@@ -420,12 +442,12 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
               <table className="w-full text-left border-collapse min-w-[780px]">
               <thead>
                 <tr className="text-[11px] font-medium text-[#7c8290]">
-                  <th className="py-2.5 pl-4 pr-3 font-medium">Cliente</th>
-                  <th className="py-2.5 px-3 font-medium">Tipo / Associazione</th>
-                  <th className="py-2.5 px-3 font-medium">Dati fiscali</th>
-                  <th className="py-2.5 px-3 font-medium">Contatti / Referente</th>
-                  <th className="py-2.5 px-3 font-medium text-right">Collegamenti</th>
-                  <th className="py-2.5 pl-3 pr-4 font-medium text-right">Azioni</th>
+                  <th className="py-2.5 pl-4 pr-3 font-medium">{tr("Client", "Cliente")}</th>
+                  <th className="py-2.5 px-3 font-medium">{tr("Type / Link", "Tipo / Associazione")}</th>
+                  <th className="py-2.5 px-3 font-medium">{tr("Tax details", "Dati fiscali")}</th>
+                  <th className="py-2.5 px-3 font-medium">{tr("Contacts / Lead", "Contatti / Referente")}</th>
+                  <th className="py-2.5 px-3 font-medium text-right">{tr("Links", "Collegamenti")}</th>
+                  <th className="py-2.5 pl-3 pr-4 font-medium text-right">{tr("Actions", "Azioni")}</th>
                 </tr>
               </thead>
               <tbody className="text-[12.5px]">
@@ -457,7 +479,13 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                           <div className="flex flex-col min-w-0">
                             <div className="flex items-center gap-2 min-w-0">
                               <span
-                                title={client.status}
+                                title={
+                                  client.status === "active"
+                                    ? tr("Active", "Attivo")
+                                    : client.status === "prospect"
+                                      ? tr("Prospect", "Prospect")
+                                      : tr("Archived", "Archiviato")
+                                }
                                 className={cn(
                                   "w-1.5 h-1.5 rounded-full shrink-0",
                                   client.status === "active"
@@ -476,7 +504,9 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                                 .filter(Boolean)
                                 .join(" ") ||
                                 client.domain ||
-                                (client.clientType === "company" ? "Sede non impostata" : "Privato")}
+                                (client.clientType === "company"
+                                  ? tr("Location not set", "Sede non impostata")
+                                  : tr("Private", "Privato"))}
                             </span>
                           </div>
                         </div>
@@ -487,8 +517,10 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                           <div className="inline-flex items-center gap-1.5">
                             <Building2 className="w-3.5 h-3.5 text-[#8a909e]" />
                             <span>
-                              {client.legalForm || "Azienda"}
-                              {memberCount > 0 ? ` (${memberCount} associati)` : ""}
+                              {client.legalForm || tr("Company", "Azienda")}
+                              {memberCount > 0
+                                ? tf(" ({count} linked)", " ({count} associati)", { count: memberCount })
+                                : ""}
                             </span>
                           </div>
                         ) : (
@@ -496,7 +528,9 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                             <span className="inline-flex items-center gap-1.5 text-[#d4d8e0]">
                               <User className="w-3.5 h-3.5 text-[#8a909e]" />
                               <span>
-                                {companyParent ? companyParent.name : "Persona autonoma"}
+                                {companyParent
+                                  ? companyParent.name
+                                  : tr("Independent individual", "Persona autonoma")}
                               </span>
                             </span>
                             {client.companyRole && (
@@ -546,7 +580,10 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                       </td>
 
                       <td className="py-3 px-3 text-right font-mono text-[11.5px] text-[#9ea4b0]">
-                        {pCount} prog, {cCount} costi
+                        {tf("{pCount} proj, {cCount} costs", "{pCount} prog, {cCount} costi", {
+                          pCount,
+                          cCount,
+                        })}
                       </td>
 
                       <td
@@ -556,7 +593,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            aria-label={`Modifica ${client.name}`}
+                            aria-label={tf("Edit {name}", "Modifica {name}", { name: client.name })}
                             onClick={() => setEditingClientId(client.id)}
                             className="w-7 h-7 rw-squircle-control hover:bg-white/[0.08] text-[#9ea4b0] hover:text-white inline-flex items-center justify-center cursor-pointer"
                           >
@@ -565,7 +602,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                           <button
                             type="button"
                             disabled={deletingClientIds.has(client.id)}
-                            aria-label={`Elimina ${client.name}`}
+                            aria-label={tf("Delete {name}", "Elimina {name}", { name: client.name })}
                             onClick={() => void handleDeleteClientClick(client.id)}
                             className="w-7 h-7 rw-squircle-control hover:bg-rose-500/15 disabled:opacity-40 text-[#7c8290] hover:text-rose-400 inline-flex items-center justify-center cursor-pointer disabled:cursor-wait"
                           >

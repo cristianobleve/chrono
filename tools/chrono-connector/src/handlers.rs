@@ -1,10 +1,20 @@
-use crate::config::{normalize_priority, ConnectorConfig};
+use crate::assets::lookup_static_asset;
+use crate::config::{
+    normalize_db_backend, normalize_db_provider, normalize_media_backend,
+    normalize_media_provider, normalize_priority, ConnectorConfig,
+};
+use crate::db_admin::{
+    handle_db_backup, handle_db_overview, handle_db_row_delete, handle_db_row_detail,
+    handle_db_row_patch, handle_db_rows_get, handle_storage_delete, handle_storage_list,
+    handle_storage_upload, infer_media_mime, resolve_local_media_segments,
+};
 use crate::logger::read_tail_lines;
 use crate::media::{
     decode_base64_data_url, optimize_media_bytes, parse_multipart_form_data, sanitize_filename_stem,
     unique_stamp, MediaKind, MediaOptimizeOptions,
 };
 use crate::queue::{ActivityQueue, QueuedActivityEvent};
+use crate::setup::{handle_setup_complete, handle_setup_import, handle_setup_probe};
 use crate::supabase::{
     derive_external_ref, normalize_repo_url, now_iso_utc, slugify_name, url_encode, AuthContext,
     SupabaseClient,
@@ -13,6 +23,7 @@ use crate::webui::render_web_ui_html;
 use crate::win::{apply_process_priority, sync_windows_autostart};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
+use std::fs;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
@@ -51,6 +62,10 @@ pub struct HttpReply {
     pub content_type: &'static str,
     pub body: Value,
     pub raw_body: Option<String>,
+    pub raw_bytes: Option<&'static [u8]>,
+    pub owned_bytes: Option<Vec<u8>>,
+    pub cache_control: Option<&'static str>,
+    pub location: Option<&'static str>,
 }
 
 impl HttpReply {
@@ -60,6 +75,10 @@ impl HttpReply {
             content_type: "application/json",
             body,
             raw_body: None,
+            raw_bytes: None,
+            owned_bytes: None,
+            cache_control: Some("no-store"),
+            location: None,
         }
     }
     pub fn html(html: &'static str) -> Self {
@@ -68,6 +87,46 @@ impl HttpReply {
             content_type: "text/html; charset=utf-8",
             body: Value::Null,
             raw_body: Some(html.to_string()),
+            raw_bytes: None,
+            owned_bytes: None,
+            cache_control: Some("no-store"),
+            location: None,
+        }
+    }
+    pub fn bytes(content_type: &'static str, data: &'static [u8], cache_control: &'static str) -> Self {
+        Self {
+            status: 200,
+            content_type,
+            body: Value::Null,
+            raw_body: None,
+            raw_bytes: Some(data),
+            owned_bytes: None,
+            cache_control: Some(cache_control),
+            location: None,
+        }
+    }
+    pub fn owned_bytes(content_type: &'static str, data: Vec<u8>, cache_control: &'static str) -> Self {
+        Self {
+            status: 200,
+            content_type,
+            body: Value::Null,
+            raw_body: None,
+            raw_bytes: None,
+            owned_bytes: Some(data),
+            cache_control: Some(cache_control),
+            location: None,
+        }
+    }
+    pub fn redirect(location: &'static str) -> Self {
+        Self {
+            status: 302,
+            content_type: "text/plain; charset=utf-8",
+            body: Value::Null,
+            raw_body: Some(String::new()),
+            raw_bytes: None,
+            owned_bytes: None,
+            cache_control: Some("no-store"),
+            location: Some(location),
         }
     }
     pub fn created(body: Value) -> Self {
@@ -76,6 +135,10 @@ impl HttpReply {
             content_type: "application/json",
             body,
             raw_body: None,
+            raw_bytes: None,
+            owned_bytes: None,
+            cache_control: Some("no-store"),
+            location: None,
         }
     }
     pub fn accepted(body: Value) -> Self {
@@ -84,6 +147,10 @@ impl HttpReply {
             content_type: "application/json",
             body,
             raw_body: None,
+            raw_bytes: None,
+            owned_bytes: None,
+            cache_control: Some("no-store"),
+            location: None,
         }
     }
     pub fn err(status: u16, message: impl Into<String>) -> Self {
@@ -92,11 +159,15 @@ impl HttpReply {
             content_type: "application/json",
             body: json!({ "error": message.into() }),
             raw_body: None,
+            raw_bytes: None,
+            owned_bytes: None,
+            cache_control: Some("no-store"),
+            location: None,
         }
     }
 }
 
-fn clean_subpath(raw: &str, fallback: &str) -> String {
+pub fn clean_subpath(raw: &str, fallback: &str) -> String {
     let trimmed = raw.trim().trim_end_matches('/');
     if trimmed.is_empty() {
         fallback.to_string()
@@ -107,7 +178,7 @@ fn clean_subpath(raw: &str, fallback: &str) -> String {
     }
 }
 
-fn sanitized_settings_json(cfg: &ConnectorConfig) -> Value {
+pub fn sanitized_settings_json(cfg: &ConnectorConfig) -> Value {
     let mut m = serde_json::Map::new();
     m.insert("listenAddr".into(), json!(cfg.listen_addr));
     m.insert("dashboardUrl".into(), json!(cfg.dashboard_url));
@@ -154,10 +225,373 @@ fn sanitized_settings_json(cfg: &ConnectorConfig) -> Value {
     m.insert("trayNotificationsOnError".into(), json!(cfg.tray_notifications_on_error));
     m.insert("logToFile".into(), json!(cfg.log_to_file));
     m.insert("logMaxSizeMb".into(), json!(cfg.log_max_size_mb));
+    m.insert("setupCompleted".into(), json!(cfg.is_setup_completed()));
+    m.insert("dbBackend".into(), json!(cfg.db_backend));
+    m.insert("dbProvider".into(), json!(cfg.db_provider));
+    m.insert("localDbHost".into(), json!(cfg.local_db_host));
+    m.insert("localDbPort".into(), json!(cfg.local_db_port));
+    m.insert("localDbName".into(), json!(cfg.local_db_name));
+    m.insert("localDbUser".into(), json!(cfg.local_db_user));
+    m.insert(
+        "localDbPasswordSet".into(),
+        json!(!cfg.local_db_password.trim().is_empty()),
+    );
+    m.insert("localDbUrl".into(), json!(cfg.local_db_url));
+    m.insert("sqlitePath".into(), json!(cfg.sqlite_path));
+    m.insert("mediaBackend".into(), json!(cfg.media_backend));
+    m.insert("mediaProvider".into(), json!(cfg.media_provider));
+    m.insert("mediaS3Endpoint".into(), json!(cfg.media_s3_endpoint));
+    m.insert("mediaS3Region".into(), json!(cfg.media_s3_region));
+    m.insert("localMediaDir".into(), json!(cfg.local_media_dir));
     m.insert("configFilePath".into(), json!(cfg.config_file_path.to_string_lossy()));
     m.insert("logFilePath".into(), json!(cfg.log_file_path.to_string_lossy()));
     m.insert("queueFilePath".into(), json!(cfg.queue_file_path.to_string_lossy()));
     Value::Object(m)
+}
+
+pub fn apply_settings_patch(
+    c: &mut ConnectorConfig,
+    patch: &Value,
+    ignore_empty_strings: bool,
+) -> bool {
+    let mut cache_needs_clear = false;
+
+    if let Some(s) = patch["listenAddr"].as_str().map(str::trim).filter(|v| !v.is_empty()) {
+        c.listen_addr = s.to_string();
+    }
+    if let Some(s) = patch["dashboardUrl"]
+        .as_str()
+        .map(|v| v.trim().trim_end_matches('/'))
+        .filter(|v| !v.is_empty())
+    {
+        c.dashboard_url = s.to_string();
+    }
+    if let Some(s) = patch["publicMediaBaseUrl"]
+        .as_str()
+        .map(|v| v.trim().trim_end_matches('/'))
+        .filter(|v| !v.is_empty())
+    {
+        c.public_media_base_url = s.to_string();
+    }
+    if let Some(s) = patch["supabaseUrl"]
+        .as_str()
+        .map(|v| v.trim().trim_end_matches('/'))
+    {
+        if !ignore_empty_strings || !s.is_empty() {
+            c.supabase_url = s.to_string();
+            cache_needs_clear = true;
+        }
+    }
+    if let Some(s) = patch["supabaseSecretKey"]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        c.supabase_secret_key = s.to_string();
+        cache_needs_clear = true;
+    } else if patch["clearSupabaseSecretKey"].as_bool() == Some(true) {
+        c.supabase_secret_key.clear();
+        cache_needs_clear = true;
+    }
+    if let Some(s) = patch["supabaseRestPath"].as_str() {
+        if !ignore_empty_strings || !s.trim().is_empty() {
+            c.supabase_rest_path = clean_subpath(s, "/rest/v1");
+            cache_needs_clear = true;
+        }
+    }
+    if let Some(s) = patch["supabaseStoragePath"].as_str() {
+        if !ignore_empty_strings || !s.trim().is_empty() {
+            c.supabase_storage_path = clean_subpath(s, "/storage/v1");
+        }
+    }
+    if let Some(s) = patch["supabaseBucket"]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        c.supabase_bucket = s.to_string();
+    }
+    if let Some(v) = patch.get("defaultWorkspaceId") {
+        let next = v
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from);
+        if !ignore_empty_strings || next.is_some() {
+            c.default_workspace_id = next;
+            cache_needs_clear = true;
+        }
+    }
+    if let Some(s) = patch["defaultApiKey"]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        c.default_api_key = Some(s.to_string());
+        cache_needs_clear = true;
+    } else if patch["clearDefaultApiKey"].as_bool() == Some(true) {
+        c.default_api_key = None;
+        cache_needs_clear = true;
+    }
+    if let Some(b) = patch["autostart"].as_bool() {
+        c.autostart = b;
+    }
+    if let Some(s) = patch["startupPriority"].as_str() {
+        if !ignore_empty_strings || !s.trim().is_empty() {
+            c.startup_priority = normalize_priority(Some(s));
+        }
+    }
+    if let Some(b) = patch["strictLocalOnly"].as_bool() {
+        c.strict_local_only = b;
+    }
+    if let Some(b) = patch["localOfflineMode"].as_bool() {
+        c.local_offline_mode = b;
+    }
+    if let Some(b) = patch["enableLocalWebUi"].as_bool() {
+        c.enable_local_web_ui = b;
+    }
+    if let Some(b) = patch["pauseSync"].as_bool() {
+        c.pause_sync = b;
+    }
+    if let Some(b) = patch["autoFlushEnabled"].as_bool() {
+        c.auto_flush_enabled = b;
+    }
+    if let Some(n) = patch["flushIntervalSecs"].as_u64() {
+        c.flush_interval_secs = n.clamp(2, 3600);
+    }
+    if let Some(b) = patch["offlineQueueEnabled"].as_bool() {
+        c.offline_queue_enabled = b;
+    }
+    if let Some(n) = patch["maxQueueSize"].as_u64() {
+        c.max_queue_size = (n as usize).clamp(10, 10000);
+    }
+    if let Some(n) = patch["batchFlushMaxSize"].as_u64() {
+        c.batch_flush_max_size = (n as usize).clamp(1, 200);
+    }
+    if let Some(arr) = patch["coalesceActions"].as_array() {
+        c.coalesce_actions = arr
+            .iter()
+            .filter_map(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+    }
+    if let Some(n) = patch["maxRetryAttempts"].as_u64() {
+        c.max_retry_attempts = (n as u32).clamp(0, 10);
+    }
+    if let Some(n) = patch["retryBackoffMs"].as_u64() {
+        c.retry_backoff_ms = n.clamp(200, 30000);
+    }
+    if let Some(n) = patch["httpTimeoutSecs"].as_u64() {
+        c.http_timeout_secs = n.clamp(3, 120);
+    }
+    if let Some(b) = patch["enableCache"].as_bool() {
+        if !b {
+            cache_needs_clear = true;
+        }
+        c.enable_cache = b;
+    }
+    if let Some(n) = patch["cacheTtlSecs"].as_u64() {
+        c.cache_ttl_secs = n.clamp(2, 3600);
+    }
+    if let Some(b) = patch["dedupIssuePatches"].as_bool() {
+        c.dedup_issue_patches = b;
+    }
+    if let Some(b) = patch["localAuthRequired"].as_bool() {
+        c.local_auth_required = b;
+        cache_needs_clear = true;
+    }
+    if let Some(arr) = patch["allowedWorkspaces"].as_array() {
+        c.allowed_workspaces = arr
+            .iter()
+            .filter_map(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+        cache_needs_clear = true;
+    }
+    if let Some(b) = patch["mediaAlwaysWebp"].as_bool() {
+        c.media_always_webp = b;
+    }
+    if let Some(n) = patch["mediaCoverMaxWidth"].as_u64() {
+        c.media_cover_max_width = (n as u32).clamp(640, 4096);
+    }
+    if let Some(n) = patch["mediaCoverMaxHeight"].as_u64() {
+        c.media_cover_max_height = (n as u32).clamp(320, 4096);
+    }
+    if let Some(n) = patch["mediaIconMaxSize"].as_u64() {
+        c.media_icon_max_size = (n as u32).clamp(64, 2048);
+    }
+    if let Some(n) = patch["mediaMaxUploadMb"].as_u64() {
+        c.media_max_upload_mb = n.clamp(1, 50);
+    }
+    if let Some(b) = patch["mediaSvgSanitize"].as_bool() {
+        c.media_svg_sanitize = b;
+    }
+    if let Some(b) = patch["trayMenuOnLeftClick"].as_bool() {
+        c.tray_menu_on_left_click = b;
+    }
+    if let Some(b) = patch["trayNotificationsOnError"].as_bool() {
+        c.tray_notifications_on_error = b;
+    }
+    if let Some(b) = patch["logToFile"].as_bool() {
+        c.log_to_file = b;
+    }
+    if let Some(n) = patch["logMaxSizeMb"].as_u64() {
+        c.log_max_size_mb = n.clamp(1, 50);
+    }
+    if let Some(b) = patch["setupCompleted"].as_bool() {
+        c.setup_completed = Some(b);
+    }
+    if let Some(ldb) = patch.get("localDb").and_then(|v| v.as_object()) {
+        if let Some(s) = ldb
+            .get("provider")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+        {
+            c.db_provider = normalize_db_provider(s);
+        }
+        if let Some(s) = ldb
+            .get("host")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            c.local_db_host = s.to_string();
+        }
+        if let Some(n) = ldb.get("port").and_then(|v| v.as_u64()) {
+            c.local_db_port = (n.clamp(1, 65535)) as u16;
+        }
+        if let Some(s) = ldb
+            .get("database")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            c.local_db_name = s.to_string();
+        }
+        if let Some(s) = ldb
+            .get("username")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            c.local_db_user = s.to_string();
+        }
+        if let Some(s) = ldb
+            .get("password")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            c.local_db_password = s.to_string();
+        }
+        if let Some(s) = ldb.get("httpUrl").and_then(|v| v.as_str()).map(str::trim) {
+            if !ignore_empty_strings || !s.is_empty() {
+                c.local_db_url = s.to_string();
+            }
+        }
+    }
+    if let Some(s) = patch["dbBackend"]
+        .as_str()
+        .or_else(|| patch["dbMode"].as_str())
+    {
+        if !ignore_empty_strings || !s.trim().is_empty() {
+            c.db_backend = normalize_db_backend(s);
+        }
+    }
+    if let Some(s) = patch["dbProvider"].as_str() {
+        if !ignore_empty_strings || !s.trim().is_empty() {
+            c.db_provider = normalize_db_provider(s);
+        }
+    }
+    if let Some(s) = patch["localDbHost"]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        c.local_db_host = s.to_string();
+    }
+    if let Some(n) = patch["localDbPort"]
+        .as_u64()
+        .or_else(|| {
+            patch["localDbPort"]
+                .as_str()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+        })
+    {
+        c.local_db_port = (n.clamp(1, 65535)) as u16;
+    }
+    if let Some(s) = patch["localDbName"]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        c.local_db_name = s.to_string();
+    }
+    if let Some(s) = patch["localDbUser"]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        c.local_db_user = s.to_string();
+    }
+    if let Some(s) = patch["localDbPassword"]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        c.local_db_password = s.to_string();
+    } else if patch["clearLocalDbPassword"].as_bool() == Some(true) {
+        c.local_db_password.clear();
+    }
+    if let Some(s) = patch["localDbUrl"].as_str().map(str::trim) {
+        if !ignore_empty_strings || !s.is_empty() {
+            c.local_db_url = s.to_string();
+        }
+    }
+    if let Some(s) = patch["sqlitePath"].as_str().map(str::trim) {
+        if !ignore_empty_strings || !s.is_empty() {
+            c.sqlite_path = s.to_string();
+        }
+    }
+    if let Some(s) = patch["mediaBackend"]
+        .as_str()
+        .or_else(|| patch["mediaMode"].as_str())
+    {
+        if !ignore_empty_strings || !s.trim().is_empty() {
+            c.media_backend = normalize_media_backend(s);
+        }
+    }
+    if let Some(s) = patch["mediaProvider"].as_str() {
+        if !ignore_empty_strings || !s.trim().is_empty() {
+            c.media_provider = normalize_media_provider(s);
+        }
+    }
+    if let Some(s) = patch["mediaS3Endpoint"]
+        .as_str()
+        .map(|v| v.trim().trim_end_matches('/'))
+    {
+        if !ignore_empty_strings || !s.is_empty() {
+            c.media_s3_endpoint = s.to_string();
+        }
+    }
+    if let Some(s) = patch["mediaS3Region"]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        c.media_s3_region = s.to_string();
+    }
+    if let Some(s) = patch["localMediaDir"].as_str().map(str::trim) {
+        if !ignore_empty_strings || !s.is_empty() {
+            c.local_media_dir = s.to_string();
+        }
+    }
+
+    cache_needs_clear
 }
 
 fn pg_quote(raw: &str) -> String {
@@ -1187,12 +1621,85 @@ pub fn handle_request(
         .filter(|s| !s.is_empty())
         .collect();
 
-    if method == "GET" && (path == "/ui" || path == "/connector/ui") {
+    if method == "GET" || method == "HEAD" {
+        if let Some(asset) = lookup_static_asset(&path) {
+            let payload = if method == "HEAD" { &[][..] } else { asset.bytes };
+            return HttpReply::bytes(asset.content_type, payload, asset.cache_control);
+        }
+        if path == "/" {
+            let cfg = state.sb.get_config();
+            if cfg.enable_local_web_ui {
+                return HttpReply::redirect("/ui");
+            }
+        }
+    }
+
+    if method == "GET"
+        && (path == "/ui"
+            || path == "/connector/ui"
+            || path == "/setup"
+            || path == "/connector/setup")
+    {
         let cfg = state.sb.get_config();
         if !cfg.enable_local_web_ui {
             return HttpReply::err(404, "Local Web UI is disabled in connector settings");
         }
         return HttpReply::html(render_web_ui_html());
+    }
+
+    if (method == "GET" || method == "HEAD") && path.starts_with("/media/") {
+        let cfg = state.sb.get_config();
+        let raw_rest = &path["/media/".len()..];
+        let mut decoded_segments = Vec::new();
+        for seg in raw_rest.split('/') {
+            if seg.is_empty() {
+                continue;
+            }
+            let dec = percent_decode(seg);
+            let trimmed = dec.trim();
+            if trimmed.is_empty()
+                || trimmed == "."
+                || trimmed == ".."
+                || trimmed.contains('/')
+                || trimmed.contains('\\')
+                || trimmed.contains(':')
+                || trimmed.contains('\0')
+            {
+                return HttpReply::err(400, "Invalid media path");
+            }
+            decoded_segments.push(trimmed.to_string());
+        }
+        if decoded_segments.is_empty() {
+            return HttpReply::err(404, "Media asset not found");
+        }
+        let (base_dir, target_path, _) =
+            match resolve_local_media_segments(&cfg.local_media_dir, &decoded_segments, false) {
+                Ok(res) => res,
+                Err(e) => return HttpReply::err(400, e),
+            };
+        if !base_dir.exists() || !target_path.exists() {
+            return HttpReply::err(404, "Media asset not found");
+        }
+        let Ok(canon_base) = fs::canonicalize(&base_dir) else {
+            return HttpReply::err(404, "Media base directory not found");
+        };
+        let Ok(canon_target) = fs::canonicalize(&target_path) else {
+            return HttpReply::err(404, "Media asset not found");
+        };
+        if !canon_target.starts_with(&canon_base) {
+            return HttpReply::err(403, "Forbidden media path");
+        }
+        if !canon_target.is_file() {
+            return HttpReply::err(404, "Media asset not found");
+        }
+        let mime = infer_media_mime(&canon_target);
+        if method == "HEAD" {
+            return HttpReply::owned_bytes(mime, Vec::new(), "public, max-age=3600");
+        }
+        return match fs::read(&canon_target) {
+            Ok(bytes) => HttpReply::owned_bytes(mime, bytes, "public, max-age=3600"),
+            Err(e) => HttpReply::err(500, format!("Failed reading media file: {}", e)),
+        };
     }
 
     if method == "GET" && (path == "/health" || path == "/connector/health") {
@@ -1223,38 +1730,104 @@ pub fn handle_request(
     if method == "GET" && path == "/connector/stats" {
         let cfg = state.sb.get_config();
         let offline = cfg.is_offline_mode();
-        return HttpReply::ok(json!({
-            "ok": true,
-            "mode": if offline { "offline" } else { "rust-connector" },
-            "engine": "rust-connector",
-            "offlineMode": offline,
-            "localOfflineMode": cfg.local_offline_mode,
-            "supabaseConfigured": cfg.supabase_configured(),
-            "defaultWorkspaceId": cfg.default_workspace_id,
-            "pid": std::process::id(),
-            "listenAddr": cfg.listen_addr,
-            "dashboardUrl": cfg.dashboard_url,
-            "pauseSync": cfg.pause_sync,
-            "autostart": cfg.autostart,
-            "startupPriority": cfg.startup_priority,
-            "autoFlushEnabled": cfg.auto_flush_enabled,
-            "offlineQueueEnabled": cfg.offline_queue_enabled,
-            "enableCache": cfg.enable_cache,
-            "strictLocalOnly": cfg.strict_local_only,
-            "enableLocalWebUi": cfg.enable_local_web_ui,
-            "lastError": state.sb.get_last_error(),
-            "uptimeSecs": state.started_at.elapsed().as_secs(),
-            "queuePending": state.queue.pending_len(),
-            "totalQueued": state.queue.total_queued.load(Ordering::Relaxed),
-            "totalCoalesced": state.queue.total_coalesced.load(Ordering::Relaxed),
-            "totalFlushed": state.queue.total_flushed.load(Ordering::Relaxed),
-            "totalDropped": state.queue.total_dropped.load(Ordering::Relaxed),
-            "cacheHits": state.sb.cache_hits.load(Ordering::Relaxed),
-            "dedupSkips": state.sb.dedup_skips.load(Ordering::Relaxed),
-            "totalRetries": state.sb.total_retries.load(Ordering::Relaxed),
-            "supabaseRequests": state.sb.supabase_requests.load(Ordering::Relaxed),
-            "requestsServed": state.requests_served.load(Ordering::Relaxed),
-        }));
+        let url_set = !cfg.supabase_url.trim().is_empty();
+        let key_set = !cfg.supabase_secret_key.trim().is_empty();
+        let partial_err = if !cfg.local_offline_mode
+            && cfg.db_backend == "cloud"
+            && !cfg.supabase_configured()
+            && (url_set || key_set)
+        {
+            Some("Incomplete Supabase setup: provide both Supabase URL and Secret Key".to_string())
+        } else {
+            None
+        };
+        let last_err = if cfg.local_offline_mode || cfg.db_backend != "cloud" || (!url_set && !key_set) {
+            None
+        } else {
+            state.sb.get_last_error().or(partial_err)
+        };
+        let mut stats = serde_json::Map::new();
+        stats.insert("ok".into(), json!(true));
+        stats.insert(
+            "mode".into(),
+            json!(if offline { "offline" } else { "rust-connector" }),
+        );
+        stats.insert("engine".into(), json!("rust-connector"));
+        stats.insert("offlineMode".into(), json!(offline));
+        stats.insert("localOfflineMode".into(), json!(cfg.local_offline_mode));
+        stats.insert("supabaseConfigured".into(), json!(cfg.supabase_configured()));
+        stats.insert("supabaseUrlSet".into(), json!(url_set));
+        stats.insert("supabaseSecretKeySet".into(), json!(key_set));
+        stats.insert("defaultWorkspaceId".into(), json!(cfg.default_workspace_id));
+        stats.insert("pid".into(), json!(std::process::id()));
+        stats.insert("listenAddr".into(), json!(cfg.listen_addr));
+        stats.insert("dashboardUrl".into(), json!(cfg.dashboard_url));
+        stats.insert("pauseSync".into(), json!(cfg.pause_sync));
+        stats.insert("autostart".into(), json!(cfg.autostart));
+        stats.insert("startupPriority".into(), json!(cfg.startup_priority));
+        stats.insert("autoFlushEnabled".into(), json!(cfg.auto_flush_enabled));
+        stats.insert("offlineQueueEnabled".into(), json!(cfg.offline_queue_enabled));
+        stats.insert("enableCache".into(), json!(cfg.enable_cache));
+        stats.insert("strictLocalOnly".into(), json!(cfg.strict_local_only));
+        stats.insert("enableLocalWebUi".into(), json!(cfg.enable_local_web_ui));
+        stats.insert("setupCompleted".into(), json!(cfg.is_setup_completed()));
+        stats.insert("dbBackend".into(), json!(cfg.db_backend));
+        stats.insert("dbProvider".into(), json!(cfg.db_provider));
+        stats.insert("localDbHost".into(), json!(cfg.local_db_host));
+        stats.insert("localDbPort".into(), json!(cfg.local_db_port));
+        stats.insert("localDbName".into(), json!(cfg.local_db_name));
+        stats.insert("localDbUser".into(), json!(cfg.local_db_user));
+        stats.insert(
+            "localDbPasswordSet".into(),
+            json!(!cfg.local_db_password.trim().is_empty()),
+        );
+        stats.insert("localDbUrl".into(), json!(cfg.local_db_url));
+        stats.insert("sqlitePath".into(), json!(cfg.sqlite_path));
+        stats.insert("mediaBackend".into(), json!(cfg.media_backend));
+        stats.insert("mediaProvider".into(), json!(cfg.media_provider));
+        stats.insert("mediaS3Endpoint".into(), json!(cfg.media_s3_endpoint));
+        stats.insert("mediaS3Region".into(), json!(cfg.media_s3_region));
+        stats.insert("localMediaDir".into(), json!(cfg.local_media_dir));
+        stats.insert("lastError".into(), json!(last_err));
+        stats.insert("uptimeSecs".into(), json!(state.started_at.elapsed().as_secs()));
+        stats.insert("queuePending".into(), json!(state.queue.pending_len()));
+        stats.insert(
+            "totalQueued".into(),
+            json!(state.queue.total_queued.load(Ordering::Relaxed)),
+        );
+        stats.insert(
+            "totalCoalesced".into(),
+            json!(state.queue.total_coalesced.load(Ordering::Relaxed)),
+        );
+        stats.insert(
+            "totalFlushed".into(),
+            json!(state.queue.total_flushed.load(Ordering::Relaxed)),
+        );
+        stats.insert(
+            "totalDropped".into(),
+            json!(state.queue.total_dropped.load(Ordering::Relaxed)),
+        );
+        stats.insert(
+            "cacheHits".into(),
+            json!(state.sb.cache_hits.load(Ordering::Relaxed)),
+        );
+        stats.insert(
+            "dedupSkips".into(),
+            json!(state.sb.dedup_skips.load(Ordering::Relaxed)),
+        );
+        stats.insert(
+            "totalRetries".into(),
+            json!(state.sb.total_retries.load(Ordering::Relaxed)),
+        );
+        stats.insert(
+            "supabaseRequests".into(),
+            json!(state.sb.supabase_requests.load(Ordering::Relaxed)),
+        );
+        stats.insert(
+            "requestsServed".into(),
+            json!(state.requests_served.load(Ordering::Relaxed)),
+        );
+        return HttpReply::ok(Value::Object(stats));
     }
 
     if method == "GET" && path == "/connector/settings" {
@@ -1268,148 +1841,29 @@ pub fn handle_request(
             _ => return HttpReply::err(400, "Invalid JSON settings payload"),
         };
 
+        let explicit_db_backend = patch
+            .get("dbBackend")
+            .or_else(|| patch.get("dbMode"))
+            .and_then(|v| v.as_str())
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        let explicit_local_offline = patch
+            .get("localOfflineMode")
+            .and_then(|v| v.as_bool())
+            .is_some();
+
         let mut cache_needs_clear = false;
         let updated = state.update_setting(|c| {
-            if let Some(s) = patch["listenAddr"].as_str().map(str::trim).filter(|v| !v.is_empty()) {
-                c.listen_addr = s.to_string();
-            }
-            if let Some(s) = patch["dashboardUrl"].as_str().map(|v| v.trim().trim_end_matches('/')).filter(|v| !v.is_empty()) {
-                c.dashboard_url = s.to_string();
-            }
-            if let Some(s) = patch["publicMediaBaseUrl"].as_str().map(|v| v.trim().trim_end_matches('/')).filter(|v| !v.is_empty()) {
-                c.public_media_base_url = s.to_string();
-            }
-            if let Some(s) = patch["supabaseUrl"].as_str().map(|v| v.trim().trim_end_matches('/')) {
-                c.supabase_url = s.to_string();
-                cache_needs_clear = true;
-            }
-            if let Some(s) = patch["supabaseSecretKey"].as_str().map(str::trim).filter(|v| !v.is_empty()) {
-                c.supabase_secret_key = s.to_string();
-                cache_needs_clear = true;
-            } else if patch["clearSupabaseSecretKey"].as_bool() == Some(true) {
-                c.supabase_secret_key.clear();
-                cache_needs_clear = true;
-            }
-            if let Some(s) = patch["supabaseRestPath"].as_str() {
-                c.supabase_rest_path = clean_subpath(s, "/rest/v1");
-                cache_needs_clear = true;
-            }
-            if let Some(s) = patch["supabaseStoragePath"].as_str() {
-                c.supabase_storage_path = clean_subpath(s, "/storage/v1");
-            }
-            if let Some(s) = patch["supabaseBucket"].as_str().map(str::trim).filter(|v| !v.is_empty()) {
-                c.supabase_bucket = s.to_string();
-            }
-            if let Some(v) = patch.get("defaultWorkspaceId") {
-                c.default_workspace_id = v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
-                cache_needs_clear = true;
-            }
-            if let Some(b) = patch["autostart"].as_bool() {
-                c.autostart = b;
-            }
-            if let Some(s) = patch["startupPriority"].as_str() {
-                c.startup_priority = normalize_priority(Some(s));
-            }
-            if let Some(b) = patch["strictLocalOnly"].as_bool() {
-                c.strict_local_only = b;
-            }
-            if let Some(b) = patch["localOfflineMode"].as_bool() {
-                c.local_offline_mode = b;
-            }
-            if let Some(b) = patch["enableLocalWebUi"].as_bool() {
-                c.enable_local_web_ui = b;
-            }
-            if let Some(b) = patch["pauseSync"].as_bool() {
-                c.pause_sync = b;
-            }
-            if let Some(b) = patch["autoFlushEnabled"].as_bool() {
-                c.auto_flush_enabled = b;
-            }
-            if let Some(n) = patch["flushIntervalSecs"].as_u64() {
-                c.flush_interval_secs = n.clamp(2, 3600);
-            }
-            if let Some(b) = patch["offlineQueueEnabled"].as_bool() {
-                c.offline_queue_enabled = b;
-            }
-            if let Some(n) = patch["maxQueueSize"].as_u64() {
-                c.max_queue_size = (n as usize).clamp(10, 10000);
-            }
-            if let Some(n) = patch["batchFlushMaxSize"].as_u64() {
-                c.batch_flush_max_size = (n as usize).clamp(1, 200);
-            }
-            if let Some(arr) = patch["coalesceActions"].as_array() {
-                c.coalesce_actions = arr
-                    .iter()
-                    .filter_map(|v| v.as_str())
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(String::from)
-                    .collect();
-            }
-            if let Some(n) = patch["maxRetryAttempts"].as_u64() {
-                c.max_retry_attempts = (n as u32).clamp(0, 10);
-            }
-            if let Some(n) = patch["retryBackoffMs"].as_u64() {
-                c.retry_backoff_ms = n.clamp(200, 30000);
-            }
-            if let Some(n) = patch["httpTimeoutSecs"].as_u64() {
-                c.http_timeout_secs = n.clamp(3, 120);
-            }
-            if let Some(b) = patch["enableCache"].as_bool() {
-                if !b {
-                    cache_needs_clear = true;
+            cache_needs_clear = apply_settings_patch(c, &patch, false);
+            c.normalize_backends();
+            if explicit_db_backend && !explicit_local_offline {
+                c.local_offline_mode = c.db_backend == "offline";
+            } else if explicit_local_offline && !explicit_db_backend {
+                if c.local_offline_mode {
+                    c.db_backend = "offline".to_string();
+                } else if c.db_backend == "offline" {
+                    c.db_backend = "cloud".to_string();
                 }
-                c.enable_cache = b;
-            }
-            if let Some(n) = patch["cacheTtlSecs"].as_u64() {
-                c.cache_ttl_secs = n.clamp(2, 3600);
-            }
-            if let Some(b) = patch["dedupIssuePatches"].as_bool() {
-                c.dedup_issue_patches = b;
-            }
-            if let Some(b) = patch["localAuthRequired"].as_bool() {
-                c.local_auth_required = b;
-                cache_needs_clear = true;
-            }
-            if let Some(arr) = patch["allowedWorkspaces"].as_array() {
-                c.allowed_workspaces = arr
-                    .iter()
-                    .filter_map(|v| v.as_str())
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(String::from)
-                    .collect();
-                cache_needs_clear = true;
-            }
-            if let Some(b) = patch["mediaAlwaysWebp"].as_bool() {
-                c.media_always_webp = b;
-            }
-            if let Some(n) = patch["mediaCoverMaxWidth"].as_u64() {
-                c.media_cover_max_width = (n as u32).clamp(640, 4096);
-            }
-            if let Some(n) = patch["mediaCoverMaxHeight"].as_u64() {
-                c.media_cover_max_height = (n as u32).clamp(320, 4096);
-            }
-            if let Some(n) = patch["mediaIconMaxSize"].as_u64() {
-                c.media_icon_max_size = (n as u32).clamp(64, 2048);
-            }
-            if let Some(n) = patch["mediaMaxUploadMb"].as_u64() {
-                c.media_max_upload_mb = n.clamp(1, 50);
-            }
-            if let Some(b) = patch["mediaSvgSanitize"].as_bool() {
-                c.media_svg_sanitize = b;
-            }
-            if let Some(b) = patch["trayMenuOnLeftClick"].as_bool() {
-                c.tray_menu_on_left_click = b;
-            }
-            if let Some(b) = patch["trayNotificationsOnError"].as_bool() {
-                c.tray_notifications_on_error = b;
-            }
-            if let Some(b) = patch["logToFile"].as_bool() {
-                c.log_to_file = b;
-            }
-            if let Some(n) = patch["logMaxSizeMb"].as_u64() {
-                c.log_max_size_mb = n.clamp(1, 50);
             }
         });
 
@@ -1422,14 +1876,44 @@ pub fn handle_request(
                 if cache_needs_clear {
                     state.sb.clear_all_caches();
                 }
-                if cfg.is_offline_mode() {
+                let url_empty = cfg.supabase_url.trim().is_empty();
+                let key_empty = cfg.supabase_secret_key.trim().is_empty();
+                if cfg.local_offline_mode || cfg.db_backend != "cloud" || (url_empty && key_empty) {
                     state.sb.set_last_error(None);
+                } else {
+                    let _ = state.sb.rest_get_fast("workspaces?select=id&limit=1");
                 }
                 state.sb.log("INFO", "Updated connector settings via HTTP");
                 HttpReply::ok(sanitized_settings_json(&cfg))
             }
             Err(err) => HttpReply::err(500, err),
         };
+    }
+
+    if method == "POST" && path == "/connector/setup/import" {
+        let query_apply = query
+            .get("apply")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        if query_apply {
+            if let Ok(mut v) = serde_json::from_slice::<Value>(body) {
+                if let Some(obj) = v.as_object_mut() {
+                    obj.insert("apply".into(), json!(true));
+                    if let Ok(patched) = serde_json::to_vec(&v) {
+                        return handle_setup_import(state, &patched);
+                    }
+                }
+            }
+        }
+        return handle_setup_import(state, body);
+    }
+
+    if method == "POST" && path == "/connector/setup/probe" {
+        return handle_setup_probe(state, body);
+    }
+
+    if method == "POST" && path == "/connector/setup/complete" {
+        return handle_setup_complete(state, body);
     }
 
     if method == "GET" && path == "/connector/logs" {
@@ -1477,6 +1961,13 @@ pub fn handle_request(
     if method == "POST" && path == "/connector/reload" {
         return match state.reload_settings() {
             Ok(cfg) => {
+                let url_empty = cfg.supabase_url.trim().is_empty();
+                let key_empty = cfg.supabase_secret_key.trim().is_empty();
+                if cfg.local_offline_mode || (url_empty && key_empty) {
+                    state.sb.set_last_error(None);
+                } else {
+                    let _ = state.sb.rest_get_fast("workspaces?select=id&limit=1");
+                }
                 state.sb.log("INFO", "Reloaded connector configuration from disk");
                 let mut obj = sanitized_settings_json(&cfg);
                 if let Some(m) = obj.as_object_mut() {
@@ -1496,13 +1987,49 @@ pub fn handle_request(
                 "flushed": 0,
                 "offlineMode": true,
                 "queuePending": state.queue.pending_len(),
-                "message": "Modalita locale offline attiva: gli eventi restano in coda su disco."
+                "message": "Local offline mode is active: events remain queued on disk."
             }));
         }
         return match flush_queue_now(state, true) {
             Ok(flushed) => HttpReply::ok(json!({ "success": true, "flushed": flushed })),
             Err(err) => HttpReply::err(502, err),
         };
+    }
+
+    if method == "GET" && path == "/connector/db/overview" {
+        return handle_db_overview(state, &query);
+    }
+
+    if method == "GET" && path == "/connector/db/rows" {
+        return handle_db_rows_get(state, &query);
+    }
+
+    if method == "GET" && path == "/connector/db/row" {
+        return handle_db_row_detail(state, &query);
+    }
+
+    if method == "PATCH" && path == "/connector/db/rows" {
+        return handle_db_row_patch(state, body);
+    }
+
+    if method == "DELETE" && path == "/connector/db/rows" {
+        return handle_db_row_delete(state, &query);
+    }
+
+    if method == "GET" && path == "/connector/db/backup" {
+        return handle_db_backup(state, &query);
+    }
+
+    if method == "GET" && path == "/connector/storage/list" {
+        return handle_storage_list(state, &query);
+    }
+
+    if method == "DELETE" && path == "/connector/storage/object" {
+        return handle_storage_delete(state, &query);
+    }
+
+    if method == "POST" && path == "/connector/storage/upload" {
+        return handle_storage_upload(state, content_type, body);
     }
 
     if method == "POST" && path == "/connector/shutdown" {

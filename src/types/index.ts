@@ -387,7 +387,7 @@ export interface UserPreferences {
   usePointerCursors: boolean;
   underlineLinks: boolean;
   theme: "dark" | "light" | "system";
-  language?: "it" | "en" | "de" | "fr" | "es" | "ru";
+  language?: "en" | "it";
   geminiApiKey?: string;
   aiModel?: string;
   // Multi-Provider API Keys

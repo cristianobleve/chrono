@@ -1,3 +1,5 @@
+import { getRuntimeLanguage, trStatic } from "@/i18n/translator";
+
 /**
  * Desktop integration layer for Chrono (Tauri 2.0).
  * Gracefully no-ops when running in standard web or browser environments.
@@ -57,10 +59,17 @@ export interface DesktopOAuthLoopbackResult {
 
 export async function beginDesktopOAuthLoopback(): Promise<DesktopOAuthLoopbackSession> {
   if (!isDesktopApp()) {
-    throw new Error("Loopback OAuth disponibile solo su Chrono Desktop.");
+    throw new Error(
+      trStatic(
+        "OAuth loopback is only available on Chrono Desktop.",
+        "Loopback OAuth disponibile solo su Chrono Desktop."
+      )
+    );
   }
   const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<DesktopOAuthLoopbackSession>("begin_oauth_loopback");
+  return invoke<DesktopOAuthLoopbackSession>("begin_oauth_loopback", {
+    lang: getRuntimeLanguage(),
+  });
 }
 
 export async function completeDesktopOAuthLoopback(
@@ -68,7 +77,12 @@ export async function completeDesktopOAuthLoopback(
   authUrl: string
 ): Promise<DesktopOAuthLoopbackResult> {
   if (!isDesktopApp()) {
-    throw new Error("Loopback OAuth disponibile solo su Chrono Desktop.");
+    throw new Error(
+      trStatic(
+        "OAuth loopback is only available on Chrono Desktop.",
+        "Loopback OAuth disponibile solo su Chrono Desktop."
+      )
+    );
   }
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<DesktopOAuthLoopbackResult>("complete_oauth_loopback", {

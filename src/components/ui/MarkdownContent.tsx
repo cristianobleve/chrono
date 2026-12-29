@@ -14,6 +14,7 @@ import "prismjs/components/prism-markup";
 import { Check, Copy, Terminal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
+import { useTranslation } from "@/i18n";
 
 interface MarkdownContentProps {
   content: string;
@@ -173,6 +174,7 @@ interface CodeBlockProps {
 }
 
 const CodeBlock: React.FC<CodeBlockProps> = ({ language, codeString }) => {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [highlightedCode, setHighlightedCode] = useState<string>("");
 
@@ -221,18 +223,20 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ language, codeString }) => {
         </div>
 
         <button
+          type="button"
           onClick={handleCopy}
+          aria-label={copied ? t.common.copied : t.common.copy}
           className="flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition-colors border border-white/10 text-[10px] font-medium cursor-pointer"
         >
           {copied ? (
             <>
               <Check className="w-3 h-3 text-emerald-400" />
-              <span className="text-zinc-200">Copiato</span>
+              <span className="text-zinc-200">{t.common.copied}</span>
             </>
           ) : (
             <>
               <Copy className="w-3 h-3 text-zinc-400" />
-              <span>Copia</span>
+              <span>{t.common.copy}</span>
             </>
           )}
         </button>

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
+import { useTranslation } from "@/i18n";
 
 const PDF_WORKER_SRC = "/workers/pdf.worker.min.mjs";
 
@@ -29,10 +30,12 @@ export interface ExtPdfVisualizerSurfaceProps {
 
 export const ExtPdfVisualizerSurface: React.FC<ExtPdfVisualizerSurfaceProps> = ({
   src,
-  title = "Documento PDF",
+  title,
   className,
   onLoaded,
 }) => {
+  const { tr } = useTranslation();
+  const resolvedTitle = title || tr("PDF Document", "Documento PDF");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -53,7 +56,7 @@ export const ExtPdfVisualizerSurface: React.FC<ExtPdfVisualizerSurfaceProps> = (
         theme: "studio-dark",
         workerSrc: PDF_WORKER_SRC,
         branding: {
-          title,
+          title: resolvedTitle,
           showLogo: false,
           showPoweredBy: false,
         },
@@ -88,7 +91,7 @@ export const ExtPdfVisualizerSurface: React.FC<ExtPdfVisualizerSurfaceProps> = (
       active = false;
       if (el) el.innerHTML = "";
     };
-  }, [src, title, onLoaded]);
+  }, [src, resolvedTitle, onLoaded]);
 
   return (
     <div
@@ -111,12 +114,16 @@ export interface ExtPdfCompilerSurfaceProps {
 export const ExtPdfCompilerSurface: React.FC<ExtPdfCompilerSurfaceProps> = ({
   src,
   loadSample = false,
-  title = "Compilazione & Firma PDF",
-  signerName = "Operatore Chrono",
+  title,
+  signerName,
   signerEmail = "",
   className,
   onCompiled,
 }) => {
+  const { tr } = useTranslation();
+  const resolvedTitle = title || tr("Fill & Sign PDF", "Compilazione e Firma PDF");
+  const resolvedSignerName = signerName || tr("Chrono Operator", "Operatore Chrono");
+  const resolvedSignerRole = tr("Workspace Operator", "Operatore Workspace");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -134,16 +141,16 @@ export const ExtPdfCompilerSurface: React.FC<ExtPdfCompilerSurfaceProps> = ({
       containerRef.current.innerHTML = "";
       new PdfCompiler(containerRef.current, {
         ...(src ? { src } : { loadSample }),
-        title,
+        title: resolvedTitle,
         theme: "studio-dark",
         workerSrc: PDF_WORKER_SRC,
         allowUpload: true,
         embedCertificatePage: false,
         autoFetchIp: false,
         signer: {
-          name: signerName,
+          name: resolvedSignerName,
           email: signerEmail || undefined,
-          role: "Operatore Workspace",
+          role: resolvedSignerRole,
         },
         onCompiled: (result) => {
           onCompiled?.(result.pdfBytes, result.filename);
@@ -155,7 +162,7 @@ export const ExtPdfCompilerSurface: React.FC<ExtPdfCompilerSurfaceProps> = ({
       active = false;
       if (el) el.innerHTML = "";
     };
-  }, [src, loadSample, title, signerName, signerEmail, onCompiled]);
+  }, [src, loadSample, resolvedTitle, resolvedSignerName, resolvedSignerRole, signerEmail, onCompiled]);
 
   return (
     <div
@@ -278,11 +285,14 @@ export const ExtUploaderSurface: React.FC<ExtUploaderSurfaceProps> = ({
   onError,
   className,
 }) => {
+  const { tr } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onUploadedRef = useRef(onUploaded);
   const onErrorRef = useRef(onError);
+  const trRef = useRef(tr);
   onUploadedRef.current = onUploaded;
   onErrorRef.current = onError;
+  trRef.current = tr;
 
   useEffect(() => {
     const el = containerRef.current;
@@ -320,7 +330,9 @@ export const ExtUploaderSurface: React.FC<ExtUploaderSurfaceProps> = ({
           const fallbackUrl = file ? URL.createObjectURL(file) : "";
           const url = typeof obj.url === "string" && obj.url ? obj.url : fallbackUrl;
           const filename =
-            (typeof obj.filename === "string" && obj.filename) || file?.name || "allegato";
+            (typeof obj.filename === "string" && obj.filename) ||
+            file?.name ||
+            trRef.current("attachment", "allegato");
           const mimeType =
             (typeof obj.mimeType === "string" && obj.mimeType) ||
             file?.type ||
@@ -331,7 +343,9 @@ export const ExtUploaderSurface: React.FC<ExtUploaderSurfaceProps> = ({
           }
         },
         onError: (err) => {
-          onErrorRef.current?.(err?.message || "Errore durante l'upload del file.");
+          onErrorRef.current?.(
+            err?.message || trRef.current("Error uploading file.", "Errore durante l'upload del file.")
+          );
         },
       });
     })();

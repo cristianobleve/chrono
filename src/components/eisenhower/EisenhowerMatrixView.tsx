@@ -20,6 +20,7 @@ import { PriorityIcon } from "@/components/ui/PriorityIcon";
 import { StatusIcon } from "@/components/ui/StatusIcon";
 import { InternalIdBadge } from "@/components/ui/InternalIdBadge";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 interface QuadrantDef {
   key: EisenhowerQuadrant;
@@ -33,54 +34,8 @@ interface QuadrantDef {
   defaultPriority: IssuePriority;
 }
 
-const QUADRANTS: QuadrantDef[] = [
-  {
-    key: "q1",
-    title: "Urgente & Importante",
-    subtitle: "Crisi, scadenze imminenti e blocchi critici",
-    action: "FAI SUBITO",
-    color: "#f87171",
-    bgColor: "bg-red-950/15",
-    borderColor: "border-red-500/20 hover:border-red-500/30",
-    icon: <Flame className="w-4 h-4 text-red-400" />,
-    defaultPriority: "urgent",
-  },
-  {
-    key: "q2",
-    title: "Importante ma non urgente",
-    subtitle: "Visione, architettura, crescita e pianificazione",
-    action: "PIANIFICA",
-    color: "#d4d4d8",
-    bgColor: "bg-zinc-900/30",
-    borderColor: "border-white/10 hover:border-white/20",
-    icon: <Calendar className="w-4 h-4 text-zinc-300" />,
-    defaultPriority: "high",
-  },
-  {
-    key: "q3",
-    title: "Urgente ma non importante",
-    subtitle: "Interruzioni, richieste immediate, task operative",
-    action: "DELEGA",
-    color: "#fbbf24",
-    bgColor: "bg-amber-950/15",
-    borderColor: "border-amber-500/20 hover:border-amber-500/30",
-    icon: <Users className="w-4 h-4 text-amber-400" />,
-    defaultPriority: "medium",
-  },
-  {
-    key: "q4",
-    title: "Non urgente & non importante",
-    subtitle: "Attività a basso valore, distrazioni, backlog",
-    action: "ELIMINA / ARCHIVIA",
-    color: "#94a3b8",
-    bgColor: "bg-zinc-900/20",
-    borderColor: "border-white/10 hover:border-white/20",
-    icon: <Trash2 className="w-4 h-4 text-zinc-400" />,
-    defaultPriority: "low",
-  },
-];
-
 export const EisenhowerMatrixView: React.FC = () => {
+  const { t, tr, tf } = useTranslation();
   const {
     issues,
     createIssue,
@@ -90,6 +45,65 @@ export const EisenhowerMatrixView: React.FC = () => {
     projects,
     addToast,
   } = useLinearStore();
+
+  const quadrants: QuadrantDef[] = [
+    {
+      key: "q1",
+      title: t.focusViews.urgentImportant,
+      subtitle: tr(
+        "Crises, imminent deadlines, and critical blockers",
+        "Crisi, scadenze imminenti e blocchi critici"
+      ),
+      action: tr("DO NOW", "FAI SUBITO"),
+      color: "#f87171",
+      bgColor: "bg-red-950/15",
+      borderColor: "border-red-500/20 hover:border-red-500/30",
+      icon: <Flame className="w-4 h-4 text-red-400" />,
+      defaultPriority: "urgent",
+    },
+    {
+      key: "q2",
+      title: t.focusViews.notUrgentImportant,
+      subtitle: tr(
+        "Vision, architecture, growth, and planning",
+        "Visione, architettura, crescita e pianificazione"
+      ),
+      action: tr("SCHEDULE", "PIANIFICA"),
+      color: "#d4d4d8",
+      bgColor: "bg-zinc-900/30",
+      borderColor: "border-white/10 hover:border-white/20",
+      icon: <Calendar className="w-4 h-4 text-zinc-300" />,
+      defaultPriority: "high",
+    },
+    {
+      key: "q3",
+      title: t.focusViews.urgentNotImportant,
+      subtitle: tr(
+        "Interruptions, immediate requests, operational tasks",
+        "Interruzioni, richieste immediate, task operative"
+      ),
+      action: tr("DELEGATE", "DELEGA"),
+      color: "#fbbf24",
+      bgColor: "bg-amber-950/15",
+      borderColor: "border-amber-500/20 hover:border-amber-500/30",
+      icon: <Users className="w-4 h-4 text-amber-400" />,
+      defaultPriority: "medium",
+    },
+    {
+      key: "q4",
+      title: t.focusViews.notUrgentNotImportant,
+      subtitle: tr(
+        "Low-value activities, distractions, backlog",
+        "Attività a basso valore, distrazioni, backlog"
+      ),
+      action: tr("DELETE / ARCHIVE", "ELIMINA / ARCHIVIA"),
+      color: "#94a3b8",
+      bgColor: "bg-zinc-900/20",
+      borderColor: "border-white/10 hover:border-white/20",
+      icon: <Trash2 className="w-4 h-4 text-zinc-400" />,
+      defaultPriority: "low",
+    },
+  ];
 
   const [draggedIssueId, setDraggedIssueId] = useState<string | null>(null);
   const [dragOverQuadrant, setDragOverQuadrant] = useState<EisenhowerQuadrant | null>(null);
@@ -109,7 +123,7 @@ export const EisenhowerMatrixView: React.FC = () => {
     setQuickTitle("");
     setActiveInputQuadrant(null);
     addToast({
-      title: "Task aggiunta al quadrante",
+      title: tr("Task added to quadrant", "Task aggiunta al quadrante"),
       description: quickTitle.trim(),
       type: "success",
     });
@@ -144,17 +158,20 @@ export const EisenhowerMatrixView: React.FC = () => {
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight font-heading flex items-center gap-2">
             <Grid2X2 className="w-5 h-5 text-zinc-400" />
-            <span>Matrice di Eisenhower</span>
+            <span>{tr("Eisenhower Matrix", "Matrice di Eisenhower")}</span>
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Trascina le task tra i 4 quadranti per definire subito cosa fare, pianificare, delegare o eliminare.
+            {tr(
+              "Drag tasks across the 4 quadrants to decide what to do now, schedule, delegate, or eliminate.",
+              "Trascina le task tra i 4 quadranti per definire subito cosa fare, pianificare, delegare o eliminare."
+            )}
           </p>
         </div>
       </div>
 
       {/* 4 Quadrants Grid */}
       <div className="flex-1 grid grid-cols-1 md:grid-cols-2 grid-rows-2 gap-4 min-h-0">
-        {QUADRANTS.map((quad) => {
+        {quadrants.map((quad) => {
           const quadIssues = getQuadrantIssues(quad.key);
           const isDragOver = dragOverQuadrant === quad.key;
           const isInputActive = activeInputQuadrant === quad.key;
@@ -205,7 +222,7 @@ export const EisenhowerMatrixView: React.FC = () => {
                 <button
                   onClick={() => setActiveInputQuadrant(isInputActive ? null : quad.key)}
                   className="p-1 rounded-lg bg-zinc-900/60 hover:bg-zinc-800 border border-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                  title="Aggiungi task in questo quadrante"
+                  title={tr("Add task in this quadrant", "Aggiungi task in questo quadrante")}
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -216,7 +233,9 @@ export const EisenhowerMatrixView: React.FC = () => {
                 <div className="mt-2.5 p-2 rounded-lg bg-zinc-950 border border-white/10 flex items-center gap-2 shrink-0 animate-fade-in">
                   <input
                     type="text"
-                    placeholder={`Nuova task in ${quad.action}...`}
+                    placeholder={tf("New task in {{action}}...", "Nuova task in {{action}}...", {
+                      action: quad.action,
+                    })}
                     value={quickTitle}
                     onChange={(e) => setQuickTitle(e.target.value)}
                     onKeyDown={(e) =>
@@ -229,7 +248,7 @@ export const EisenhowerMatrixView: React.FC = () => {
                     onClick={() => handleCreateInQuadrant(quad.key, quad.defaultPriority)}
                     className="px-3 py-1 rounded-md bg-white text-black font-semibold text-xs hover:bg-zinc-200 transition-colors cursor-pointer"
                   >
-                    Aggiungi
+                    {tr("Add", "Aggiungi")}
                   </button>
                 </div>
               )}
@@ -300,7 +319,7 @@ export const EisenhowerMatrixView: React.FC = () => {
                         : "border-white/10 text-zinc-500 opacity-40"
                     )}
                   >
-                    <span>Trascina le task qui</span>
+                    <span>{tr("Drop tasks here", "Trascina le task qui")}</span>
                   </div>
                 )}
               </div>

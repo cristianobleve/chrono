@@ -32,11 +32,19 @@ pub fn default_install_dir() -> PathBuf {
         .join("Chrono")
 }
 
-pub fn gemini_config_dir() -> PathBuf {
+pub fn connector_data_dir() -> PathBuf {
+    if let Ok(appdata) = env::var("APPDATA") {
+        if !appdata.trim().is_empty() {
+            return PathBuf::from(appdata).join("ChronoConnector");
+        }
+    }
     let home = env::var("USERPROFILE")
         .or_else(|_| env::var("HOME"))
         .unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".gemini").join("config")
+    PathBuf::from(home)
+        .join("AppData")
+        .join("Roaming")
+        .join("ChronoConnector")
 }
 
 pub fn app_roaming_data_dir() -> PathBuf {
@@ -301,7 +309,7 @@ mod platform {
             "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n\
              Add-Type -AssemblyName System.Windows.Forms\n\
              $dlg = New-Object System.Windows.Forms.FolderBrowserDialog\n\
-             $dlg.Description = 'Seleziona la cartella di installazione di Chrono'\n\
+             $dlg.Description = 'Select Chrono installation folder'\n\
              $dlg.ShowNewFolderButton = $true\n\
              if ('{}' -ne '') {{ $dlg.SelectedPath = '{}' }}\n\
              $owner = New-Object System.Windows.Forms.Form -Property @{{ TopMost = $true }}\n\
@@ -425,7 +433,7 @@ mod platform {
     ) -> Result<(), String> {
         if let Some(parent) = lnk_path.parent() {
             fs::create_dir_all(parent)
-                .map_err(|e| format!("Impossibile creare cartella collegamenti: {}", e))?;
+                .map_err(|e| format!("Failed creating shortcuts folder: {}", e))?;
         }
 
         unsafe {
@@ -433,7 +441,7 @@ mod platform {
             let should_uninit = co_hr == 0 || co_hr == 1;
             const RPC_E_CHANGED_MODE: HRESULT = 0x80010106u32 as i32;
             if co_hr < 0 && co_hr != RPC_E_CHANGED_MODE {
-                return Err(format!("CoInitializeEx fallita (HRESULT 0x{:08X})", co_hr as u32));
+                return Err(format!("CoInitializeEx failed (HRESULT 0x{:08X})", co_hr as u32));
             }
 
             let mut link_ptr: *mut core::ffi::c_void = std::ptr::null_mut();
@@ -448,7 +456,7 @@ mod platform {
                 if should_uninit {
                     CoUninitialize();
                 }
-                return Err(format!("CoCreateInstance(ShellLink) fallita (HRESULT 0x{:08X})", hr as u32));
+                return Err(format!("CoCreateInstance(ShellLink) failed (HRESULT 0x{:08X})", hr as u32));
             }
 
             let link = link_ptr as *mut ShellLinkW;
@@ -494,7 +502,7 @@ mod platform {
 
             if save_hr < 0 {
                 return Err(format!(
-                    "Salvataggio collegamento fallito per {} (HRESULT 0x{:08X})",
+                    "Failed saving shortcut for {} (HRESULT 0x{:08X})",
                     lnk_path.display(),
                     save_hr as u32
                 ));
@@ -505,7 +513,7 @@ mod platform {
     }
 
     fn try_graceful_connector_shutdown() {
-        let cfg_path = super::gemini_config_dir().join("chrono-connector.json");
+        let cfg_path = super::connector_data_dir().join("chrono-connector.json");
         let cfg_json = fs::read_to_string(&cfg_path)
             .ok()
             .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
@@ -670,7 +678,7 @@ mod platform {
         let offline_default = key
             .get_value::<u32, _>("ChronoOfflineDefault")
             .map(|v| v != 0)
-            .unwrap_or(true);
+            .unwrap_or(false);
 
         Some(ExistingInstall {
             version,
@@ -689,6 +697,7 @@ mod platform {
         version: &str,
         mode: &str,
         estimated_size_kb: u32,
+        has_desktop: bool,
         desktop_shortcut: bool,
         start_menu_shortcut: bool,
         autostart_dashboard: bool,
@@ -698,57 +707,61 @@ mod platform {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let (key, _) = hkcu
             .create_subkey(UNINSTALL_SUBKEY)
-            .map_err(|e| format!("Errore apertura registro Uninstall: {}", e))?;
+            .map_err(|e| format!("Failed opening Uninstall registry key: {}", e))?;
 
         let dir_str = install_dir.to_string_lossy().to_string();
         let desktop_exe = install_dir.join("chrono_desktop.exe");
+        let connector_exe = install_dir.join("chrono-connector.exe");
+        let display_icon_exe = if has_desktop || !connector_exe.is_file() {
+            &desktop_exe
+        } else {
+            &connector_exe
+        };
         let uninstall_exe = install_dir.join("uninstall.exe");
 
         key.set_value("DisplayName", &"Chrono")
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("DisplayVersion", &version)
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
-        key.set_value("Publisher", &"Cristiano Bleve")
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
-        key.set_value("URLInfoAbout", &"https://chrono.cristianobleve.com")
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
+        key.set_value("Publisher", &"Chrono")
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("InstallLocation", &dir_str)
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
-        key.set_value("DisplayIcon", &format!("{},0", desktop_exe.display()))
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
+        key.set_value("DisplayIcon", &format!("{},0", display_icon_exe.display()))
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value(
             "UninstallString",
             &format!("\"{}\" --uninstall", uninstall_exe.display()),
         )
-        .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+        .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value(
             "QuietUninstallString",
             &format!("\"{}\" --uninstall --silent", uninstall_exe.display()),
         )
-        .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+        .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value(
             "ModifyPath",
             &format!("\"{}\" --modify", uninstall_exe.display()),
         )
-        .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+        .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("NoModify", &0u32)
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("NoRepair", &1u32)
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("EstimatedSize", &estimated_size_kb)
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("ChronoInstallMode", &mode)
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("ChronoDesktopShortcut", &(desktop_shortcut as u32))
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("ChronoStartMenuShortcut", &(start_menu_shortcut as u32))
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("ChronoAutostartDashboard", &(autostart_dashboard as u32))
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("ChronoAutostartConnector", &(autostart_connector as u32))
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
         key.set_value("ChronoOfflineDefault", &(offline_default as u32))
-            .map_err(|e| format!("Errore scrittura registro: {}", e))?;
+            .map_err(|e| format!("Failed writing registry value: {}", e))?;
 
         if let Ok(legacy) = hkcu.open_subkey(LEGACY_UNINSTALL_SUBKEY) {
             if is_legacy_chrono_uninstall_key(&legacy) {
@@ -762,29 +775,30 @@ mod platform {
 
     pub fn sync_autostart_registry(
         install_dir: &Path,
-        is_full: bool,
+        has_desktop: bool,
+        has_connector: bool,
         autostart_dashboard: bool,
         autostart_connector: bool,
     ) -> Result<(), String> {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let (key, _) = hkcu
             .create_subkey(RUN_SUBKEY)
-            .map_err(|e| format!("Errore apertura registro Run: {}", e))?;
+            .map_err(|e| format!("Failed opening Run registry key: {}", e))?;
 
         let dash_exe = install_dir.join("chrono_desktop.exe");
-        if autostart_dashboard {
+        if has_desktop && autostart_dashboard {
             let cmd = format!("\"{}\" --minimized", dash_exe.display());
             key.set_value(RUN_DASHBOARD_NAME, &cmd)
-                .map_err(|e| format!("Errore scrittura avvio Dashboard: {}", e))?;
+                .map_err(|e| format!("Failed writing Dashboard autostart: {}", e))?;
         } else {
             let _ = delete_value_if_present(&key, RUN_DASHBOARD_NAME);
         }
 
         let conn_exe = install_dir.join("chrono-connector.exe");
-        if is_full && autostart_connector {
+        if has_connector && autostart_connector {
             let cmd = format!("\"{}\"", conn_exe.display());
             key.set_value(RUN_CONNECTOR_NAME, &cmd)
-                .map_err(|e| format!("Errore scrittura avvio Connector: {}", e))?;
+                .map_err(|e| format!("Failed writing Connector autostart: {}", e))?;
         } else {
             let _ = delete_value_if_present(&key, RUN_CONNECTOR_NAME);
         }
@@ -796,7 +810,7 @@ mod platform {
         match key.delete_value(name) {
             Ok(_) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!("Errore rimozione valore {}: {}", name, e)),
+            Err(e) => Err(format!("Failed removing registry value {}: {}", name, e)),
         }
     }
 
@@ -811,7 +825,7 @@ mod platform {
         match hkcu.delete_subkey_all(UNINSTALL_SUBKEY) {
             Ok(_) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("Errore rimozione chiave Uninstall: {}", e)),
+            Err(e) => return Err(format!("Failed removing Uninstall key: {}", e)),
         }
         if let Ok(legacy) = hkcu.open_subkey(LEGACY_UNINSTALL_SUBKEY) {
             if is_legacy_chrono_uninstall_key(&legacy) {
@@ -834,7 +848,7 @@ mod platform {
         }
         cmd.spawn()
             .map(|_| ())
-            .map_err(|e| format!("Impossibile avviare {}: {}", exe.display(), e))
+            .map_err(|e| format!("Failed launching {}: {}", exe.display(), e))
     }
 
     pub fn schedule_self_cleanup(install_dir: &Path, self_exe: &Path) {
@@ -902,6 +916,7 @@ mod platform {
         _version: &str,
         _mode: &str,
         _estimated_size_kb: u32,
+        _has_desktop: bool,
         _desktop_shortcut: bool,
         _start_menu_shortcut: bool,
         _autostart_dashboard: bool,
@@ -912,7 +927,8 @@ mod platform {
     }
     pub fn sync_autostart_registry(
         _install_dir: &Path,
-        _is_full: bool,
+        _has_desktop: bool,
+        _has_connector: bool,
         _autostart_dashboard: bool,
         _autostart_connector: bool,
     ) -> Result<(), String> {
@@ -940,7 +956,7 @@ pub fn remove_dir_contents_except(dir: &Path, keep_file: Option<&Path>) -> Resul
         return Ok(());
     }
     let keep_canon = keep_file.and_then(|p| fs::canonicalize(p).ok());
-    let entries = fs::read_dir(dir).map_err(|e| format!("Errore lettura {}: {}", dir.display(), e))?;
+    let entries = fs::read_dir(dir).map_err(|e| format!("Failed reading {}: {}", dir.display(), e))?;
     for entry in entries.flatten() {
         let path = entry.path();
         if let Some(ref keep) = keep_canon {

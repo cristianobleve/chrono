@@ -1,6 +1,7 @@
 import { type SendMailOptions } from "nodemailer";
 import path from "path";
 import fs from "fs";
+import { getRuntimeLanguage, pickLang, tf, type SupportedLanguage } from "@/i18n/translator";
 import {
   createSmtpTransporter,
   formatFromIdentity,
@@ -14,12 +15,14 @@ export interface WorkspaceInviteEmailParams {
   role: string;
   inviteUrl: string;
   workspaceId?: string | null;
+  lang?: SupportedLanguage;
 }
 
 export interface PasswordRecoveryEmailParams {
   to: string;
   resetUrl: string;
   workspaceId?: string | null;
+  lang?: SupportedLanguage;
 }
 
 export interface WelcomeEmailParams {
@@ -27,6 +30,7 @@ export interface WelcomeEmailParams {
   name?: string;
   siteUrl?: string;
   workspaceId?: string | null;
+  lang?: SupportedLanguage;
 }
 
 export interface EmailRenderOptions {
@@ -35,6 +39,14 @@ export interface EmailRenderOptions {
   footerLogoUrl?: string;
   shieldIconUrl?: string;
   badgeIconUrl?: string;
+  lang?: SupportedLanguage;
+}
+
+function resolveEmailLang(
+  paramLang?: SupportedLanguage,
+  optionLang?: SupportedLanguage
+): SupportedLanguage {
+  return paramLang || optionLang || getRuntimeLanguage();
 }
 
 async function resolveMailDelivery(workspaceId?: string | null) {
@@ -56,7 +68,7 @@ function escapeHtml(value: string) {
     .replace(/'/g, "&#39;");
 }
 
-function formatRole(role: string): string {
+function formatRole(role: string, lang: SupportedLanguage): string {
   const normalized = (role || "").toLowerCase().trim();
   switch (normalized) {
     case "owner":
@@ -64,10 +76,10 @@ function formatRole(role: string): string {
     case "admin":
       return "Admin";
     case "guest":
-      return "Ospite";
+      return pickLang(lang, "Guest", "Ospite");
     case "member":
     default:
-      return "Associato";
+      return pickLang(lang, "Member", "Associato");
   }
 }
 
@@ -422,25 +434,37 @@ function getBaseStyles(isWebPreview = false): string {
   `;
 }
 
-function renderEmailFooter(userEmail: string, footerLogoSrc: string): string {
+function renderEmailFooter(
+  userEmail: string,
+  footerLogoSrc: string,
+  lang: SupportedLanguage
+): string {
   const currentYear = new Date().getFullYear();
-  const emailEscaped = escapeHtml(userEmail || "utente@dominio.it");
+  const sampleEmail = pickLang(lang, "user@domain.com", "utente@dominio.it");
+  const emailEscaped = escapeHtml(userEmail || sampleEmail);
+  const sentToNotice = tf(
+    lang,
+    'Message sent to <span style="color:#09090b;font-weight:500;">{{email}}</span> for your Chrono account. If you did not request this action, you can ignore this email without any changes to your profile.',
+    'Messaggio inviato a <span style="color:#09090b;font-weight:500;">{{email}}</span> per il tuo account Chrono. Se non hai richiesto questa operazione, puoi ignorare l\'email senza alcuna modifica al profilo.',
+    { email: emailEscaped }
+  );
+  const helpLabel = tf(lang, "Help Center", "Centro assistenza");
+  const prefsLabel = tf(lang, "Notification preferences", "Preferenze notifiche");
 
   return `
     <table role="presentation" class="gmail-section" width="100%" cellpadding="0" cellspacing="0" border="0">
       <tr>
         <td class="gmail-left">
           <p class="gmail-address" style="margin:0 0 8px;font-size:11px;line-height:17px;color:#71717a;">
-            Messaggio inviato a <span style="color:#09090b;font-weight:500;">${emailEscaped}</span> per il tuo account Chrono.
-            Se non hai richiesto questa operazione, puoi ignorare l'email senza alcuna modifica al profilo.
+            ${sentToNotice}
           </p>
           <p class="gmail-address" style="margin:0 0 10px;font-size:11px;line-height:17px;color:#71717a;">
             &copy; ${currentYear} Chrono, <a href="https://cristianobleve.com" target="_blank" style="color:#52525b;text-decoration:none;font-weight:500;">cristianobleve.com</a>
           </p>
           <p style="margin:0;font-size:11px;line-height:17px;">
-            <a href="https://chrono.cristianobleve.com/resources" target="_blank" style="color:#18181b;text-decoration:underline;margin-right:12px;">Centro assistenza</a>
+            <a href="https://chrono.cristianobleve.com/resources" target="_blank" style="color:#18181b;text-decoration:underline;margin-right:12px;">${helpLabel}</a>
             <a href="https://chrono.cristianobleve.com/privacy" target="_blank" style="color:#18181b;text-decoration:underline;margin-right:12px;">Privacy</a>
-            <a href="https://chrono.cristianobleve.com/settings/preferences" target="_blank" style="color:#18181b;text-decoration:underline;">Preferenze notifiche</a>
+            <a href="https://chrono.cristianobleve.com/settings/preferences" target="_blank" style="color:#18181b;text-decoration:underline;">${prefsLabel}</a>
           </p>
         </td>
         <td class="gmail-right">
@@ -466,13 +490,24 @@ export function renderWorkspaceInviteEmailHtml(
   text: string;
   html: string;
 } {
+  const lang = resolveEmailLang(params.lang, options?.lang);
   const workspaceName = escapeHtml(params.workspaceName);
   const inviterName = escapeHtml(params.inviterName);
-  const roleLabel = formatRole(params.role);
+  const roleLabel = formatRole(params.role, lang);
   const inviteUrl = params.inviteUrl;
 
-  const subject = `Invito a ${params.workspaceName} su Chrono (${roleLabel})`;
-  const preheader = `${params.inviterName} ti ha invitato nel workspace ${params.workspaceName}.`;
+  const subject = tf(
+    lang,
+    "Invitation to {{workspace}} on Chrono ({{role}})",
+    "Invito a {{workspace}} su Chrono ({{role}})",
+    { workspace: params.workspaceName, role: roleLabel }
+  );
+  const preheader = tf(
+    lang,
+    "{{inviter}} invited you to the {{workspace}} workspace.",
+    "{{inviter}} ti ha invitato nel workspace {{workspace}}.",
+    { inviter: params.inviterName, workspace: params.workspaceName }
+  );
 
   const logoSrc = options?.logoUrl || (options?.isWebPreview ? "/chrono-logo-black.png" : "cid:chrono-logo");
   const footerLogoSrc = options?.footerLogoUrl || (options?.isWebPreview ? "/email-footer-logo.png" : "cid:chrono-footer-logo");
@@ -480,25 +515,35 @@ export function renderWorkspaceInviteEmailHtml(
   const currentYear = new Date().getFullYear();
 
   const text = [
-    `Partecipa a ${params.workspaceName}`,
+    tf(lang, "Join {{workspace}}", "Partecipa a {{workspace}}", { workspace: params.workspaceName }),
     ``,
-    `Ciao,`,
-    `${params.inviterName} ti ha invitato a collaborare nel workspace ${params.workspaceName} con ruolo ${roleLabel}. Avrai accesso a progetti, issue e roadmap.`,
+    tf(lang, "Hello,", "Ciao,"),
+    tf(
+      lang,
+      "{{inviter}} invited you to collaborate in the {{workspace}} workspace as {{role}}. You will have access to projects, issues, and roadmaps.",
+      "{{inviter}} ti ha invitato a collaborare nel workspace {{workspace}} con ruolo {{role}}. Avrai accesso a progetti, issue e roadmap.",
+      { inviter: params.inviterName, workspace: params.workspaceName, role: roleLabel }
+    ),
     ``,
     `Workspace: ${params.workspaceName}`,
-    `Ruolo assegnato: ${roleLabel}`,
-    `Scadenza: 7 giorni`,
+    tf(lang, "Assigned role: {{role}}", "Ruolo assegnato: {{role}}", { role: roleLabel }),
+    tf(lang, "Expiration: 7 days", "Scadenza: 7 giorni"),
     ``,
-    `Accetta invito:`,
+    tf(lang, "Accept invitation:", "Accetta invito:"),
     inviteUrl,
     ``,
-    `Questo link è destinato a ${params.to} e scade tra 7 giorni. Non condividere questo messaggio.`,
+    tf(
+      lang,
+      "This link is intended for {{email}} and expires in 7 days. Do not share this message.",
+      "Questo link è destinato a {{email}} e scade tra 7 giorni. Non condividere questo messaggio.",
+      { email: params.to }
+    ),
     ``,
     `© ${currentYear} Chrono, cristianobleve.com.`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
-<html lang="it">
+<html lang="${lang}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -523,13 +568,18 @@ export function renderWorkspaceInviteEmailHtml(
                 <img src="${escapeHtml(logoSrc)}" alt="Chrono" class="brand-logo" width="122" height="21">
               </div>
 
-              <h1 class="title">Partecipa a ${workspaceName}</h1>
-              <p class="subtitle">Invito al workspace condiviso</p>
+              <h1 class="title">${tf(lang, "Join {{workspace}}", "Partecipa a {{workspace}}", { workspace: workspaceName })}</h1>
+              <p class="subtitle">${tf(lang, "Shared workspace invitation", "Invito al workspace condiviso")}</p>
 
               <div class="body-copy">
-                <p>Ciao,</p>
+                <p>${tf(lang, "Hello,", "Ciao,")}</p>
                 <p>
-                  ${inviterName} ti ha invitato a collaborare nel workspace ${workspaceName} come <strong style="color:#09090b;">${roleLabel}</strong>, con visibilità su progetti, issue e roadmap.
+                  ${tf(
+                    lang,
+                    '{{inviter}} invited you to collaborate in the {{workspace}} workspace as <strong style="color:#09090b;">{{role}}</strong>, with visibility over projects, issues, and roadmaps.',
+                    '{{inviter}} ti ha invitato a collaborare nel workspace {{workspace}} come <strong style="color:#09090b;">{{role}}</strong>, con visibilità su progetti, issue e roadmap.',
+                    { inviter: inviterName, workspace: workspaceName, role: roleLabel }
+                  )}
                 </p>
               </div>
 
@@ -539,23 +589,23 @@ export function renderWorkspaceInviteEmailHtml(
                   <td class="meta-value">${workspaceName}</td>
                 </tr>
                 <tr class="meta-row">
-                  <td class="meta-label">Ruolo assegnato</td>
+                  <td class="meta-label">${tf(lang, "Assigned role", "Ruolo assegnato")}</td>
                   <td class="meta-value">${roleLabel}</td>
                 </tr>
                 <tr class="meta-row-last">
-                  <td class="meta-label">Validità invito</td>
-                  <td class="meta-value">7 giorni</td>
+                  <td class="meta-label">${tf(lang, "Invite validity", "Validità invito")}</td>
+                  <td class="meta-value">${tf(lang, "7 days", "7 giorni")}</td>
                 </tr>
               </table>
 
               <div class="verify-button-wrapper">
                 <a href="${escapeHtml(inviteUrl)}" target="_blank" class="verify-button">
-                  Accetta invito
+                  ${tf(lang, "Accept invitation", "Accetta invito")}
                 </a>
               </div>
 
               <div class="copy-link">
-                <p>Oppure copia questo collegamento nel browser:</p>
+                <p>${tf(lang, "Or copy this link into your browser:", "Oppure copia questo collegamento nel browser:")}</p>
                 <div class="verification-url">
                   <a href="${escapeHtml(inviteUrl)}" target="_blank">${escapeHtml(inviteUrl)}</a>
                 </div>
@@ -565,12 +615,17 @@ export function renderWorkspaceInviteEmailHtml(
                 <table role="presentation" class="security-table" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td class="security-icon">
-                      <img src="${escapeHtml(shieldIconSrc)}" alt="Sicurezza" width="18" height="18" style="display:block;border:0;" />
+                      <img src="${escapeHtml(shieldIconSrc)}" alt="${tf(lang, "Security", "Sicurezza")}" width="18" height="18" style="display:block;border:0;" />
                     </td>
                     <td>
-                      <p class="security-title">Avviso di sicurezza</p>
+                      <p class="security-title">${tf(lang, "Security notice", "Avviso di sicurezza")}</p>
                       <p class="security-text">
-                        Questo link è riservato a ${escapeHtml(params.to)} e scade tra 7 giorni. Non inoltrare questa email ad altre persone.
+                        ${tf(
+                          lang,
+                          "This link is reserved for {{email}} and expires in 7 days. Do not forward this email to other people.",
+                          "Questo link è riservato a {{email}} e scade tra 7 giorni. Non inoltrare questa email ad altre persone.",
+                          { email: escapeHtml(params.to) }
+                        )}
                       </p>
                     </td>
                   </tr>
@@ -578,7 +633,7 @@ export function renderWorkspaceInviteEmailHtml(
               </div>
 
               <div class="divider"></div>
-              ${renderEmailFooter(params.to, footerLogoSrc)}
+              ${renderEmailFooter(params.to, footerLogoSrc, lang)}
             </td>
           </tr>
         </table>
@@ -599,9 +654,18 @@ export function renderPasswordRecoveryEmailHtml(
   text: string;
   html: string;
 } {
+  const lang = resolveEmailLang(params.lang, options?.lang);
   const resetUrl = params.resetUrl;
-  const subject = "Reimposta la password di Chrono";
-  const preheader = "Il collegamento per impostare una nuova password scade tra 24 ore.";
+  const subject = tf(
+    lang,
+    "Reset your Chrono password",
+    "Reimposta la password di Chrono"
+  );
+  const preheader = tf(
+    lang,
+    "The link to set a new password expires in 24 hours.",
+    "Il collegamento per impostare una nuova password scade tra 24 ore."
+  );
 
   const logoSrc = options?.logoUrl || (options?.isWebPreview ? "/chrono-logo-black.png" : "cid:chrono-logo");
   const footerLogoSrc = options?.footerLogoUrl || (options?.isWebPreview ? "/email-footer-logo.png" : "cid:chrono-footer-logo");
@@ -609,24 +673,32 @@ export function renderPasswordRecoveryEmailHtml(
   const currentYear = new Date().getFullYear();
 
   const text = [
-    `Reimposta la password`,
+    tf(lang, "Reset your password", "Reimposta la password"),
     ``,
-    `Ciao,`,
-    `Abbiamo ricevuto una richiesta per reimpostare la password del tuo account Chrono. Apri il collegamento qui sotto per sceglierne una nuova.`,
+    tf(lang, "Hello,", "Ciao,"),
+    tf(
+      lang,
+      "We received a request to reset the password for your Chrono account. Open the link below to choose a new one.",
+      "Abbiamo ricevuto una richiesta per reimpostare la password del tuo account Chrono. Apri il collegamento qui sotto per sceglierne una nuova."
+    ),
     ``,
-    `Operazione: Recupero password`,
-    `Validità: 24 ore`,
+    tf(lang, "Action: Password recovery", "Operazione: Recupero password"),
+    tf(lang, "Validity: 24 hours", "Validità: 24 ore"),
     ``,
-    `Imposta nuova password:`,
+    tf(lang, "Set new password:", "Imposta nuova password:"),
     resetUrl,
     ``,
-    `Il collegamento scade tra 24 ore. Se non hai richiesto il recupero, puoi ignorare questa email senza alcuna modifica al tuo account.`,
+    tf(
+      lang,
+      "This link expires in 24 hours. If you did not request a password reset, you can ignore this email without any changes to your account.",
+      "Il collegamento scade tra 24 ore. Se non hai richiesto il recupero, puoi ignorare questa email senza alcuna modifica al tuo account."
+    ),
     ``,
     `© ${currentYear} Chrono, cristianobleve.com.`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
-<html lang="it">
+<html lang="${lang}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -651,35 +723,39 @@ export function renderPasswordRecoveryEmailHtml(
                 <img src="${escapeHtml(logoSrc)}" alt="Chrono" class="brand-logo" width="122" height="21">
               </div>
 
-              <h1 class="title">Reimposta la tua password</h1>
-              <p class="subtitle">Richiesta di verifica accesso</p>
+              <h1 class="title">${tf(lang, "Reset your password", "Reimposta la tua password")}</h1>
+              <p class="subtitle">${tf(lang, "Access verification request", "Richiesta di verifica accesso")}</p>
 
               <div class="body-copy">
-                <p>Ciao,</p>
+                <p>${tf(lang, "Hello,", "Ciao,")}</p>
                 <p>
-                  Abbiamo ricevuto una richiesta di reimpostazione della password per il tuo account Chrono. Usa il pulsante qui sotto per impostare una nuova chiave di accesso.
+                  ${tf(
+                    lang,
+                    "We received a password reset request for your Chrono account. Use the button below to set a new access password.",
+                    "Abbiamo ricevuto una richiesta di reimpostazione della password per il tuo account Chrono. Usa il pulsante qui sotto per impostare una nuova chiave di accesso."
+                  )}
                 </p>
               </div>
 
               <table role="presentation" class="meta-card" cellpadding="0" cellspacing="0" border="0">
                 <tr class="meta-row">
-                  <td class="meta-label">Operazione</td>
-                  <td class="meta-value">Recupero password</td>
+                  <td class="meta-label">${tf(lang, "Action", "Operazione")}</td>
+                  <td class="meta-value">${tf(lang, "Password recovery", "Recupero password")}</td>
                 </tr>
                 <tr class="meta-row-last">
-                  <td class="meta-label">Scadenza link</td>
-                  <td class="meta-value">24 ore</td>
+                  <td class="meta-label">${tf(lang, "Link expiration", "Scadenza link")}</td>
+                  <td class="meta-value">${tf(lang, "24 hours", "24 ore")}</td>
                 </tr>
               </table>
 
               <div class="verify-button-wrapper">
                 <a href="${escapeHtml(resetUrl)}" target="_blank" class="verify-button">
-                  Imposta nuova password
+                  ${tf(lang, "Set new password", "Imposta nuova password")}
                 </a>
               </div>
 
               <div class="copy-link">
-                <p>Oppure copia questo collegamento nel browser:</p>
+                <p>${tf(lang, "Or copy this link into your browser:", "Oppure copia questo collegamento nel browser:")}</p>
                 <div class="verification-url">
                   <a href="${escapeHtml(resetUrl)}" target="_blank">${escapeHtml(resetUrl)}</a>
                 </div>
@@ -689,12 +765,16 @@ export function renderPasswordRecoveryEmailHtml(
                 <table role="presentation" class="security-table" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td class="security-icon">
-                      <img src="${escapeHtml(shieldIconSrc)}" alt="Sicurezza" width="18" height="18" style="display:block;border:0;" />
+                      <img src="${escapeHtml(shieldIconSrc)}" alt="${tf(lang, "Security", "Sicurezza")}" width="18" height="18" style="display:block;border:0;" />
                     </td>
                     <td>
-                      <p class="security-title">Avviso di sicurezza</p>
+                      <p class="security-title">${tf(lang, "Security notice", "Avviso di sicurezza")}</p>
                       <p class="security-text">
-                        Il link di recupero scade tra 24 ore. Non inoltrare questa email ad altre persone.
+                        ${tf(
+                          lang,
+                          "This recovery link expires in 24 hours. Do not forward this email to other people.",
+                          "Il link di recupero scade tra 24 ore. Non inoltrare questa email ad altre persone."
+                        )}
                       </p>
                     </td>
                   </tr>
@@ -702,7 +782,7 @@ export function renderPasswordRecoveryEmailHtml(
               </div>
 
               <div class="divider"></div>
-              ${renderEmailFooter(params.to, footerLogoSrc)}
+              ${renderEmailFooter(params.to, footerLogoSrc, lang)}
             </td>
           </tr>
         </table>
@@ -723,10 +803,15 @@ export function renderWelcomeEmailHtml(
   text: string;
   html: string;
 } {
+  const lang = resolveEmailLang(params.lang, options?.lang);
   const displayName = params.name ? escapeHtml(params.name) : "";
   const siteUrl = params.siteUrl || "https://chrono.cristianobleve.com";
-  const subject = params.name ? `Account Chrono attivo (${params.name})` : "Account Chrono attivo";
-  const preheader = "Il tuo workspace Chrono è pronto.";
+  const subject = params.name
+    ? tf(lang, "Chrono account active ({{name}})", "Account Chrono attivo ({{name}})", {
+        name: params.name,
+      })
+    : tf(lang, "Chrono account active", "Account Chrono attivo");
+  const preheader = tf(lang, "Your Chrono workspace is ready.", "Il tuo workspace Chrono è pronto.");
 
   const logoSrc = options?.logoUrl || (options?.isWebPreview ? "/chrono-logo-black.png" : "cid:chrono-logo");
   const footerLogoSrc = options?.footerLogoUrl || (options?.isWebPreview ? "/email-footer-logo.png" : "cid:chrono-footer-logo");
@@ -734,22 +819,28 @@ export function renderWelcomeEmailHtml(
   const currentYear = new Date().getFullYear();
 
   const text = [
-    `Workspace Chrono attivo`,
+    tf(lang, "Chrono workspace active", "Workspace Chrono attivo"),
     ``,
-    displayName ? `Ciao ${params.name},` : `Ciao,`,
-    `Il tuo account Chrono è configurato. Puoi ora organizzare progetti, gestire issue e seguire la timeline del team.`,
+    displayName
+      ? tf(lang, "Hello {{name}},", "Ciao {{name}},", { name: params.name || "" })
+      : tf(lang, "Hello,", "Ciao,"),
+    tf(
+      lang,
+      "Your Chrono account is configured. You can now organize projects, manage issues, and follow the team timeline.",
+      "Il tuo account Chrono è configurato. Puoi ora organizzare progetti, gestire issue e seguire la timeline del team."
+    ),
     ``,
-    `Stato account: Attivo`,
-    `Moduli: Progetti, Issue, Timeline, Agent`,
+    tf(lang, "Account status: Active", "Stato account: Attivo"),
+    tf(lang, "Modules: Projects, Issues, Timeline, Agent", "Moduli: Progetti, Issue, Timeline, Agent"),
     ``,
-    `Apri Chrono:`,
+    tf(lang, "Open Chrono:", "Apri Chrono:"),
     siteUrl,
     ``,
     `© ${currentYear} Chrono, cristianobleve.com.`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
-<html lang="it">
+<html lang="${lang}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -774,35 +865,39 @@ export function renderWelcomeEmailHtml(
                 <img src="${escapeHtml(logoSrc)}" alt="Chrono" class="brand-logo" width="122" height="21">
               </div>
 
-              <h1 class="title">Workspace configurato</h1>
-              <p class="subtitle">Accesso attivo al sistema Chrono</p>
+              <h1 class="title">${tf(lang, "Workspace configured", "Workspace configurato")}</h1>
+              <p class="subtitle">${tf(lang, "Active access to Chrono", "Accesso attivo al sistema Chrono")}</p>
 
               <div class="body-copy">
-                <p>${displayName ? `Ciao ${displayName},` : "Ciao,"}</p>
+                <p>${displayName ? tf(lang, "Hello {{name}},", "Ciao {{name}},", { name: displayName }) : tf(lang, "Hello,", "Ciao,")}</p>
                 <p>
-                  Il tuo account Chrono è attivo. Da subito puoi creare progetti, assegnare issue e monitorare le milestone del workspace.
+                  ${tf(
+                    lang,
+                    "Your Chrono account is active. You can immediately create projects, assign issues, and track workspace milestones.",
+                    "Il tuo account Chrono è attivo. Da subito puoi creare progetti, assegnare issue e monitorare le milestone del workspace."
+                  )}
                 </p>
               </div>
 
               <table role="presentation" class="meta-card" cellpadding="0" cellspacing="0" border="0">
                 <tr class="meta-row">
-                  <td class="meta-label">Stato account</td>
-                  <td class="meta-value">Attivo</td>
+                  <td class="meta-label">${tf(lang, "Account status", "Stato account")}</td>
+                  <td class="meta-value">${tf(lang, "Active", "Attivo")}</td>
                 </tr>
                 <tr class="meta-row-last">
-                  <td class="meta-label">Moduli inclusi</td>
-                  <td class="meta-value">Progetti, Issue, Timeline, Agent</td>
+                  <td class="meta-label">${tf(lang, "Included modules", "Moduli inclusi")}</td>
+                  <td class="meta-value">${tf(lang, "Projects, Issues, Timeline, Agent", "Progetti, Issue, Timeline, Agent")}</td>
                 </tr>
               </table>
 
               <div class="verify-button-wrapper">
                 <a href="${escapeHtml(siteUrl)}" target="_blank" class="verify-button">
-                  Apri Chrono
+                  ${tf(lang, "Open Chrono", "Apri Chrono")}
                 </a>
               </div>
 
               <div class="copy-link">
-                <p>Oppure apri questo collegamento nel browser:</p>
+                <p>${tf(lang, "Or open this link in your browser:", "Oppure apri questo collegamento nel browser:")}</p>
                 <div class="verification-url">
                   <a href="${escapeHtml(siteUrl)}" target="_blank">${escapeHtml(siteUrl)}</a>
                 </div>
@@ -812,12 +907,16 @@ export function renderWelcomeEmailHtml(
                 <table role="presentation" class="security-table" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td class="security-icon">
-                      <img src="${escapeHtml(shieldIconSrc)}" alt="Sicurezza" width="18" height="18" style="display:block;border:0;" />
+                      <img src="${escapeHtml(shieldIconSrc)}" alt="${tf(lang, "Security", "Sicurezza")}" width="18" height="18" style="display:block;border:0;" />
                     </td>
                     <td>
-                      <p class="security-title">Avviso di sicurezza</p>
+                      <p class="security-title">${tf(lang, "Security notice", "Avviso di sicurezza")}</p>
                       <p class="security-text">
-                        Il tuo profilo utilizza autenticazione protetta. Se non riconosci questa registrazione, contatta il supporto.
+                        ${tf(
+                          lang,
+                          "Your profile uses protected authentication. If you do not recognize this registration, contact support.",
+                          "Il tuo profilo utilizza autenticazione protetta. Se non riconosci questa registrazione, contatta il supporto."
+                        )}
                       </p>
                     </td>
                   </tr>
@@ -825,7 +924,7 @@ export function renderWelcomeEmailHtml(
               </div>
 
               <div class="divider"></div>
-              ${renderEmailFooter(params.to, footerLogoSrc)}
+              ${renderEmailFooter(params.to, footerLogoSrc, lang)}
             </td>
           </tr>
         </table>
@@ -841,12 +940,16 @@ export function renderWelcomeEmailHtml(
 export async function sendWorkspaceInviteEmail(
   params: WorkspaceInviteEmailParams
 ): Promise<{ sent: boolean; error?: string }> {
+  const lang = params.lang || getRuntimeLanguage();
   const delivery = await resolveMailDelivery(params.workspaceId);
   if (!delivery) {
-    return { sent: false, error: "Nessun server SMTP configurato sul server." };
+    return {
+      sent: false,
+      error: tf(lang, "No SMTP server configured on the server.", "Nessun server SMTP configurato sul server."),
+    };
   }
 
-  const { subject, text, html } = renderWorkspaceInviteEmailHtml(params, { isWebPreview: false });
+  const { subject, text, html } = renderWorkspaceInviteEmailHtml(params, { isWebPreview: false, lang });
 
   try {
     await delivery.transporter.sendMail({
@@ -869,12 +972,16 @@ export async function sendWorkspaceInviteEmail(
 export async function sendPasswordRecoveryEmail(
   params: PasswordRecoveryEmailParams
 ): Promise<{ sent: boolean; error?: string }> {
+  const lang = params.lang || getRuntimeLanguage();
   const delivery = await resolveMailDelivery(params.workspaceId);
   if (!delivery) {
-    return { sent: false, error: "Nessun server SMTP configurato sul server." };
+    return {
+      sent: false,
+      error: tf(lang, "No SMTP server configured on the server.", "Nessun server SMTP configurato sul server."),
+    };
   }
 
-  const { subject, text, html } = renderPasswordRecoveryEmailHtml(params, { isWebPreview: false });
+  const { subject, text, html } = renderPasswordRecoveryEmailHtml(params, { isWebPreview: false, lang });
 
   try {
     await delivery.transporter.sendMail({
@@ -897,12 +1004,16 @@ export async function sendPasswordRecoveryEmail(
 export async function sendWelcomeEmail(
   params: WelcomeEmailParams
 ): Promise<{ sent: boolean; error?: string }> {
+  const lang = params.lang || getRuntimeLanguage();
   const delivery = await resolveMailDelivery(params.workspaceId);
   if (!delivery) {
-    return { sent: false, error: "Nessun server SMTP configurato sul server." };
+    return {
+      sent: false,
+      error: tf(lang, "No SMTP server configured on the server.", "Nessun server SMTP configurato sul server."),
+    };
   }
 
-  const { subject, text, html } = renderWelcomeEmailHtml(params, { isWebPreview: false });
+  const { subject, text, html } = renderWelcomeEmailHtml(params, { isWebPreview: false, lang });
 
   try {
     await delivery.transporter.sendMail({

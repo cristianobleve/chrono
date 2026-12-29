@@ -42,6 +42,8 @@ import type { TranslationDictionary } from "@/i18n";
 
 interface ExportDropdownProps {
   t: TranslationDictionary["timeline"];
+  exportLabel: string;
+  printLabel: string;
   onExportCSV: () => void;
   onExportJSON: () => void;
   onPrint: () => void;
@@ -49,6 +51,8 @@ interface ExportDropdownProps {
 
 const TimelineExportDropdown: React.FC<ExportDropdownProps> = ({
   t,
+  exportLabel,
+  printLabel,
   onExportCSV,
   onExportJSON,
   onPrint,
@@ -81,7 +85,7 @@ const TimelineExportDropdown: React.FC<ExportDropdownProps> = ({
         )}
       >
         <Download className="w-3.5 h-3.5 text-zinc-400" />
-        <span>Export</span>
+        <span>{exportLabel}</span>
         <ChevronDown
           className={cn(
             "w-3 h-3 text-zinc-400 transition-transform duration-200",
@@ -134,7 +138,7 @@ const TimelineExportDropdown: React.FC<ExportDropdownProps> = ({
           >
             <Printer className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
             <div className="flex flex-col">
-              <span className="font-medium text-white">Print</span>
+              <span className="font-medium text-white">{printLabel}</span>
               <span className="text-[10px] text-zinc-500">{t.printPdf}</span>
             </div>
           </button>
@@ -145,7 +149,7 @@ const TimelineExportDropdown: React.FC<ExportDropdownProps> = ({
 };
 
 export const TimelineView: React.FC = () => {
-  const { t, lang } = useTranslation();
+  const { t, isIt, tr, formatDate, formatTime } = useTranslation();
   const {
     timelineEvents,
     currentWorkspaceId,
@@ -306,7 +310,7 @@ export const TimelineView: React.FC = () => {
         } else if (diffDays <= 30) {
           groupLabel = t.timeline.groupLast30;
         } else {
-          groupLabel = d.toLocaleDateString(lang, { month: "long", year: "numeric" });
+          groupLabel = formatDate(d, { month: "long", year: "numeric" });
         }
       }
 
@@ -319,7 +323,7 @@ export const TimelineView: React.FC = () => {
     });
 
     return groups;
-  }, [filteredEvents, t, lang]);
+  }, [filteredEvents, t, formatDate]);
 
   const getActionBadge = (action: TimelineActionType) => {
     if (action.includes("created")) {
@@ -356,16 +360,22 @@ export const TimelineView: React.FC = () => {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(filteredEvents, null, 2));
     const a = document.createElement("a");
     a.setAttribute("href", dataStr);
-    a.setAttribute("download", `chrono-cronoprogramma-${Date.now()}.json`);
+    a.setAttribute("download", `${isIt ? "chrono-cronoprogramma" : "chrono-timeline"}-${Date.now()}.json`);
     a.click();
-    addToast({ title: "Esportazione JSON", description: "File cronoprogramma scaricato con successo", type: "success" });
+    addToast({
+      title: tr("JSON Export", "Esportazione JSON"),
+      description: tr("Timeline file downloaded successfully", "File cronoprogramma scaricato con successo"),
+      type: "success",
+    });
   };
 
   const exportCSV = () => {
-    const headers = ["Timestamp", "Data", "Autore", "Azione", "Entità", "ID", "Titolo", "Descrizione"];
+    const headers = isIt
+      ? ["Timestamp", "Data", "Autore", "Azione", "Entità", "ID", "Titolo", "Descrizione"]
+      : ["Timestamp", "Date", "Author", "Action", "Entity", "ID", "Title", "Description"];
     const rows = filteredEvents.map((e) => [
       e.timestamp,
-      new Date(e.timestamp).toLocaleString(lang),
+      `${formatDate(e.timestamp)} ${formatTime(e.timestamp)}`,
       `"${e.authorName}"`,
       e.action,
       e.entityType,
@@ -376,9 +386,13 @@ export const TimelineView: React.FC = () => {
     const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
     const a = document.createElement("a");
     a.setAttribute("href", encodeURI(csvContent));
-    a.setAttribute("download", `chrono-cronoprogramma-${Date.now()}.csv`);
+    a.setAttribute("download", `${isIt ? "chrono-cronoprogramma" : "chrono-timeline"}-${Date.now()}.csv`);
     a.click();
-    addToast({ title: "Esportazione CSV", description: "Report tabellare scaricato con successo", type: "success" });
+    addToast({
+      title: tr("CSV Export", "Esportazione CSV"),
+      description: tr("Tabular report downloaded successfully", "Report tabellare scaricato con successo"),
+      type: "success",
+    });
   };
 
   return (
@@ -417,7 +431,7 @@ export const TimelineView: React.FC = () => {
                 )}
               >
                 <Calendar className="w-3.5 h-3.5" />
-                <span>Roadmap Progetti</span>
+                <span>{tr("Project Roadmap", "Roadmap Progetti")}</span>
               </button>
               <button
                 type="button"
@@ -430,13 +444,15 @@ export const TimelineView: React.FC = () => {
                 )}
               >
                 <Activity className="w-3.5 h-3.5" />
-                <span>Registro Attività</span>
+                <span>{tr("Activity Log", "Registro Attività")}</span>
               </button>
             </div>
 
             {sectionMode === "activity" && (
               <TimelineExportDropdown
                 t={t.timeline}
+                exportLabel={tr("Export", "Esporta")}
+                printLabel={tr("Print", "Stampa")}
                 onExportCSV={exportCSV}
                 onExportJSON={exportJSON}
                 onPrint={() => window.print()}
@@ -505,7 +521,10 @@ export const TimelineView: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cerca modifiche, issue, progetti, autore..."
+              placeholder={tr(
+                "Search changes, issues, projects, authors...",
+                "Cerca modifiche, issue, progetti, autore..."
+              )}
               className="h-8 w-full bg-zinc-900/80 hover:bg-zinc-850 border border-white/10 focus:border-white/20 rounded-lg pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
             />
           </div>
@@ -548,7 +567,7 @@ export const TimelineView: React.FC = () => {
                     : "text-zinc-400 hover:text-white"
                 )}
               >
-                Tutto
+                {t.timeline.rangeAll}
               </button>
               <button
                 type="button"
@@ -560,7 +579,7 @@ export const TimelineView: React.FC = () => {
                     : "text-zinc-400 hover:text-white"
                 )}
               >
-                7gg
+                {tr("7d", "7gg")}
               </button>
               <button
                 type="button"
@@ -572,7 +591,7 @@ export const TimelineView: React.FC = () => {
                     : "text-zinc-400 hover:text-white"
                 )}
               >
-                30gg
+                {tr("30d", "30gg")}
               </button>
             </div>
 
@@ -589,7 +608,7 @@ export const TimelineView: React.FC = () => {
                 )}
               >
                 <Clock className="w-3.5 h-3.5" />
-                <span>Roadmap</span>
+                <span>{t.timeline.viewRoadmap}</span>
               </button>
               <button
                 type="button"
@@ -602,7 +621,7 @@ export const TimelineView: React.FC = () => {
                 )}
               >
                 <ListFilter className="w-3.5 h-3.5" />
-                <span>Tabella</span>
+                <span>{t.timeline.viewTable}</span>
               </button>
             </div>
           </div>
@@ -614,9 +633,9 @@ export const TimelineView: React.FC = () => {
             <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-center text-zinc-400 mb-3">
               <Clock className="w-5 h-5" />
             </div>
-            <h3 className="text-sm font-semibold text-white mb-1">Nessun evento storico trovato</h3>
+            <h3 className="text-sm font-semibold text-white mb-1">{t.timeline.noEvents}</h3>
             <p className="text-xs text-zinc-400 max-w-sm">
-              Non ci sono eventi che corrispondono ai filtri attuali. Prova a reimpostare i criteri di ricerca.
+              {t.timeline.noEventsDesc}
             </p>
           </div>
         ) : viewMode === "visual" ? (
@@ -630,7 +649,9 @@ export const TimelineView: React.FC = () => {
                     {group.label}
                   </span>
                   <div className="flex-1 h-px bg-white/5" />
-                  <span className="text-xs font-mono text-zinc-500">{group.events.length} modifiche</span>
+                  <span className="text-xs font-mono text-zinc-500">
+                    {group.events.length} {t.timeline.groupChanges}
+                  </span>
                 </div>
 
                 {/* Vertical Timeline Stream */}
@@ -675,8 +696,8 @@ export const TimelineView: React.FC = () => {
                             </div>
 
                             <span className="text-xs font-mono text-zinc-500">
-                              {dateObj.toLocaleDateString("it-IT")} alle{" "}
-                              {dateObj.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                              {formatDate(dateObj)} {t.timeline.atTime}{" "}
+                              {formatTime(dateObj, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                             </span>
                           </div>
 
@@ -703,7 +724,7 @@ export const TimelineView: React.FC = () => {
                           {/* Bottom Actions Row */}
                           <div className="flex items-center justify-between pt-2 border-t border-white/5 text-xs">
                             <span className="text-[11px] text-zinc-500 capitalize">
-                              Entità: <strong className="text-zinc-300">{evt.entityType}</strong>
+                              {t.timeline.entityLabel}: <strong className="text-zinc-300">{evt.entityType}</strong>
                             </span>
 
                             {evt.entityHref && (
@@ -711,7 +732,7 @@ export const TimelineView: React.FC = () => {
                                 href={evt.entityHref}
                                 className="text-zinc-400 hover:text-white font-medium flex items-center gap-1 text-[11px] hover:underline underline-offset-2 transition-colors"
                               >
-                                <span>Visualizza Dettagli</span>
+                                <span>{t.timeline.viewDetails}</span>
                                 <ExternalLink className="w-3 h-3" />
                               </Link>
                             )}
@@ -731,13 +752,13 @@ export const TimelineView: React.FC = () => {
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-white/10 bg-zinc-900/90 text-zinc-400 font-mono uppercase text-[10px]">
-                    <th className="p-3.5 pl-5">Data & Ora</th>
-                    <th className="p-3.5">Autore</th>
-                    <th className="p-3.5">Azione</th>
-                    <th className="p-3.5">Tipo</th>
-                    <th className="p-3.5">Identificatore</th>
-                    <th className="p-3.5">Descrizione & Modifica</th>
-                    <th className="p-3.5 pr-5 text-right">Azione</th>
+                    <th className="p-3.5 pl-5">{t.timeline.colDateTime}</th>
+                    <th className="p-3.5">{t.timeline.colAuthor}</th>
+                    <th className="p-3.5">{t.timeline.colAction}</th>
+                    <th className="p-3.5">{t.timeline.colType}</th>
+                    <th className="p-3.5">{t.timeline.colIdentifier}</th>
+                    <th className="p-3.5">{t.timeline.colDescChange}</th>
+                    <th className="p-3.5 pr-5 text-right">{t.timeline.colActionLink}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -749,9 +770,9 @@ export const TimelineView: React.FC = () => {
                     return (
                       <tr key={evt.id} className="hover:bg-zinc-800/40 transition-colors">
                         <td className="p-3.5 pl-5 font-mono text-zinc-400 whitespace-nowrap">
-                          {dateObj.toLocaleDateString("it-IT")}{" "}
+                          {formatDate(dateObj)}{" "}
                           <span className="text-white">
-                            {dateObj.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}
+                            {formatTime(dateObj, { hour: "2-digit", minute: "2-digit" })}
                           </span>
                         </td>
                         <td className="p-3.5 whitespace-nowrap font-medium text-white">
@@ -787,7 +808,7 @@ export const TimelineView: React.FC = () => {
                               href={evt.entityHref}
                               className="text-zinc-300 hover:text-white hover:underline font-medium flex items-center justify-end gap-1"
                             >
-                              <span>Apri</span>
+                              <span>{t.timeline.openLink}</span>
                               <ExternalLink className="w-3 h-3" />
                             </Link>
                           ) : (

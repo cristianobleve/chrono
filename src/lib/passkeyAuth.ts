@@ -1,5 +1,6 @@
 "use client";
 
+import { trStatic } from "@/i18n/translator";
 import { supabase } from "./supabase";
 
 /**
@@ -24,7 +25,10 @@ export async function authenticateWithPasskey(): Promise<{
   if (!isPasskeySupported()) {
     return {
       success: false,
-      error: "Le Passkey non sono supportate da questo browser o dispositivo.",
+      error: trStatic(
+        "Passkeys are not supported by this browser or device.",
+        "Le Passkey non sono supportate da questo browser o dispositivo."
+      ),
     };
   }
 
@@ -43,7 +47,13 @@ export async function authenticateWithPasskey(): Promise<{
     })) as PublicKeyCredential | null;
 
     if (!credential) {
-      return { success: false, error: "Nessuna passkey selezionata o operazione annullata." };
+      return {
+        success: false,
+        error: trStatic(
+          "No passkey selected or operation canceled.",
+          "Nessuna passkey selezionata o operazione annullata."
+        ),
+      };
     }
 
     // In a full WebAuthn flow, the assertion is verified against Supabase/Backend
@@ -54,9 +64,23 @@ export async function authenticateWithPasskey(): Promise<{
   } catch (err: any) {
     // Check if user cancelled
     if (err.name === "NotAllowedError" || err.message?.includes("canceled")) {
-      return { success: false, error: "Autenticazione con Passkey annullata dall'utente." };
+      return {
+        success: false,
+        error: trStatic(
+          "Passkey authentication canceled by the user.",
+          "Autenticazione con Passkey annullata dall'utente."
+        ),
+      };
     }
-    return { success: false, error: err.message || "Errore durante l'autenticazione biometrica/Passkey." };
+    return {
+      success: false,
+      error:
+        err.message ||
+        trStatic(
+          "Error during biometric or Passkey authentication.",
+          "Errore durante l'autenticazione biometrica/Passkey."
+        ),
+    };
   }
 }
 
@@ -69,7 +93,10 @@ export async function registerPasskey(userName: string, userEmail: string): Prom
   error?: string;
 }> {
   if (!isPasskeySupported()) {
-    return { success: false, error: "WebAuthn / Passkey non supportate." };
+    return {
+      success: false,
+      error: trStatic("WebAuthn / Passkeys are not supported.", "WebAuthn / Passkey non supportate."),
+    };
   }
 
   try {
@@ -106,8 +133,14 @@ export async function registerPasskey(userName: string, userEmail: string): Prom
     if (credential) {
       return { success: true, credentialId: credential.id };
     }
-    return { success: false, error: "Registrazione passkey non completata." };
+    return {
+      success: false,
+      error: trStatic("Passkey registration not completed.", "Registrazione passkey non completata."),
+    };
   } catch (err: any) {
-    return { success: false, error: err.message || "Errore registrazione Passkey." };
+    return {
+      success: false,
+      error: err.message || trStatic("Passkey registration error.", "Errore registrazione Passkey."),
+    };
   }
 }

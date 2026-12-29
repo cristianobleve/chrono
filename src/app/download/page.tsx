@@ -2,20 +2,20 @@ import type { Metadata } from "next";
 import { DownloadPortal } from "@/components/download/DownloadPortal";
 
 export const metadata: Metadata = {
-  title: "Download Chrono Bundle Unico v3.0.0",
+  title: "Download Chrono Unified Bundle v3.0.0",
   description:
-    "Scarica il Bundle Unico Chrono v3.0.0 per Windows x64 con installer modulare (Dashboard + Connector Locale oppure solo Dashboard), eseguibile portatile chrono_desktop.exe e chrono-connector.exe.",
+    "Download the Chrono v3.0.0 Unified Bundle for Windows x64 with modular installer (Dashboard + Local Connector or Dashboard only), portable chrono_desktop.exe, and chrono-connector.exe.",
   openGraph: {
     title: "Download Chrono v3.0.0",
     description:
-      "Bundle Unico Windows x64 (Chrono_3.0.0_x64-setup.exe), eseguibile portatile, chrono-connector.exe e pacchetto Winget Cristiano.Chrono.",
+      "Windows x64 Unified Bundle (Chrono_3.0.0_x64-setup.exe), portable executable, chrono-connector.exe, and Winget package Cristiano.Chrono.",
     type: "website",
   },
   twitter: {
     card: "summary",
     title: "Download Chrono v3.0.0",
     description:
-      "Bundle Unico Windows x64 (Chrono_3.0.0_x64-setup.exe), eseguibile portatile e chrono-connector.exe.",
+      "Windows x64 Unified Bundle (Chrono_3.0.0_x64-setup.exe), portable executable, and chrono-connector.exe.",
   },
 };
 

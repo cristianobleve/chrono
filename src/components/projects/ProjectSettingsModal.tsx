@@ -76,7 +76,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
   onOpenIconPicker,
   onOpenCoverPicker,
 }) => {
-  const { t } = useTranslation();
+  const { t, tr, tf, translateTerm } = useTranslation();
   const { projects, team, updateProject, deleteProject, currentUser, addToast, getUserDisplayName } =
     useLinearStore();
   const router = useRouter();
@@ -112,9 +112,9 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
   const otherProjects = projects.filter((p) => p.id !== project.id);
 
   const statusOptions: SelectOption[] = [
-    { value: "Planned", label: `${t.projects.planned} (To Do)`, icon: <StatusIcon status="todo" />, toneClassName: "text-zinc-200" },
+    { value: "Planned", label: t.projects.planned, icon: <StatusIcon status="todo" />, toneClassName: "text-zinc-200" },
     { value: "In Progress", label: t.projects.inProgress, icon: <StatusIcon status="in_progress" />, toneClassName: "text-amber-300" },
-    { value: "Completed", label: `${t.projects.completed} (Done)`, icon: <StatusIcon status="done" />, toneClassName: "text-emerald-300" },
+    { value: "Completed", label: t.projects.completed, icon: <StatusIcon status="done" />, toneClassName: "text-emerald-300" },
     { value: "Backlog", label: t.projects.backlog, icon: <StatusIcon status="backlog" />, toneClassName: "text-sky-300" },
     { value: "Canceled", label: t.projects.canceled, icon: <StatusIcon status="canceled" />, toneClassName: "text-red-300" },
   ];
@@ -128,7 +128,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
   ];
 
   const parentProjectOptions: SelectOption[] = [
-    { value: "none", label: "Nessuno (Progetto Standalone)", icon: <Globe className="w-3.5 h-3.5 text-zinc-500" /> },
+    { value: "none", label: tr("None (Standalone Project)", "Nessuno (Progetto Standalone)"), icon: <Globe className="w-3.5 h-3.5 text-zinc-500" /> },
     ...otherProjects.map((p) => ({
       value: p.id,
       label: p.name,
@@ -148,8 +148,10 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
     setStatus(newStatus as ProjectStatus);
     updateProject(project.id, { status: newStatus as ProjectStatus });
     addToast({
-      title: "Stato Progetto Aggiornato",
-      description: `Il progetto è ora in stato ${newStatus}`,
+      title: tr("Project Status Updated", "Stato Progetto Aggiornato"),
+      description: tf("Project is now {{status}}", "Il progetto è ora in stato {{status}}", {
+        status: translateTerm(newStatus),
+      }),
       type: "success",
     });
   };
@@ -157,9 +159,13 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
   const handlePriorityChange = (newPriority: string) => {
     setPriority(newPriority as IssuePriority);
     updateProject(project.id, { priority: newPriority as IssuePriority });
+    const priorityLabel =
+      priorityOptions.find((opt) => opt.value === newPriority)?.label || newPriority.toUpperCase();
     addToast({
-      title: "Priorità Aggiornata",
-      description: `Priorità impostata su ${newPriority.toUpperCase()}`,
+      title: tr("Priority Updated", "Priorità Aggiornata"),
+      description: tf("Priority set to {{priority}}", "Priorità impostata su {{priority}}", {
+        priority: priorityLabel,
+      }),
       type: "info",
     });
   };
@@ -179,7 +185,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
         const domain = new URL(formattedUrl).hostname.replace(/^www\./, "");
         title = category !== "web" ? category.toUpperCase() : domain;
       } catch {
-        title = "Collegamento Esterno";
+        title = tr("External Link", "Collegamento Esterno");
       }
     }
 
@@ -197,8 +203,10 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
 
     updateProject(project.id, { links: updatedLinks });
     addToast({
-      title: "Link aggiunto",
-      description: `${title} aggiunto al CV del progetto`,
+      title: tr("Link added", "Link aggiunto"),
+      description: tf("{{title}} added to project brief", "{{title}} aggiunto al CV del progetto", {
+        title,
+      }),
       type: "success",
     });
   };
@@ -207,7 +215,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
     const updated = links.filter((l) => l.id !== linkId);
     setLinks(updated);
     updateProject(project.id, { links: updated });
-    addToast({ title: "Link rimosso", type: "info" });
+    addToast({ title: tr("Link removed", "Link rimosso"), type: "info" });
   };
 
   const handleToggleRelatedProject = (otherProjId: string) => {
@@ -235,8 +243,11 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
       links,
     });
     addToast({
-      title: "Impostazioni Progetto Salvate",
-      description: "Tutti i dati e collegamenti sono stati aggiornati con successo.",
+      title: tr("Project Settings Saved", "Impostazioni Progetto Salvate"),
+      description: tr(
+        "All project details and links have been updated.",
+        "Tutti i dati e collegamenti sono stati aggiornati con successo."
+      ),
       type: "success",
     });
     onClose();
@@ -273,13 +284,17 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                 />
               </div>
               <p className="text-[11px] text-zinc-400 mt-0.5">
-                Impostazioni generali, CV, collegamenti e relazioni del progetto
+                {tr(
+                  "General settings, brief, links, and project relations",
+                  "Impostazioni generali, CV, collegamenti e relazioni del progetto"
+                )}
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
+            aria-label={t.common.close}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -298,7 +313,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
             )}
           >
             <Settings className="w-3.5 h-3.5" />
-            <span>Generale</span>
+            <span>{tr("General", "Generale")}</span>
           </button>
 
           <button
@@ -311,7 +326,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
             )}
           >
             <FileText className="w-3.5 h-3.5" />
-            <span>Brief & CV</span>
+            <span>{tr("Brief & Overview", "Brief & CV")}</span>
           </button>
 
           <button
@@ -324,7 +339,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
             )}
           >
             <LinkIcon className="w-3.5 h-3.5" />
-            <span>Collegamenti ({links.length})</span>
+            <span>{tf("Links ({{count}})", "Collegamenti ({{count}})", { count: links.length })}</span>
           </button>
 
           <button
@@ -337,7 +352,11 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
             )}
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>Associazioni ({relatedProjectIds.length + (parentProjectId && parentProjectId !== "none" ? 1 : 0)})</span>
+            <span>
+              {tf("Relations ({{count}})", "Associazioni ({{count}})", {
+                count: relatedProjectIds.length + (parentProjectId && parentProjectId !== "none" ? 1 : 0),
+              })}
+            </span>
           </button>
 
           <button
@@ -350,7 +369,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
             )}
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Elimina</span>
+            <span>{t.common.delete}</span>
           </button>
         </div>
 
@@ -362,7 +381,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               {/* Identity & Visual Branding Card */}
               <div className="flex flex-col gap-2">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-                  Identità & Branding
+                  {tr("Identity & Branding", "Identità & Branding")}
                 </h3>
                 <div className="p-5 rounded-xl bg-zinc-900/60 border border-white/5 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
@@ -386,7 +405,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                         className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <Palette className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Icona</span>
+                        <span>{tr("Icon", "Icona")}</span>
                       </button>
                     )}
 
@@ -400,7 +419,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                         className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <ImageIcon className="w-3.5 h-3.5 text-zinc-400" />
-                        <span>Copertina</span>
+                        <span>{tr("Cover", "Copertina")}</span>
                       </button>
                     )}
                   </div>
@@ -410,12 +429,12 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               {/* Title & Summary */}
               <div className="flex flex-col gap-2">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-                  Dati Principali
+                  {tr("Core Details", "Dati Principali")}
                 </h3>
                 <div className="p-5 rounded-xl bg-zinc-900/60 border border-white/5 flex flex-col gap-4">
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs font-semibold text-zinc-400">
-                      Nome Progetto
+                      {tr("Project Name", "Nome Progetto")}
                     </label>
                     <input
                       type="text"
@@ -427,13 +446,13 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
 
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs font-semibold text-zinc-400">
-                      Sommario Esecutivo (Pitch sintetico)
+                      {tr("Executive Summary (Short pitch)", "Sommario Esecutivo (Pitch sintetico)")}
                     </label>
                     <input
                       type="text"
                       value={summary}
                       onChange={(e) => setSummary(e.target.value)}
-                      placeholder="Obiettivo principale del progetto..."
+                      placeholder={tr("Main goal of the project...", "Obiettivo principale del progetto...")}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-white/10 focus:border-white/20 text-white text-xs focus:outline-none transition-colors"
                     />
                   </div>
@@ -443,13 +462,13 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               {/* Status, Priority & Dates (Using Custom LinearSelect) */}
               <div className="flex flex-col gap-2">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-                  Stato, Priorità & Roadmap
+                  {tr("Status, Priority & Roadmap", "Stato, Priorità & Roadmap")}
                 </h3>
                 <div className="p-5 rounded-xl bg-zinc-900/60 border border-white/5 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Status with LinearSelect */}
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs font-semibold text-zinc-400">
-                      Stato del Progetto
+                      {tr("Project Status", "Stato del Progetto")}
                     </label>
                     <LinearSelect
                       options={statusOptions}
@@ -463,7 +482,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                   {/* Priority with LinearSelect */}
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs font-semibold text-zinc-400">
-                      Priorità
+                      {t.common.priority}
                     </label>
                     <LinearSelect
                       options={priorityOptions}
@@ -477,7 +496,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                   {/* Start Date */}
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs font-semibold text-zinc-400">
-                      Data di Inizio
+                      {tr("Start Date", "Data di Inizio")}
                     </label>
                     <input
                       type="date"
@@ -490,7 +509,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                   {/* Target Date */}
                   <div className="flex flex-col gap-1.5">
                     <label className="text-xs font-semibold text-zinc-400">
-                      Scadenza Target
+                      {t.projects.targetDate}
                     </label>
                     <input
                       type="date"
@@ -509,17 +528,23 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-2">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-                  Brief Tecnico & Descrizione Completa (CV del Progetto)
+                  {tr("Technical Brief & Full Description", "Brief Tecnico & Descrizione Completa (CV del Progetto)")}
                 </h3>
                 <div className="p-5 rounded-xl bg-zinc-900/60 border border-white/5 flex flex-col gap-3">
                   <p className="text-[11px] text-zinc-400 leading-relaxed">
-                    Inserisci gli obiettivi di business, i requisiti architetturali, lo stack tecnologico e le metriche di successo che definiscono l'iniziativa.
+                    {tr(
+                      "Add business goals, architectural requirements, tech stack, and success metrics that define this initiative.",
+                      "Inserisci gli obiettivi di business, i requisiti architetturali, lo stack tecnologico e le metriche di successo che definiscono l'iniziativa."
+                    )}
                   </p>
                   <textarea
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     rows={8}
-                    placeholder="Specifiche tecniche dettagliate, deliverable attesi e vincoli..."
+                    placeholder={tr(
+                      "Detailed technical specs, expected deliverables, and constraints...",
+                      "Specifiche tecniche dettagliate, deliverable attesi e vincoli..."
+                    )}
                     className="w-full p-4 rounded-xl bg-zinc-900 border border-white/10 focus:border-white/20 text-white text-xs focus:outline-none transition-colors resize-none leading-relaxed font-sans"
                   />
                 </div>
@@ -533,13 +558,16 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               {/* Add Link Bar */}
               <div className="flex flex-col gap-2">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-                  Aggiungi Collegamento
+                  {tr("Add Link", "Aggiungi Collegamento")}
                 </h3>
                 <div className="p-5 rounded-xl bg-zinc-900/60 border border-white/5 flex flex-col gap-3">
                   <div className="flex flex-col sm:flex-row gap-2.5">
                     <input
                       type="text"
-                      placeholder="URL (es. https://github.com/my-repo o figma.com/...)"
+                      placeholder={tr(
+                        "URL (e.g. https://github.com/my-repo or figma.com/...)",
+                        "URL (es. https://github.com/my-repo o figma.com/...)"
+                      )}
                       value={newLinkUrl}
                       onChange={(e) => setNewLinkUrl(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && handleAddLink()}
@@ -547,7 +575,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                     />
                     <input
                       type="text"
-                      placeholder="Etichetta (es. Repo GitHub)"
+                      placeholder={tr("Label (e.g. GitHub Repo)", "Etichetta (es. Repo GitHub)")}
                       value={newLinkTitle}
                       onChange={(e) => setNewLinkTitle(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && handleAddLink()}
@@ -559,7 +587,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                       className="px-5 py-2.5 rounded-xl bg-white hover:bg-neutral-200 disabled:opacity-40 text-black font-bold text-xs transition-all shadow-md shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-4 h-4 stroke-[3]" />
-                      <span>Aggiungi</span>
+                      <span>{tr("Add", "Aggiungi")}</span>
                     </button>
                   </div>
                 </div>
@@ -568,15 +596,20 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               {/* Links List */}
               <div className="flex flex-col gap-2">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-                  Risorse & Link Attivi ({links.length})
+                  {tf("Active Resources & Links ({{count}})", "Risorse & Link Attivi ({{count}})", {
+                    count: links.length,
+                  })}
                 </h3>
 
                 {links.length === 0 ? (
                   <div className="p-8 rounded-2xl border border-dashed border-white/10 text-center text-xs text-zinc-500 flex flex-col items-center justify-center gap-2 bg-zinc-900/40">
                     <Globe className="w-6 h-6 text-zinc-600" />
-                    <span>Nessun link associato a questo progetto.</span>
+                    <span>{tr("No links associated with this project.", "Nessun link associato a questo progetto.")}</span>
                     <span className="text-[11px]">
-                      Aggiungi GitHub, Figma, Documentazione, Server Discord o il link di produzione.
+                      {tr(
+                        "Add GitHub, Figma, documentation, Discord, or production links.",
+                        "Aggiungi GitHub, Figma, Documentazione, Server Discord o il link di produzione."
+                      )}
                     </span>
                   </div>
                 ) : (
@@ -610,7 +643,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                           type="button"
                           onClick={() => handleRemoveLink(lnk.id)}
                           className="p-1 text-zinc-500 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
-                          title="Rimuovi link"
+                          title={tr("Remove link", "Rimuovi link")}
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -628,11 +661,14 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               {/* Parent Project Selector */}
               <div className="flex flex-col gap-2">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-                  Progetto Padre (Gerarchia)
+                  {tr("Parent Project (Hierarchy)", "Progetto Padre (Gerarchia)")}
                 </h3>
                 <div className="p-5 rounded-xl bg-zinc-900/60 border border-white/5 flex flex-col gap-3">
                   <p className="text-xs text-zinc-400 leading-relaxed">
-                    Collega questo progetto a un'iniziativa o programma principale per raggrupparli nella vista ad albero.
+                    {tr(
+                      "Link this project to a parent initiative or program to group them in the tree view.",
+                      "Collega questo progetto a un'iniziativa o programma principale per raggrupparli nella vista ad albero."
+                    )}
                   </p>
                   <LinearSelect
                     options={parentProjectOptions}
@@ -648,16 +684,18 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold text-white uppercase tracking-wider text-zinc-500">
-                    Progetti Correlati ({relatedProjectIds.length})
+                    {tf("Related Projects ({{count}})", "Progetti Correlati ({{count}})", {
+                      count: relatedProjectIds.length,
+                    })}
                   </h3>
                   <span className="text-[11px] text-zinc-500">
-                    Seleziona i progetti legati a questo flusso
+                    {tr("Select projects linked to this stream", "Seleziona i progetti legati a questo flusso")}
                   </span>
                 </div>
 
                 {otherProjects.length === 0 ? (
                   <div className="p-6 rounded-xl bg-zinc-900/40 border border-white/5 text-center text-xs text-zinc-500">
-                    Nessun altro progetto disponibile nel workspace.
+                    {tr("No other projects available in this workspace.", "Nessun altro progetto disponibile nel workspace.")}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1">
@@ -681,7 +719,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                                 {p.name}
                               </span>
                               <span className="text-[10px] text-zinc-500">
-                                {p.status} • {p.identifier || "PRJ"}
+                                {translateTerm(p.status)} - {p.identifier || "PRJ"}
                               </span>
                             </div>
                           </div>
@@ -712,10 +750,14 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                 <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="text-sm font-bold text-white">
-                    Sposta Progetto nel Cestino
+                    {tr("Move Project to Trash", "Sposta Progetto nel Cestino")}
                   </h3>
                   <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
-                    Il progetto <strong>{project.name}</strong> verrà rimosso dal workspace attivo e spostato nel Cestino, da cui potrai ripristinarlo o eliminarlo definitivamente.
+                    {tr("The project", "Il progetto")} <strong>{project.name}</strong>{" "}
+                    {tr(
+                      "will be removed from the active workspace and moved to Trash, where you can restore or permanently delete it.",
+                      "verrà rimosso dal workspace attivo e spostato nel Cestino, da cui potrai ripristinarlo o eliminarlo definitivamente."
+                    )}
                   </p>
                 </div>
               </div>
@@ -727,7 +769,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                     onClick={() => setConfirmDelete(true)}
                     className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-bold transition-all cursor-pointer"
                   >
-                    Sposta nel Cestino...
+                    {tr("Move to Trash...", "Sposta nel Cestino...")}
                   </button>
                 ) : (
                   <div className="flex items-center gap-2">
@@ -736,14 +778,14 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                       onClick={handleDeleteProject}
                       className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-lg transition-all cursor-pointer"
                     >
-                      Conferma Spostamento
+                      {tr("Confirm Move", "Conferma Spostamento")}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
                       className="px-3 py-2 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white text-xs font-semibold cursor-pointer"
                     >
-                      Annulla
+                      {t.common.cancel}
                     </button>
                   </div>
                 )}
@@ -756,7 +798,8 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
         <div className="px-6 py-4 border-t border-white/5 bg-zinc-900/80 backdrop-blur-md flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <span className="text-zinc-500">
-              ID Interno: <code className="text-white font-sans font-semibold">{project.internalId || project.id}</code>
+              {tr("Internal ID:", "ID Interno:")}{" "}
+              <code className="text-white font-sans font-semibold">{project.internalId || project.id}</code>
             </span>
           </div>
 
@@ -765,7 +808,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               onClick={onClose}
               className="px-4 py-2 rounded-xl hover:bg-zinc-800 text-zinc-400 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
             >
-              Chiudi
+              {t.common.close}
             </button>
 
             <button
@@ -773,7 +816,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-white hover:bg-neutral-200 text-black text-xs font-bold shadow-lg transition-all cursor-pointer"
             >
               <Check className="w-3.5 h-3.5 stroke-[3]" />
-              <span>Salva Modifiche</span>
+              <span>{tr("Save Changes", "Salva Modifiche")}</span>
             </button>
           </div>
         </div>

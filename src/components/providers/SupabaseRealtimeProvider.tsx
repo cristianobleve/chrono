@@ -14,10 +14,12 @@ import {
 } from "@/lib/cloudConfig";
 import { describeCron } from "@/lib/cronUtils";
 import { normalizeStoredMediaUrl } from "@/lib/mediaUrl";
+import { trStatic, useTranslation } from "@/i18n";
 
 export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
+  useTranslation();
   const pullFromSupabase = useLinearStore((s) => s.pullFromSupabase);
   const addToast = useLinearStore((s) => s.addToast);
   const [isSubscribed, setIsSubscribed] = useState(false);
@@ -234,8 +236,12 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
             });
 
             addToast({
-              title: "Nuovo Progetto Ricevuto (Realtime)",
-              description: `"${row.name}" sincronizzato istantaneamente via Supabase Cloud`,
+              title: trStatic("New Project Received (Realtime)", "Nuovo Progetto Ricevuto (Realtime)"),
+              description: trStatic(
+                '"{name}" synced instantly via Supabase Cloud',
+                '"{name}" sincronizzato istantaneamente via Supabase Cloud',
+                { name: row.name }
+              ),
               type: "info",
             });
           }
@@ -406,15 +412,19 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
       // On Workspace Invitation Change (Realtime stream)
       (eventType, row) => {
         if (!row) return;
-        console.log("[Supabase Realtime] Evento invito ricevuto:", eventType, row);
+        console.log("[Supabase Realtime] Invitation event received:", eventType, row);
         window.dispatchEvent(new CustomEvent("chrono:invitations-changed", { detail: { eventType, row } }));
         scheduleRealtimePull();
 
         const currentUserEmail = useLinearStore.getState().currentUser.email?.toLowerCase();
         if (eventType === "INSERT" && row.email && currentUserEmail === row.email.toLowerCase()) {
           addToast({
-            title: "Nuovo Invito Ricevuto",
-            description: `Hai ricevuto un invito al workspace con ruolo ${row.role}.`,
+            title: trStatic("New Invitation Received", "Nuovo Invito Ricevuto"),
+            description: trStatic(
+              "You received a workspace invitation with role {role}.",
+              "Hai ricevuto un invito al workspace con ruolo {role}.",
+              { role: row.role }
+            ),
             type: "info",
           });
         }
@@ -423,7 +433,7 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
       // On Workspace Member Change (Realtime stream)
       (eventType, row) => {
         if (!row) return;
-        console.log("[Supabase Realtime] Evento membro ricevuto:", eventType, row);
+        console.log("[Supabase Realtime] Member event received:", eventType, row);
         window.dispatchEvent(new CustomEvent("chrono:members-changed", { detail: { eventType, row } }));
         scheduleRealtimePull();
       },
@@ -431,7 +441,7 @@ export const SupabaseRealtimeProvider: React.FC<{ children: React.ReactNode }> =
       // On Workspace Notification Change (Realtime stream)
       (eventType, row) => {
         if (!row) return;
-        console.log("[Supabase Realtime] Evento notifica ricevuto:", eventType, row);
+        console.log("[Supabase Realtime] Notification event received:", eventType, row);
         window.dispatchEvent(new CustomEvent("chrono:notifications-changed", { detail: { eventType, row } }));
       },
 

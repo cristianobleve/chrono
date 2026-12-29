@@ -271,7 +271,7 @@ const PortalDateButton: React.FC<PortalDateButtonProps> = ({
 };
 
 export const NewProjectModal: React.FC = () => {
-  const { t, lang } = useTranslation();
+  const { t, lang, isIt, tr } = useTranslation();
   const {
     activeModal,
     setActiveModal,
@@ -282,8 +282,6 @@ export const NewProjectModal: React.FC = () => {
     workspace,
   } = useLinearStore();
   const router = useRouter();
-
-  const isIt = lang === "it";
 
   const [name, setName] = useState("");
   const [summary, setSummary] = useState("");
@@ -366,8 +364,11 @@ export const NewProjectModal: React.FC = () => {
     }
     if (!currentWorkspaceId) {
       addToast({
-        title: "Workspace non selezionato",
-        description: "Seleziona o crea un workspace attivo prima di creare un progetto.",
+        title: tr("No workspace selected", "Workspace non selezionato"),
+        description: tr(
+          "Select or create an active workspace before creating a project.",
+          "Seleziona o crea un workspace attivo prima di creare un progetto."
+        ),
         type: "warning",
       });
       return;
@@ -446,7 +447,7 @@ export const NewProjectModal: React.FC = () => {
             <button
               type="button"
               onClick={handleClose}
-              aria-label="Chiudi finestra"
+              aria-label={t.common.close}
               className="h-8 w-8 inline-flex items-center justify-center squircle-control text-zinc-400 hover:text-white hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 transition-colors duration-150 cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
@@ -471,7 +472,7 @@ export const NewProjectModal: React.FC = () => {
                   {coverUrl ? (
                     <img
                       src={resolveClientMediaUrl(coverUrl) || coverUrl}
-                      alt="Copertina progetto"
+                      alt={tr("Project cover", "Copertina progetto")}
                       className="w-full h-full object-cover"
                     />
                   ) : coverGradient ? (
@@ -515,7 +516,7 @@ export const NewProjectModal: React.FC = () => {
                     icon={effectiveIcon}
                     iconBg={iconBg}
                     iconColor={iconColor}
-                    name={name || "Project"}
+                    name={name || tr("Project", "Progetto")}
                     size="lg"
                     className="hover:border-white/25"
                   />

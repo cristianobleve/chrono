@@ -3,6 +3,7 @@
  * Supports native Desktop OS push notifications, in-app notification center, and Web Audio chimes.
  */
 
+import { trStatic } from "@/i18n/translator";
 import {
   isDesktopApp,
   sendDesktopNotification as sendTauriNotification,
@@ -40,8 +41,13 @@ export function sendDesktopNotification(
     onClick?: () => void;
   }
 ): boolean {
+  const fallbackBody = trStatic(
+    "Notification from Chrono Platform",
+    "Notifica da Chrono Platform"
+  );
+
   if (isDesktopApp()) {
-    void sendTauriNotification(title, options?.body || "Notifica da Chrono Platform");
+    void sendTauriNotification(title, options?.body || fallbackBody);
     return true;
   }
 
@@ -55,7 +61,7 @@ export function sendDesktopNotification(
 
   try {
     const notification = new Notification(title, {
-      body: options?.body || "Notifica da Chrono Platform",
+      body: options?.body || fallbackBody,
       icon: options?.icon || "/icon.png",
       tag: options?.tag || "chrono-reminder",
       silent: false,

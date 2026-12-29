@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Reset password",
-  description: "Richiedi o imposta una nuova password per il tuo account Chrono.",
+  description: "Request a reset link or set a new password for your Chrono account.",
 };
 
 export default function ResetPasswordLayout({ children }: { children: React.ReactNode }) {

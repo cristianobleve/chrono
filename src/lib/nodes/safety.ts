@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import { interpolateTemplate } from "@/lib/nodes/crypto";
 import type {
   NodeConditionOperator,
@@ -99,7 +100,11 @@ export function evaluateWorkflowCondition(
   evalContext: Record<string, unknown>
 ): ConditionEvaluationResult {
   if (!condition || typeof condition.field !== "string" || !condition.field.trim()) {
-    return { pass: true, reason: "Nessuna condizione impostata", actualPreview: "" };
+    return {
+      pass: true,
+      reason: trStatic("No condition configured", "Nessuna condizione impostata"),
+      actualPreview: "",
+    };
   }
 
   const operator: NodeConditionOperator = VALID_CONDITION_OPERATORS.includes(condition.operator)
@@ -116,8 +121,16 @@ export function evaluateWorkflowCondition(
       pass,
       actualPreview,
       reason: pass
-        ? `Campo ${condition.field} presente (${actualPreview})`
-        : `Campo ${condition.field} assente o vuoto`,
+        ? trStatic(
+            "Field {{field}} is present ({{preview}})",
+            "Campo {{field}} presente ({{preview}})",
+            { field: condition.field, preview: actualPreview }
+          )
+        : trStatic(
+            "Field {{field}} is missing or empty",
+            "Campo {{field}} assente o vuoto",
+            { field: condition.field }
+          ),
     };
   }
 
@@ -127,8 +140,16 @@ export function evaluateWorkflowCondition(
       pass,
       actualPreview,
       reason: pass
-        ? `Campo ${condition.field} assente come atteso`
-        : `Campo ${condition.field} presente (${actualPreview})`,
+        ? trStatic(
+            "Field {{field}} is absent as expected",
+            "Campo {{field}} assente come atteso",
+            { field: condition.field }
+          )
+        : trStatic(
+            "Field {{field}} is present ({{preview}})",
+            "Campo {{field}} presente ({{preview}})",
+            { field: condition.field, preview: actualPreview }
+          ),
     };
   }
 
@@ -142,8 +163,21 @@ export function evaluateWorkflowCondition(
       pass,
       actualPreview,
       reason: pass
-        ? `Condizione ${operator} soddisfatta (${actualPreview})`
-        : `Condizione ${condition.field} ${operator} "${String(expected)}" fallita (trovato "${actualPreview}")`,
+        ? trStatic(
+            "Condition {{operator}} matched ({{preview}})",
+            "Condizione {{operator}} soddisfatta ({{preview}})",
+            { operator, preview: actualPreview }
+          )
+        : trStatic(
+            'Condition {{field}} {{operator}} "{{expected}}" failed (found "{{actual}}")',
+            'Condizione {{field}} {{operator}} "{{expected}}" fallita (trovato "{{actual}}")',
+            {
+              field: condition.field,
+              operator,
+              expected: String(expected),
+              actual: actualPreview,
+            }
+          ),
     };
   }
 
@@ -164,8 +198,16 @@ export function evaluateWorkflowCondition(
       pass,
       actualPreview,
       reason: pass
-        ? `Condizione ${operator} soddisfatta (${actualPreview})`
-        : `Condizione ${condition.field} ${operator} "${String(expected)}" non soddisfatta`,
+        ? trStatic(
+            "Condition {{operator}} matched ({{preview}})",
+            "Condizione {{operator}} soddisfatta ({{preview}})",
+            { operator, preview: actualPreview }
+          )
+        : trStatic(
+            'Condition {{field}} {{operator}} "{{expected}}" not matched',
+            'Condizione {{field}} {{operator}} "{{expected}}" non soddisfatta',
+            { field: condition.field, operator, expected: String(expected) }
+          ),
     };
   }
 
@@ -177,7 +219,11 @@ export function evaluateWorkflowCondition(
     return {
       pass: false,
       actualPreview,
-      reason: `Confronto numerico ${operator} non applicabile (${actualPreview})`,
+      reason: trStatic(
+        "Numeric comparison {{operator}} not applicable ({{preview}})",
+        "Confronto numerico {{operator}} non applicabile ({{preview}})",
+        { operator, preview: actualPreview }
+      ),
     };
   }
 
@@ -186,8 +232,16 @@ export function evaluateWorkflowCondition(
     pass,
     actualPreview,
     reason: pass
-      ? `Confronto ${numActual} ${operator} ${numExpected} soddisfatto`
-      : `Confronto ${numActual} ${operator} ${numExpected} non soddisfatto`,
+      ? trStatic(
+          "Comparison {{actual}} {{operator}} {{expected}} matched",
+          "Confronto {{actual}} {{operator}} {{expected}} soddisfatto",
+          { actual: numActual, operator, expected: numExpected }
+        )
+      : trStatic(
+          "Comparison {{actual}} {{operator}} {{expected}} not matched",
+          "Confronto {{actual}} {{operator}} {{expected}} non soddisfatto",
+          { actual: numActual, operator, expected: numExpected }
+        ),
   };
 }
 
@@ -267,7 +321,7 @@ export function computeRetryDelayMs(baseMs: number, attemptIndex: number): numbe
 }
 
 export function isPermanentStepError(message: string): boolean {
-  return /non registrato|non trovata|non trovato|richiede una connessione|mancante|non supportata|ssrf|host locale|indirizzo ip privato|http 400|http 401|http 403|http 404/i.test(
+  return /non registrato|not registered|non trovata|non trovato|not found|richiede una connessione|requires (?:a .+ )?connection|mancante|mancanti|missing|non supportata|non supportato|unsupported|not supported|invalid destination url|only http or https|ssrf|host locale|local (?:or internal )?host|indirizzo ip privato|private ip address|http 400|http 401|http 403|http 404/i.test(
     message || ""
   );
 }

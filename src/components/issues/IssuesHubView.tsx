@@ -46,7 +46,7 @@ export const IssuesHubView: React.FC = () => {
     projects,
     addToast,
   } = useLinearStore();
-  const { t } = useTranslation();
+  const { t, tr, tf } = useTranslation();
 
   const [viewMode, setViewMode] = useState<"list" | "board">("list");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -111,7 +111,7 @@ export const IssuesHubView: React.FC = () => {
   ];
 
   const statusFilterOptions: SelectOption[] = [
-    { value: "all", label: "Tutti gli stati" },
+    { value: "all", label: tr("All statuses", "Tutti gli stati") },
     ...statuses.map((st) => ({
       value: st.key,
       label: st.label,
@@ -120,7 +120,7 @@ export const IssuesHubView: React.FC = () => {
   ];
 
   const priorityOptions: SelectOption[] = [
-    { value: "all", label: "Tutte le priorità" },
+    { value: "all", label: tr("All priorities", "Tutte le priorità") },
     { value: "urgent", label: t.issues.urgent, icon: <PriorityIcon priority="urgent" /> },
     { value: "high", label: t.issues.high, icon: <PriorityIcon priority="high" /> },
     { value: "medium", label: t.issues.medium, icon: <PriorityIcon priority="medium" /> },
@@ -129,10 +129,10 @@ export const IssuesHubView: React.FC = () => {
   ];
 
   const assigneeOptions: SelectOption[] = [
-    { value: "all", label: "Tutti i membri" },
+    { value: "all", label: tr("All members", "Tutti i membri") },
     {
       value: "unassigned",
-      label: "Non assegnate",
+      label: tr("Unassigned", "Non assegnate"),
       icon: <UserX className="w-3.5 h-3.5 text-zinc-400" />,
     },
     ...accounts.map((acc) => ({
@@ -150,7 +150,7 @@ export const IssuesHubView: React.FC = () => {
   ];
 
   const labelOptions: SelectOption[] = [
-    { value: "all", label: "Tutte le etichette", icon: <Tag className="w-3.5 h-3.5 text-zinc-400" /> },
+    { value: "all", label: tr("All labels", "Tutte le etichette"), icon: <Tag className="w-3.5 h-3.5 text-zinc-400" /> },
     ...availableLabels.map((lbl) => ({
       value: lbl,
       label: lbl,
@@ -263,7 +263,10 @@ export const IssuesHubView: React.FC = () => {
     setActiveSavedListId(created.id);
     setSaveViewName("");
     setShowSaveViewForm(false);
-    addToast({ title: `Vista "${cleanName}" salvata`, type: "success" });
+    addToast({
+      title: tf('View "{{name}}" saved', 'Vista "{{name}}" salvata', { name: cleanName }),
+      type: "success",
+    });
   };
 
   const toggleSelectIssue = (issueId: string) => {
@@ -296,13 +299,23 @@ export const IssuesHubView: React.FC = () => {
   const handleBulkStatus = (statusValue: string) => {
     if (statusValue === "pick" || selectedIds.length === 0) return;
     bulkUpdateIssues(selectedIds, { status: statusValue as IssueStatus });
-    addToast({ title: `${selectedIds.length} issue aggiornate`, type: "success" });
+    addToast({
+      title: tf("{{count}} issues updated", "{{count}} issue aggiornate", {
+        count: selectedIds.length,
+      }),
+      type: "success",
+    });
   };
 
   const handleBulkPriority = (priorityValue: string) => {
     if (priorityValue === "pick" || selectedIds.length === 0) return;
     bulkUpdateIssues(selectedIds, { priority: priorityValue as IssuePriority });
-    addToast({ title: `${selectedIds.length} issue aggiornate`, type: "success" });
+    addToast({
+      title: tf("{{count}} issues updated", "{{count}} issue aggiornate", {
+        count: selectedIds.length,
+      }),
+      type: "success",
+    });
   };
 
   const handleBulkAssignee = (assigneeVal: string) => {
@@ -324,7 +337,7 @@ export const IssuesHubView: React.FC = () => {
           : null,
       });
     }
-    addToast({ title: "Assegnatario aggiornato", type: "success" });
+    addToast({ title: tr("Assignee updated", "Assegnatario aggiornato"), type: "success" });
   };
 
   const handleBulkDelete = () => {
@@ -337,7 +350,10 @@ export const IssuesHubView: React.FC = () => {
     bulkDeleteIssues(selectedIds);
     setSelectedIds([]);
     setConfirmBulkDelete(false);
-    addToast({ title: `${count} issue eliminate`, type: "info" });
+    addToast({
+      title: tf("{{count}} issues deleted", "{{count}} issue eliminate", { count }),
+      type: "info",
+    });
   };
 
   const handleMoveStatus = (issueId: string, newStatus: IssueStatus) => {
@@ -356,13 +372,13 @@ export const IssuesHubView: React.FC = () => {
     const acc = assigneeId ? accounts.find((a) => a.id === assigneeId) : undefined;
     if (!acc && !fallbackName) return null;
     return {
-      name: acc?.name || fallbackName || "Utente",
+      name: acc?.name || fallbackName || tr("User", "Utente"),
       avatarUrl: acc?.avatarUrl,
     };
   };
 
   const bulkStatusOptions: SelectOption[] = [
-    { value: "pick", label: "Stato..." },
+    { value: "pick", label: tr("Status...", "Stato...") },
     ...statuses.map((st) => ({
       value: st.key,
       label: st.label,
@@ -371,17 +387,17 @@ export const IssuesHubView: React.FC = () => {
   ];
 
   const bulkPriorityOptions: SelectOption[] = [
-    { value: "pick", label: "Priorità..." },
+    { value: "pick", label: tr("Priority...", "Priorità...") },
     { value: "urgent", label: t.issues.urgent, icon: <PriorityIcon priority="urgent" /> },
     { value: "high", label: t.issues.high, icon: <PriorityIcon priority="high" /> },
     { value: "medium", label: t.issues.medium, icon: <PriorityIcon priority="medium" /> },
     { value: "low", label: t.issues.low, icon: <PriorityIcon priority="low" /> },
-    { value: "none", label: "Nessuna", icon: <PriorityIcon priority="none" /> },
+    { value: "none", label: tr("None", "Nessuna"), icon: <PriorityIcon priority="none" /> },
   ];
 
   const bulkAssigneeOptions: SelectOption[] = [
-    { value: "pick", label: "Assegna..." },
-    { value: "unassigned", label: "Non assegnata", icon: <UserX className="w-3.5 h-3.5 text-zinc-400" /> },
+    { value: "pick", label: tr("Assign...", "Assegna...") },
+    { value: "unassigned", label: t.issueDrawer.unassigned, icon: <UserX className="w-3.5 h-3.5 text-zinc-400" /> },
     ...accounts.map((acc) => ({
       value: acc.id,
       label: acc.name,
@@ -418,10 +434,10 @@ export const IssuesHubView: React.FC = () => {
                     ? "bg-zinc-800 text-white shadow-sm border border-white/10"
                     : "text-zinc-400 hover:text-white"
                 )}
-                title="List view"
+                title={tr("List view", "Vista lista")}
               >
                 <List className="w-3.5 h-3.5" />
-                <span>List</span>
+                <span>{tr("List", "Lista")}</span>
               </button>
               <button
                 type="button"
@@ -432,10 +448,10 @@ export const IssuesHubView: React.FC = () => {
                     ? "bg-zinc-800 text-white shadow-sm border border-white/10"
                     : "text-zinc-400 hover:text-white"
                 )}
-                title="Board view"
+                title={tr("Board view", "Vista bacheca")}
               >
                 <Kanban className="w-3.5 h-3.5" />
-                <span>Board</span>
+                <span>{tr("Board", "Bacheca")}</span>
               </button>
             </div>
 
@@ -451,7 +467,7 @@ export const IssuesHubView: React.FC = () => {
                   setSearchQuery(e.target.value);
                   setActiveSavedListId(null);
                 }}
-                placeholder="Cerca titolo, ID, tag..."
+                placeholder={tr("Search title, ID, label...", "Cerca titolo, ID, tag...")}
                 className="h-8 w-full bg-zinc-900/80 border border-white/10 focus:border-white/25 rounded-lg pl-8 pr-7 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
               />
               {searchQuery && (
@@ -459,7 +475,7 @@ export const IssuesHubView: React.FC = () => {
                   type="button"
                   onClick={() => setSearchQuery("")}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
-                  aria-label="Svuota ricerca"
+                  aria-label={tr("Clear search", "Svuota ricerca")}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -526,7 +542,7 @@ export const IssuesHubView: React.FC = () => {
                   className="h-8 px-2.5 rounded-lg bg-zinc-900 border border-white/10 hover:border-white/25 text-zinc-300 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>Reimposta</span>
+                  <span>{tr("Reset", "Reimposta")}</span>
                 </button>
 
                 <button
@@ -535,7 +551,7 @@ export const IssuesHubView: React.FC = () => {
                   className="h-8 px-2.5 rounded-lg bg-zinc-900 border border-white/10 hover:border-white/25 text-zinc-200 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <BookmarkPlus className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Salva vista</span>
+                  <span>{tr("Save view", "Salva vista")}</span>
                 </button>
               </>
             )}
@@ -548,7 +564,11 @@ export const IssuesHubView: React.FC = () => {
                 onClick={toggleSelectAllFiltered}
                 className="h-8 px-2.5 rounded-lg bg-zinc-900/70 border border-white/10 hover:border-white/20 text-zinc-300 hover:text-white text-xs transition-colors cursor-pointer"
               >
-                {allFilteredSelected ? "Deseleziona tutto" : `Seleziona tutto (${filteredIssues.length})`}
+                {allFilteredSelected
+                  ? tr("Deselect all", "Deseleziona tutto")
+                  : tf("Select all ({{count}})", "Seleziona tutto ({{count}})", {
+                      count: filteredIssues.length,
+                    })}
               </button>
             )}
 
@@ -583,7 +603,7 @@ export const IssuesHubView: React.FC = () => {
                   setSaveViewName("");
                 }
               }}
-              placeholder="Nome della vista filtrata..."
+              placeholder={tr("Filtered view name...", "Nome della vista filtrata...")}
               autoFocus
               className="h-8 w-64 px-3 rounded-lg bg-zinc-900 border border-white/15 text-xs text-white focus:outline-none focus:border-white/30"
             />
@@ -593,7 +613,7 @@ export const IssuesHubView: React.FC = () => {
               disabled={!saveViewName.trim()}
               className="h-8 px-3 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer"
             >
-              Salva lista
+              {tr("Save list", "Salva lista")}
             </button>
             <button
               type="button"
@@ -603,7 +623,7 @@ export const IssuesHubView: React.FC = () => {
               }}
               className="h-8 px-2.5 rounded-lg text-zinc-400 hover:text-white text-xs cursor-pointer"
             >
-              Annulla
+              {t.common.cancel}
             </button>
           </div>
         )}
@@ -611,7 +631,7 @@ export const IssuesHubView: React.FC = () => {
         {/* Saved views quick pills */}
         {workspaceSavedLists.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            <span className="text-[11px] text-zinc-500 shrink-0 mr-1">Viste:</span>
+            <span className="text-[11px] text-zinc-500 shrink-0 mr-1">{tr("Views:", "Viste:")}</span>
             {workspaceSavedLists.map((list) => {
               const isActive = activeSavedListId === list.id;
               return (
@@ -655,7 +675,9 @@ export const IssuesHubView: React.FC = () => {
                           checked={groupAllSelected}
                           onChange={() => toggleSelectGroup(groupIds)}
                           className="w-3.5 h-3.5 rounded border-white/20 bg-zinc-900 accent-white cursor-pointer"
-                          aria-label={`Seleziona tutte le issue in ${st.label}`}
+                          aria-label={tf("Select all issues in {{status}}", "Seleziona tutte le issue in {{status}}", {
+                            status: st.label,
+                          })}
                         />
                       )}
                       <StatusIcon status={st.key} />
@@ -669,7 +691,7 @@ export const IssuesHubView: React.FC = () => {
                       type="button"
                       onClick={() => setActiveModal("new_issue")}
                       className="p-1.5 squircle-badge hover:bg-white/[0.06] hover:text-white text-zinc-400 transition-colors cursor-pointer"
-                      aria-label="Nuova issue"
+                      aria-label={t.issues.newIssue}
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -678,7 +700,9 @@ export const IssuesHubView: React.FC = () => {
                   {/* Group Rows */}
                   {groupIssues.length === 0 ? (
                     <div className="px-6 py-4 text-xs text-zinc-500">
-                      Nessuna issue in stato {st.label}
+                      {tf("No issues in {{status}}", "Nessuna issue in stato {{status}}", {
+                        status: st.label,
+                      })}
                     </div>
                   ) : (
                     <div className="divide-y divide-white/[0.06]">
@@ -709,7 +733,9 @@ export const IssuesHubView: React.FC = () => {
                                 onClick={(e) => e.stopPropagation()}
                                 onChange={() => toggleSelectIssue(issue.id)}
                                 className="w-3.5 h-3.5 rounded border-white/20 bg-zinc-900 accent-white cursor-pointer shrink-0"
-                                aria-label={`Seleziona ${issue.identifier}`}
+                                aria-label={tf("Select {{id}}", "Seleziona {{id}}", {
+                                  id: issue.identifier,
+                                })}
                               />
 
                               <PriorityIcon priority={issue.priority} />
@@ -727,10 +753,14 @@ export const IssuesHubView: React.FC = () => {
                               {unresolvedBlockers > 0 && (
                                 <span
                                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/10 border border-red-500/25 text-red-300 text-[10px] font-medium shrink-0"
-                                  title={`Bloccata da ${unresolvedBlockers} issue aperte`}
+                                  title={tf(
+                                    "Blocked by {{count}} open issues",
+                                    "Bloccata da {{count}} issue aperte",
+                                    { count: unresolvedBlockers }
+                                  )}
                                 >
                                   <Ban className="w-2.5 h-2.5" />
-                                  <span>Bloccata</span>
+                                  <span>{tr("Blocked", "Bloccata")}</span>
                                 </span>
                               )}
 
@@ -753,7 +783,7 @@ export const IssuesHubView: React.FC = () => {
                               {issue.prUrl && (
                                 <span
                                   className="hidden sm:inline-flex items-center text-zinc-400"
-                                  title="PR collegata"
+                                  title={tr("Linked PR", "PR collegata")}
                                 >
                                   <GitPullRequest className="w-3.5 h-3.5" />
                                 </span>
@@ -762,7 +792,9 @@ export const IssuesHubView: React.FC = () => {
                               {attCount > 0 && (
                                 <span
                                   className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-zinc-500"
-                                  title={`${attCount} allegati`}
+                                  title={tf("{{count}} attachments", "{{count}} allegati", {
+                                    count: attCount,
+                                  })}
                                 >
                                   <Paperclip className="w-3 h-3" />
                                   <span>{attCount}</span>
@@ -772,7 +804,9 @@ export const IssuesHubView: React.FC = () => {
                               {cCount > 0 && (
                                 <span
                                   className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-zinc-500"
-                                  title={`${cCount} commenti`}
+                                  title={tf("{{count}} comments", "{{count}} commenti", {
+                                    count: cCount,
+                                  })}
                                 >
                                   <MessageSquare className="w-3 h-3" />
                                   <span>{cCount}</span>
@@ -796,7 +830,7 @@ export const IssuesHubView: React.FC = () => {
                               ) : (
                                 <div
                                   className="w-6 h-6 rounded-[7px] bg-zinc-900 border border-white/10 flex items-center justify-center text-zinc-600"
-                                  title="Non assegnata"
+                                  title={t.issueDrawer.unassigned}
                                 >
                                   <UserX className="w-3 h-3" />
                                 </div>
@@ -817,7 +851,7 @@ export const IssuesHubView: React.FC = () => {
                                   handleMoveStatus(issue.id, nextStatus);
                                 }}
                                 className="p-1 hover:text-white text-zinc-500 cursor-pointer transition-colors"
-                                title="Avanza stato"
+                                title={tr("Advance status", "Avanza stato")}
                               >
                                 <StatusIcon status={issue.status} />
                               </button>
@@ -882,7 +916,7 @@ export const IssuesHubView: React.FC = () => {
                     type="button"
                     onClick={() => setActiveModal("new_issue")}
                     className="p-1 hover:text-white text-zinc-500 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
-                    aria-label="Nuova issue"
+                    aria-label={t.issues.newIssue}
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -929,10 +963,14 @@ export const IssuesHubView: React.FC = () => {
                             {unresolvedBlockers > 0 && (
                               <span
                                 className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/10 border border-red-500/25 text-red-300 text-[9px]"
-                                title={`Bloccata da ${unresolvedBlockers} issue aperte`}
+                                title={tf(
+                                  "Blocked by {{count}} open issues",
+                                  "Bloccata da {{count}} issue aperte",
+                                  { count: unresolvedBlockers }
+                                )}
                               >
                                 <Ban className="w-2.5 h-2.5" />
-                                <span>Bloccata</span>
+                                <span>{tr("Blocked", "Bloccata")}</span>
                               </span>
                             )}
                             <PriorityIcon priority={issue.priority} />
@@ -974,7 +1012,7 @@ export const IssuesHubView: React.FC = () => {
                                   moveIssueToStatus(issue.id, "done");
                                 }}
                                 className="text-[10px] text-zinc-500 hover:text-emerald-400 cursor-pointer transition-colors"
-                                title="Segna come completato"
+                                title={tr("Mark as done", "Segna come completato")}
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                               </button>
@@ -1007,7 +1045,7 @@ export const IssuesHubView: React.FC = () => {
                           : "border-white/10 text-zinc-500"
                       )}
                     >
-                      <span>Trascina una task qui</span>
+                      <span>{tr("Drop an issue here", "Trascina una task qui")}</span>
                     </div>
                   )}
                 </div>
@@ -1024,7 +1062,7 @@ export const IssuesHubView: React.FC = () => {
             <span className="px-2 py-0.5 rounded bg-white text-zinc-950 font-mono font-bold text-[11px]">
               {selectedIds.length}
             </span>
-            <span className="text-zinc-200 font-medium">selezionate</span>
+            <span className="text-zinc-200 font-medium">{tr("selected", "selezionate")}</span>
           </div>
 
           <LinearSelect
@@ -1059,7 +1097,11 @@ export const IssuesHubView: React.FC = () => {
             )}
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>{confirmBulkDelete ? "Conferma eliminazione" : "Elimina"}</span>
+            <span>
+              {confirmBulkDelete
+                ? tr("Confirm delete", "Conferma eliminazione")
+                : t.common.delete}
+            </span>
           </button>
 
           <button
@@ -1069,8 +1111,8 @@ export const IssuesHubView: React.FC = () => {
               setConfirmBulkDelete(false);
             }}
             className="p-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            title="Deseleziona"
-            aria-label="Deseleziona tutto"
+            title={tr("Clear selection", "Deseleziona")}
+            aria-label={tr("Deselect all", "Deseleziona tutto")}
           >
             <X className="w-3.5 h-3.5" />
           </button>

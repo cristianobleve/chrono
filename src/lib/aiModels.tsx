@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { getRuntimeLanguage, tf, trStatic, type SupportedLanguage } from "@/i18n/translator";
 import {
   GeminiIcon,
   OpenAIIcon,
@@ -25,7 +26,12 @@ export interface AIModelDefinition {
   recommended?: boolean;
 }
 
-export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
+interface AIModelBlueprint extends Omit<AIModelDefinition, "description"> {
+  enDescription: string;
+  itDescription: string;
+}
+
+const AI_MODEL_BLUEPRINTS: AIModelBlueprint[] = [
   // 1. Google Gemini (LobeHub Gemini Mono)
   {
     id: "gemini-flash-lite-latest",
@@ -34,7 +40,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "gemini",
     icon: <GeminiIcon className="w-4 h-4" />,
     badge: "Ultra Fast",
-    description: "Modello ad altissima velocità e precisione per compiti quotidiani",
+    enDescription: "High-speed, high-accuracy model for everyday tasks",
+    itDescription: "Modello ad altissima velocità e precisione per compiti quotidiani",
     recommended: true,
   },
   {
@@ -44,7 +51,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "gemini",
     icon: <GeminiIcon className="w-4 h-4" />,
     badge: "2M Context",
-    description: "Finestra di contesto enorme per codebase complessi",
+    enDescription: "Large context window for complex codebases",
+    itDescription: "Finestra di contesto enorme per codebase complessi",
   },
 
   // 2. Anthropic Claude (LobeHub Claude Mono)
@@ -55,7 +63,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "claude",
     icon: <ClaudeIcon className="w-4 h-4" />,
     badge: "Hybrid Reasoning",
-    description: "Ragionamento profondo e capacità di coding allo stato dell'arte",
+    enDescription: "Deep reasoning and state-of-the-art coding capabilities",
+    itDescription: "Ragionamento profondo e capacità di coding allo stato dell'arte",
     recommended: true,
   },
   {
@@ -65,7 +74,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "claude",
     icon: <ClaudeIcon className="w-4 h-4" />,
     badge: "Fast & Precise",
-    description: "Risposte immediate e sintetiche a basso consumo di token",
+    enDescription: "Immediate, concise responses with low token usage",
+    itDescription: "Risposte immediate e sintetiche a basso consumo di token",
   },
   {
     id: "claude-3-opus",
@@ -74,7 +84,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "claude",
     icon: <ClaudeIcon className="w-4 h-4" />,
     badge: "Deep Analysis",
-    description: "Analisi architetturali complesse e refactoring",
+    enDescription: "Complex architectural analysis and refactoring",
+    itDescription: "Analisi architetturali complesse e refactoring",
   },
 
   // 3. OpenAI (LobeHub OpenAI Mono)
@@ -85,7 +96,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "openai",
     icon: <OpenAIIcon className="w-4 h-4" />,
     badge: "Flagship",
-    description: "Modello di punta OpenAI con eccellente comprensione logica",
+    enDescription: "OpenAI flagship model with strong logical comprehension",
+    itDescription: "Modello di punta OpenAI con eccellente comprensione logica",
     recommended: true,
   },
   {
@@ -95,7 +107,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "openai",
     icon: <OpenAIIcon className="w-4 h-4" />,
     badge: "Lightweight",
-    description: "Compatto e reattivo per micro-task e issue routing",
+    enDescription: "Compact and responsive for micro-tasks and issue routing",
+    itDescription: "Compatto e reattivo per micro-task e issue routing",
   },
   {
     id: "o3-mini",
@@ -104,7 +117,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "openai",
     icon: <OpenAIIcon className="w-4 h-4" />,
     badge: "Reasoning",
-    description: "Catena di pensiero avanzata per algoritmi e logica",
+    enDescription: "Advanced chain-of-thought for algorithms and logic",
+    itDescription: "Catena di pensiero avanzata per algoritmi e logica",
   },
 
   // 4. DeepSeek (LobeHub DeepSeek Mono)
@@ -115,7 +129,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "deepseek",
     icon: <DeepSeekIcon className="w-4 h-4" />,
     badge: "Open Reasoning",
-    description: "Modello di ragionamento aperto con catena di pensiero trasparente",
+    enDescription: "Open reasoning model with transparent chain of thought",
+    itDescription: "Modello di ragionamento aperto con catena di pensiero trasparente",
     recommended: true,
   },
   {
@@ -125,7 +140,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "deepseek",
     icon: <DeepSeekIcon className="w-4 h-4" />,
     badge: "MoE Coding",
-    description: "Architettura Mixture-of-Experts ad altissima efficienza",
+    enDescription: "High-efficiency Mixture-of-Experts architecture",
+    itDescription: "Architettura Mixture-of-Experts ad altissima efficienza",
   },
 
   // 5. Mistral AI (LobeHub Mistral Mono)
@@ -136,7 +152,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "mistral",
     icon: <MistralIcon className="w-4 h-4" />,
     badge: "Code Specialist",
-    description: "Modello specializzato nella generazione di codice e diagrammi",
+    enDescription: "Model specialized in code and diagram generation",
+    itDescription: "Modello specializzato nella generazione di codice e diagrammi",
   },
   {
     id: "mistral-large-2411",
@@ -145,7 +162,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "mistral",
     icon: <MistralIcon className="w-4 h-4" />,
     badge: "European LLM",
-    description: "Modello multilingue per decisioni complesse",
+    enDescription: "Multilingual model for complex decisions",
+    itDescription: "Modello multilingue per decisioni complesse",
   },
 
   // 6. Meta Llama (LobeHub Meta Mono)
@@ -156,7 +174,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "llama",
     icon: <MetaLlamaIcon className="w-4 h-4" />,
     badge: "Open Weights",
-    description: "L'architettura open source più diffusa e affidabile",
+    enDescription: "Widely adopted and reliable open-source architecture",
+    itDescription: "L'architettura open source più diffusa e affidabile",
   },
 
   // 7. xAI Grok (LobeHub Grok Mono)
@@ -167,7 +186,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "grok",
     icon: <GrokIcon className="w-4 h-4" />,
     badge: "Real-Time",
-    description: "Intelligenza non filtrata con forte comprensione tecnica",
+    enDescription: "Unfiltered intelligence with strong technical comprehension",
+    itDescription: "Intelligenza non filtrata con forte comprensione tecnica",
   },
 
   // 8. Perplexity AI (LobeHub Perplexity Mono)
@@ -178,7 +198,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "perplexity",
     icon: <PerplexityIcon className="w-4 h-4" />,
     badge: "Live Search",
-    description: "Ricerca web in tempo reale e sintesi con citazioni",
+    enDescription: "Real-time web search and cited synthesis",
+    itDescription: "Ricerca web in tempo reale e sintesi con citazioni",
   },
 
   // 9. Ollama (LobeHub Ollama Mono)
@@ -189,7 +210,8 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "ollama",
     icon: <OllamaIcon className="w-4 h-4" />,
     badge: "Self-Hosted",
-    description: "Modelli eseguiti localmente sulla tua GPU/CPU via localhost:11434",
+    enDescription: "Models running locally on your GPU/CPU via localhost:11434",
+    itDescription: "Modelli eseguiti localmente sulla tua GPU/CPU via localhost:11434",
   },
 
   // 10. Qwen (LobeHub Qwen Mono)
@@ -200,6 +222,24 @@ export const AVAILABLE_AI_MODELS: AIModelDefinition[] = [
     providerKey: "qwen",
     icon: <QwenIcon className="w-4 h-4" />,
     badge: "SOTA Open",
-    description: "Capacità eccezionali di coding e matematica multilingua",
+    enDescription: "Strong multilingual coding and math capabilities",
+    itDescription: "Capacità eccezionali di coding e matematica multilingua",
   },
 ];
+
+export function getAiModels(lang?: SupportedLanguage): AIModelDefinition[] {
+  const activeLang = lang || getRuntimeLanguage();
+  return AI_MODEL_BLUEPRINTS.map(({ enDescription, itDescription, ...rest }) => ({
+    ...rest,
+    description: tf(activeLang, enDescription, itDescription),
+  }));
+}
+
+export const AVAILABLE_AI_MODELS: AIModelDefinition[] = AI_MODEL_BLUEPRINTS.map(
+  ({ enDescription, itDescription, ...rest }) => ({
+    ...rest,
+    get description() {
+      return trStatic(enDescription, itDescription);
+    },
+  })
+);

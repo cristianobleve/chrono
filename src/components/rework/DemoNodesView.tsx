@@ -28,7 +28,8 @@ import {
   Zap,
 } from "lucide-react";
 import type { NodeConnection, NodeProviderId } from "@/types";
-import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
+import type { NodePluginCatalogEntry, NodePluginCategory } from "@/lib/nodes/types";
+import { useTranslation } from "@/i18n";
 import {
   sanitizeStepSafetyConfig,
   sanitizeTriggerFilter,
@@ -89,15 +90,36 @@ interface DemoNodesViewProps {
   onDeleteConnection?: (connectionId: string) => Promise<void> | void;
 }
 
-const GUIDE_CATEGORIES = [
-  { id: "all", label: "Tutti" },
-  { id: "automation", label: "Automazione" },
-  { id: "communication", label: "Comunicazione" },
-  { id: "email", label: "Email" },
-  { id: "finance", label: "Costi e Fisco" },
-  { id: "dev", label: "Sviluppo" },
-  { id: "storage", label: "Storage" },
-] as const;
+type PluginCategoryFilterId = "all" | NodePluginCategory;
+
+const GUIDE_CATEGORIES: readonly PluginCategoryFilterId[] = [
+  "all",
+  "automation",
+  "communication",
+  "email",
+  "finance",
+  "dev",
+  "storage",
+];
+
+function normalizePluginCategory(raw: string): NodePluginCategory {
+  const clean = raw.trim().toLowerCase();
+  if (clean === "communication" || clean === "comunicazione") return "communication";
+  if (clean === "email") return "email";
+  if (clean === "finance" || clean === "costi e fisco" || clean === "finance & tax") {
+    return "finance";
+  }
+  if (clean === "dev" || clean === "sviluppo" || clean === "development") return "dev";
+  if (clean === "storage") return "storage";
+  return "automation";
+}
+
+type TrFn = (enText: string, itText: string) => string;
+type TfFn = (
+  enTemplate: string,
+  itTemplate: string,
+  vars?: Record<string, string | number | boolean | null | undefined>
+) => string;
 
 interface ParsedWorkflowImport {
   workflow: DemoNodeItem;
@@ -129,14 +151,24 @@ function readWorkflowParams(value: unknown): Record<string, string | number | bo
   return params;
 }
 
-function getWorkflowEntries(value: unknown): unknown[] {
+function getWorkflowEntries(value: unknown, tr: TrFn): unknown[] {
   if (Array.isArray(value)) return value;
   if (isRecord(value) && Array.isArray(value.workflows)) {
     if (value.format && value.format !== "chrono.workflows") {
-      throw new Error("Il file non usa il formato chrono.workflows.");
+      throw new Error(
+        tr(
+          "The file does not use the chrono.workflows format.",
+          "Il file non usa il formato chrono.workflows."
+        )
+      );
     }
     if (value.version !== undefined && value.version !== 1) {
-      throw new Error("Versione del formato workflow non supportata.");
+      throw new Error(
+        tr(
+          "Unsupported workflow format version.",
+          "Versione del formato workflow non supportata."
+        )
+      );
     }
     return value.workflows;
   }
@@ -148,21 +180,41 @@ function parseWorkflowImport(
   catalog: NodePluginCatalogEntry[],
   connections: NodeConnection[],
   projects: DemoProject[],
-  index: number
+  index: number,
+  tr: TrFn,
+  tf: TfFn
 ): ParsedWorkflowImport {
   if (!isRecord(value)) {
-    throw new Error(`Il workflow ${index} deve essere un oggetto JSON.`);
+    throw new Error(
+      tf("Workflow {index} must be a JSON object.", "Il workflow {index} deve essere un oggetto JSON.", {
+        index,
+      })
+    );
   }
   if (value.format && value.format !== "chrono.workflow") {
-    throw new Error(`Il workflow ${index} usa un formato non supportato.`);
+    throw new Error(
+      tf("Workflow {index} uses an unsupported format.", "Il workflow {index} usa un formato non supportato.", {
+        index,
+      })
+    );
   }
   if (value.version !== undefined && value.version !== 1) {
-    throw new Error(`Il workflow ${index} usa una versione non supportata.`);
+    throw new Error(
+      tf("Workflow {index} uses an unsupported version.", "Il workflow {index} usa una versione non supportata.", {
+        index,
+      })
+    );
   }
 
   const source = isRecord(value.workflow) ? value.workflow : value;
   const name = readString(source.name);
-  if (!name) throw new Error(`Il workflow ${index} non ha un nome.`);
+  if (!name) {
+    throw new Error(
+      tf("Workflow {index} does not have a name.", "Il workflow {index} non ha un nome.", {
+        index,
+      })
+    );
+  }
   const rawTrigger = isRecord(source.trigger) ? source.trigger : source;
   const triggerProviderId =
     readString(rawTrigger.provider) || readString(source.triggerProvider);
@@ -171,12 +223,24 @@ function parseWorkflowImport(
     readString(rawTrigger.event) || readString(source.triggerEvent);
   const triggerMeta = triggerProvider?.triggers.find((trigger) => trigger.id === triggerEvent);
   if (!triggerProvider || !triggerMeta || !triggerEvent) {
-    throw new Error(`Il workflow "${name}" contiene un trigger sconosciuto o non supportato.`);
+    throw new Error(
+      tf(
+        'Workflow "{name}" contains an unknown or unsupported trigger.',
+        'Il workflow "{name}" contiene un trigger sconosciuto o non supportato.',
+        { name }
+      )
+    );
   }
 
   const rawSteps = Array.isArray(source.steps) ? source.steps : [];
   if (rawSteps.length === 0) {
-    throw new Error(`Il workflow "${name}" deve contenere almeno uno step.`);
+    throw new Error(
+      tf(
+        'Workflow "{name}" must contain at least one step.',
+        'Il workflow "{name}" deve contenere almeno uno step.',
+        { name }
+      )
+    );
   }
 
   let unresolvedReferences = 0;
@@ -214,14 +278,26 @@ function parseWorkflowImport(
   let missingRequiredFields = 0;
   const steps = rawSteps.map((rawStep, stepIndex) => {
     if (!isRecord(rawStep)) {
-      throw new Error(`Lo step ${stepIndex + 1} di "${name}" non è un oggetto.`);
+      throw new Error(
+        tf(
+          'Step {stepIndex} of "{name}" is not an object.',
+          'Lo step {stepIndex} di "{name}" non è un oggetto.',
+          { stepIndex: stepIndex + 1, name }
+        )
+      );
     }
     const providerId = readString(rawStep.provider);
     const provider = catalog.find((plugin) => plugin.id === providerId);
     const actionId = readString(rawStep.action) || readString(rawStep.actionId);
     const action = provider?.actions.find((candidate) => candidate.id === actionId);
     if (!provider || !action || !actionId) {
-      throw new Error(`Lo step ${stepIndex + 1} di "${name}" contiene un'azione sconosciuta.`);
+      throw new Error(
+        tf(
+          'Step {stepIndex} of "{name}" contains an unknown action.',
+          'Lo step {stepIndex} di "{name}" contiene un\'azione sconosciuta.',
+          { stepIndex: stepIndex + 1, name }
+        )
+      );
     }
     const params = readWorkflowParams(rawStep.params);
     missingRequiredFields += action.paramFields.filter((field) => {
@@ -292,7 +368,7 @@ function parseWorkflowImport(
       steps,
       runCount: 0,
       avgDurationMs: 0,
-      lastRun: "Mai eseguito",
+      lastRun: tr("Never run", "Mai eseguito"),
     },
     unresolvedReferences,
     missingRequiredFields,
@@ -323,16 +399,35 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
   onDeleteConnection,
   onImportWorkflows,
 }) => {
+  const { tr, tf } = useTranslation();
+  const getCategoryLabel = (cat: PluginCategoryFilterId): string => {
+    switch (cat) {
+      case "all":
+        return tr("All", "Tutti");
+      case "automation":
+        return tr("Automation", "Automazione");
+      case "communication":
+        return tr("Communication", "Comunicazione");
+      case "email":
+        return "Email";
+      case "finance":
+        return tr("Finance & Tax", "Costi e Fisco");
+      case "dev":
+        return tr("Development", "Sviluppo");
+      case "storage":
+        return "Storage";
+    }
+  };
   const workflowCatalog = catalog.length > 0 ? catalog : OFFLINE_FALLBACK_CATALOG;
   const [tab, setTab] = useState<"workflows" | "plugins" | "runs" | "guide">("workflows");
   const [selectedRunId, setSelectedRunId] = useState<string>(runs[0]?.id || "");
   const [runQuery, setRunQuery] = useState("");
   const [detailNodeId, setDetailNodeId] = useState<string | null>(null);
   const [pluginQuery, setPluginQuery] = useState("");
-  const [pluginCatFilter, setPluginCatFilter] = useState<string>("all");
+  const [pluginCatFilter, setPluginCatFilter] = useState<PluginCategoryFilterId>("all");
   const [setupProviderFilter, setSetupProviderFilter] = useState<string>("all");
   const [guideQuery, setGuideQuery] = useState("");
-  const [guideCat, setGuideCat] = useState<string>("all");
+  const [guideCat, setGuideCat] = useState<PluginCategoryFilterId>("all");
   const [expandedSampleId, setExpandedSampleId] = useState<string | null>(null);
   const [expandedSpanIds, setExpandedSpanIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -417,15 +512,17 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
     return map;
   }, [plugins]);
 
-  const pluginCategories = useMemo(() => {
-    const cats = Array.from(new Set(plugins.map((p) => p.category)));
+  const pluginCategories = useMemo<PluginCategoryFilterId[]>(() => {
+    const cats = Array.from(
+      new Set(plugins.map((p) => normalizePluginCategory(p.category)))
+    );
     return ["all", ...cats];
   }, [plugins]);
 
   const categoryByProvider = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map<string, NodePluginCategory>();
     for (const pl of plugins) {
-      map.set(pl.provider, pl.category);
+      map.set(pl.provider, normalizePluginCategory(pl.category));
     }
     return map;
   }, [plugins]);
@@ -447,7 +544,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
   const filteredConnections = useMemo(() => {
     const q = pluginQuery.trim().toLowerCase();
     return connections.filter((conn) => {
-      const cat = categoryByProvider.get(conn.provider) || "Automazione";
+      const cat = categoryByProvider.get(conn.provider) || "automation";
       if (pluginCatFilter !== "all" && cat !== pluginCatFilter) return false;
       if (setupProviderFilter !== "all" && conn.provider !== setupProviderFilter) return false;
       if (!q) return true;
@@ -474,7 +571,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
     const q = pluginQuery.trim().toLowerCase();
     return plugins
       .filter((p) => {
-        if (pluginCatFilter !== "all" && p.category !== pluginCatFilter) return false;
+        if (pluginCatFilter !== "all" && normalizePluginCategory(p.category) !== pluginCatFilter) {
+          return false;
+        }
         if (!q) return true;
         return (
           p.name.toLowerCase().includes(q) ||
@@ -522,11 +621,19 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
         try {
           contents = JSON.parse(await file.text()) as unknown;
         } catch {
-          throw new Error(`${file.name}: JSON non valido.`);
+          throw new Error(
+            tf("{name}: Invalid JSON.", "{name}: JSON non valido.", { name: file.name })
+          );
         }
-        const entries = getWorkflowEntries(contents);
+        const entries = getWorkflowEntries(contents, tr);
         if (entries.length === 0) {
-          throw new Error(`${file.name}: non contiene workflow da importare.`);
+          throw new Error(
+            tf(
+              "{name}: contains no workflows to import.",
+              "{name}: non contiene workflow da importare.",
+              { name: file.name }
+            )
+          );
         }
         for (const entry of entries) {
           try {
@@ -536,12 +643,16 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                 workflowCatalog,
                 connections,
                 projects,
-                parsedWorkflows.length + 1
+                parsedWorkflows.length + 1,
+                tr,
+                tf
               )
             );
           } catch (error) {
             const message =
-              error instanceof Error ? error.message : "Formato workflow non valido.";
+              error instanceof Error
+                ? error.message
+                : tr("Invalid workflow format.", "Formato workflow non valido.");
             throw new Error(`${file.name}: ${message}`);
           }
         }
@@ -559,12 +670,24 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
       setImportFeedback({
         type: "success",
         message: [
-          `Importati ${parsedWorkflows.length} workflow.`,
+          parsedWorkflows.length === 1
+            ? tr("Imported 1 workflow.", "Importato 1 workflow.")
+            : tf("Imported {count} workflows.", "Importati {count} workflow.", {
+                count: parsedWorkflows.length,
+              }),
           unresolvedCount > 0
-            ? `Riferimenti a progetti o connessioni non risolti: ${unresolvedCount}.`
+            ? tf(
+                "Unresolved project or connection references: {count}.",
+                "Riferimenti a progetti o connessioni non risolti: {count}.",
+                { count: unresolvedCount }
+              )
             : "",
           missingRequiredCount > 0
-            ? `Campi obbligatori da completare: ${missingRequiredCount}.`
+            ? tf(
+                "Required fields to complete: {count}.",
+                "Campi obbligatori da completare: {count}.",
+                { count: missingRequiredCount }
+              )
             : "",
         ]
           .filter(Boolean)
@@ -574,7 +697,10 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
     } catch (error) {
       setImportFeedback({
         type: "error",
-        message: error instanceof Error ? error.message : "Importazione workflow non riuscita.",
+        message:
+          error instanceof Error
+            ? error.message
+            : tr("Workflow import failed.", "Importazione workflow non riuscita."),
       });
     } finally {
       setImportingWorkflows(false);
@@ -590,20 +716,20 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
   const sampleCurlCommand = `curl -X POST https://chrono.cristianobleve.com/api/nodes/webhooks/<NODE_ID> \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer <INBOUND_TOKEN>" \\
-  -d '{"projectRef":"PRJ-321","title":"Evento da Custom Tool","unitPrice":120}'`;
+  -d '{"projectRef":"PRJ-321","title":"${tr("Custom Tool Event", "Evento da Custom Tool")}","unitPrice":120}'`;
 
   return (
     <div className="flex flex-col h-full min-h-0">
       <PlaneSectionHeadingTabs
         className="px-5 md:px-7 pt-2 pb-4 shrink-0"
         icon={<Workflow className="w-4 h-4" />}
-        title="Nodes e Plugin"
+        title={tr("Nodes & Plugins", "Nodes e Plugin")}
         tabs={[
-          { id: "workflows", label: "Flussi", count: nodes.length },
-          { id: "plugins", label: "Plugin", count: plugins.length },
+          { id: "workflows", label: tr("Workflows", "Flussi"), count: nodes.length },
+          { id: "plugins", label: tr("Plugins", "Plugin"), count: plugins.length },
           {
             id: "runs",
-            label: "Tracce",
+            label: tr("Traces", "Tracce"),
             count: runs.length,
             indicator:
               liveRunningCount > 0 ? (
@@ -613,7 +739,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                 />
               ) : undefined,
           },
-          { id: "guide", label: "Guida Custom Nodes" },
+          { id: "guide", label: tr("Custom Nodes Guide", "Guida Custom Nodes") },
         ]}
         activeTab={tab}
         onChangeTab={(nextTab) =>
@@ -626,7 +752,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
             className="h-[28px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.25]" />
-            <span>Nuovo Node</span>
+            <span>{tr("New Node", "Nuovo Node")}</span>
           </button>
         }
       />
@@ -644,7 +770,10 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
           <div className="w-full max-w-[1260px] mb-4 rw-squircle-tray px-3.5 py-2 flex items-center gap-2 text-[12px] text-amber-300 border-amber-500/30 shrink-0">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>
-              Imposta NODES_ENCRYPTION_KEY nel file env per separare la cifratura credenziali dei plugin.
+              {tr(
+                "Set NODES_ENCRYPTION_KEY in your env file to isolate plugin credential encryption.",
+                "Imposta NODES_ENCRYPTION_KEY nel file env per separare la cifratura credenziali dei plugin."
+              )}
             </span>
           </div>
         )}
@@ -653,7 +782,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
           <div className="w-full max-w-[1260px] mb-4 rw-squircle-card p-4 border-emerald-500/35 bg-emerald-500/[0.06] flex flex-col gap-2 shrink-0">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[12.5px] font-semibold text-emerald-300">
-                Webhook in ingresso pronto per &quot;{createdInboundInfo.nodeName}&quot;
+                {tf('Inbound webhook ready for "{name}"', 'Webhook in ingresso pronto per "{name}"', {
+                  name: createdInboundInfo.nodeName,
+                })}
               </span>
               {onDismissInboundInfo && (
                 <button
@@ -661,7 +792,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                   onClick={onDismissInboundInfo}
                   className="text-[11px] text-[#9ea4b0] hover:text-white cursor-pointer"
                 >
-                  Nascondi
+                  {tr("Dismiss", "Nascondi")}
                 </button>
               )}
             </div>
@@ -699,7 +830,10 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
           <div className="flex flex-col gap-3 w-full max-w-[1260px]">
             {nodes.length === 0 ? (
               <div className="rw-squircle-tray p-8 text-[13px] text-[#9ea4b0]">
-                Nessun workflow configurato. Crea il primo Node per collegare trigger e azioni tra gli strumenti.
+                {tr(
+                  "No workflows configured. Create your first Node to connect triggers and actions across tools.",
+                  "Nessun workflow configurato. Crea il primo Node per collegare trigger e azioni tra gli strumenti."
+                )}
               </div>
             ) : (
               nodes.map((node) => {
@@ -732,7 +866,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                         <div className="flex items-start gap-2.5 min-w-0">
                           {isNodeRunning || latestRunIsActive ? (
                             <span
-                              title="In esecuzione"
+                              title={tr("Running", "In esecuzione")}
                               aria-hidden="true"
                               className="w-2.5 h-2.5 mt-1.5 rounded-full border-[1.75px] border-amber-400/30 border-t-amber-400 animate-spin motion-reduce:animate-none shrink-0"
                             />
@@ -780,7 +914,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                               setSelectedRunId(latestNodeRun.id);
                               setTab("runs");
                             }}
-                            title="Apri traccia esecuzione"
+                            title={tr("Open execution trace", "Apri traccia esecuzione")}
                             className="min-h-[34px] px-2.5 rw-squircle-control bg-[#14151a] border border-[#262932] hover:border-[#3c4150] inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <RunProgressIndicator
@@ -809,15 +943,15 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                               <Play className="w-3.5 h-3.5 text-emerald-400" />
                             )}
                             <span className={isNodeRunning ? "text-amber-300" : ""}>
-                              {isNodeRunning ? "In corso" : "Testa"}
+                              {isNodeRunning ? tr("Running", "In corso") : tr("Test", "Testa")}
                             </span>
                           </button>
                         )}
 
                         <button
                           type="button"
-                          aria-label={node.enabled ? "Metti in pausa" : "Attiva"}
-                          title={node.enabled ? "Metti in pausa" : "Attiva"}
+                          aria-label={node.enabled ? tr("Pause", "Metti in pausa") : tr("Enable", "Attiva")}
+                          title={node.enabled ? tr("Pause", "Metti in pausa") : tr("Enable", "Attiva")}
                           onClick={() => onToggleNode(node.id)}
                           className="w-[34px] h-[34px] rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
                         >
@@ -883,8 +1017,16 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                       </div>
 
                       <div className="inline-flex items-center gap-2 text-[11.5px] font-mono text-[#6c727f] shrink-0">
-                        <span>{node.steps.length + 1} nodi</span>
-                        {node.runCount > 0 && <span>{node.runCount} run</span>}
+                        <span>
+                          {tf("{count} nodes", "{count} nodi", { count: node.steps.length + 1 })}
+                        </span>
+                        {node.runCount > 0 && (
+                          <span>
+                            {node.runCount === 1
+                              ? tr("1 run", "1 run")
+                              : tf("{count} runs", "{count} run", { count: node.runCount })}
+                          </span>
+                        )}
                         <ChevronRight className="w-3.5 h-3.5 text-[#5c6270]" />
                       </div>
                     </div>
@@ -915,7 +1057,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                         : "bg-[#17191f] border-[#262932] text-[#9ea4b0] hover:text-[#f1f3f5]"
                     )}
                   >
-                    {cat === "all" ? `Tutti (${plugins.length})` : cat}
+                    {cat === "all"
+                      ? tf("All ({count})", "Tutti ({count})", { count: plugins.length })
+                      : getCategoryLabel(cat)}
                   </button>
                 ))}
               </div>
@@ -926,7 +1070,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                   type="text"
                   value={pluginQuery}
                   onChange={(e) => setPluginQuery(e.target.value)}
-                  placeholder="Cerca setup, ID o provider..."
+                  placeholder={tr("Search setups, IDs, or providers...", "Cerca setup, ID o provider...")}
                   className="h-[28px] w-52 pl-7 pr-2.5 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
                 />
               </div>
@@ -937,7 +1081,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-                    Configurazioni salvate ({filteredConnections.length})
+                    {tf("Saved setups ({count})", "Configurazioni salvate ({count})", {
+                      count: filteredConnections.length,
+                    })}
                   </h2>
                   {providerSetupGroups.length > 1 && (
                     <div className="flex flex-wrap items-center gap-1">
@@ -951,7 +1097,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                             : "text-[#7a8191] hover:text-[#d4d8e0]"
                         )}
                       >
-                        Tutte ({connections.length})
+                        {tf("All ({count})", "Tutte ({count})", { count: connections.length })}
                       </button>
                       {providerSetupGroups.map((grp) => (
                         <button
@@ -1013,7 +1159,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                     disabled={importingWorkflows}
                     className="sr-only"
                     onChange={handleWorkflowImport}
-                    aria-label="Seleziona workflow JSON da importare"
+                    aria-label={tr("Select workflow JSON files to import", "Seleziona workflow JSON da importare")}
                   />
 
                   <label
@@ -1032,10 +1178,15 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                     </span>
                     <div className="flex flex-col min-w-0 gap-0.5">
                       <span className="text-[13.5px] font-semibold text-[#f1f3f5] truncate">
-                        {importingWorkflows ? "Caricamento in corso..." : "Importa o carica"}
+                        {importingWorkflows
+                          ? tr("Uploading...", "Caricamento in corso...")
+                          : tr("Import or upload", "Importa o carica")}
                       </span>
                       <span className="text-[11.5px] text-[#8a909e] leading-snug">
-                        Trascina file JSON o clicca per importare blocchi e workflow.
+                        {tr(
+                          "Drag JSON files or click to import blocks and workflows.",
+                          "Trascina file JSON o clicca per importare blocchi e workflow."
+                        )}
                       </span>
                     </div>
                   </label>
@@ -1048,7 +1199,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                       className="h-[27px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#2d303c] hover:border-[#43485a] disabled:opacity-50 text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait"
                     >
                       <FileJson className="w-3 h-3 text-[#9ea4b0]" />
-                      <span>Carica JSON</span>
+                      <span>{tr("Load JSON", "Carica JSON")}</span>
                     </button>
 
                     <button
@@ -1061,7 +1212,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                       className="h-[27px] px-2.5 rw-squircle-control bg-transparent border border-[#2d303c] hover:border-[#43485a] text-[11.5px] text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Plus className="w-3 h-3" />
-                      <span>Crea Custom Tool</span>
+                      <span>{tr("Create Custom Tool", "Crea Custom Tool")}</span>
                     </button>
                   </div>
                 </div>
@@ -1083,7 +1234,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                       : typeof conn.config?.baseUrl === "string" && conn.config.baseUrl.trim()
                         ? conn.config.baseUrl.trim()
                         : typeof conn.config?.projectId === "string" && conn.config.projectId.trim()
-                          ? `Progetto ${conn.config.projectId.trim()}`
+                          ? tf("Project {id}", "Progetto {id}", { id: conn.config.projectId.trim() })
                           : typeof conn.config?.smtpHost === "string" && conn.config.smtpHost.trim()
                             ? conn.config.smtpHost.trim()
                             : conn.credentialHint || "";
@@ -1117,10 +1268,10 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                           <span
                             title={
                               conn.status === "active"
-                                ? "Attiva"
+                                ? tr("Active", "Attiva")
                                 : conn.status === "error"
-                                  ? "Errore"
-                                  : "In pausa"
+                                  ? tr("Error", "Errore")
+                                  : tr("Paused", "In pausa")
                             }
                             className={cn(
                               "w-2 h-2 rounded-full shrink-0 mt-1.5",
@@ -1141,13 +1292,19 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
 
                         {conn.oauthStatus === "needs_reconnect" && (
                           <div className="text-[11px] text-rose-300">
-                            Autorizzazione OAuth revocata o scaduta. Apri Configura per ricollegare.
+                            {tr(
+                              "OAuth authorization revoked or expired. Open Configure to reconnect.",
+                              "Autorizzazione OAuth revocata o scaduta. Apri Configura per ricollegare."
+                            )}
                           </div>
                         )}
 
                         {conn.legacyStaticToken && (
                           <div className="text-[11px] text-amber-300">
-                            Token statico deprecato (scade in 60 min). Passa a Google OAuth gestito.
+                            {tr(
+                              "Deprecated static token (expires in 60 min). Switch to managed Google OAuth.",
+                              "Token statico deprecato (scade in 60 min). Passa a Google OAuth gestito."
+                            )}
                           </div>
                         )}
 
@@ -1163,7 +1320,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                               className="min-h-[34px] px-3 rw-squircle-control bg-[#17191f] border border-[#2d303c] hover:border-[#43485a] text-[12px] font-medium text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" />
-                              <span>Configura</span>
+                              <span>{tr("Configure", "Configura")}</span>
                             </button>
 
                             <button
@@ -1176,7 +1333,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                               className="min-h-[34px] px-3 rw-squircle-control bg-[#17191f] border border-[#2d303c] hover:border-[#43485a] text-[12px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Copy className="w-3.5 h-3.5" />
-                              <span>Duplica</span>
+                              <span>{tr("Duplicate", "Duplica")}</span>
                             </button>
                           </div>
 
@@ -1184,7 +1341,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                             <button
                               type="button"
                               disabled={deletingConnectionIds.has(conn.id)}
-                              aria-label={`Elimina ${conn.name}`}
+                              aria-label={tf("Delete {name}", "Elimina {name}", { name: conn.name })}
                               onClick={() => void handleDeleteConnectionClick(conn.id)}
                               className="w-[34px] h-[34px] rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-rose-500/40 disabled:opacity-40 text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer disabled:cursor-wait"
                             >
@@ -1202,7 +1359,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
             <section className="flex flex-col gap-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="rw-font-display text-[14.5px] font-semibold text-[#f1f3f5]">
-                  Catalogo connettori ({filteredPlugins.length})
+                  {tf("Connector catalog ({count})", "Catalogo connettori ({count})", {
+                    count: filteredPlugins.length,
+                  })}
                 </h2>
               </div>
 
@@ -1230,14 +1389,21 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                             </span>
                             {instanceCount > 0 && (
                               <span className="text-[11px] font-mono text-[#7c8290]">
-                                {instanceCount} {instanceCount === 1 ? "setup attivo" : "setup attivi"}
+                                {instanceCount}{" "}
+                                {instanceCount === 1
+                                  ? tr("active setup", "setup attivo")
+                                  : tr("active setups", "setup attivi")}
                               </span>
                             )}
                           </div>
                         </div>
 
                         <span
-                          title={pl.connected ? "Attivo" : "Non collegato"}
+                          title={
+                            pl.connected
+                              ? tr("Active", "Attivo")
+                              : tr("Not connected", "Non collegato")
+                          }
                           className={cn(
                             "w-2 h-2 rounded-full shrink-0 mt-1.5",
                             pl.connected ? "bg-emerald-400" : "bg-[#3c404d]"
@@ -1258,7 +1424,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                           className="min-h-[38px] px-4 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:border-[#4b5164] hover:bg-[#242730] text-[13px] font-medium text-[#f1f3f5] inline-flex items-center gap-2 cursor-pointer transition-colors"
                         >
                           <Plus className="w-4 h-4" />
-                          <span>Aggiungi setup</span>
+                          <span>{tr("Add setup", "Aggiungi setup")}</span>
                         </button>
                       </div>
                     </div>
@@ -1274,7 +1440,10 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
           <div className="w-full max-w-[1260px] flex-1 min-h-0 flex flex-col">
             {runs.length === 0 ? (
               <div className="rw-squircle-tray p-8 text-[12.5px] text-[#9ea4b0]">
-                Nessuna esecuzione registrata per i Nodes attivi.
+                {tr(
+                  "No executions recorded for active Nodes.",
+                  "Nessuna esecuzione registrata per i Nodes attivi."
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-5 w-full flex-1 min-h-0">
@@ -1287,15 +1456,15 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                         type="text"
                         value={runQuery}
                         onChange={(e) => setRunQuery(e.target.value)}
-                        placeholder="Cerca per Run ID, flusso o errore..."
-                        aria-label="Cerca tra le esecuzioni"
+                        placeholder={tr("Search by Run ID, workflow, or error...", "Cerca per Run ID, flusso o errore...")}
+                        aria-label={tr("Search executions", "Cerca tra le esecuzioni")}
                         className="h-[38px] w-full pl-9 pr-8 rw-squircle-control border border-[#2a2e39] bg-[#17191f] text-[12.5px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
                       />
                       {runQuery.trim() && (
                         <button
                           type="button"
                           onClick={() => setRunQuery("")}
-                          aria-label="Pulisci ricerca"
+                          aria-label={tr("Clear search", "Pulisci ricerca")}
                           className="absolute right-2 w-6 h-6 rw-squircle-control text-[#7c8290] hover:text-white flex items-center justify-center cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -1305,8 +1474,11 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                     <div className="flex items-center justify-between px-0.5 text-[11px] font-mono text-[#6c727f]">
                       <span>
                         {filteredRuns.length === runs.length
-                          ? `${runs.length} esecuzioni`
-                          : `${filteredRuns.length} su ${runs.length} trovate`}
+                          ? tf("{count} executions", "{count} esecuzioni", { count: runs.length })
+                          : tf("{shown} of {total} found", "{shown} su {total} trovate", {
+                              shown: filteredRuns.length,
+                              total: runs.length,
+                            })}
                       </span>
                     </div>
                   </div>
@@ -1314,13 +1486,17 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                   <div className="max-h-[280px] lg:max-h-none lg:flex-1 min-h-0 overflow-y-auto chrono-rework-scroll pr-1 flex flex-col gap-2">
                     {filteredRuns.length === 0 ? (
                       <div className="rw-squircle-tray p-4 text-[12px] text-[#9ea4b0] flex flex-col gap-2">
-                        <span>Nessuna run trovata per &quot;{runQuery}&quot;.</span>
+                        <span>
+                          {tf('No runs found for "{query}".', 'Nessuna run trovata per "{query}".', {
+                            query: runQuery,
+                          })}
+                        </span>
                         <button
                           type="button"
                           onClick={() => setRunQuery("")}
                           className="self-start h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[11.5px] text-[#f1f3f5] cursor-pointer"
                         >
-                          Mostra tutte
+                          {tr("Show all", "Mostra tutte")}
                         </button>
                       </div>
                     ) : (
@@ -1358,7 +1534,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                                   isRunning ? "text-amber-300" : "text-[#6c727f]"
                                 )}
                               >
-                                {isRunning ? "In corso" : `${run.durationMs}ms`}
+                                {isRunning ? tr("Running", "In corso") : `${run.durationMs}ms`}
                               </span>
                             </div>
                             <code className="text-[10.5px] font-mono text-[#7c8290] truncate">
@@ -1407,7 +1583,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                             <button
                               type="button"
                               onClick={() => copyText(`run-id-${selectedRun.id}`, selectedRun.id)}
-                              title="Copia ID esecuzione"
+                              title={tr("Copy execution ID", "Copia ID esecuzione")}
                               className="h-[26px] px-2.5 rw-squircle-badge-sm bg-[#121317] border border-[#2a2e39] hover:border-[#42485a] text-[11px] font-mono text-[#c7cdd9] inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <span>ID: {selectedRun.id}</span>
@@ -1437,8 +1613,8 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                         </div>
                         <span className="text-[12px] font-mono text-[#d4d8e0] shrink-0">
                           {selectedRun.status === "running" || selectedRun.status === "pending"
-                            ? "Sequenza attiva"
-                            : `Totale ${selectedRun.durationMs}ms`}
+                            ? tr("Active sequence", "Sequenza attiva")
+                            : tf("Total {ms}ms", "Totale {ms}ms", { ms: selectedRun.durationMs })}
                         </span>
                       </div>
 
@@ -1467,7 +1643,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                               : [`[+${sp.startMs}ms] ${sp.operation} - ${sp.detail}`];
                           const fullLogDump = [
                             `RUN ID: ${selectedRun.id}`,
-                            sp.error ? `ERRORE: ${sp.error}` : null,
+                            sp.error ? tf("ERROR: {err}", "ERRORE: {err}", { err: sp.error }) : null,
                             ...logLines,
                             hasOutput ? `OUTPUT:\n${formatStepOutputJson(sp.output)}` : null,
                           ]
@@ -1534,11 +1710,11 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                                     )}
                                   >
                                     {sp.status === "running"
-                                      ? "In esecuzione..."
+                                      ? tr("Running...", "In esecuzione...")
                                       : sp.status === "pending"
-                                        ? "In coda"
+                                        ? tr("Queued", "In coda")
                                         : sp.status === "skipped"
-                                          ? "Saltato"
+                                          ? tr("Skipped", "Saltato")
                                           : `${sp.durationMs}ms`}
                                   </span>
                                   {isExpanded ? (
@@ -1582,7 +1758,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                                 <div className="mt-1 p-3.5 rw-squircle-control bg-[#0d0e12] border border-[#22252f] flex flex-col gap-2">
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="text-[11px] font-mono text-[#7c8290]">
-                                      Log step ({logLines.length})
+                                      {tf("Step logs ({count})", "Log step ({count})", {
+                                        count: logLines.length,
+                                      })}
                                     </span>
                                     <button
                                       type="button"
@@ -1595,7 +1773,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                                         <Copy className="w-3 h-3" />
                                       )}
                                       <span>
-                                        {copiedId === `span-${sp.id}` ? "Copiato" : "Copia log"}
+                                        {copiedId === `span-${sp.id}`
+                                          ? tr("Copied", "Copiato")
+                                          : tr("Copy log", "Copia log")}
                                       </span>
                                     </button>
                                   </div>
@@ -1628,7 +1808,10 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                     </div>
                   ) : (
                     <div className="rw-squircle-tray p-6 text-[12.5px] text-[#9ea4b0]">
-                      Seleziona una run nella lista a sinistra per ispezionarne i dettagli.
+                      {tr(
+                        "Select a run in the list on the left to inspect its details.",
+                        "Seleziona una run nella lista a sinistra per ispezionarne i dettagli."
+                      )}
                     </div>
                   )}
                 </div>
@@ -1637,7 +1820,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
           </div>
         )}
 
-        {/* TAB 4: GUIDA COMPLETA CUSTOM NODES, CUSTOM TOOLS & LOGHI */}
+        {/* TAB 4: FULL CUSTOM NODES, CUSTOM TOOLS & LOGOS GUIDE */}
         {tab === "guide" && (
           <div className="flex flex-col gap-6 w-full max-w-[1260px]">
             {/* Custom Node / Custom Tool Architecture Cards */}
@@ -1645,42 +1828,52 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
               <div className="rw-squircle-card p-5 flex flex-col gap-2.5">
                 <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#f1f3f5]">
                   <Layers className="w-4 h-4 text-[#d4d8e0]" />
-                  <span>1. Custom Tool e Loghi Custom</span>
+                  <span>{tr("1. Custom Tools & Custom Logos", "1. Custom Tool e Loghi Custom")}</span>
                 </div>
                 <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">
-                  Apri Configura su Custom Tool Builder (o su qualsiasi plugin), imposta Base URL, nome header Auth e carica un logo personalizzato PNG/WebP/SVG verso chrono-media. Il logo appare su ogni card workflow e traccia.
+                  {tr(
+                    "Open Configure on Custom Tool Builder (or any plugin), set Base URL, Auth header name, and upload a custom PNG/WebP/SVG logo to chrono-media. The logo appears on every workflow card and trace.",
+                    "Apri Configura su Custom Tool Builder (o su qualsiasi plugin), imposta Base URL, nome header Auth e carica un logo personalizzato PNG/WebP/SVG verso chrono-media. Il logo appare su ogni card workflow e traccia."
+                  )}
                 </p>
               </div>
 
               <div className="rw-squircle-card p-5 flex flex-col gap-2.5">
                 <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#f1f3f5]">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>2. Sicurezza Webhook e HMAC</span>
+                  <span>{tr("2. Webhook Security & HMAC", "2. Sicurezza Webhook e HMAC")}</span>
                 </div>
                 <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">
-                  Ogni Node con trigger webhook espone un endpoint dedicato con Bearer Token univoco e firma X-Chrono-Signature in HMAC SHA-256 sulle chiamate in uscita, proteggendo gli endpoint interni da accessi SSRF.
+                  {tr(
+                    "Each Node with a webhook trigger exposes a dedicated endpoint with a unique Bearer Token and X-Chrono-Signature HMAC SHA-256 signing on outbound calls, protecting internal endpoints from SSRF access.",
+                    "Ogni Node con trigger webhook espone un endpoint dedicato con Bearer Token univoco e firma X-Chrono-Signature in HMAC SHA-256 sulle chiamate in uscita, proteggendo gli endpoint interni da accessi SSRF."
+                  )}
                 </p>
               </div>
 
               <div className="rw-squircle-card p-5 flex flex-col gap-2.5">
                 <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#f1f3f5]">
                   <Code2 className="w-4 h-4 text-amber-300" />
-                  <span>3. Variabili dinamiche negli step</span>
+                  <span>{tr("3. Dynamic Variables in Steps", "3. Variabili dinamiche negli step")}</span>
                 </div>
                 <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">
-                  In qualsiasi parametro usa sintassi {"{{campo}}"} per interpolare il trigger o gli output precedenti: {"{{issue.identifier}}"}, {"{{project.name}}"}, {"{{steps.ai.unitPrice}}"}, {"{{payload.text}}"}.
+                  {tr(
+                    "In any parameter use {{field}} syntax to interpolate trigger data or previous step outputs: {{issue.identifier}}, {{project.name}}, {{steps.ai.unitPrice}}, {{payload.text}}.",
+                    "In qualsiasi parametro usa sintassi {{campo}} per interpolare il trigger o gli output precedenti: {{issue.identifier}}, {{project.name}}, {{steps.ai.unitPrice}}, {{payload.text}}."
+                  )}
                 </p>
               </div>
 
               <div className="rw-squircle-card p-5 flex flex-col gap-2.5">
                 <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#f1f3f5]">
                   <FileJson className="w-4 h-4 text-sky-300" />
-                  <span>4. Esporta e importa workflow</span>
+                  <span>{tr("4. Export & Import Workflows", "4. Esporta e importa workflow")}</span>
                 </div>
                 <p className="text-[12.5px] text-[#9ea4b0] leading-relaxed">
-                  Dal builder apri Code e scarica il JSON versionato. Puoi importare più file
-                  insieme oppure un array o un bundle chrono.workflows, i riferimenti a progetti
-                  e connessioni vengono verificati nel workspace corrente.
+                  {tr(
+                    "Open Code from the builder and download the versioned JSON. You can import multiple files together, an array, or a chrono.workflows bundle. Project and connection references are verified in the current workspace.",
+                    "Dal builder apri Code e scarica il JSON versionato. Puoi importare più file insieme oppure un array o un bundle chrono.workflows, i riferimenti a progetti e connessioni vengono verificati nel workspace corrente."
+                  )}
                 </p>
               </div>
             </div>
@@ -1690,7 +1883,12 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#f1f3f5]">
                   <Webhook className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Esempio invocazione esterna verso Custom Node Webhook</span>
+                  <span>
+                    {tr(
+                      "External invocation example for Custom Node Webhook",
+                      "Esempio invocazione esterna verso Custom Node Webhook"
+                    )}
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -1698,7 +1896,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                   className="h-[26px] px-2.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#262933] border border-[#323642] text-[11px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {copiedId === "curl" ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                  <span>{copiedId === "curl" ? "Copiato" : "Copia comando"}</span>
+                  <span>
+                    {copiedId === "curl" ? tr("Copied", "Copiato") : tr("Copy command", "Copia comando")}
+                  </span>
                 </button>
               </div>
               <pre className="p-3 rw-squircle-control bg-[#0d0e12] text-[11.5px] font-mono text-[#d4d8e0] overflow-x-auto chrono-rework-scroll leading-relaxed">
@@ -1712,7 +1912,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                 <div className="flex items-center gap-2">
                   <BookOpen className="w-4 h-4 text-[#9ea4b0]" />
                   <h2 className="rw-font-display text-[15px] font-semibold text-[#f1f3f5]">
-                    Lista completa strumenti, trigger e azioni ({filteredCatalog.length})
+                    {tf("Full list of tools, triggers, and actions ({count})", "Lista completa strumenti, trigger e azioni ({count})", {
+                      count: filteredCatalog.length,
+                    })}
                   </h2>
                 </div>
 
@@ -1720,17 +1922,17 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                   <div className="flex flex-wrap items-center gap-1">
                     {GUIDE_CATEGORIES.map((c) => (
                       <button
-                        key={c.id}
+                        key={c}
                         type="button"
-                        onClick={() => setGuideCat(c.id)}
+                        onClick={() => setGuideCat(c)}
                         className={cn(
                           "h-[25px] px-2.5 rw-squircle-control text-[11px] cursor-pointer border transition-colors",
-                          guideCat === c.id
+                          guideCat === c
                             ? "bg-[#f1f3f5] border-[#f1f3f5] text-[#0c0d10] font-semibold"
                             : "bg-[#17191f] border-[#262932] text-[#9ea4b0] hover:text-[#f1f3f5]"
                         )}
                       >
-                        {c.label}
+                        {getCategoryLabel(c)}
                       </button>
                     ))}
                   </div>
@@ -1741,7 +1943,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                       type="text"
                       value={guideQuery}
                       onChange={(e) => setGuideQuery(e.target.value)}
-                      placeholder="Filtra tool, trigger o azione..."
+                      placeholder={tr("Filter tool, trigger, or action...", "Filtra tool, trigger o azione...")}
                       className="h-[28px] w-56 pl-7 pr-2.5 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12px] text-[#f1f3f5] placeholder:text-[#6c727f] outline-none"
                     />
                   </div>
@@ -1750,7 +1952,10 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
 
               {filteredCatalog.length === 0 ? (
                 <div className="rw-squircle-tray p-6 text-[12.5px] text-[#9ea4b0]">
-                  Nessuno strumento corrispondente nel catalogo attivo.
+                  {tr(
+                    "No matching tools in the active catalog.",
+                    "Nessuno strumento corrispondente nel catalogo attivo."
+                  )}
                 </div>
               ) : (
                 <div className="flex flex-col gap-3">
@@ -1785,7 +1990,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                           className="h-[28px] px-3 rw-squircle-control bg-[#17191f] border border-[#2d303c] hover:border-[#43485a] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                         >
                           <ImageIcon className="w-3 h-3" />
-                          <span>Connetti / Logo custom</span>
+                          <span>{tr("Connect / Custom logo", "Connetti / Logo custom")}</span>
                         </button>
                       </div>
 
@@ -1794,11 +1999,14 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                         <div className="rw-squircle-tray p-3 bg-[#14151a] border border-[#22252f] flex flex-col gap-2">
                           <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#d4d8e0]">
                             <Zap className="w-3.5 h-3.5 text-amber-300" />
-                            <span>Trigger ({tool.triggers.length})</span>
+                            <span>{tf("Triggers ({count})", "Trigger ({count})", { count: tool.triggers.length })}</span>
                           </div>
                           {tool.triggers.length === 0 ? (
                             <span className="text-[11.5px] text-[#6c727f]">
-                              Strumento usato principalmente come azione in uscita.
+                              {tr(
+                                "Tool primarily used as an outbound action.",
+                                "Strumento usato principalmente come azione in uscita."
+                              )}
                             </span>
                           ) : (
                             <div className="flex flex-col gap-2">
@@ -1834,7 +2042,9 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                                         }
                                         className="text-[11px] text-[#d4d8e0] hover:text-white underline underline-offset-2 cursor-pointer"
                                       >
-                                        {openSample ? "Nascondi payload JSON" : "Vedi payload esempio"}
+                                        {openSample
+                                          ? tr("Hide JSON payload", "Nascondi payload JSON")
+                                          : tr("View sample payload", "Vedi payload esempio")}
                                       </button>
                                     </div>
                                     {openSample && (
@@ -1853,7 +2063,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                         <div className="rw-squircle-tray p-3 bg-[#14151a] border border-[#22252f] flex flex-col gap-2">
                           <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#d4d8e0]">
                             <Workflow className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>Azioni ({tool.actions.length})</span>
+                            <span>{tf("Actions ({count})", "Azioni ({count})", { count: tool.actions.length })}</span>
                           </div>
                           <div className="flex flex-col gap-2">
                             {tool.actions.map((act) => (

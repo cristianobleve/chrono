@@ -49,6 +49,7 @@ import type {
   NodeStepCondition,
 } from "@/types";
 import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
+import { useTranslation } from "@/i18n";
 import {
   sanitizeCondition,
   sanitizeStepSafetyConfig,
@@ -97,29 +98,37 @@ interface DraftStep {
   condition?: NodeStepCondition | null;
 }
 
-const CONDITION_OPERATOR_OPTIONS: CompactOption[] = [
-  { value: "equals", label: "Uguale a" },
-  { value: "not_equals", label: "Diverso da" },
-  { value: "contains", label: "Contiene" },
-  { value: "not_contains", label: "Non contiene" },
-  { value: "exists", label: "Esiste / Non vuoto" },
-  { value: "not_exists", label: "Assente / Vuoto" },
-  { value: "gt", label: "Maggiore di (>)" },
-  { value: "lt", label: "Minore di (<)" },
-];
+type TrFn = (enText: string, itText: string) => string;
 
-const RETRY_COUNT_OPTIONS: CompactOption[] = [
-  { value: "0", label: "Nessun retry (0)" },
-  { value: "1", label: "1 retry automatico" },
-  { value: "2", label: "2 retry (backoff)" },
-  { value: "3", label: "3 retry (max)" },
-];
+function getConditionOperatorOptions(tr: TrFn): CompactOption[] {
+  return [
+    { value: "equals", label: tr("Equals", "Uguale a") },
+    { value: "not_equals", label: tr("Not equals", "Diverso da") },
+    { value: "contains", label: tr("Contains", "Contiene") },
+    { value: "not_contains", label: tr("Does not contain", "Non contiene") },
+    { value: "exists", label: tr("Exists / Not empty", "Esiste / Non vuoto") },
+    { value: "not_exists", label: tr("Missing / Empty", "Assente / Vuoto") },
+    { value: "gt", label: tr("Greater than (>)", "Maggiore di (>)") },
+    { value: "lt", label: tr("Less than (<)", "Minore di (<)") },
+  ];
+}
 
-const TIMEOUT_OPTIONS: CompactOption[] = [
-  { value: "5000", label: "5 secondi" },
-  { value: "15000", label: "15 secondi (default)" },
-  { value: "30000", label: "30 secondi" },
-];
+function getRetryCountOptions(tr: TrFn): CompactOption[] {
+  return [
+    { value: "0", label: tr("No retries (0)", "Nessun retry (0)") },
+    { value: "1", label: tr("1 automatic retry", "1 retry automatico") },
+    { value: "2", label: tr("2 retries (backoff)", "2 retry (backoff)") },
+    { value: "3", label: tr("3 retries (max)", "3 retry (max)") },
+  ];
+}
+
+function getTimeoutOptions(tr: TrFn): CompactOption[] {
+  return [
+    { value: "5000", label: tr("5 seconds", "5 secondi") },
+    { value: "15000", label: tr("15 seconds (default)", "15 secondi (default)") },
+    { value: "30000", label: tr("30 seconds", "30 secondi") },
+  ];
+}
 
 interface FocusedFieldCursor {
   fieldName: string;
@@ -196,7 +205,8 @@ function readWorkflowParams(
 }
 
 function groupVariablesBySource(
-  variables: WorkflowVariableHint[]
+  variables: WorkflowVariableHint[],
+  tr: TrFn
 ): VariableSourceGroup[] {
   const groups = new Map<string, VariableSourceGroup>();
 
@@ -209,9 +219,9 @@ function groupVariablesBySource(
     if (stepMatch) {
       heading = stepMatch[1];
       detail = stepMatch[2].trim();
-    } else if (/^Contesto Workspace$/i.test(rawSource)) {
+    } else if (/^(Contesto Workspace|Workspace Context)$/i.test(rawSource)) {
       heading = "Workspace";
-      detail = "Contesto attivo";
+      detail = tr("Active context", "Contesto attivo");
     } else {
       const trigMatch = rawSource.match(/^Trigger\s*-\s*(.+)$/i);
       if (trigMatch) {
@@ -268,8 +278,9 @@ const BlockVariableTray: React.FC<BlockVariableTrayProps> = ({
   actionFeedbackText,
   onSelectToken,
 }) => {
+  const { tr, tf } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const grouped = useMemo(() => groupVariablesBySource(variables), [variables]);
+  const grouped = useMemo(() => groupVariablesBySource(variables, tr), [variables, tr]);
 
   if (variables.length === 0) return null;
 
@@ -287,14 +298,14 @@ const BlockVariableTray: React.FC<BlockVariableTrayProps> = ({
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <Braces className="w-3.5 h-3.5 text-[#9ea4b0] shrink-0" />
           <span className="text-[12px] font-medium text-[#d4d8e0]">
-            Indici disponibili
+            {tr("Available indices", "Indici disponibili")}
           </span>
           <span className="px-1.5 py-0.5 rw-squircle-badge-sm bg-[#17191f] border border-[#262932] text-[10.5px] font-mono tabular-nums text-[#8a909e]">
             {variables.length}
           </span>
           {expanded && targetHintLabel && (
             <span className="text-[11px] text-[#7c8290] truncate">
-              Campo attivo: {targetHintLabel}
+              {tf("Active field: {label}", "Campo attivo: {label}", { label: targetHintLabel })}
             </span>
           )}
         </div>
@@ -336,7 +347,10 @@ const BlockVariableTray: React.FC<BlockVariableTrayProps> = ({
                     const key = `${blockId}:${item.token}`;
                     const isJustPicked = copiedTokenKey === key;
                     const titleText = item.sample
-                      ? `${item.label} (es. ${item.sample})`
+                      ? tf("{label} (e.g. {sample})", "{label} (es. {sample})", {
+                          label: item.label,
+                          sample: item.sample,
+                        })
                       : item.label;
 
                     return (
@@ -385,7 +399,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
   onOpenAddConnection,
   onNotify,
 }) => {
+  const { tr, tf } = useTranslation();
   const formIdPrefix = useId();
+  const conditionOperatorOptions = useMemo(() => getConditionOperatorOptions(tr), [tr]);
+  const retryCountOptions = useMemo(() => getRetryCountOptions(tr), [tr]);
+  const timeoutOptions = useMemo(() => getTimeoutOptions(tr), [tr]);
   const effectiveCatalog = useMemo(
     () => (catalog.length > 0 ? catalog : OFFLINE_FALLBACK_CATALOG),
     [catalog]
@@ -597,7 +615,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
 
   const projectOptions = useMemo<CompactOption[]>(
     () => [
-      { value: "all", label: "Tutti i progetti" },
+      { value: "all", label: tr("All projects", "Tutti i progetti") },
       ...projects.map((p) => ({
         value: p.id,
         label: `${p.identifier} ${p.name}`,
@@ -613,7 +631,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
         ),
       })),
     ],
-    [projects]
+    [projects, tr]
   );
 
   const triggerMeta =
@@ -662,7 +680,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
 
   const triggerConnOptions = useMemo<CompactOption[]>(() => {
     const opts: CompactOption[] = [
-      { value: "__none__", label: "Automatica / Webhook generico" },
+      { value: "__none__", label: tr("Automatic / Generic Webhook", "Automatica / Webhook generico") },
       ...triggerMatchingConns.map((c) => ({
         value: c.id,
         label: c.name,
@@ -679,12 +697,12 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
     if (onOpenAddConnection) {
       opts.push({
         value: "__add_setup__",
-        label: "+ Configura setup",
+        label: tr("+ Configure setup", "+ Configura setup"),
         icon: <Plus className="w-3.5 h-3.5" />,
       });
     }
     return opts;
-  }, [triggerMatchingConns, onOpenAddConnection]);
+  }, [triggerMatchingConns, onOpenAddConnection, tr]);
 
   const selectedTriggerConn = useMemo(
     () =>
@@ -813,20 +831,32 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
     try {
       parsed = JSON.parse(rawJson) as unknown;
     } catch {
-      setJsonError("Sintassi JSON non valida. Correggi la struttura prima di applicare.");
+      setJsonError(
+        tr(
+          "Invalid JSON syntax. Fix the structure before applying.",
+          "Sintassi JSON non valida. Correggi la struttura prima di applicare."
+        )
+      );
       return false;
     }
 
     if (!isRecord(parsed)) {
-      setJsonError("Il payload JSON deve essere un oggetto.");
+      setJsonError(tr("JSON payload must be an object.", "Il payload JSON deve essere un oggetto."));
       return false;
     }
     if (parsed.format && parsed.format !== "chrono.workflow") {
-      setJsonError("Formato non supportato. Atteso chrono.workflow.");
+      setJsonError(
+        tr(
+          "Unsupported format. Expected chrono.workflow.",
+          "Formato non supportato. Atteso chrono.workflow."
+        )
+      );
       return false;
     }
     if (parsed.version !== undefined && parsed.version !== 1) {
-      setJsonError("Versione non supportata. Usa version: 1.");
+      setJsonError(
+        tr("Unsupported version. Use version: 1.", "Versione non supportata. Usa version: 1.")
+      );
       return false;
     }
 
@@ -860,14 +890,22 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
 
     if (!trigProvMeta || !trigEvId || !trigEvMeta) {
       setJsonError(
-        "Trigger sconosciuto o non presente nel catalogo attivo."
+        tr(
+          "Unknown trigger or not found in active catalog.",
+          "Trigger sconosciuto o non presente nel catalogo attivo."
+        )
       );
       return false;
     }
 
     const rawSteps = Array.isArray(source.steps) ? source.steps : [];
     if (rawSteps.length === 0) {
-      setJsonError("Il workflow deve contenere almeno un blocco in steps.");
+      setJsonError(
+        tr(
+          "The workflow must contain at least one block in steps.",
+          "Il workflow deve contenere almeno un blocco in steps."
+        )
+      );
       return false;
     }
 
@@ -889,7 +927,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
     for (let i = 0; i < rawSteps.length; i += 1) {
       const item = rawSteps[i];
       if (!isRecord(item)) {
-        setJsonError(`Lo step ${i + 1} non è un oggetto JSON valido.`);
+        setJsonError(
+          tf("Step {index} is not a valid JSON object.", "Lo step {index} non è un oggetto JSON valido.", {
+            index: i + 1,
+          })
+        );
         return false;
       }
       const provId = readOptionalString(item.provider) as NodeProviderId | null;
@@ -902,7 +944,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
 
       if (!provMeta || !actId || !actMeta) {
         setJsonError(
-          `Lo step ${i + 1} contiene un provider o una operazione sconosciuta.`
+          tf(
+            "Step {index} contains an unknown provider or action.",
+            "Lo step {index} contiene un provider o una operazione sconosciuta.",
+            { index: i + 1 }
+          )
         );
         return false;
       }
@@ -1042,7 +1088,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
 
   const handleSelectTriggerVariable = (token: string) => {
     copyToClipboard(token);
-    showBlockFeedback("trigger", token, "Copiata negli appunti");
+    showBlockFeedback("trigger", token, tr("Copied to clipboard", "Copiata negli appunti"));
   };
 
   const handleSelectStepVariable = (step: DraftStep, token: string) => {
@@ -1067,7 +1113,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
     copyToClipboard(token);
 
     if (!targetField) {
-      showBlockFeedback(step.id, token, "Copiata negli appunti");
+      showBlockFeedback(step.id, token, tr("Copied to clipboard", "Copiata negli appunti"));
       return;
     }
 
@@ -1118,7 +1164,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
     };
     setActiveFieldByStep((prev) => ({ ...prev, [step.id]: fieldName }));
 
-    showBlockFeedback(step.id, token, `Inserita in ${targetField.label}`);
+    showBlockFeedback(
+      step.id,
+      token,
+      tf("Inserted into {field}", "Inserita in {field}", { field: targetField.label })
+    );
 
     if (typeof window !== "undefined") {
       window.requestAnimationFrame(() => {
@@ -1208,7 +1258,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
     let caretOffset = 0;
 
     if (kind === "bold") {
-      const inner = selected || "testo";
+      const inner = selected || tr("text", "testo");
       if (modeKind === "html") {
         insert = `<b>${inner}</b>`;
         caretOffset = selected ? insert.length : 3 + inner.length;
@@ -1220,7 +1270,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
         caretOffset = selected ? insert.length : 2 + inner.length;
       }
     } else if (kind === "italic") {
-      const inner = selected || "testo";
+      const inner = selected || tr("text", "testo");
       if (modeKind === "html") {
         insert = `<i>${inner}</i>`;
         caretOffset = selected ? insert.length : 3 + inner.length;
@@ -1232,7 +1282,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
         caretOffset = selected ? insert.length : 1 + inner.length;
       }
     } else if (kind === "code") {
-      const inner = selected || "codice";
+      const inner = selected || tr("code", "codice");
       if (modeKind === "html") {
         insert = `<code>${inner}</code>`;
         caretOffset = selected ? insert.length : 6 + inner.length;
@@ -1241,17 +1291,17 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
         caretOffset = selected ? insert.length : 1 + inner.length;
       }
     } else if (kind === "heading") {
-      const inner = selected || "Titolo";
+      const inner = selected || tr("Heading", "Titolo");
       insert = modeKind === "html" ? `<h3>${inner}</h3>` : `## ${inner}`;
       caretOffset = insert.length;
     } else if (kind === "list") {
-      const lines = (selected || "Elemento")
+      const lines = (selected || tr("Item", "Elemento"))
         .split("\n")
         .map((l) => (modeKind === "html" ? `<li>${l}</li>` : `- ${l}`));
       insert = modeKind === "html" ? `<ul>\n${lines.join("\n")}\n</ul>` : lines.join("\n");
       caretOffset = insert.length;
     } else {
-      const inner = selected || "Apri dettaglio";
+      const inner = selected || tr("Open details", "Apri dettaglio");
       insert =
         modeKind === "html"
           ? `<a href="https://chrono.cristianobleve.com">${inner}</a>`
@@ -1320,10 +1370,19 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
       setJsonDirty(true);
       const ok = applyWorkflowJson(text);
       if (ok) {
-        onNotify(`File "${file.name}" importato nei blocchi.`, "info");
+        onNotify(
+          tf('File "{name}" imported into blocks.', 'File "{name}" importato nei blocchi.', {
+            name: file.name,
+          }),
+          "info"
+        );
       }
     } catch {
-      setJsonError(`Impossibile leggere il file ${file.name}.`);
+      setJsonError(
+        tf("Unable to read file {name}.", "Impossibile leggere il file {name}.", {
+          name: file.name,
+        })
+      );
     } finally {
       e.target.value = "";
     }
@@ -1337,14 +1396,16 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
 
     if (!name.trim()) {
       setBuilderTab("visual");
-      setBuilderError("Inserisci un nome per il flusso prima di salvare.");
+      setBuilderError(
+        tr("Enter a workflow name before saving.", "Inserisci un nome per il flusso prima di salvare.")
+      );
       nameInputRef.current?.focus();
       return;
     }
 
     if (steps.length === 0) {
       setBuilderTab("visual");
-      setBuilderError("Aggiungi almeno un blocco operazione.");
+      setBuilderError(tr("Add at least one action block.", "Aggiungi almeno un blocco operazione."));
       return;
     }
 
@@ -1363,7 +1424,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
       if (missingField) {
         setBuilderTab("visual");
         setBuilderError(
-          `Completa il campo obbligatorio "${missingField.label}" nello Step ${idx + 1}.`
+          tf(
+            'Complete the required field "{field}" in Step {index}.',
+            'Completa il campo obbligatorio "{field}" nello Step {index}.',
+            { field: missingField.label, index: idx + 1 }
+          )
         );
         return;
       }
@@ -1462,14 +1527,14 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
         }),
         runCount: initialNode?.runCount || 0,
         avgDurationMs: initialNode?.avgDurationMs || 120,
-        lastRun: initialNode?.lastRun || "Mai eseguito",
+        lastRun: initialNode?.lastRun || tr("Never run", "Mai eseguito"),
         inboundUrl: initialNode?.inboundUrl,
       };
 
       await onSave(payload, mode === "create");
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : "Salvataggio flusso non riuscito.";
+        err instanceof Error ? err.message : tr("Failed to save workflow.", "Salvataggio flusso non riuscito.");
       setBuilderError(msg);
       onNotify(msg, "error");
     } finally {
@@ -1484,7 +1549,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
       await onTestRun(initialNode.id);
     } catch (err: unknown) {
       onNotify(
-        err instanceof Error ? err.message : "Esecuzione test non riuscita.",
+        err instanceof Error ? err.message : tr("Test execution failed.", "Esecuzione test non riuscita."),
         "error"
       );
     } finally {
@@ -1511,7 +1576,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
       {
         provider: "chrono",
         actionId: "upsert_issue",
-        label: "Issue Chrono",
+        label: tr("Chrono Issue", "Issue Chrono"),
       },
       {
         provider: "fatture_in_cloud",
@@ -1531,7 +1596,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
           p.actions.some((a) => a.id === item.actionId)
       )
     );
-  }, [actionProviders]);
+  }, [actionProviders, tr]);
 
   const quickProviderOptions = useMemo<CompactOption[]>(
     () =>
@@ -1539,9 +1604,9 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
         value: ap.id,
         label: ap.name,
         icon: <NodeProviderBadge provider={ap.id} size="xs" />,
-        hint: `${ap.actions.length} azioni`,
+        hint: tf("{count} actions", "{count} azioni", { count: ap.actions.length }),
       })),
-    [actionProviders]
+    [actionProviders, tf]
   );
 
   if (mode === "edit" && !initialNode) {
@@ -1551,7 +1616,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
           <div className="w-full max-w-[1160px]">
             <PlaneSectionHeadingTabs
               icon={<Workflow className="w-4 h-4" />}
-              title="Flusso"
+              title={tr("Workflow", "Flusso")}
               tabs={[]}
               activeTab=""
               onChangeTab={() => {}}
@@ -1562,7 +1627,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                   className="min-h-[30px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] hover:bg-[#242730] text-[12px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Torna ai flussi</span>
+                  <span>{tr("Back to workflows", "Torna ai flussi")}</span>
                 </button>
               }
             />
@@ -1571,10 +1636,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
         <div className="px-5 md:px-7 pb-10">
           <div className="w-full max-w-[760px] rw-squircle-card bg-[#14151a] p-6 flex flex-col items-start gap-3">
             <h3 className="rw-font-display text-[15px] font-semibold text-[#f1f3f5]">
-              Flusso non disponibile
+              {tr("Workflow not available", "Flusso non disponibile")}
             </h3>
             <p className="text-[12.5px] text-[#9ea4b0]">
-              Il flusso richiesto non risulta nel workspace attivo oppure il caricamento è ancora in corso.
+              {tr(
+                "The requested workflow is not in the active workspace or is still loading.",
+                "Il flusso richiesto non risulta nel workspace attivo oppure il caricamento è ancora in corso."
+              )}
             </p>
             <button
               type="button"
@@ -1582,7 +1650,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
               className="min-h-[32px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Torna ai flussi</span>
+              <span>{tr("Back to workflows", "Torna ai flussi")}</span>
             </button>
           </div>
         </div>
@@ -1597,10 +1665,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
         <div className="w-full max-w-[1160px] flex flex-col gap-3">
           <PlaneSectionHeadingTabs
             icon={<Workflow className="w-4 h-4" />}
-            title={mode === "edit" ? "Modifica flusso" : "Nuovo flusso"}
+            title={mode === "edit" ? tr("Edit workflow", "Modifica flusso") : tr("New workflow", "Nuovo flusso")}
             tabs={[
-              { id: "visual", label: "Blocchi", count: steps.length + 1 },
-              { id: "code", label: "Codice JSON" },
+              { id: "visual", label: tr("Blocks", "Blocchi"), count: steps.length + 1 },
+              { id: "code", label: tr("JSON Code", "Codice JSON") },
             ]}
             activeTab={builderTab}
             onChangeTab={handleTabChange}
@@ -1612,7 +1680,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                   className="min-h-[38px] px-3 rw-squircle-control border border-[#262932] bg-[#17191f] hover:bg-[#242730] text-[12.5px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Torna ai flussi</span>
+                  <span>{tr("Back to workflows", "Torna ai flussi")}</span>
                 </button>
 
                 <CompactDropdown
@@ -1620,7 +1688,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                   options={projectOptions}
                   value={projectScope}
                   onChange={setProjectScope}
-                  ariaLabel="Progetto target"
+                  ariaLabel={tr("Target project", "Progetto target")}
                   triggerClassName="max-w-[210px] bg-[#17191f]"
                 />
 
@@ -1641,7 +1709,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                   ) : (
                     <Pause className="w-3.5 h-3.5" />
                   )}
-                  <span>{enabled ? "Attivo" : "In pausa"}</span>
+                  <span>{enabled ? tr("Active", "Attivo") : tr("Paused", "In pausa")}</span>
                 </button>
 
                 {mode === "edit" && initialNode && onTestRun && (
@@ -1676,7 +1744,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                     ) : (
                       <Play className="w-3.5 h-3.5 text-emerald-400" />
                     )}
-                    <span>{testing ? "Esecuzione..." : "Testa"}</span>
+                    <span>{testing ? tr("Running...", "Esecuzione...") : tr("Test", "Testa")}</span>
                   </button>
                 )}
 
@@ -1686,7 +1754,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                   onClick={() => void handleSave()}
                   className="min-h-[38px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-40 text-[#0c0d10] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors motion-reduce:transition-none"
                 >
-                  <span>{submitting ? "Salvataggio..." : "Salva flusso"}</span>
+                  <span>{submitting ? tr("Saving...", "Salvataggio...") : tr("Save workflow", "Salva flusso")}</span>
                 </button>
               </>
             }
@@ -1695,7 +1763,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
           {/* Borderless Workflow Name & Description Strip */}
           <div className="flex flex-col gap-1 pt-1">
             <label htmlFor={`${formIdPrefix}-workflow-name`} className="sr-only">
-              Nome flusso
+              {tr("Workflow name", "Nome flusso")}
             </label>
             <input
               ref={nameInputRef}
@@ -1708,18 +1776,24 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                 setName(e.target.value);
                 if (builderError) setBuilderError(null);
               }}
-              placeholder="Nome del flusso (es. Notifica Discord + Email su issue completata)"
+              placeholder={tr(
+                "Workflow name (e.g. Notify Discord + Email on completed issue)",
+                "Nome del flusso (es. Notifica Discord + Email su issue completata)"
+              )}
               className="rw-borderless-input rw-validated-input rw-font-display w-full bg-transparent text-[19px] sm:text-[21px] font-semibold tracking-tight text-[#f1f3f5] placeholder:text-[#5e6573] focus:outline-none"
             />
             <label htmlFor={`${formIdPrefix}-workflow-desc`} className="sr-only">
-              Descrizione flusso
+              {tr("Workflow description", "Descrizione flusso")}
             </label>
             <input
               id={`${formIdPrefix}-workflow-desc`}
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Descrizione sintetica dello scopo operativo (opzionale)"
+              placeholder={tr(
+                "Brief operational summary (optional)",
+                "Descrizione sintetica dello scopo operativo (opzionale)"
+              )}
               className="rw-borderless-input w-full bg-transparent text-[12.5px] text-[#9ea4b0] placeholder:text-[#5c6270] focus:outline-none"
             />
           </div>
@@ -1743,7 +1817,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
               <div className="flex flex-col items-stretch max-w-[960px]">
                 {/* TRIGGER BLOCK */}
                 <section
-                  aria-label="Blocco trigger iniziale"
+                  aria-label={tr("Initial trigger block", "Blocco trigger iniziale")}
                   className="rw-squircle-card bg-[#14151a] p-4 sm:p-5 flex flex-col gap-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1771,11 +1845,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[12px] text-[#9ea4b0]">Provider</span>
+                      <span className="text-[12px] text-[#9ea4b0]">{tr("Provider", "Provider")}</span>
                       <CompactDropdown
                         fullWidth
                         size="md"
-                        ariaLabel="Provider trigger"
+                        ariaLabel={tr("Trigger provider", "Provider trigger")}
                         options={triggerProviderOptions}
                         value={triggerProvider}
                         triggerClassName="bg-[#17191f]"
@@ -1794,11 +1868,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[12px] text-[#9ea4b0]">Evento</span>
+                      <span className="text-[12px] text-[#9ea4b0]">{tr("Event", "Evento")}</span>
                       <CompactDropdown
                         fullWidth
                         size="md"
-                        ariaLabel="Evento trigger"
+                        ariaLabel={tr("Trigger event", "Evento trigger")}
                         options={triggerEventOptions}
                         value={triggerEvent}
                         triggerClassName="bg-[#17191f]"
@@ -1808,12 +1882,12 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
 
                     <div className="flex flex-col gap-1.5">
                       <span className="text-[12px] text-[#9ea4b0]">
-                        Setup connessione
+                        {tr("Connection setup", "Setup connessione")}
                       </span>
                       <CompactDropdown
                         fullWidth
                         size="md"
-                        ariaLabel="Setup connessione trigger"
+                        ariaLabel={tr("Trigger connection setup", "Setup connessione trigger")}
                         options={triggerConnOptions}
                         value={triggerConnectionId || "__none__"}
                         triggerClassName="bg-[#17191f]"
@@ -1850,7 +1924,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                         ) : (
                           <Copy className="w-3 h-3" />
                         )}
-                        <span>{copiedInboundUrl ? "Copiato" : "Copia URL"}</span>
+                        <span>{copiedInboundUrl ? tr("Copied", "Copiato") : tr("Copy URL", "Copia URL")}</span>
                       </button>
                     </div>
                   )}
@@ -1858,7 +1932,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                   {triggerEventMeta?.inboundWebhook &&
                     !(mode === "edit" && initialNode?.inboundUrl) && (
                       <p className="text-[11.5px] text-[#7c8290]">
-                        URL webhook inbound e Bearer Token verranno generati al salvataggio del flusso.
+                        {tr(
+                          "Inbound webhook URL and Bearer Token will be generated when saving the workflow.",
+                          "URL webhook inbound e Bearer Token verranno generati al salvataggio del flusso."
+                        )}
                       </p>
                     )}
 
@@ -1872,8 +1949,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>
                         {triggerFilterField.trim()
-                          ? `Filtro attivo: ${triggerFilterField.trim()}`
-                          : "Filtro payload trigger (opzionale)"}
+                          ? tf("Active filter: {field}", "Filtro attivo: {field}", {
+                              field: triggerFilterField.trim(),
+                            })
+                          : tr("Trigger payload filter (optional)", "Filtro payload trigger (opzionale)")}
                       </span>
                     </button>
 
@@ -1881,7 +1960,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       <div className="p-3 rw-squircle-control bg-[#111216] border border-[#262932] grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div className="flex flex-col gap-1">
                           <label className="text-[11px] text-[#9ea4b0]">
-                            Campo payload
+                            {tr("Payload field", "Campo payload")}
                           </label>
                           <input
                             type="text"
@@ -1893,13 +1972,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                         </div>
                         <div className="flex flex-col gap-1">
                           <span className="text-[11px] text-[#9ea4b0]">
-                            Operatore
+                            {tr("Operator", "Operatore")}
                           </span>
                           <CompactDropdown
                             fullWidth
                             size="md"
-                            ariaLabel="Operatore filtro trigger"
-                            options={CONDITION_OPERATOR_OPTIONS}
+                            ariaLabel={tr("Trigger filter operator", "Operatore filtro trigger")}
+                            options={conditionOperatorOptions}
                             value={triggerFilterOperator}
                             triggerClassName="bg-[#17191f]"
                             onChange={(v) =>
@@ -1909,7 +1988,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                         </div>
                         <div className="flex flex-col gap-1">
                           <label className="text-[11px] text-[#9ea4b0]">
-                            Valore atteso
+                            {tr("Expected value", "Valore atteso")}
                           </label>
                           <input
                             type="text"
@@ -1995,7 +2074,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       ? [
                           {
                             value: "__none__",
-                            label: "Parametri manuali dello step",
+                            label: tr("Manual step parameters", "Parametri manuali dello step"),
                           },
                         ]
                       : []),
@@ -2015,7 +2094,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       ? [
                           {
                             value: "__add_setup__",
-                            label: "+ Configura setup",
+                            label: tr("+ Configure setup", "+ Configura setup"),
                             icon: <Plus className="w-3.5 h-3.5" />,
                           },
                         ]
@@ -2050,7 +2129,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       />
 
                       <section
-                        aria-label={`Blocco Step ${index + 1}`}
+                        aria-label={tf("Step {index} block", "Blocco Step {index}", { index: index + 1 })}
                         className="rw-squircle-card bg-[#14151a] p-4 sm:p-5 flex flex-col gap-3.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2080,8 +2159,8 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                               type="button"
                               disabled={index === 0}
                               onClick={() => moveStep(index, -1)}
-                              aria-label={`Sposta Step ${index + 1} su`}
-                              title="Sposta su"
+                              aria-label={tf("Move Step {index} up", "Sposta Step {index} su", { index: index + 1 })}
+                              title={tr("Move up", "Sposta su")}
                               className="w-7 h-7 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] disabled:opacity-30 text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer disabled:cursor-default"
                             >
                               <ArrowUp className="w-3.5 h-3.5" />
@@ -2091,8 +2170,8 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                               type="button"
                               disabled={index === steps.length - 1}
                               onClick={() => moveStep(index, 1)}
-                              aria-label={`Sposta Step ${index + 1} giu`}
-                              title="Sposta giu"
+                              aria-label={tf("Move Step {index} down", "Sposta Step {index} giu", { index: index + 1 })}
+                              title={tr("Move down", "Sposta giu")}
                               className="w-7 h-7 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] disabled:opacity-30 text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer disabled:cursor-default"
                             >
                               <ArrowDown className="w-3.5 h-3.5" />
@@ -2106,8 +2185,8 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                     prev.filter((s) => s.id !== step.id)
                                   )
                                 }
-                                aria-label={`Rimuovi Step ${index + 1}`}
-                                title="Rimuovi blocco"
+                                aria-label={tf("Remove Step {index}", "Rimuovi Step {index}", { index: index + 1 })}
+                                title={tr("Remove block", "Rimuovi blocco")}
                                 className="w-7 h-7 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-rose-500/40 text-[#9ea4b0] hover:text-rose-300 flex items-center justify-center cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -2119,12 +2198,12 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                           <div className="flex flex-col gap-1.5">
                             <span className="text-[12px] text-[#9ea4b0]">
-                              Provider
+                              {tr("Provider", "Provider")}
                             </span>
                             <CompactDropdown
                               fullWidth
                               size="md"
-                              ariaLabel={`Provider Step ${index + 1}`}
+                              ariaLabel={tf("Step {index} provider", "Provider Step {index}", { index: index + 1 })}
                               options={stepProviderOptions}
                               value={step.provider}
                               triggerClassName="bg-[#17191f]"
@@ -2161,12 +2240,12 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
 
                           <div className="flex flex-col gap-1.5">
                             <span className="text-[12px] text-[#9ea4b0]">
-                              Operazione
+                              {tr("Action", "Operazione")}
                             </span>
                             <CompactDropdown
                               fullWidth
                               size="md"
-                              ariaLabel={`Operazione Step ${index + 1}`}
+                              ariaLabel={tf("Step {index} action", "Operazione Step {index}", { index: index + 1 })}
                               options={stepActionOptions}
                               value={step.actionId}
                               triggerClassName="bg-[#17191f]"
@@ -2195,13 +2274,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
 
                           <div className="flex flex-col gap-1.5">
                             <span className="text-[12px] text-[#9ea4b0]">
-                              Setup connessione
+                              {tr("Connection setup", "Setup connessione")}
                             </span>
                             {stepConnOptions.length > 0 ? (
                               <CompactDropdown
                                 fullWidth
                                 size="md"
-                                ariaLabel={`Setup connessione Step ${index + 1}`}
+                                ariaLabel={tf("Step {index} connection setup", "Setup connessione Step {index}", { index: index + 1 })}
                                 options={stepConnOptions}
                                 value={
                                   step.connectionId ||
@@ -2211,7 +2290,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                       ? ""
                                       : "__none__")
                                 }
-                                placeholder="Seleziona setup"
+                                placeholder={tr("Select setup", "Seleziona setup")}
                                 triggerClassName="bg-[#17191f]"
                                 onChange={(connId) => {
                                   if (connId === "__add_setup__") {
@@ -2236,7 +2315,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                               />
                             ) : (
                               <div className="min-h-[38px] px-3 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12.5px] text-[#7c8290] flex items-center">
-                                Nessun setup richiesto
+                                {tr("No setup required", "Nessun setup richiesto")}
                               </div>
                             )}
                           </div>
@@ -2245,7 +2324,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                         {stepAct?.requiresConnection && matchingConns.length === 0 && (
                           <div className="px-3.5 py-2.5 rw-squircle-control bg-amber-500/10 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-[12px] text-amber-200">
                             <span>
-                              Questo blocco richiede una connessione attiva per {getProviderDisplayName(step.provider)}.
+                              {tf(
+                                "This block requires an active connection for {provider}.",
+                                "Questo blocco richiede una connessione attiva per {provider}.",
+                                { provider: getProviderDisplayName(step.provider) }
+                              )}
                             </span>
                             {onOpenAddConnection && (
                               <button
@@ -2259,7 +2342,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                 className="min-h-[36px] px-3.5 rw-squircle-control bg-[#17191f] border border-amber-400/35 hover:border-amber-300 text-[12.5px] font-medium text-amber-100 inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 <Plus className="w-3.5 h-3.5" />
-                                <span>Aggiungi setup</span>
+                                <span>{tr("Add setup", "Aggiungi setup")}</span>
                               </button>
                             )}
                           </div>
@@ -2403,7 +2486,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                     const bodyStyle = isEmailPreview
                                       ? "margin:0;padding:14px 16px;background:#ffffff;color:#18181b;font-family:Inter,-apple-system,sans-serif;font-size:13.5px;line-height:1.6;"
                                       : "margin:0;padding:10px 12px;background:#111216;color:#e4e6eb;font-family:Inter,-apple-system,sans-serif;font-size:13px;line-height:1.55;";
-                                    return `<!DOCTYPE html><html><body style="${bodyStyle}">${renderedHtml || "<span style='color:#6c727f'>Nessun contenuto</span>"}</body></html>`;
+                                    return `<!DOCTYPE html><html><body style="${bodyStyle}">${renderedHtml || `<span style='color:#6c727f'>${tr("No content", "Nessun contenuto")}</span>`}</body></html>`;
                                   })()
                                 : "";
 
@@ -2433,16 +2516,16 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                               ? "mrkdwn"
                                               : markupMode === "markdown"
                                                 ? "Markdown"
-                                                : "Testo"}
+                                                : tr("Text", "Testo")}
                                         </span>
                                         {(
                                           [
-                                            { id: "bold", label: "Grassetto", Icon: Bold },
-                                            { id: "italic", label: "Corsivo", Icon: Italic },
-                                            { id: "code", label: "Codice", Icon: Code2 },
-                                            { id: "heading", label: "Titolo", Icon: Heading2 },
-                                            { id: "list", label: "Elenco", Icon: List },
-                                            { id: "link", label: "Link", Icon: Link2 },
+                                            { id: "bold", label: tr("Bold", "Grassetto"), Icon: Bold },
+                                            { id: "italic", label: tr("Italic", "Corsivo"), Icon: Italic },
+                                            { id: "code", label: tr("Code", "Codice"), Icon: Code2 },
+                                            { id: "heading", label: tr("Heading", "Titolo"), Icon: Heading2 },
+                                            { id: "list", label: tr("List", "Elenco"), Icon: List },
+                                            { id: "link", label: tr("Link", "Link"), Icon: Link2 },
                                           ] as const
                                         ).map(({ id, label, Icon }) => (
                                           <button
@@ -2476,7 +2559,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                           )}
                                         >
                                           <Eye className="w-3 h-3" />
-                                          <span>Anteprima</span>
+                                          <span>{tr("Preview", "Anteprima")}</span>
                                         </button>
                                       </div>
                                     )}
@@ -2486,7 +2569,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                     isPreviewOpen && showRichToolbar ? (
                                       <iframe
                                         sandbox=""
-                                        title={`Anteprima ${field.label}`}
+                                        title={tf("Preview {label}", "Anteprima {label}", { label: field.label })}
                                         srcDoc={previewHtmlDoc}
                                         className={cn(
                                           "w-full rw-squircle-control border border-[#262932]",
@@ -2644,7 +2727,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                           onClick={() => {
                                             if (!workspaceId || !selectedStepConn) {
                                               onNotify(
-                                                "Collega e seleziona una connessione Google Drive per usare Google Picker.",
+                                                tr(
+                                                  "Connect and select a Google Drive connection to use Google Picker.",
+                                                  "Collega e seleziona una connessione Google Drive per usare Google Picker."
+                                                ),
                                                 "error"
                                               );
                                               return;
@@ -2677,7 +2763,9 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                                     )
                                                   );
                                                   onNotify(
-                                                    `Cartella selezionata: ${pickRes.name || pickedId}`
+                                                    tf("Folder selected: {name}", "Cartella selezionata: {name}", {
+                                                      name: pickRes.name || pickedId,
+                                                    })
                                                   );
                                                 }
                                               })
@@ -2688,8 +2776,8 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                           <FolderOpen className="w-3 h-3" />
                                           <span>
                                             {builderPickerKey === `${step.id}:folder`
-                                              ? "Apertura Picker..."
-                                              : "Scegli cartella da Drive"}
+                                              ? tr("Opening Picker...", "Apertura Picker...")
+                                              : tr("Choose folder from Drive", "Scegli cartella da Drive")}
                                           </span>
                                         </button>
                                       </div>
@@ -2703,7 +2791,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                           onClick={() => {
                                             if (!workspaceId || !selectedStepConn) {
                                               onNotify(
-                                                "Collega e seleziona una connessione Google Sheets per aprire il selettore.",
+                                                tr(
+                                                  "Connect and select a Google Sheets connection to open the picker.",
+                                                  "Collega e seleziona una connessione Google Sheets per aprire il selettore."
+                                                ),
                                                 "error"
                                               );
                                               return;
@@ -2736,7 +2827,9 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                                     )
                                                   );
                                                   onNotify(
-                                                    `Foglio selezionato: ${pickRes.name || pickedId}`
+                                                    tf("Spreadsheet selected: {name}", "Foglio selezionato: {name}", {
+                                                      name: pickRes.name || pickedId,
+                                                    })
                                                   );
                                                   const meta = await fetchGoogleSheetsMetadata({
                                                     workspaceId,
@@ -2764,8 +2857,8 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                           <Table2 className="w-3 h-3" />
                                           <span>
                                             {builderPickerKey === `${step.id}:sheet`
-                                              ? "Apertura Picker..."
-                                              : "Scegli foglio"}
+                                              ? tr("Opening Picker...", "Apertura Picker...")
+                                              : tr("Choose spreadsheet", "Scegli foglio")}
                                           </span>
                                         </button>
                                         <button
@@ -2779,7 +2872,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                             ).trim();
                                             if (!workspaceId || !selectedStepConn || !effectiveSheetId) {
                                               onNotify(
-                                                "Inserisci o seleziona uno Spreadsheet ID e collega l'account Google.",
+                                                tr(
+                                                  "Enter or select a Spreadsheet ID and connect your Google account.",
+                                                  "Inserisci o seleziona uno Spreadsheet ID e collega l'account Google."
+                                                ),
                                                 "error"
                                               );
                                               return;
@@ -2794,7 +2890,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                               .then((meta) => {
                                                 if (!meta.ok) {
                                                   onNotify(
-                                                    meta.error || "Impossibile caricare i tab.",
+                                                    meta.error || tr("Unable to load tabs.", "Impossibile caricare i tab."),
                                                     "error"
                                                   );
                                                   return;
@@ -2809,8 +2905,12 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                                 }));
                                                 onNotify(
                                                   loadedTabs.length > 0
-                                                    ? `Caricati ${loadedTabs.length} tab del foglio.`
-                                                    : "Nessun tab trovato nel foglio."
+                                                    ? loadedTabs.length === 1
+                                                      ? tr("Loaded 1 sheet tab.", "Caricato 1 tab del foglio.")
+                                                      : tf("Loaded {count} sheet tabs.", "Caricati {count} tab del foglio.", {
+                                                          count: loadedTabs.length,
+                                                        })
+                                                    : tr("No tabs found in spreadsheet.", "Nessun tab trovato nel foglio.")
                                                 );
                                               })
                                               .finally(() => setLoadingTabsStepKey(null));
@@ -2823,7 +2923,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                               loadingTabsStepKey === step.id && "animate-spin"
                                             )}
                                           />
-                                          <span>Carica tab</span>
+                                          <span>{tr("Load tabs", "Carica tab")}</span>
                                         </button>
                                       </div>
                                     )}
@@ -2834,7 +2934,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                           const currentRangeStr = String(
                                             step.params.range ||
                                               selectedStepConn?.config?.range ||
-                                              "Foglio1!A:F"
+                                              tr("Sheet1!A:F", "Foglio1!A:F")
                                           );
                                           const bangIdx = currentRangeStr.indexOf("!");
                                           const colsSuffix =
@@ -2891,7 +2991,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                               ).trim();
                                               if (!workspaceId || !selectedStepConn || !effectiveSheetId) {
                                                 onNotify(
-                                                  "Configura prima lo Spreadsheet ID sullo step o sulla connessione Google Sheets.",
+                                                  tr(
+                                                    "Configure the Spreadsheet ID on the step or Google Sheets connection first.",
+                                                    "Configura prima lo Spreadsheet ID sullo step o sulla connessione Google Sheets."
+                                                  ),
                                                   "error"
                                                 );
                                                 return;
@@ -2907,7 +3010,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                                 .then((meta) => {
                                                   if (!meta.ok) {
                                                     onNotify(
-                                                      meta.error || "Impossibile leggere i tab.",
+                                                      meta.error || tr("Unable to read tabs.", "Impossibile leggere i tab."),
                                                       "error"
                                                     );
                                                     return;
@@ -2931,7 +3034,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                                 loadingTabsStepKey === step.id && "animate-spin"
                                               )}
                                             />
-                                            <span>Suggerisci tab del foglio</span>
+                                            <span>{tr("Suggest sheet tabs", "Suggerisci tab del foglio")}</span>
                                           </button>
                                         )}
                                       </div>
@@ -2956,9 +3059,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                             stepSafety.timeoutMs !== 15000 ||
                             Boolean(stepSafety.condition);
                           const safetyTags: string[] = [];
-                          if (stepSafety.continueOnError) safetyTags.push("Continua su errore");
-                          if (stepSafety.retryCount > 0) safetyTags.push(`Retry x${stepSafety.retryCount}`);
-                          if (stepSafety.condition) safetyTags.push(`Se ${stepSafety.condition.field}`);
+                          if (stepSafety.continueOnError) safetyTags.push(tr("Continue on error", "Continua su errore"));
+                          if (stepSafety.retryCount > 0) {
+                            safetyTags.push(tf("Retry x{count}", "Retry x{count}", { count: stepSafety.retryCount }));
+                          }
+                          if (stepSafety.condition) {
+                            safetyTags.push(tf("If {field}", "Se {field}", { field: stepSafety.condition.field }));
+                          }
                           return (
                             <div className="pt-1 flex flex-col gap-2">
                               <button
@@ -2981,7 +3088,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                 <span>
                                   {safetyTags.length > 0
                                     ? safetyTags.join(", ")
-                                    : "Sicurezza e condizione step"}
+                                    : tr("Step safety and condition", "Sicurezza e condizione step")}
                                 </span>
                               </button>
 
@@ -2990,10 +3097,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-1">
                                     <div className="min-w-0">
                                       <div className="text-[12px] font-medium text-[#f1f3f5]">
-                                        Continua in caso di errore
+                                        {tr("Continue on error", "Continua in caso di errore")}
                                       </div>
                                       <div className="text-[11px] text-[#7c8290]">
-                                        Se attivo, un guasto di questo blocco non ferma gli step successivi.
+                                        {tr(
+                                          "When enabled, a failure in this block does not stop subsequent steps.",
+                                          "Se attivo, un guasto di questo blocco non ferma gli step successivi."
+                                        )}
                                       </div>
                                     </div>
                                     <button
@@ -3031,13 +3141,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <div className="flex flex-col gap-1">
                                       <span className="text-[11px] text-[#9ea4b0]">
-                                        Retry automatici su errore transiente
+                                        {tr("Automatic retries on transient error", "Retry automatici su errore transiente")}
                                       </span>
                                       <CompactDropdown
                                         fullWidth
                                         size="md"
-                                        ariaLabel={`Retry Step ${index + 1}`}
-                                        options={RETRY_COUNT_OPTIONS}
+                                        ariaLabel={tf("Retry Step {index}", "Retry Step {index}", { index: index + 1 })}
+                                        options={retryCountOptions}
                                         value={String(stepSafety.retryCount)}
                                         triggerClassName="bg-[#17191f]"
                                         onChange={(val) =>
@@ -3053,13 +3163,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                     </div>
                                     <div className="flex flex-col gap-1">
                                       <span className="text-[11px] text-[#9ea4b0]">
-                                        Timeout massimo blocco
+                                        {tr("Max block timeout", "Timeout massimo blocco")}
                                       </span>
                                       <CompactDropdown
                                         fullWidth
                                         size="md"
-                                        ariaLabel={`Timeout Step ${index + 1}`}
-                                        options={TIMEOUT_OPTIONS}
+                                        ariaLabel={tf("Timeout Step {index}", "Timeout Step {index}", { index: index + 1 })}
+                                        options={timeoutOptions}
                                         value={String(stepSafety.timeoutMs)}
                                         triggerClassName="bg-[#17191f]"
                                         onChange={(val) =>
@@ -3078,7 +3188,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                     <div className="flex flex-col gap-1">
                                       <label className="text-[11px] text-[#9ea4b0]">
-                                        Condizione campo (opzionale)
+                                        {tr("Field condition (optional)", "Condizione campo (opzionale)")}
                                       </label>
                                       <input
                                         type="text"
@@ -3109,13 +3219,13 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                     </div>
                                     <div className="flex flex-col gap-1">
                                       <span className="text-[11px] text-[#9ea4b0]">
-                                        Operatore condizione
+                                        {tr("Condition operator", "Operatore condizione")}
                                       </span>
                                       <CompactDropdown
                                         fullWidth
                                         size="md"
-                                        ariaLabel={`Operatore condizione Step ${index + 1}`}
-                                        options={CONDITION_OPERATOR_OPTIONS}
+                                        ariaLabel={tf("Condition operator Step {index}", "Operatore condizione Step {index}", { index: index + 1 })}
+                                        options={conditionOperatorOptions}
                                         value={stepSafety.condition?.operator || "exists"}
                                         triggerClassName="bg-[#17191f]"
                                         onChange={(val) =>
@@ -3138,7 +3248,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                                     </div>
                                     <div className="flex flex-col gap-1">
                                       <label className="text-[11px] text-[#9ea4b0]">
-                                        Valore confronto
+                                        {tr("Comparison value", "Valore confronto")}
                                       </label>
                                       <input
                                         type="text"
@@ -3210,14 +3320,14 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       className="min-h-[38px] px-4 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#323642] text-[13px] font-medium text-[#f1f3f5] inline-flex items-center gap-2 cursor-pointer transition-colors motion-reduce:transition-none"
                     >
                       <Plus className="w-4 h-4" />
-                      <span>Aggiungi blocco</span>
+                      <span>{tr("Add block", "Aggiungi blocco")}</span>
                     </button>
 
                     <CompactDropdown
                       size="md"
                       options={quickProviderOptions}
                       value={quickAddProvider}
-                      ariaLabel="Scegli servizio da aggiungere"
+                      ariaLabel={tr("Choose service to add", "Scegli servizio da aggiungere")}
                       triggerClassName="bg-[#17191f]"
                       onChange={(val) => {
                         const prov = val as NodeProviderId;
@@ -3230,7 +3340,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                   {quickActionPresets.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[11px] text-[#6c727f] mr-1">
-                        Rapidi:
+                        {tr("Quick:", "Rapidi:")}
                       </span>
                       {quickActionPresets.map((preset) => (
                         <button
@@ -3258,7 +3368,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                     <span className="font-mono">chrono.workflow v1</span>
                     {jsonDirty && (
                       <span className="text-[11px] text-amber-300">
-                        Modifiche JSON non ancora applicate ai blocchi
+                        {tr(
+                          "JSON edits not yet applied to blocks",
+                          "Modifiche JSON non ancora applicate ai blocchi"
+                        )}
                       </span>
                     )}
                   </div>
@@ -3269,7 +3382,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       type="file"
                       accept=".json,application/json"
                       onChange={handleImportJsonFile}
-                      aria-label="Importa definizione workflow JSON"
+                      aria-label={tr("Import JSON workflow definition", "Importa definizione workflow JSON")}
                       className="sr-only"
                     />
                     <button
@@ -3278,7 +3391,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       className="h-[28px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5" />
-                      <span>Importa JSON</span>
+                      <span>{tr("Import JSON", "Importa JSON")}</span>
                     </button>
 
                     <button
@@ -3295,7 +3408,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       ) : (
                         <Copy className="w-3.5 h-3.5" />
                       )}
-                      <span>{copiedJson ? "Copiato" : "Copia"}</span>
+                      <span>{copiedJson ? tr("Copied", "Copiato") : tr("Copy", "Copia")}</span>
                     </button>
 
                     <button
@@ -3304,7 +3417,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                       className="h-[28px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Scarica .chrono.json</span>
+                      <span>{tr("Download .chrono.json", "Scarica .chrono.json")}</span>
                     </button>
 
                     {jsonDirty && (
@@ -3319,7 +3432,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                           className="h-[28px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#9ea4b0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
-                          <span>Ripristina</span>
+                          <span>{tr("Reset", "Ripristina")}</span>
                         </button>
 
                         <button
@@ -3327,14 +3440,14 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                           onClick={() => {
                             if (applyWorkflowJson(jsonText)) {
                               onNotify(
-                                "Definizione JSON applicata ai blocchi.",
+                                tr("JSON definition applied to blocks.", "Definizione JSON applicata ai blocchi."),
                                 "info"
                               );
                             }
                           }}
                           className="h-[28px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[11.5px] font-semibold cursor-pointer"
                         >
-                          Applica ai blocchi
+                          {tr("Apply to blocks", "Applica ai blocchi")}
                         </button>
                       </>
                     )}
@@ -3355,7 +3468,7 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                     htmlFor={`${formIdPrefix}-workflow-json`}
                     className="text-[11.5px] text-[#9ea4b0]"
                   >
-                    Definizione completa workflow JSON
+                    {tr("Full JSON workflow definition", "Definizione completa workflow JSON")}
                   </label>
                   <textarea
                     id={`${formIdPrefix}-workflow-json`}

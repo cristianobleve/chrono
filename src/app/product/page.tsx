@@ -3,7 +3,7 @@ import { ProductContent } from "@/components/marketing/ProductContent";
 
 export const metadata: Metadata = {
   title: "Product",
-  description: "Progetti, backlog issue, timeline e Chrono Agent in un unico sistema operativo per team tecnici.",
+  description: "Projects, issue backlogs, timeline, and Chrono Agent in one unified operating system for engineering teams.",
 };
 
 export default function ProductPage() {

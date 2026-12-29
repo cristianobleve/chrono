@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import {
   createProjectUpdateRecord,
   findProjectInWorkspace,
@@ -14,36 +15,63 @@ export const chronoPlugin: NodePluginDefinition = {
   id: "chrono",
   name: "Chrono Core",
   category: "automation",
-  description:
-    "Eventi nativi del workspace e azioni automatiche su progetti, issue, aggiornamenti e costi.",
+  get description() {
+    return trStatic(
+      "Native workspace events and automated actions on projects, issues, updates, and costs.",
+      "Eventi nativi del workspace e azioni automatiche su progetti, issue, aggiornamenti e costi."
+    );
+  },
   authType: "none",
   credentialFields: [],
   configFields: [],
   triggers: [
     {
       id: "issue.created",
-      label: "Issue creata",
-      description: "Scatta quando viene aperta una nuova issue nel workspace o progetto.",
+      get label() {
+        return trStatic("Issue created", "Issue creata");
+      },
+      get description() {
+        return trStatic(
+          "Fires when a new issue is opened in the workspace or project.",
+          "Scatta quando viene aperta una nuova issue nel workspace o progetto."
+        );
+      },
       samplePayload: {
         issue: {
           id: "issue-demo",
           identifier: "CHR-42",
-          title: "Installazione quadro elettrico",
+          get title() {
+            return trStatic("Electrical panel installation", "Installazione quadro elettrico");
+          },
           status: "todo",
           priority: "high",
         },
-        project: { id: "proj-demo", name: "Cantiere Alpha" },
+        project: {
+          id: "proj-demo",
+          get name() {
+            return trStatic("Site Alpha", "Cantiere Alpha");
+          },
+        },
       },
     },
     {
       id: "issue.updated",
-      label: "Issue aggiornata",
-      description: "Scatta quando cambiano stato, priorita o dettagli di una issue.",
+      get label() {
+        return trStatic("Issue updated", "Issue aggiornata");
+      },
+      get description() {
+        return trStatic(
+          "Fires when an issue status, priority, or details change.",
+          "Scatta quando cambiano stato, priorita o dettagli di una issue."
+        );
+      },
       samplePayload: {
         issue: {
           id: "issue-demo",
           identifier: "CHR-42",
-          title: "Installazione quadro elettrico",
+          get title() {
+            return trStatic("Electrical panel installation", "Installazione quadro elettrico");
+          },
           status: "in_progress",
           priority: "high",
         },
@@ -51,69 +79,147 @@ export const chronoPlugin: NodePluginDefinition = {
     },
     {
       id: "issue.completed",
-      label: "Issue completata",
-      description: "Scatta quando una issue passa allo stato done.",
+      get label() {
+        return trStatic("Issue completed", "Issue completata");
+      },
+      get description() {
+        return trStatic(
+          "Fires when an issue moves to the done status.",
+          "Scatta quando una issue passa allo stato done."
+        );
+      },
       samplePayload: {
         issue: {
           id: "issue-demo",
           identifier: "CHR-42",
-          title: "Consegna materiale cantiere",
+          get title() {
+            return trStatic("Site material delivery", "Consegna materiale cantiere");
+          },
           status: "done",
         },
       },
     },
     {
       id: "project.update_posted",
-      label: "Aggiornamento progetto pubblicato",
-      description: "Scatta alla pubblicazione di un project update (on_track, at_risk, off_track).",
+      get label() {
+        return trStatic("Project update posted", "Aggiornamento progetto pubblicato");
+      },
+      get description() {
+        return trStatic(
+          "Fires when a project update is published (on_track, at_risk, off_track).",
+          "Scatta alla pubblicazione di un project update (on_track, at_risk, off_track)."
+        );
+      },
       samplePayload: {
-        project: { id: "proj-demo", identifier: "PRJ-1", name: "Cantiere Alpha" },
-        update: { status: "on_track", body: "Collaudo completato senza anomalie." },
+        project: {
+          id: "proj-demo",
+          identifier: "PRJ-1",
+          get name() {
+            return trStatic("Site Alpha", "Cantiere Alpha");
+          },
+        },
+        update: {
+          status: "on_track",
+          get body() {
+            return trStatic(
+              "Commissioning completed with no issues.",
+              "Collaudo completato senza anomalie."
+            );
+          },
+        },
       },
     },
     {
       id: "cost.created",
-      label: "Nuovo costo registrato",
-      description: "Scatta quando viene salvata una riga costo, materiale o manodopera.",
+      get label() {
+        return trStatic("New cost recorded", "Nuovo costo registrato");
+      },
+      get description() {
+        return trStatic(
+          "Fires when a cost, material, or labor entry is saved.",
+          "Scatta quando viene salvata una riga costo, materiale o manodopera."
+        );
+      },
       samplePayload: {
         cost: {
           id: "cost-demo",
-          description: "Cavi schermati 3x2.5",
+          get description() {
+            return trStatic("Shielded cables 3x2.5", "Cavi schermati 3x2.5");
+          },
           quantity: 10,
           unit: "m",
           unitPrice: 12.5,
           vatRate: 22,
           currency: "EUR",
         },
-        project: { id: "proj-demo", name: "Cantiere Alpha" },
+        project: {
+          id: "proj-demo",
+          get name() {
+            return trStatic("Site Alpha", "Cantiere Alpha");
+          },
+        },
       },
     },
     {
       id: "cost.ddt_exported",
-      label: "DDT o bozza fattura esportata",
-      description: "Scatta quando le voci di costo di un progetto vengono esportate in DDT.",
+      get label() {
+        return trStatic("Delivery note or draft invoice exported", "DDT o bozza fattura esportata");
+      },
+      get description() {
+        return trStatic(
+          "Fires when project cost entries are exported into a delivery note.",
+          "Scatta quando le voci di costo di un progetto vengono esportate in DDT."
+        );
+      },
       samplePayload: {
         documentNumber: "DDT-20261226-001",
-        project: { id: "proj-demo", name: "Cantiere Alpha" },
+        project: {
+          id: "proj-demo",
+          get name() {
+            return trStatic("Site Alpha", "Cantiere Alpha");
+          },
+        },
         totals: { netTotal: 125, vatTotal: 27.5, grossTotal: 152.5, currency: "EUR" },
       },
     },
     {
       id: "milestone.completed",
-      label: "Milestone completata",
-      description: "Scatta quando una milestone del progetto viene contrassegnata completata.",
+      get label() {
+        return trStatic("Milestone completed", "Milestone completata");
+      },
+      get description() {
+        return trStatic(
+          "Fires when a project milestone is marked completed.",
+          "Scatta quando una milestone del progetto viene contrassegnata completata."
+        );
+      },
       samplePayload: {
         project: { id: "proj-demo", identifier: "PRJ-321", name: "chrono" },
-        milestone: { id: "ms-1", name: "Rilascio Nodes v2", completed: true },
+        milestone: {
+          id: "ms-1",
+          get name() {
+            return trStatic("Nodes v2 Release", "Rilascio Nodes v2");
+          },
+          completed: true,
+        },
       },
     },
     {
       id: "attachment.uploaded",
-      label: "Allegato caricato con ExtUploader",
-      description: "Scatta quando un PDF, video o documento viene allegato su issue o costi.",
+      get label() {
+        return trStatic("Attachment uploaded with ExtUploader", "Allegato caricato con ExtUploader");
+      },
+      get description() {
+        return trStatic(
+          "Fires when a PDF, video, or document is attached to issues or costs.",
+          "Scatta quando un PDF, video o documento viene allegato su issue o costi."
+        );
+      },
       samplePayload: {
         attachment: {
-          name: "ddt-fornitore.pdf",
+          get name() {
+            return trStatic("supplier-ddt.pdf", "ddt-fornitore.pdf");
+          },
           mimeType: "application/pdf",
           url: "https://chrono.cristianobleve.com/media/demo/ddt.pdf",
         },
@@ -124,59 +230,131 @@ export const chronoPlugin: NodePluginDefinition = {
   actions: [
     {
       id: "upsert_issue",
-      label: "Crea o aggiorna Issue",
-      description: "Crea un ticket su Chrono oppure aggiorna quello associato a externalRef.",
+      get label() {
+        return trStatic("Create or update Issue", "Crea o aggiorna Issue");
+      },
+      get description() {
+        return trStatic(
+          "Creates a Chrono ticket or updates the one linked to externalRef.",
+          "Crea un ticket su Chrono oppure aggiorna quello associato a externalRef."
+        );
+      },
       requiresConnection: false,
       paramFields: [
         {
           name: "projectId",
-          label: "Progetto (ID, slug o identifier)",
+          get label() {
+            return trStatic("Project (ID, slug, or identifier)", "Progetto (ID, slug o identifier)");
+          },
           type: "text",
           required: false,
           placeholder: "PRJ-1",
         },
         {
           name: "title",
-          label: "Titolo issue",
+          get label() {
+            return trStatic("Issue title", "Titolo issue");
+          },
           type: "text",
           required: true,
-          placeholder: "{{steps.ai.issueTitle}} oppure {{subject}}",
+          get placeholder() {
+            return trStatic(
+              "{{steps.ai.issueTitle}} or {{subject}}",
+              "{{steps.ai.issueTitle}} oppure {{subject}}"
+            );
+          },
         },
         {
           name: "description",
-          label: "Descrizione",
+          get label() {
+            return trStatic("Description", "Descrizione");
+          },
           type: "textarea",
           placeholder: "{{text}}",
         },
         {
           name: "status",
-          label: "Stato",
+          get label() {
+            return trStatic("Status", "Stato");
+          },
           type: "select",
           defaultValue: "todo",
           options: [
             { value: "backlog", label: "Backlog" },
-            { value: "todo", label: "Da fare" },
-            { value: "in_progress", label: "In corso" },
-            { value: "done", label: "Completata" },
-            { value: "canceled", label: "Annullata" },
+            {
+              value: "todo",
+              get label() {
+                return trStatic("To Do", "Da fare");
+              },
+            },
+            {
+              value: "in_progress",
+              get label() {
+                return trStatic("In Progress", "In corso");
+              },
+            },
+            {
+              value: "done",
+              get label() {
+                return trStatic("Done", "Completata");
+              },
+            },
+            {
+              value: "canceled",
+              get label() {
+                return trStatic("Canceled", "Annullata");
+              },
+            },
           ],
         },
         {
           name: "priority",
-          label: "Priorita",
+          get label() {
+            return trStatic("Priority", "Priorita");
+          },
           type: "select",
           defaultValue: "medium",
           options: [
-            { value: "urgent", label: "Urgente" },
-            { value: "high", label: "Alta" },
-            { value: "medium", label: "Media" },
-            { value: "low", label: "Bassa" },
-            { value: "none", label: "Nessuna" },
+            {
+              value: "urgent",
+              get label() {
+                return trStatic("Urgent", "Urgente");
+              },
+            },
+            {
+              value: "high",
+              get label() {
+                return trStatic("High", "Alta");
+              },
+            },
+            {
+              value: "medium",
+              get label() {
+                return trStatic("Medium", "Media");
+              },
+            },
+            {
+              value: "low",
+              get label() {
+                return trStatic("Low", "Bassa");
+              },
+            },
+            {
+              value: "none",
+              get label() {
+                return trStatic("None", "Nessuna");
+              },
+            },
           ],
         },
         {
           name: "externalRef",
-          label: "External Ref (opzionale per idempotenza)",
+          get label() {
+            return trStatic(
+              "External Ref (optional for idempotency)",
+              "External Ref (opzionale per idempotenza)"
+            );
+          },
           type: "text",
           placeholder: "node:{{externalId}}",
         },
@@ -184,20 +362,31 @@ export const chronoPlugin: NodePluginDefinition = {
     },
     {
       id: "create_project_update",
-      label: "Pubblica aggiornamento progetto",
-      description: "Aggiunge una nota di avanzamento nella timeline del progetto.",
+      get label() {
+        return trStatic("Post project update", "Pubblica aggiornamento progetto");
+      },
+      get description() {
+        return trStatic(
+          "Adds a progress note to the project timeline.",
+          "Aggiunge una nota di avanzamento nella timeline del progetto."
+        );
+      },
       requiresConnection: false,
       paramFields: [
         {
           name: "projectId",
-          label: "Progetto (ID, slug o identifier)",
+          get label() {
+            return trStatic("Project (ID, slug, or identifier)", "Progetto (ID, slug o identifier)");
+          },
           type: "text",
           required: true,
           placeholder: "PRJ-1",
         },
         {
           name: "status",
-          label: "Stato salute",
+          get label() {
+            return trStatic("Health status", "Stato salute");
+          },
           type: "select",
           defaultValue: "on_track",
           options: [
@@ -208,96 +397,208 @@ export const chronoPlugin: NodePluginDefinition = {
         },
         {
           name: "body",
-          label: "Testo aggiornamento",
+          get label() {
+            return trStatic("Update text", "Testo aggiornamento");
+          },
           type: "textarea",
           required: true,
-          placeholder: "{{steps.ai.updateBody}} oppure {{message}}",
+          get placeholder() {
+            return trStatic(
+              "{{steps.ai.updateBody}} or {{message}}",
+              "{{steps.ai.updateBody}} oppure {{message}}"
+            );
+          },
         },
       ],
     },
     {
       id: "create_cost_entry",
-      label: "Registra voce di costo",
-      description: "Salva un costo o materiale strutturato su un progetto Chrono.",
+      get label() {
+        return trStatic("Record cost entry", "Registra voce di costo");
+      },
+      get description() {
+        return trStatic(
+          "Saves a structured cost or material item on a Chrono project.",
+          "Salva un costo o materiale strutturato su un progetto Chrono."
+        );
+      },
       requiresConnection: false,
       paramFields: [
         {
           name: "projectId",
-          label: "Progetto (ID, slug o identifier)",
+          get label() {
+            return trStatic("Project (ID, slug, or identifier)", "Progetto (ID, slug o identifier)");
+          },
           type: "text",
           required: true,
           placeholder: "PRJ-1",
         },
         {
           name: "description",
-          label: "Descrizione voce",
+          get label() {
+            return trStatic("Item description", "Descrizione voce");
+          },
           type: "text",
           required: true,
-          placeholder: "{{steps.ai.costDescription}} oppure Fornitura materiale",
+          get placeholder() {
+            return trStatic(
+              "{{steps.ai.costDescription}} or Material supply",
+              "{{steps.ai.costDescription}} oppure Fornitura materiale"
+            );
+          },
         },
         {
           name: "quantity",
-          label: "Quantita",
+          get label() {
+            return trStatic("Quantity", "Quantita");
+          },
           type: "number",
           defaultValue: 1,
         },
         {
           name: "unit",
-          label: "Unita",
+          get label() {
+            return trStatic("Unit", "Unita");
+          },
           type: "text",
-          defaultValue: "pz",
+          get defaultValue() {
+            return trStatic("pcs", "pz");
+          },
         },
         {
           name: "unitPrice",
-          label: "Prezzo unitario netto",
+          get label() {
+            return trStatic("Net unit price", "Prezzo unitario netto");
+          },
           type: "number",
           defaultValue: 0,
         },
         {
           name: "vatRate",
-          label: "Aliquota IVA %",
+          get label() {
+            return trStatic("VAT rate %", "Aliquota IVA %");
+          },
           type: "number",
           defaultValue: 22,
         },
         {
           name: "counterpartyName",
-          label: "Fornitore o Cliente",
+          get label() {
+            return trStatic("Supplier or Client", "Fornitore o Cliente");
+          },
           type: "text",
         },
       ],
     },
     {
       id: "create_milestone",
-      label: "Crea o completa Milestone progetto",
-      description: "Aggiunge una nuova tappa milestone su un progetto Chrono o la marca completata.",
+      get label() {
+        return trStatic("Create or complete Project Milestone", "Crea o completa Milestone progetto");
+      },
+      get description() {
+        return trStatic(
+          "Adds a new milestone step on a Chrono project or marks it completed.",
+          "Aggiunge una nuova tappa milestone su un progetto Chrono o la marca completata."
+        );
+      },
       requiresConnection: false,
       paramFields: [
-        { name: "projectId", label: "Progetto (ID, slug o identifier)", type: "text", required: true, placeholder: "PRJ-321" },
-        { name: "name", label: "Nome milestone", type: "text", required: true, placeholder: "Collaudo Finale" },
-        { name: "targetDate", label: "Scadenza (YYYY-MM-DD)", type: "text", placeholder: "2027-01-31" },
-        { name: "completed", label: "Completata", type: "boolean", defaultValue: false },
+        {
+          name: "projectId",
+          get label() {
+            return trStatic("Project (ID, slug, or identifier)", "Progetto (ID, slug o identifier)");
+          },
+          type: "text",
+          required: true,
+          placeholder: "PRJ-321",
+        },
+        {
+          name: "name",
+          get label() {
+            return trStatic("Milestone name", "Nome milestone");
+          },
+          type: "text",
+          required: true,
+          get placeholder() {
+            return trStatic("Final Commissioning", "Collaudo Finale");
+          },
+        },
+        {
+          name: "targetDate",
+          get label() {
+            return trStatic("Due date (YYYY-MM-DD)", "Scadenza (YYYY-MM-DD)");
+          },
+          type: "text",
+          placeholder: "2027-01-31",
+        },
+        {
+          name: "completed",
+          get label() {
+            return trStatic("Completed", "Completata");
+          },
+          type: "boolean",
+          defaultValue: false,
+        },
       ],
     },
     {
       id: "update_project_status",
-      label: "Aggiorna stato progetto Chrono",
-      description: "Cambia lo stato avanzamento o priorita di un progetto nel workspace.",
+      get label() {
+        return trStatic("Update Chrono project status", "Aggiorna stato progetto Chrono");
+      },
+      get description() {
+        return trStatic(
+          "Changes the progress status or summary of a project in the workspace.",
+          "Cambia lo stato avanzamento o priorita di un progetto nel workspace."
+        );
+      },
       requiresConnection: false,
       paramFields: [
-        { name: "projectId", label: "Progetto (ID, slug o identifier)", type: "text", required: true, placeholder: "PRJ-321" },
+        {
+          name: "projectId",
+          get label() {
+            return trStatic("Project (ID, slug, or identifier)", "Progetto (ID, slug o identifier)");
+          },
+          type: "text",
+          required: true,
+          placeholder: "PRJ-321",
+        },
         {
           name: "status",
-          label: "Nuovo stato",
+          get label() {
+            return trStatic("New status", "Nuovo stato");
+          },
           type: "select",
           defaultValue: "In Progress",
           options: [
-            { value: "Planned", label: "Pianificato" },
-            { value: "In Progress", label: "In corso" },
-            { value: "Completed", label: "Completato" },
+            {
+              value: "Planned",
+              get label() {
+                return trStatic("Planned", "Pianificato");
+              },
+            },
+            {
+              value: "In Progress",
+              get label() {
+                return trStatic("In Progress", "In corso");
+              },
+            },
+            {
+              value: "Completed",
+              get label() {
+                return trStatic("Completed", "Completato");
+              },
+            },
             { value: "Backlog", label: "Backlog" },
           ],
         },
-        { name: "summary", label: "Riepilogo opzionale", type: "text" },
+        {
+          name: "summary",
+          get label() {
+            return trStatic("Optional summary", "Riepilogo opzionale");
+          },
+          type: "text",
+        },
       ],
     },
   ],
@@ -306,7 +607,9 @@ export const chronoPlugin: NodePluginDefinition = {
 
     if (actionId === "upsert_issue") {
       const projectRef = readTemplateParam(params, "projectId", ctx);
-      const title = readTemplateParam(params, "title", ctx) || "Aggiornamento da Node";
+      const title =
+        readTemplateParam(params, "title", ctx) ||
+        trStatic("Update from Node", "Aggiornamento da Node");
       const description = readTemplateParam(params, "description", ctx);
       const rawStatus = readTemplateParam(params, "status", ctx, "todo");
       const rawPriority = readTemplateParam(params, "priority", ctx, "medium");
@@ -316,7 +619,14 @@ export const chronoPlugin: NodePluginDefinition = {
       if (projectRef) {
         const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
         if (!project) {
-          return { ok: false, error: `Progetto '${projectRef}' non trovato nel workspace` };
+          return {
+            ok: false,
+            error: trStatic(
+              "Project '{{ref}}' not found in workspace",
+              "Progetto '{{ref}}' non trovato nel workspace",
+              { ref: projectRef }
+            ),
+          };
         }
         resolvedProjectId = project.id;
       }
@@ -337,7 +647,14 @@ export const chronoPlugin: NodePluginDefinition = {
       const issue = saved[0];
       await recordActivityLog(auth, {
         action: "node.issue_upserted",
-        details: `Node ha salvato ${issue?.identifier}: ${issue?.title}`,
+        details: trStatic(
+          "Node saved {{identifier}}: {{title}}",
+          "Node ha salvato {{identifier}}: {{title}}",
+          {
+            identifier: issue?.identifier || "",
+            title: issue?.title || "",
+          }
+        ),
         projectId: resolvedProjectId,
         issueId: issue?.id || null,
         entityType: "issue",
@@ -353,12 +670,22 @@ export const chronoPlugin: NodePluginDefinition = {
       const body = readTemplateParam(params, "body", ctx);
       const rawStatus = readTemplateParam(params, "status", ctx, "on_track");
 
-      if (!projectRef) return { ok: false, error: "projectId richiesto" };
-      if (!body) return { ok: false, error: "Testo aggiornamento richiesto" };
+      if (!projectRef) return { ok: false, error: trStatic("projectId required", "projectId richiesto") };
+      if (!body) {
+        return {
+          ok: false,
+          error: trStatic("Update text required", "Testo aggiornamento richiesto"),
+        };
+      }
 
       const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
       if (!project) {
-        return { ok: false, error: `Progetto '${projectRef}' non trovato` };
+        return {
+          ok: false,
+          error: trStatic("Project '{{ref}}' not found", "Progetto '{{ref}}' non trovato", {
+            ref: projectRef,
+          }),
+        };
       }
 
       const status =
@@ -377,18 +704,29 @@ export const chronoPlugin: NodePluginDefinition = {
     if (actionId === "create_cost_entry") {
       const projectRef = readTemplateParam(params, "projectId", ctx);
       const description = readTemplateParam(params, "description", ctx);
-      if (!projectRef) return { ok: false, error: "projectId richiesto" };
-      if (!description) return { ok: false, error: "Descrizione costo richiesta" };
+      if (!projectRef) return { ok: false, error: trStatic("projectId required", "projectId richiesto") };
+      if (!description) {
+        return {
+          ok: false,
+          error: trStatic("Cost description required", "Descrizione costo richiesta"),
+        };
+      }
 
       const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
       if (!project) {
-        return { ok: false, error: `Progetto '${projectRef}' non trovato` };
+        return {
+          ok: false,
+          error: trStatic("Project '{{ref}}' not found", "Progetto '{{ref}}' non trovato", {
+            ref: projectRef,
+          }),
+        };
       }
 
       const qty = Number(readTemplateParam(params, "quantity", ctx, "1"));
       const unitPrice = Number(readTemplateParam(params, "unitPrice", ctx, "0"));
       const vatRate = Number(readTemplateParam(params, "vatRate", ctx, "22"));
-      const unit = readTemplateParam(params, "unit", ctx, "pz") || "pz";
+      const defaultUnit = trStatic("pcs", "pz");
+      const unit = readTemplateParam(params, "unit", ctx, defaultUnit) || defaultUnit;
       const counterpartyName = readTemplateParam(params, "counterpartyName", ctx) || null;
 
       const entry = await createCostEntryRecord(auth, {
@@ -409,10 +747,23 @@ export const chronoPlugin: NodePluginDefinition = {
       const projectRef = readTemplateParam(params, "projectId", ctx);
       const name = readTemplateParam(params, "name", ctx);
       if (!projectRef || !name) {
-        return { ok: false, error: "projectId e nome milestone richiesti" };
+        return {
+          ok: false,
+          error: trStatic(
+            "projectId and milestone name required",
+            "projectId e nome milestone richiesti"
+          ),
+        };
       }
       const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
-      if (!project) return { ok: false, error: `Progetto '${projectRef}' non trovato` };
+      if (!project) {
+        return {
+          ok: false,
+          error: trStatic("Project '{{ref}}' not found", "Progetto '{{ref}}' non trovato", {
+            ref: projectRef,
+          }),
+        };
+      }
 
       const targetDate = readTemplateParam(params, "targetDate", ctx) || null;
       const completed = String(params.completed) === "true" || params.completed === true;
@@ -422,9 +773,16 @@ export const chronoPlugin: NodePluginDefinition = {
 
     if (actionId === "update_project_status") {
       const projectRef = readTemplateParam(params, "projectId", ctx);
-      if (!projectRef) return { ok: false, error: "projectId richiesto" };
+      if (!projectRef) return { ok: false, error: trStatic("projectId required", "projectId richiesto") };
       const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
-      if (!project) return { ok: false, error: `Progetto '${projectRef}' non trovato` };
+      if (!project) {
+        return {
+          ok: false,
+          error: trStatic("Project '{{ref}}' not found", "Progetto '{{ref}}' non trovato", {
+            ref: projectRef,
+          }),
+        };
+      }
 
       const rawStatus = readTemplateParam(params, "status", ctx, "In Progress");
       const valid = new Set(["Planned", "In Progress", "Completed", "Backlog", "Paused", "Canceled"]);
@@ -440,6 +798,13 @@ export const chronoPlugin: NodePluginDefinition = {
       return { ok: true, output: { project: res.project } };
     }
 
-    return { ok: false, error: `Azione Chrono non supportata: ${actionId}` };
+    return {
+      ok: false,
+      error: trStatic(
+        "Unsupported Chrono action: {{action}}",
+        "Azione Chrono non supportata: {{action}}",
+        { action: actionId }
+      ),
+    };
   },
 };

@@ -19,6 +19,7 @@ import { UnsplashPhotoSkeleton } from "@/components/ui/Skeleton";
 import { RwNativeDialog } from "@/components/rework/SaaSPrimitives";
 import { useOptionalCookieConsent } from "@/components/privacy/ConsentProvider";
 import { dispatchOpenCookiePreferences, hasConsent } from "@/lib/privacy/consent";
+import { useTranslation } from "@/i18n";
 
 export interface SupabaseCoverAsset {
   path: string;
@@ -110,7 +111,7 @@ export const INITIAL_UNSPLASH_COVERS: CoverPreset[] = [
 ];
 
 export const SEARCH_TOPIC_CHIPS = [
-  { label: "Tutti", query: "" },
+  { label: "All", query: "" },
   { label: "Dark Abstract", query: "dark minimal abstract" },
   { label: "3D Geometry", query: "abstract 3d geometric" },
   { label: "Minimalist", query: "dark architecture monochrome" },
@@ -145,6 +146,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
   supabaseAssets = [],
   onSave,
 }) => {
+  const { t, tr, tf } = useTranslation();
   const consentCtx = useOptionalCookieConsent();
   const thirdPartyAllowed = consentCtx
     ? consentCtx.consent.categories.third_party
@@ -155,7 +157,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
     supabaseAssets.length > 0 ? "supabase" : thirdPartyAllowed ? "unsplash" : "gradients"
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeChip, setActiveChip] = useState("Tutti");
+  const [activeChipQuery, setActiveChipQuery] = useState("");
   const [customInputUrl, setCustomInputUrl] = useState("");
   const [photos, setPhotos] = useState<CoverPreset[]>(INITIAL_UNSPLASH_COVERS);
   const [isSearching, setIsSearching] = useState(false);
@@ -215,7 +217,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
   };
 
   const handleChipClick = (chip: { label: string; query: string }) => {
-    setActiveChip(chip.label);
+    setActiveChipQuery(chip.query);
     setSearchQuery(chip.query);
     if (!chip.query) {
       setPhotos(INITIAL_UNSPLASH_COVERS);
@@ -257,11 +259,18 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
         setSelectedUrl(uploaded.url);
         setSelectedGradient(null);
         if (typeof uploaded.savingsPct === "number" && uploaded.savingsPct > 0) {
-          setUploadNotice(`Ottimizzata in WebP (-${uploaded.savingsPct}%)`);
+          setUploadNotice(
+            tf("Optimized to WebP (-{{pct}}%)", "Ottimizzata in WebP (-{{pct}}%)", {
+              pct: uploaded.savingsPct,
+            })
+          );
         }
         return;
       } catch (err: any) {
-        setUploadNotice(err?.message || "Upload cloud fallito, uso anteprima locale");
+        setUploadNotice(
+          err?.message ||
+            tr("Cloud upload failed, using local preview", "Upload cloud fallito, uso anteprima locale")
+        );
       } finally {
         setIsUploading(false);
       }
@@ -349,10 +358,13 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
               id="rw-cover-picker-title"
               className="rw-font-display text-[15px] font-semibold text-[#f1f3f5] tracking-tight"
             >
-              Copertina progetto
+              {tr("Project cover", "Copertina progetto")}
             </h1>
             <p className="text-[11.5px] text-[#8b92a1] truncate">
-              Asset Supabase chrono-media, fotografie Unsplash, superfici sfumate o upload diretto.
+              {tr(
+                "Supabase chrono-media assets, Unsplash photos, gradients, or direct upload.",
+                "Asset Supabase chrono-media, fotografie Unsplash, superfici sfumate o upload diretto."
+              )}
             </p>
           </div>
         </div>
@@ -360,7 +372,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Chiudi finestra"
+          aria-label={t.common.close}
           className="w-7 h-7 rw-squircle-control text-[#6c727f] hover:text-[#f1f3f5] hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" />
@@ -372,7 +384,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
         {selectedUrl ? (
           <img
             src={resolveClientMediaUrl(selectedUrl) || selectedUrl}
-            alt="Anteprima copertina"
+            alt={tr("Cover preview", "Anteprima copertina")}
             className="absolute inset-0 w-full h-full object-cover"
           />
         ) : selectedGradient ? (
@@ -382,7 +394,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-[12px] text-[#6c727f]">
-            Nessuna copertina selezionata
+            {tr("No cover selected", "Nessuna copertina selezionata")}
           </div>
         )}
 
@@ -396,14 +408,14 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
         <div className="relative z-10 flex items-center justify-between w-full gap-3">
           <div className="flex flex-col">
             <span className="rw-font-display text-[13px] font-medium text-[#f1f3f5]">
-              Anteprima intestazione
+              {tr("Header preview", "Anteprima intestazione")}
             </span>
             <span className="text-[11px] text-[#9ea4b0] font-mono">
               {selectedUrl
-                ? "Immagine selezionata"
+                ? tr("Image selected", "Immagine selezionata")
                 : selectedGradient
-                  ? "Superficie gradient attiva"
-                  : "Nessun background"}
+                  ? tr("Gradient surface active", "Superficie gradient attiva")
+                  : tr("No background", "Nessun background")}
             </span>
           </div>
         </div>
@@ -418,8 +430,8 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
             icon: <Sparkles className="w-3.5 h-3.5" />,
           },
           { id: "unsplash" as const, label: "Unsplash", icon: <Search className="w-3.5 h-3.5" /> },
-          { id: "gradients" as const, label: "Gradienti", icon: <Palette className="w-3.5 h-3.5" /> },
-          { id: "custom" as const, label: "Upload / URL", icon: <Upload className="w-3.5 h-3.5" /> },
+          { id: "gradients" as const, label: tr("Gradients", "Gradienti"), icon: <Palette className="w-3.5 h-3.5" /> },
+          { id: "custom" as const, label: tr("Upload / URL", "Upload / URL"), icon: <Upload className="w-3.5 h-3.5" /> },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -448,8 +460,11 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
             data-autofocus="true"
             placeholder={
               activeTab === "supabase"
-                ? "Filtra asset su chrono-media..."
-                : "Cerca su Unsplash (es. dark minimal, architecture, night)..."
+                ? tr("Filter assets on chrono-media...", "Filtra asset su chrono-media...")
+                : tr(
+                    "Search Unsplash (e.g. dark minimal, architecture, night)...",
+                    "Cerca su Unsplash (es. dark minimal, architecture, night)..."
+                  )
             }
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
@@ -467,7 +482,10 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
           <div className="flex flex-col gap-3">
             {supabaseCovers.length === 0 ? (
               <div className="py-10 text-center text-[12px] text-[#8b92a1]">
-                Nessuna copertina trovata su chrono-media. Usa Upload / URL per aggiungerne una.
+                {tr(
+                  "No covers found on chrono-media. Use Upload / URL to add one.",
+                  "Nessuna copertina trovata su chrono-media. Usa Upload / URL per aggiungerne una."
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -519,10 +537,13 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
               <div className="p-4 rw-squircle-control bg-[#14161c] border border-[#2c303b] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[12.5px] font-medium text-[#f1f3f5]">
-                    Servizio esterno Unsplash bloccato
+                    {tr("Unsplash external service blocked", "Servizio esterno Unsplash bloccato")}
                   </div>
                   <p className="text-[11.5px] text-[#9ea4b0] mt-1 leading-relaxed">
-                    Per caricare anteprime da Unsplash abilita la categoria Servizi terzi nelle preferenze privacy. Puoi comunque usare gradienti locali o file caricati.
+                    {tr(
+                      "Enable Third-party Services in privacy preferences to load previews from Unsplash. You can still use local gradients or uploaded files.",
+                      "Per caricare anteprime da Unsplash abilita la categoria Servizi terzi nelle preferenze privacy. Puoi comunque usare gradienti locali o file caricati."
+                    )}
                   </p>
                 </div>
                 <button
@@ -536,14 +557,15 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
                   }}
                   className="min-h-[36px] px-3 rw-squircle-control bg-[#f1f3f5] text-[#090a0d] text-[12px] font-medium shrink-0 cursor-pointer"
                 >
-                  Gestisci permessi
+                  {tr("Manage permissions", "Gestisci permessi")}
                 </button>
               </div>
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-1">
                   {SEARCH_TOPIC_CHIPS.map((chip) => {
-                    const isActive = activeChip === chip.label && !searchQuery;
+                    const isActive = activeChipQuery === chip.query && !searchQuery;
+                    const chipLabel = chip.query === "" ? t.common.all : chip.label;
                     return (
                       <button
                         key={chip.label}
@@ -556,7 +578,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
                             : "text-[#8b92a1] hover:text-[#f1f3f5] hover:bg-white/[0.045]"
                         )}
                       >
-                        {chip.label}
+                        {chipLabel}
                       </button>
                     );
                   })}
@@ -659,10 +681,16 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
                 <Upload className="w-5 h-5 text-[#9ea4b0]" />
               )}
               <span className="text-[12.5px] text-[#f1f3f5] font-medium">
-                {isUploading ? "Compressione WebP in corso..." : "Carica immagine dal dispositivo"}
+                {isUploading
+                  ? tr("WebP compression in progress...", "Compressione WebP in corso...")
+                  : tr("Upload image from device", "Carica immagine dal dispositivo")}
               </span>
               <span className="text-[11px] text-[#6c727f]">
-                {uploadNotice || "PNG, JPG, WebP o SVG con salvataggio diretto su chrono-media"}
+                {uploadNotice ||
+                  tr(
+                    "PNG, JPG, WebP or SVG saved directly to chrono-media",
+                    "PNG, JPG, WebP o SVG con salvataggio diretto su chrono-media"
+                  )}
               </span>
               <input
                 type="file"
@@ -675,7 +703,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="rw-cover-custom-url" className="text-[11.5px] text-[#8b92a1]">
-                Oppure incolla URL immagine
+                {tr("Or paste an image URL", "Oppure incolla URL immagine")}
               </label>
               <div className="flex gap-2">
                 <input
@@ -693,7 +721,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
                   disabled={!customInputUrl.trim()}
                   className="h-9 px-4 rw-squircle-control bg-[#252832] hover:bg-[#323642] text-[#f1f3f5] font-medium text-[12px] transition-colors disabled:opacity-40 cursor-pointer"
                 >
-                  Anteprima
+                  {tr("Preview", "Anteprima")}
                 </button>
               </div>
             </div>
@@ -708,7 +736,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
           onClick={handleRemoveCover}
           className="text-[12px] text-rose-400 hover:text-rose-300 cursor-pointer"
         >
-          Rimuovi copertina
+          {tr("Remove cover", "Rimuovi copertina")}
         </button>
 
         <div className="flex items-center gap-2">
@@ -717,7 +745,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
             onClick={onClose}
             className="h-8 px-3 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer"
           >
-            Annulla
+            {t.common.cancel}
           </button>
           <button
             type="button"
@@ -725,7 +753,7 @@ export const ProjectCoverPicker: React.FC<ProjectCoverPickerProps> = ({
             className="h-8 px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] font-semibold text-[12px] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Salva copertina</span>
+            <span>{tr("Save cover", "Salva copertina")}</span>
           </button>
         </div>
       </div>

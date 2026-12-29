@@ -96,7 +96,7 @@ export const NewIssueModal: React.FC = () => {
     { value: "high", label: t.issues.high, icon: <PriorityIcon priority="high" /> },
     { value: "medium", label: t.issues.medium, icon: <PriorityIcon priority="medium" /> },
     { value: "low", label: t.issues.low, icon: <PriorityIcon priority="low" /> },
-    { value: "none", label: t.modals.noProject === "No project" ? "No priority" : "Nessuna priorità", icon: <PriorityIcon priority="none" /> },
+    { value: "none", label: t.issueDrawer.priorityNone, icon: <PriorityIcon priority="none" /> },
   ];
 
   const assigneeOptions: SelectOption[] = [
@@ -154,6 +154,7 @@ export const NewIssueModal: React.FC = () => {
 
           <button
             onClick={handleClose}
+            aria-label={t.common.close}
             className="p-1.5 text-zinc-500 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />

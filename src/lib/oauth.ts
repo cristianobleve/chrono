@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import {
   beginDesktopOAuthLoopback,
   cancelDesktopOAuthLoopback,
@@ -39,7 +40,10 @@ export async function signInWithChronoOAuth({
     return {
       ok: false,
       redirected: false,
-      error: "Connessione internet assente. Accesso OAuth non disponibile offline.",
+      error: trStatic(
+        "No internet connection. OAuth sign-in is unavailable offline.",
+        "Connessione internet assente. Accesso OAuth non disponibile offline."
+      ),
     };
   }
 
@@ -74,7 +78,10 @@ export async function signInWithChronoOAuth({
     return {
       ok: false,
       redirected: false,
-      error: "URL di autorizzazione non restituito dal provider.",
+      error: trStatic(
+        "Authorization URL not returned by the provider.",
+        "URL di autorizzazione non restituito dal provider."
+      ),
     };
   }
 
@@ -91,7 +98,10 @@ export async function signInWithChronoOAuth({
         redirected: false,
         error:
           probed.error ||
-          "Configura prima un URL istanza Chrono valido oppure usa la modalita locale.",
+          trStatic(
+            "Configure a valid Chrono instance URL first or use local mode.",
+            "Configura prima un URL istanza Chrono valido oppure usa la modalità locale."
+          ),
       };
     }
     saveCloudConfig({
@@ -129,7 +139,12 @@ export async function signInWithChronoOAuth({
       return {
         ok: false,
         redirected: false,
-        error: error?.message || "Impossibile avviare il flusso OAuth nel browser.",
+        error:
+          error?.message ||
+          trStatic(
+            "Unable to start the OAuth flow in the browser.",
+            "Impossibile avviare il flusso OAuth nel browser."
+          ),
       };
     }
 
@@ -143,7 +158,7 @@ export async function signInWithChronoOAuth({
         error:
           callback.errorDescription ||
           callback.error ||
-          "Autorizzazione OAuth non completata.",
+          trStatic("OAuth authorization not completed.", "Autorizzazione OAuth non completata."),
       };
     }
 
@@ -156,7 +171,10 @@ export async function signInWithChronoOAuth({
         redirected: false,
         error:
           exchangeError?.message ||
-          "Impossibile scambiare il codice OAuth con una sessione valida.",
+          trStatic(
+            "Unable to exchange the OAuth code for a valid session.",
+            "Impossibile scambiare il codice OAuth con una sessione valida."
+          ),
       };
     }
 
@@ -183,7 +201,10 @@ export async function signInWithChronoOAuth({
       error:
         err instanceof Error && err.message
           ? err.message
-          : "Errore imprevisto durante l'accesso OAuth.",
+          : trStatic(
+              "Unexpected error during OAuth sign-in.",
+              "Errore imprevisto durante l'accesso OAuth."
+            ),
     };
   }
 }

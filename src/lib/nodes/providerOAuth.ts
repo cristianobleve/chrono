@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import { trStatic } from "@/i18n/translator";
 import { assertSafeOutboundUrl, encryptSecrets } from "@/lib/nodes/crypto";
 import {
   decryptOAuthSecret,
@@ -46,7 +47,9 @@ export const PROVIDER_OAUTH_SPECS: Record<OAuthProviderId, OAuthProviderSpec> = 
     label: "Vercel",
     credentialFieldKey: "accessToken",
     defaultConfigFieldKey: "projectId",
-    resourceLabel: "Progetti Vercel",
+    get resourceLabel() {
+      return trStatic("Vercel projects", "Progetti Vercel");
+    },
     authorizeUrl: "https://vercel.com/oauth/authorize",
     tokenUrl: "https://api.vercel.com/login/oauth/token",
     revokeUrl: "https://api.vercel.com/login/oauth/token/revoke",
@@ -64,7 +67,9 @@ export const PROVIDER_OAUTH_SPECS: Record<OAuthProviderId, OAuthProviderSpec> = 
     label: "GitHub",
     credentialFieldKey: "personalAccessToken",
     defaultConfigFieldKey: "defaultRepo",
-    resourceLabel: "Repository GitHub",
+    get resourceLabel() {
+      return trStatic("GitHub repositories", "Repository GitHub");
+    },
     authorizeUrl: "https://github.com/login/oauth/authorize",
     tokenUrl: "https://github.com/login/oauth/access_token",
     clientIdEnv: "GITHUB_CLIENT_ID",
@@ -81,7 +86,9 @@ export const PROVIDER_OAUTH_SPECS: Record<OAuthProviderId, OAuthProviderSpec> = 
     label: "GitLab",
     credentialFieldKey: "privateToken",
     defaultConfigFieldKey: "defaultProjectId",
-    resourceLabel: "Progetti GitLab",
+    get resourceLabel() {
+      return trStatic("GitLab projects", "Progetti GitLab");
+    },
     authorizeUrl: "https://gitlab.com/oauth/authorize",
     tokenUrl: "https://gitlab.com/oauth/token",
     revokeUrl: "https://gitlab.com/oauth/revoke",
@@ -99,7 +106,9 @@ export const PROVIDER_OAUTH_SPECS: Record<OAuthProviderId, OAuthProviderSpec> = 
     label: "Linear",
     credentialFieldKey: "apiKey",
     defaultConfigFieldKey: "defaultTeamId",
-    resourceLabel: "Team Linear",
+    get resourceLabel() {
+      return trStatic("Linear teams", "Team Linear");
+    },
     authorizeUrl: "https://linear.app/oauth/authorize",
     tokenUrl: "https://api.linear.app/oauth/token",
     revokeUrl: "https://api.linear.app/oauth/revoke",
@@ -118,7 +127,9 @@ export const PROVIDER_OAUTH_SPECS: Record<OAuthProviderId, OAuthProviderSpec> = 
     label: "Notion",
     credentialFieldKey: "integrationSecret",
     defaultConfigFieldKey: "defaultDatabaseId",
-    resourceLabel: "Database Notion",
+    get resourceLabel() {
+      return trStatic("Notion databases", "Database Notion");
+    },
     authorizeUrl: "https://api.notion.com/v1/oauth/authorize",
     tokenUrl: "https://api.notion.com/v1/oauth/token",
     clientIdEnv: "NOTION_CLIENT_ID",
@@ -136,7 +147,9 @@ export const PROVIDER_OAUTH_SPECS: Record<OAuthProviderId, OAuthProviderSpec> = 
     label: "Supabase",
     credentialFieldKey: null,
     defaultConfigFieldKey: "projectUrl",
-    resourceLabel: "Progetti Supabase",
+    get resourceLabel() {
+      return trStatic("Supabase projects", "Progetti Supabase");
+    },
     authorizeUrl: "https://api.supabase.com/v1/oauth/authorize",
     tokenUrl: "https://api.supabase.com/v1/oauth/token",
     clientIdEnv: "SUPABASE_OAUTH_CLIENT_ID",
@@ -153,7 +166,9 @@ export const PROVIDER_OAUTH_SPECS: Record<OAuthProviderId, OAuthProviderSpec> = 
     label: "Fatture in Cloud",
     credentialFieldKey: "accessToken",
     defaultConfigFieldKey: "companyId",
-    resourceLabel: "Aziende Fatture in Cloud",
+    get resourceLabel() {
+      return trStatic("Fatture in Cloud companies", "Aziende Fatture in Cloud");
+    },
     authorizeUrl: "https://api-v2.fattureincloud.it/oauth/authorize",
     tokenUrl: "https://api-v2.fattureincloud.it/oauth/token",
     clientIdEnv: "FIC_CLIENT_ID",
@@ -176,7 +191,9 @@ export const PROVIDER_OAUTH_SPECS: Record<OAuthProviderId, OAuthProviderSpec> = 
     label: "Slack",
     credentialFieldKey: "botToken",
     defaultConfigFieldKey: "defaultChannel",
-    resourceLabel: "Canali Slack",
+    get resourceLabel() {
+      return trStatic("Slack channels", "Canali Slack");
+    },
     authorizeUrl: "https://slack.com/oauth/v2/authorize",
     tokenUrl: "https://slack.com/api/oauth.v2.access",
     revokeUrl: "https://slack.com/api/auth.revoke",
@@ -194,7 +211,9 @@ export const PROVIDER_OAUTH_SPECS: Record<OAuthProviderId, OAuthProviderSpec> = 
     label: "Discord",
     credentialFieldKey: null,
     defaultConfigFieldKey: "defaultChannelId",
-    resourceLabel: "Webhook & Canali Discord",
+    get resourceLabel() {
+      return trStatic("Discord webhooks & channels", "Webhook e canali Discord");
+    },
     authorizeUrl: "https://discord.com/oauth2/authorize",
     tokenUrl: "https://discord.com/api/v10/oauth2/token",
     revokeUrl: "https://discord.com/api/v10/oauth2/token/revoke",
@@ -296,7 +315,11 @@ function resolveProviderClientConfig(
   if (!clientId || !clientSecret) {
     throw new ProviderOAuthError(
       "NOT_CONFIGURED",
-      `Variabili ${spec.clientIdEnv} e ${spec.clientSecretEnv} non configurate sul server.`,
+      trStatic(
+        "Variables {{idEnv}} and {{secretEnv}} are not configured on the server.",
+        "Variabili {{idEnv}} e {{secretEnv}} non configurate sul server.",
+        { idEnv: spec.clientIdEnv, secretEnv: spec.clientSecretEnv }
+      ),
       503
     );
   }
@@ -502,7 +525,11 @@ export async function createProviderOAuthStart(params: {
   });
 
   if (insertErr) {
-    throw new Error(`Impossibile avviare stato OAuth: ${insertErr.message}`);
+    throw new Error(
+      trStatic("Unable to initialize OAuth state: {{msg}}", "Impossibile avviare stato OAuth: {{msg}}", {
+        msg: insertErr.message,
+      })
+    );
   }
 
   const authorizeUrl = buildProviderAuthorizeUrl({
@@ -830,7 +857,10 @@ export async function handleProviderOAuthCallback(params: {
   if (stateErr || !stateRow) {
     throw new ProviderOAuthError(
       "INVALID_STATE",
-      "Stato OAuth non valido, scaduto o già utilizzato. Riprova.",
+      trStatic(
+        "Invalid, expired, or already used OAuth state. Try again.",
+        "Stato OAuth non valido, scaduto o già utilizzato. Riprova."
+      ),
       400
     );
   }
@@ -839,7 +869,10 @@ export async function handleProviderOAuthCallback(params: {
   if (params.currentAccountId && params.currentAccountId !== expectedAccountId) {
     throw new ProviderOAuthError(
       "SESSION_MISMATCH",
-      "Sessione utente diversa rispetto a quella che ha avviato il collegamento.",
+      trStatic(
+        "User session differs from the session that initiated the connection.",
+        "Sessione utente diversa rispetto a quella che ha avviato il collegamento."
+      ),
       403
     );
   }
@@ -880,7 +913,11 @@ export async function handleProviderOAuthCallback(params: {
     const errMsg =
       (typeof tokenData.error_description === "string" && tokenData.error_description) ||
       (typeof tokenData.error === "string" && tokenData.error) ||
-      `Scambio token ${spec.label} fallito (HTTP ${tokenRes.status})`;
+      trStatic(
+        "{{label}} token exchange failed (HTTP {{status}})",
+        "Scambio token {{label}} fallito (HTTP {{status}})",
+        { label: spec.label, status: tokenRes.status }
+      );
     throw new ProviderOAuthError("EXCHANGE_FAILED", errMsg, 400);
   }
 
@@ -956,8 +993,16 @@ export async function handleProviderOAuthCallback(params: {
     { onConflict: "workspace_id,provider_family,google_sub" }
   );
 
-  if (upsertIdErr) {
-    throw new Error(`Errore salvataggio identita ${spec.label}: ${upsertIdErr.message}`);
+  if (!upsertIdErr) {
+    // Saved identity
+  } else {
+    throw new Error(
+      trStatic(
+        "Error saving {{label}} identity: {{msg}}",
+        "Errore salvataggio identita {{label}}: {{msg}}",
+        { label: spec.label, msg: upsertIdErr.message }
+      )
+    );
   }
 
   const { error: upsertTokErr } = await supabase.from("node_oauth_tokens").upsert({
@@ -971,7 +1016,13 @@ export async function handleProviderOAuthCallback(params: {
   });
 
   if (upsertTokErr) {
-    throw new Error(`Errore salvataggio token cifrato ${spec.label}: ${upsertTokErr.message}`);
+    throw new Error(
+      trStatic(
+        "Error saving encrypted {{label}} token: {{msg}}",
+        "Errore salvataggio token cifrato {{label}}: {{msg}}",
+        { label: spec.label, msg: upsertTokErr.message }
+      )
+    );
   }
 
   // Extract optional OAuth-issued webhook URLs (Discord incoming webhook / Slack incoming webhook)
@@ -1136,7 +1187,11 @@ export async function getValidProviderAccessToken(params: {
     if (!idRow || !tokRow) {
       throw new ProviderOAuthError(
         "IDENTITY_NOT_FOUND",
-        `Account ${spec.label} non collegato. Esegui Collega account ${spec.label}.`,
+        trStatic(
+          "{{label}} account not connected. Run Connect {{label}} account.",
+          "Account {{label}} non collegato. Esegui Collega account {{label}}.",
+          { label: spec.label }
+        ),
         401
       );
     }
@@ -1147,7 +1202,14 @@ export async function getValidProviderAccessToken(params: {
   if (idRow.status !== "active") {
     throw new ProviderOAuthError(
       "NEEDS_RECONNECT",
-      String(idRow.last_error || `Autorizzazione ${spec.label} scaduta o revocata.`),
+      String(
+        idRow.last_error ||
+          trStatic(
+            "{{label}} authorization expired or revoked.",
+            "Autorizzazione {{label}} scaduta o revocata.",
+            { label: spec.label }
+          )
+      ),
       401
     );
   }
@@ -1171,7 +1233,11 @@ export async function getValidProviderAccessToken(params: {
   }
 
   if (!tokRow.refresh_token_encrypted) {
-    const errMsg = `Token ${spec.label} scaduto e privo di refresh_token. Ricollega il tuo account.`;
+    const errMsg = trStatic(
+      "{{label}} token expired without refresh_token. Reconnect your account.",
+      "Token {{label}} scaduto e privo di refresh_token. Ricollega il tuo account.",
+      { label: spec.label }
+    );
     await supabase
       .from("node_oauth_identities")
       .update({ status: "needs_reconnect", last_error: errMsg, updated_at: new Date().toISOString() })
@@ -1205,7 +1271,11 @@ export async function getValidProviderAccessToken(params: {
       if (idRow.status !== "active") {
         throw new ProviderOAuthError(
           "NEEDS_RECONNECT",
-          `Collegamento ${spec.label} scaduto durante il rinnovo.`,
+          trStatic(
+            "{{label}} connection expired during refresh.",
+            "Collegamento {{label}} scaduto durante il rinnovo.",
+            { label: spec.label }
+          ),
           401
         );
       }
@@ -1260,7 +1330,11 @@ export async function getValidProviderAccessToken(params: {
       const errDesc =
         typeof refreshJson.error_description === "string"
           ? refreshJson.error_description
-          : `Rinnovo token ${spec.label} fallito (HTTP ${refreshRes.status})`;
+          : trStatic(
+              "{{label}} token refresh failed (HTTP {{status}})",
+              "Rinnovo token {{label}} fallito (HTTP {{status}})",
+              { label: spec.label, status: refreshRes.status }
+            );
       const permanent =
         errCode === "invalid_grant" ||
         errCode === "invalid_token" ||
@@ -1363,7 +1437,9 @@ export async function disconnectProviderOAuth(params: {
         has_credentials: false,
         credential_hint: null,
         status: "paused",
-        last_error: `Account ${PROVIDER_OAUTH_SPECS[params.provider].label} scollegato.`,
+        last_error: trStatic("{{label}} account disconnected.", "Account {{label}} scollegato.", {
+          label: PROVIDER_OAUTH_SPECS[params.provider].label,
+        }),
         updated_at: nowIso,
       })
       .eq("id", params.connectionId)
@@ -1428,7 +1504,7 @@ export async function disconnectProviderOAuth(params: {
       .from("node_oauth_identities")
       .update({
         status: "revoked",
-        last_error: "Scollegato dall'utente.",
+        last_error: trStatic("Disconnected by user.", "Scollegato dall'utente."),
         updated_at: nowIso,
       })
       .eq("id", targetIdentityId)
@@ -1440,7 +1516,7 @@ export async function disconnectProviderOAuth(params: {
         has_credentials: false,
         credential_hint: null,
         status: "paused",
-        last_error: "Account scollegato.",
+        last_error: trStatic("Account disconnected.", "Account scollegato."),
         updated_at: nowIso,
       })
       .eq("workspace_id", params.workspaceId)
@@ -1559,7 +1635,10 @@ export async function discoverProviderResources(params: {
     }
     throw new ProviderOAuthError(
       "IDENTITY_NOT_FOUND",
-      "Collega prima l'account o inserisci un token per scoprire le risorse.",
+      trStatic(
+        "Connect your account first or enter a token to discover resources.",
+        "Collega prima l'account o inserisci un token per scoprire le risorse."
+      ),
       400
     );
   };
@@ -1602,7 +1681,7 @@ export async function discoverProviderResources(params: {
       resources: (Array.isArray(list) ? list : []).map((r) => ({
         id: String(r.full_name || ""),
         label: String(r.full_name || ""),
-        hint: r.private ? "Privato" : "Pubblico",
+        hint: r.private ? trStatic("Private", "Privato") : trStatic("Public", "Pubblico"),
         extra: { defaultRepo: String(r.full_name || "") },
       })),
     };
@@ -1741,7 +1820,7 @@ export async function discoverProviderResources(params: {
         label: String(c.name || c.id || ""),
         hint:
           typeof c.vat_number === "string" && c.vat_number
-            ? `P.IVA ${c.vat_number}`
+            ? trStatic("VAT {{vat}}", "P.IVA {{vat}}", { vat: c.vat_number })
             : `ID ${String(c.id || "")}`,
         extra: { companyId: String(c.id || "") },
       })),
@@ -1764,7 +1843,7 @@ export async function discoverProviderResources(params: {
       resources: channels.map((ch) => ({
         id: String(ch.id || ""),
         label: `#${String(ch.name || ch.id || "")}`,
-        hint: ch.is_private ? "Privato" : "Pubblico",
+        hint: ch.is_private ? trStatic("Private", "Privato") : trStatic("Public", "Pubblico"),
         extra: { defaultChannel: String(ch.id || "") },
       })),
     };

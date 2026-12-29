@@ -29,6 +29,7 @@ import {
   sampleBulkProjectsMarkdown,
 } from "@/lib/projectTemplateExample";
 import { useLinearStore } from "@/store/useLinearStore";
+import { useTranslation } from "@/i18n";
 import { StatusIcon } from "@/components/ui/StatusIcon";
 import { PriorityIcon } from "@/components/ui/PriorityIcon";
 import { ProjectIconBadge } from "@/components/ui/ProjectIconBadge";
@@ -36,7 +37,44 @@ import { ProjectIconPicker } from "@/components/projects/ProjectIconPicker";
 import { ProjectCoverPicker } from "@/components/projects/ProjectCoverPicker";
 import { cn } from "@/lib/utils";
 
-const blankTemplateMarkdown = `# Nome del Nuovo Progetto
+const BLANK_TEMPLATE_EN = `# New Project Name
+
+> Short summary of the main project objectives in one or two sentences.
+
+## Metadata
+- **Status**: Planned
+- **Priority**: High
+- **Target Date**: 2026-11-30
+- **Icon**: cube
+- **Icon Color**: #5e6ad2
+- **Icon Bg**: #121419
+- **Cover**: https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1600&q=80
+
+## Description
+Detailed initiative overview, strategic context, technical requirements, and acceptance criteria.
+
+## Milestones
+- [ ] Phase 1: Initial setup and architecture (Target: 2026-10-15)
+- [ ] Phase 2: Core feature development (Target: 2026-11-15)
+- [ ] Phase 3: Testing and production release (Target: 2026-11-30)
+
+## Issues
+### Initial environment setup and configuration
+- **Status**: Todo
+- **Priority**: High
+- **Estimate**: 3
+- **Labels**: Setup, Core
+Initial repository setup, environment variables, and project dependencies.
+
+### Core business logic implementation
+- **Status**: Backlog
+- **Priority**: Urgent
+- **Estimate**: 5
+- **Labels**: Backend, API
+Development of key components and database integration.
+`;
+
+const BLANK_TEMPLATE_IT = `# Nome del Nuovo Progetto
 
 > Breve riassunto degli obiettivi principali del progetto in una o due frasi.
 
@@ -73,8 +111,176 @@ Configurazione iniziale del repository, variabili d'ambiente e dipendenze del pr
 Sviluppo dei componenti chiave e integrazione con il database.
 `;
 
+const SAMPLE_SINGLE_EN = `# Cloud Infrastructure & Database Migration
+
+> Complete migration of the data architecture to Supabase PostgreSQL and distributed S3/R2 storage.
+
+## Metadata
+- **Status**: In Progress
+- **Priority**: High
+- **Target Date**: 2026-11-30
+- **Icon**: database
+- **Icon Color**: #38bdf8
+- **Icon Bg**: #082f49
+- **Cover**: https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1600&q=80
+- **Lead**: Team Lead
+
+## Description
+This project modernizes the entire workspace data persistence pipeline.
+It covers creating the relational schema on PostgreSQL, enabling Row Level Security (RLS) for multi-tenancy, and optimizing composite indexes for minimal query latency.
+
+## Milestones
+- [x] Milestone 1: Supabase Project Setup & Client SDK (Target: 2026-09-15)
+- [ ] Milestone 2: Table Migration & Relational Seed Scripts (Target: 2026-10-15)
+- [ ] Milestone 3: Performance Benchmarks & Production Release (Target: 2026-11-30)
+
+## Issues
+### Setup Supabase Client & Environment Variables
+- **Status**: Done
+- **Priority**: Urgent
+- **Estimate**: 2
+- **Labels**: Backend, Security
+Install @supabase/supabase-js, set NEXT_PUBLIC_SUPABASE_URL and secret keys in .env.local.
+
+### Define RLS Policies for Multi-Tenancy & Isolation
+- **Status**: In Progress
+- **Priority**: High
+- **Estimate**: 5
+- **Labels**: Security, PostgreSQL
+Implement workspace isolation policies across all tables based on team_id and auth.uid().
+
+### Optimize Composite Indexes for Query Latency
+- **Status**: Todo
+- **Priority**: Medium
+- **Estimate**: 3
+- **Labels**: Database, Performance
+Create indexes on issues and projects to speed up Kanban board loading.
+`;
+
+const SAMPLE_BULK_EN = `# Cloud Infrastructure & Database Migration
+
+> Complete migration of the data architecture to Supabase PostgreSQL and distributed S3/R2 storage.
+
+## Metadata
+- **Status**: In Progress
+- **Priority**: High
+- **Target Date**: 2026-11-30
+- **Icon**: database
+- **Icon Color**: #38bdf8
+- **Icon Bg**: #082f49
+- **Cover**: https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1600&q=80
+
+## Description
+Modernize the entire workspace data persistence pipeline with indexes and multi-tenant RLS.
+
+## Milestones
+- [x] Phase 1: Supabase Setup & Relational Schema (Target: 2026-09-15)
+- [ ] Phase 2: Migration Scripts & Latency Benchmark (Target: 2026-10-30)
+
+## Issues
+### Setup Supabase SDK Client & Connection Pooling
+- **Status**: Done
+- **Priority**: Urgent
+- **Estimate**: 3
+- **Labels**: Database, Infra
+Configure Supabase connection pooling for high-frequency concurrent queries.
+
+### Implement Row Level Security (RLS)
+- **Status**: In Progress
+- **Priority**: High
+- **Estimate**: 5
+- **Labels**: Security
+Strict data isolation per workspace.
+
+__sep
+
+# AI Autonomous Agent & Neural Router
+
+> Integrated multi-model system for autonomous action execution, synthesis, and sprint planning.
+
+## Metadata
+- **Status**: Planned
+- **Priority**: Urgent
+- **Target Date**: 2026-12-15
+- **Icon**: sparkles
+- **Icon Color**: #c084fc
+- **Icon Bg**: #2e1065
+- **Cover**: https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1600&q=80
+
+## Description
+Language model integration to orchestrate tasks and update project status directly from chat.
+
+## Milestones
+- [ ] Milestone 1: Function Calling & Action Tags Architecture (Target: 2026-10-10)
+- [ ] Milestone 2: Docker Container & Local LLM Support (Target: 2026-11-20)
+- [ ] Milestone 3: End-to-End Testing & Voice Input (Target: 2026-12-15)
+
+## Issues
+### Bulk Action Parser & Exclusion Filters
+- **Status**: In Progress
+- **Priority**: High
+- **Estimate**: 5
+- **Labels**: AI, Core
+Support for natural-language bulk commands and exclusion filters ("all except X").
+
+### Multi-Provider API Key Hub & Custom Endpoints
+- **Status**: Todo
+- **Priority**: Medium
+- **Estimate**: 3
+- **Labels**: AI, Settings
+Configuration of tokens and custom Docker endpoints (Ollama, vLLM).
+
+__sep
+
+# Design System Superquadrato & Dark Craft UI
+
+> Full interface refactoring with continuous Lame curves and precision typography.
+
+## Metadata
+- **Status**: Completed
+- **Priority**: Medium
+- **Target Date**: 2026-09-30
+- **Icon**: layers
+- **Icon Color**: #34d399
+- **Icon Bg**: #062316
+- **Cover**: https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&w=1600&q=80
+
+## Description
+Creation of the high-precision Chrono design system with continuous superellipse corners and dark surfaces.
+
+## Milestones
+- [x] Phase 1: Superquadrato CSS Engine Implementation (Target: 2026-08-30)
+- [x] Phase 2: Vector Chrono Logo & Display Typography Integration (Target: 2026-08-31)
+
+## Issues
+### Display & Monospace Font Integration
+- **Status**: Done
+- **Priority**: High
+- **Estimate**: 2
+- **Labels**: Design, Typography
+Setup @font-face weights and optical sizing for display headings and mono identifiers.
+
+### Standardize ID Badges & Micro-interactions
+- **Status**: Done
+- **Priority**: Medium
+- **Estimate**: 3
+- **Labels**: UI, UX
+Adopt the InternalIdBadge component with instant copy and toast notification.
+`;
+
+function getTemplateMarkdown(template: "bulk" | "single" | "blank", isIt: boolean): string {
+  if (template === "single") {
+    return isIt ? sampleProjectMarkdown : SAMPLE_SINGLE_EN;
+  }
+  if (template === "blank") {
+    return isIt ? BLANK_TEMPLATE_IT : BLANK_TEMPLATE_EN;
+  }
+  return isIt ? sampleBulkProjectsMarkdown : SAMPLE_BULK_EN;
+}
+
 export default function ImportProjectsPage() {
   const router = useRouter();
+  const { isIt, tr, tf, translateTerm } = useTranslation();
   const {
     currentWorkspaceId,
     workspace,
@@ -84,10 +290,11 @@ export default function ImportProjectsPage() {
     addToast,
   } = useLinearStore();
 
-  const [markdown, setMarkdown] = useState<string>(sampleBulkProjectsMarkdown);
+  const [markdown, setMarkdown] = useState<string>(SAMPLE_BULK_EN);
   const [activeTemplate, setActiveTemplate] = useState<"bulk" | "single" | "blank">("bulk");
+  const [hasEdited, setHasEdited] = useState<boolean>(false);
   const [parsedList, setParsedList] = useState<ParsedProjectImport[]>(() =>
-    parseBulkProjectsMarkdown(sampleBulkProjectsMarkdown)
+    parseBulkProjectsMarkdown(SAMPLE_BULK_EN)
   );
   const [selectedIdx, setSelectedIdx] = useState<number>(0);
   const [dragActive, setDragActive] = useState<boolean>(false);
@@ -103,6 +310,12 @@ export default function ImportProjectsPage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    if (!hasEdited) {
+      setMarkdown(getTemplateMarkdown(activeTemplate, isIt));
+    }
+  }, [activeTemplate, isIt, hasEdited]);
+
   // Real-time parsing on markdown change
   useEffect(() => {
     try {
@@ -112,7 +325,7 @@ export default function ImportProjectsPage() {
         setSelectedIdx(0);
       }
     } catch (err) {
-      console.error("Errore durante il parsing del markdown:", err);
+      console.error("Markdown parse error:", err);
     }
   }, [markdown, selectedIdx]);
 
@@ -248,9 +461,10 @@ export default function ImportProjectsPage() {
     reader.onload = (e) => {
       const dataUrl = e.target?.result as string;
       if (dataUrl) {
+        setHasEdited(true);
         updateProjectIconInMarkdown(dataUrl);
         addToast({
-          title: "Icona personalizzata caricata",
+          title: tr("Custom icon uploaded", "Icona personalizzata caricata"),
           description: file.name,
           type: "success",
         });
@@ -266,10 +480,11 @@ export default function ImportProjectsPage() {
     reader.onload = (e) => {
       const content = e.target?.result as string;
       if (content) {
+        setHasEdited(true);
         setMarkdown(content);
         setSelectedIdx(0);
         addToast({
-          title: "File caricato",
+          title: tr("File loaded", "File caricato"),
           description: file.name,
           type: "info",
         });
@@ -309,8 +524,8 @@ export default function ImportProjectsPage() {
   const handleImport = async () => {
     if (!parsedList || parsedList.length === 0) {
       addToast({
-        title: "Nessun progetto rilevato",
-        description: "Inserisci una specifica Markdown valida prima di importare.",
+        title: tr("No project detected", "Nessun progetto rilevato"),
+        description: tr("Enter a valid Markdown specification before importing.", "Inserisci una specifica Markdown valida prima di importare."),
         type: "error",
       });
       return;
@@ -333,11 +548,11 @@ export default function ImportProjectsPage() {
         }, 350);
       }
     } catch (err: any) {
-      console.error("Errore durante l'importazione:", err);
+      console.error("Project import error:", err);
       setIsImporting(false);
       addToast({
-        title: "Errore durante l'importazione",
-        description: err?.message || "Si è verificato un errore imprevisto.",
+        title: tr("Import failed", "Errore durante l'importazione"),
+        description: err?.message || tr("An unexpected error occurred.", "Si è verificato un errore imprevisto."),
         type: "error",
       });
     }
@@ -358,7 +573,7 @@ export default function ImportProjectsPage() {
             className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors group shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
-            <span className="font-medium">Progetti</span>
+            <span className="font-medium">{tr("Projects", "Progetti")}</span>
           </Link>
           <span className="text-zinc-700 text-xs">/</span>
           <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] bg-zinc-900/80 border border-white/5 text-[11px] text-zinc-300 font-mono shrink-0">
@@ -372,7 +587,8 @@ export default function ImportProjectsPage() {
               type="button"
               onClick={() => {
                 setActiveTemplate("bulk");
-                setMarkdown(sampleBulkProjectsMarkdown);
+                setHasEdited(false);
+                setMarkdown(getTemplateMarkdown("bulk", isIt));
                 setSelectedIdx(0);
               }}
               className={cn(
@@ -382,13 +598,14 @@ export default function ImportProjectsPage() {
                   : "text-zinc-400 hover:text-zinc-200"
               )}
             >
-              Multi-progetto
+              {tr("Multi-project", "Multi-progetto")}
             </button>
             <button
               type="button"
               onClick={() => {
                 setActiveTemplate("single");
-                setMarkdown(sampleProjectMarkdown);
+                setHasEdited(false);
+                setMarkdown(getTemplateMarkdown("single", isIt));
                 setSelectedIdx(0);
               }}
               className={cn(
@@ -398,13 +615,14 @@ export default function ImportProjectsPage() {
                   : "text-zinc-400 hover:text-zinc-200"
               )}
             >
-              Singolo
+              {tr("Single", "Singolo")}
             </button>
             <button
               type="button"
               onClick={() => {
                 setActiveTemplate("blank");
-                setMarkdown(blankTemplateMarkdown);
+                setHasEdited(false);
+                setMarkdown(getTemplateMarkdown("blank", isIt));
                 setSelectedIdx(0);
               }}
               className={cn(
@@ -414,7 +632,7 @@ export default function ImportProjectsPage() {
                   : "text-zinc-400 hover:text-zinc-200"
               )}
             >
-              Vuoto
+              {tr("Blank", "Vuoto")}
             </button>
           </div>
         </div>
@@ -434,7 +652,10 @@ export default function ImportProjectsPage() {
           />
 
           <span className="text-[11px] font-mono text-zinc-500 hidden md:inline">
-            {lineCount} righe · {charCount} caratteri
+            {tf("{lines} lines, {chars} chars", "{lines} righe, {chars} caratteri", {
+              lines: lineCount,
+              chars: charCount,
+            })}
           </span>
 
           <button
@@ -443,7 +664,7 @@ export default function ImportProjectsPage() {
             className="px-2.5 py-1 rounded-[6px] bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/5 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <CloudUpload className="w-3 h-3 text-zinc-400" />
-            <span className="hidden sm:inline">Carica .md</span>
+            <span className="hidden sm:inline">{tr("Load .md", "Carica .md")}</span>
           </button>
 
           <button
@@ -454,12 +675,12 @@ export default function ImportProjectsPage() {
             {isCopied ? (
               <>
                 <Check className="w-3 h-3 text-emerald-400" />
-                <span className="text-emerald-400">Copiato</span>
+                <span className="text-emerald-400">{tr("Copied", "Copiato")}</span>
               </>
             ) : (
               <>
                 <Copy className="w-3 h-3 text-zinc-400" />
-                <span className="hidden sm:inline">Copia</span>
+                <span className="hidden sm:inline">{tr("Copy", "Copia")}</span>
               </>
             )}
           </button>
@@ -467,10 +688,12 @@ export default function ImportProjectsPage() {
           <button
             type="button"
             onClick={() => {
+              setHasEdited(true);
               setMarkdown("");
               setParsedList([]);
             }}
-            title="Svuota editor"
+            title={tr("Clear editor", "Svuota editor")}
+            aria-label={tr("Clear editor", "Svuota editor")}
             className="p-1 rounded-[6px] hover:bg-zinc-800 text-zinc-500 hover:text-red-400 transition-colors cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -491,14 +714,14 @@ export default function ImportProjectsPage() {
           {dragActive && (
             <div className="absolute inset-0 bg-blue-950/80 border-2 border-dashed border-blue-500 z-30 flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
               <CloudUpload className="w-10 h-10 text-blue-400 mb-2 animate-bounce" />
-              <p className="text-sm font-medium text-white">Rilascia il file Markdown qui</p>
+              <p className="text-sm font-medium text-white">{tr("Drop Markdown file here", "Rilascia il file Markdown qui")}</p>
             </div>
           )}
 
           {/* Editor Header Tab */}
           <div className="h-8 px-3 border-b border-white/5 bg-[#0a0b0f] flex items-center justify-between text-[11px] text-zinc-400 shrink-0">
             <span className="font-mono text-zinc-400">editor</span>
-            <span className="text-[10px] text-zinc-500">Formato GitHub Markdown supportato</span>
+            <span className="text-[10px] text-zinc-500">{tr("GitHub Markdown format supported", "Formato GitHub Markdown supportato")}</span>
           </div>
 
           {/* Code Area with Line Numbers Gutter */}
@@ -514,9 +737,13 @@ export default function ImportProjectsPage() {
             <textarea
               ref={textareaRef}
               value={markdown}
-              onChange={(e) => setMarkdown(e.target.value)}
+              onChange={(e) => {
+                setHasEdited(true);
+                setMarkdown(e.target.value);
+              }}
               onScroll={handleEditorScroll}
-              placeholder="Incolla qui la specifica del progetto in formato Markdown..."
+              placeholder={tr("Paste your project specification in Markdown format here...", "Incolla qui la specifica del progetto in formato Markdown...")}
+              aria-label={tr("Markdown project specification editor", "Editor specifica progetto Markdown")}
               className="flex-1 w-full h-full p-3 bg-transparent text-zinc-200 font-mono text-[13px] leading-6 resize-none focus:outline-none selection:bg-white/20 whitespace-pre overflow-auto"
               spellCheck={false}
             />
@@ -528,16 +755,17 @@ export default function ImportProjectsPage() {
           {/* Artifact Preview Header */}
           <div className="h-8 px-4 border-b border-white/5 bg-[#0a0b0f] flex items-center justify-between text-[11px] shrink-0">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-zinc-400">risultato</span>
-              <span className="text-zinc-600">·</span>
+              <span className="font-mono text-zinc-400">{tr("preview", "risultato")}</span>
+              <span className="text-zinc-700">/</span>
               <span className="text-zinc-400 font-medium">
-                {parsedList.length} {parsedList.length === 1 ? "progetto" : "progetti"}
+                {parsedList.length}{" "}
+                {parsedList.length === 1 ? tr("project", "progetto") : tr("projects", "progetti")}
               </span>
             </div>
 
             <div className="flex items-center gap-3 text-zinc-500 text-[11px]">
-              <span>{totalMilestones} milestone</span>
-              <span>{totalIssues} issue</span>
+              <span>{tf("{count} milestones", "{count} milestone", { count: totalMilestones })}</span>
+              <span>{tf("{count} issues", "{count} issue", { count: totalIssues })}</span>
             </div>
           </div>
 
@@ -600,7 +828,7 @@ export default function ImportProjectsPage() {
                     className="absolute top-3 right-3 px-2.5 py-1 rounded-[6px] bg-black/70 hover:bg-black text-white text-[11px] font-medium flex items-center gap-1.5 border border-white/20 shadow-lg transition-all cursor-pointer backdrop-blur-sm z-20 opacity-0 group-hover:opacity-100"
                   >
                     <Camera className="w-3 h-3 text-zinc-400" />
-                    <span>Cambia copertina</span>
+                    <span>{tr("Change cover", "Cambia copertina")}</span>
                   </button>
                 </div>
 
@@ -621,18 +849,18 @@ export default function ImportProjectsPage() {
                       <button
                         type="button"
                         onClick={() => setShowIconPicker(true)}
-                        title="Personalizza o carica icona"
+                        title={tr("Customize or upload icon", "Personalizza o carica icona")}
                         className="absolute inset-0 rounded-[22px] bg-black/70 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center gap-0.5 text-white transition-opacity cursor-pointer z-10"
                       >
                         <Camera className="w-4 h-4 text-white" />
-                        <span className="text-[9px] font-semibold">Cambia</span>
+                        <span className="text-[9px] font-semibold">{tr("Change", "Cambia")}</span>
                       </button>
                     </div>
 
                     <div className="flex-1 pt-2 min-w-0">
                       <div className="flex items-center justify-between gap-3">
                         <h1 className="text-xl md:text-2xl font-semibold text-white tracking-tight break-words">
-                          {currentProject.name || "Nuovo Progetto"}
+                          {currentProject.name || tr("New Project", "Nuovo Progetto")}
                         </h1>
 
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -642,7 +870,7 @@ export default function ImportProjectsPage() {
                             className="px-2.5 py-1 rounded-[6px] bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/5 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <Camera className="w-3 h-3 text-zinc-400" />
-                            <span>Carica icona</span>
+                            <span>{tr("Upload icon", "Carica icona")}</span>
                           </button>
                         </div>
                       </div>
@@ -660,7 +888,7 @@ export default function ImportProjectsPage() {
                             }
                             className="w-3.5 h-3.5"
                           />
-                          <span>{currentProject.status}</span>
+                          <span>{translateTerm(currentProject.status)}</span>
                         </div>
 
                         {/* Priority Chip */}
@@ -669,7 +897,12 @@ export default function ImportProjectsPage() {
                             priority={currentProject.priority}
                             className="w-3.5 h-3.5"
                           />
-                          <span className="capitalize">{currentProject.priority}</span>
+                          <span className="capitalize">
+                            {translateTerm(
+                              currentProject.priority.charAt(0).toUpperCase() +
+                                currentProject.priority.slice(1)
+                            )}
+                          </span>
                         </div>
 
                         {/* Target Date Chip */}
@@ -702,7 +935,9 @@ export default function ImportProjectsPage() {
                     <div className="flex flex-col gap-3 pt-2">
                       <div className="flex items-center justify-between">
                         <h2 className="text-xs font-semibold text-zinc-200">
-                          Milestone e Roadmap ({currentProject.milestones.length})
+                          {tf("Milestones and Roadmap ({count})", "Milestone e Roadmap ({count})", {
+                            count: currentProject.milestones.length,
+                          })}
                         </h2>
                       </div>
                       <div className="space-y-1.5">
@@ -748,7 +983,9 @@ export default function ImportProjectsPage() {
                     <div className="flex flex-col gap-3 pt-2">
                       <div className="flex items-center justify-between">
                         <h2 className="text-xs font-semibold text-zinc-200">
-                          Attività e Issue ({currentProject.issues.length})
+                          {tf("Tasks and Issues ({count})", "Attività e Issue ({count})", {
+                            count: currentProject.issues.length,
+                          })}
                         </h2>
                       </div>
                       <div className="space-y-1.5">
@@ -791,10 +1028,12 @@ export default function ImportProjectsPage() {
             ) : (
               <div className="h-full flex flex-col items-center justify-center p-8 text-center text-zinc-500">
                 <DocumentText className="w-12 h-12 mb-3 stroke-[1.2] text-zinc-600" />
-                <p className="text-sm font-medium text-zinc-400">Nessun progetto rilevato</p>
+                <p className="text-sm font-medium text-zinc-400">{tr("No project detected", "Nessun progetto rilevato")}</p>
                 <p className="text-xs mt-1 max-w-sm">
-                  Scrivi o incolla una specifica in formato Markdown nell&apos;editor per visualizzare
-                  l&apos;anteprima istantanea.
+                  {tr(
+                    "Write or paste a Markdown specification in the editor to view the instant preview.",
+                    "Scrivi o incolla una specifica in formato Markdown nell'editor per visualizzare l'anteprima istantanea."
+                  )}
                 </p>
               </div>
             )}
@@ -811,13 +1050,17 @@ export default function ImportProjectsPage() {
               {isImporting ? (
                 <>
                   <Loader className="w-4 h-4 animate-spin text-black" />
-                  <span>Importazione in corso...</span>
+                  <span>{tr("Importing...", "Importazione in corso...")}</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 text-black" />
                   <span>
-                    Importa {parsedList.length > 1 ? `${parsedList.length} progetti` : "progetto"} nel workspace
+                    {parsedList.length > 1
+                      ? tf("Import {count} projects into workspace", "Importa {count} progetti nel workspace", {
+                          count: parsedList.length,
+                        })
+                      : tr("Import project into workspace", "Importa progetto nel workspace")}
                   </span>
                   <ChevronRight className="w-3.5 h-3.5 text-black" />
                 </>
@@ -848,15 +1091,16 @@ export default function ImportProjectsPage() {
           icon={currentProject?.icon}
           iconBg={currentProject?.iconBg}
           iconColor={currentProject?.iconColor}
-          projectName={currentProject?.name || "Progetto"}
+          projectName={currentProject?.name || tr("Project", "Progetto")}
           onSave={(customization) => {
+            setHasEdited(true);
             updateProjectIconInMarkdown(
               customization.icon,
               customization.iconBg,
               customization.iconColor
             );
             addToast({
-              title: "Icona progetto aggiornata",
+              title: tr("Project icon updated", "Icona progetto aggiornata"),
               type: "success",
             });
           }}
@@ -871,9 +1115,10 @@ export default function ImportProjectsPage() {
           currentCoverUrl={currentProject?.coverUrl}
           currentCoverGradient={currentProject?.coverGradient}
           onSave={(cover) => {
+            setHasEdited(true);
             updateProjectCoverInMarkdown(cover.coverUrl, cover.coverGradient);
             addToast({
-              title: "Copertina progetto aggiornata",
+              title: tr("Project cover updated", "Copertina progetto aggiornata"),
               type: "success",
             });
           }}

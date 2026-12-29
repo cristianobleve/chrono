@@ -6,8 +6,10 @@ import { X, UserPlus, User as UserIcon, Check, Copy, CheckCircle2, Loader2, Arro
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import { apiFetch } from "@/lib/cloudConfig";
+import { useTranslation } from "@/i18n";
 
 export const NewAccountModal: React.FC = () => {
+  const { t, tr } = useTranslation();
   const { activeModal, setActiveModal, workspace, addToast } = useLinearStore();
 
   const [email, setEmail] = useState("");
@@ -34,7 +36,11 @@ export const NewAccountModal: React.FC = () => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) {
-        addToast({ title: "Autenticazione richiesta", description: "Accedi per invitare un membro.", type: "error" });
+        addToast({
+          title: tr("Authentication required", "Autenticazione richiesta"),
+          description: tr("Sign in to invite a member.", "Accedi per invitare un membro."),
+          type: "error",
+        });
         setIsSubmitting(false);
         return;
       }
@@ -47,16 +53,28 @@ export const NewAccountModal: React.FC = () => {
       const result = await response.json();
 
       if (!response.ok) {
-        addToast({ title: "Invito non creato", description: result.error || "Impossibile creare l'invito.", type: "error" });
+        addToast({
+          title: tr("Invitation not created", "Invito non creato"),
+          description: result.error || tr("Unable to create invitation.", "Impossibile creare l'invito."),
+          type: "error",
+        });
         setIsSubmitting(false);
         return;
       }
 
       const invitationLink = `${window.location.origin}/invite/${result.token}`;
       setCreatedInvite({ email: email.trim(), link: invitationLink });
-      addToast({ title: "Invito generato", description: "L'invito è pronto per essere condiviso.", type: "success" });
+      addToast({
+        title: tr("Invitation created", "Invito generato"),
+        description: tr("The invitation is ready to be shared.", "L'invito e pronto per essere condiviso."),
+        type: "success",
+      });
     } catch (err: any) {
-      addToast({ title: "Errore di rete", description: err?.message || "Impossibile inviare la richiesta.", type: "error" });
+      addToast({
+        title: tr("Network error", "Errore di rete"),
+        description: err?.message || tr("Unable to send request.", "Impossibile inviare la richiesta."),
+        type: "error",
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -68,7 +86,11 @@ export const NewAccountModal: React.FC = () => {
       await navigator.clipboard.writeText(createdInvite.link);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-      addToast({ title: "Link copiato", description: "Il link di invito è negli appunti.", type: "info" });
+      addToast({
+        title: tr("Link copied", "Link copiato"),
+        description: tr("The invitation link is in your clipboard.", "Il link di invito e negli appunti."),
+        type: "info",
+      });
     } catch {
       // Fallback
       setCopied(true);
@@ -97,13 +119,16 @@ export const NewAccountModal: React.FC = () => {
           <div className="flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-white" />
             <span className="font-semibold text-white">
-              {createdInvite ? "Invito Creato" : "Invita Membro"}
+              {createdInvite
+                ? tr("Invitation Created", "Invito Creato")
+                : tr("Invite Member", "Invita Membro")}
             </span>
           </div>
 
           <button
             type="button"
             onClick={handleClose}
+            aria-label={t.common.close}
             className="p-1.5 text-zinc-400 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -115,12 +140,15 @@ export const NewAccountModal: React.FC = () => {
           <div className="p-6 flex flex-col gap-4 text-xs">
             <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-emerald-300">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-              <span>Invito registrato per <strong>{createdInvite.email}</strong>.</span>
+              <span>
+                {tr("Invitation recorded for", "Invito registrato per")}{" "}
+                <strong>{createdInvite.email}</strong>.
+              </span>
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
-                Link di invito
+                {tr("Invitation link", "Link di invito")}
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -135,13 +163,16 @@ export const NewAccountModal: React.FC = () => {
                   className="inline-flex items-center gap-1.5 shrink-0 px-3.5 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black font-semibold text-xs transition-colors"
                 >
                   {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied ? "Copiato" : "Copia"}
+                  {copied ? t.common.copied : t.common.copy}
                 </button>
               </div>
             </div>
 
             <p className="text-[11px] text-zinc-400 leading-relaxed bg-zinc-900/40 p-3 rounded-xl border border-white/5">
-              Se l'utente è già registrato su Chrono, riceverà la notifica nel suo centro notifiche e potrà accettare con un click. Se non è registrato, inviagli questo link per accedere o creare un account.
+              {tr(
+                "If this user is already registered on Chrono, they will receive a notification and can accept with one click. Otherwise, send them this link to sign in or create an account.",
+                "Se l'utente e gia registrato su Chrono, ricevera la notifica nel suo centro notifiche e potra accettare con un click. Se non e registrato, inviagli questo link per accedere o creare un account."
+              )}
             </p>
 
             <div className="pt-2 border-t border-white/5 flex items-center justify-end gap-2.5">
@@ -150,14 +181,14 @@ export const NewAccountModal: React.FC = () => {
                 onClick={handleResetForAnother}
                 className="px-4 py-2 rounded-xl bg-transparent hover:bg-white/[0.06] text-zinc-300 hover:text-white text-xs font-medium transition-colors"
               >
-                Invita un altro
+                {tr("Invite another", "Invita un altro")}
               </button>
               <button
                 type="button"
                 onClick={handleClose}
                 className="px-5 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-semibold transition-colors"
               >
-                Chiudi
+                {t.common.close}
               </button>
             </div>
           </div>
@@ -165,7 +196,12 @@ export const NewAccountModal: React.FC = () => {
           <form onSubmit={handleCreate} className="p-6 flex flex-col gap-4 text-xs">
             <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-zinc-900/50 p-3 text-xs text-zinc-400">
               <UserIcon className="h-4 w-4 shrink-0" />
-              <span>Il membro completerà nome e profilo quando accetterà l'invito.</span>
+              <span>
+                {tr(
+                  "The member will complete their name and profile when accepting the invitation.",
+                  "Il membro completera nome e profilo quando accettera l'invito."
+                )}
+              </span>
             </div>
 
             {/* Email */}
@@ -176,7 +212,7 @@ export const NewAccountModal: React.FC = () => {
               <input
                 type="email"
                 required
-                placeholder="nome@azienda.com"
+                placeholder={tr("name@company.com", "nome@azienda.com")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-white/10 focus:border-white/30 text-white text-xs placeholder:text-zinc-600 focus:outline-none transition-colors"
@@ -186,26 +222,26 @@ export const NewAccountModal: React.FC = () => {
             {/* Role selection */}
             <div className="flex flex-col gap-1.5">
               <label className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
-                Ruolo nel Workspace
+                {tr("Workspace Role", "Ruolo nel Workspace")}
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {[
                   {
                     id: "member" as const,
-                    name: "Associato",
-                    desc: "Collaboratore",
+                    name: tr("Member", "Associato"),
+                    desc: tr("Collaborator", "Collaboratore"),
                     disabled: false,
                   },
                   {
                     id: "admin" as const,
                     name: "Admin",
-                    desc: "Gestione associati",
+                    desc: tr("Manage members", "Gestione associati"),
                     disabled: workspace?.role !== "owner",
                   },
                   {
                     id: "guest" as const,
-                    name: "Ospite",
-                    desc: "Sola lettura",
+                    name: tr("Guest", "Ospite"),
+                    desc: tr("Read only", "Sola lettura"),
                     disabled: false,
                   },
                 ].map((item) => (
@@ -223,7 +259,14 @@ export const NewAccountModal: React.FC = () => {
                         ? "bg-white/10 border-white/30 text-white shadow-sm"
                         : !item.disabled && "bg-zinc-900/60 hover:bg-zinc-900 border-white/5 text-zinc-400 hover:text-white"
                     )}
-                    title={item.disabled ? "Solo l'Owner può assegnare il ruolo di Amministratore" : undefined}
+                    title={
+                      item.disabled
+                        ? tr(
+                            "Only the Owner can assign the Admin role",
+                            "Solo l'Owner puo assegnare il ruolo di Amministratore"
+                          )
+                        : undefined
+                    }
                   >
                     <div className="flex items-center justify-between w-full">
                       <span className="font-bold text-xs">{item.name}</span>
@@ -237,7 +280,10 @@ export const NewAccountModal: React.FC = () => {
               </div>
               {workspace?.role === "admin" && (
                 <span className="text-[10px] text-zinc-500 mt-0.5">
-                  Come Amministratore puoi invitare Associati o Ospiti. Solo l'Owner può nominare altri Admin.
+                  {tr(
+                    "As an Admin you can invite Members or Guests. Only the Owner can appoint other Admins.",
+                    "Come Amministratore puoi invitare Associati o Ospiti. Solo l'Owner puo nominare altri Admin."
+                  )}
                 </span>
               )}
             </div>
@@ -249,7 +295,7 @@ export const NewAccountModal: React.FC = () => {
                 onClick={handleClose}
                 className="px-4 py-2 rounded-xl bg-transparent hover:bg-white/[0.06] text-zinc-400 hover:text-white text-xs font-medium transition-colors cursor-pointer"
               >
-                Annulla
+                {t.common.cancel}
               </button>
               <button
                 type="submit"
@@ -259,11 +305,11 @@ export const NewAccountModal: React.FC = () => {
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Creazione...
+                    {tr("Creating...", "Creazione...")}
                   </>
                 ) : (
                   <>
-                    Crea Invito
+                    {tr("Create Invitation", "Crea Invito")}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </>
                 )}

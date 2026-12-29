@@ -1,3 +1,5 @@
+import { trStatic } from "@/i18n/translator";
+
 export type EmailBodyFormat = "plain" | "markdown" | "html";
 export type TelegramParseFormat = "plain" | "markdown" | "HTML" | "MarkdownV2";
 
@@ -277,7 +279,7 @@ export function renderRichEmailPayload(params: {
   if (fmt === "html") {
     const safeHtml = sanitizeEmailHtml(raw);
     return {
-      text: stripMarkupToPlainText(safeHtml, true) || "Messaggio da Chrono",
+      text: stripMarkupToPlainText(safeHtml, true) || trStatic("Message from Chrono", "Messaggio da Chrono"),
       html: safeHtml,
     };
   }

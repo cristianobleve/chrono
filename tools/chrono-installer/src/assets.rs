@@ -21,8 +21,15 @@ const FONT_INTER_MEDIUM: &[u8] =
     include_bytes!("../../../public/fonts/InterDisplay-Medium.woff2");
 const FONT_INTER_SEMIBOLD: &[u8] =
     include_bytes!("../../../public/fonts/InterDisplay-SemiBold.woff2");
-const FONT_INTER_BOLD: &[u8] =
-    include_bytes!("../../../public/fonts/InterDisplay-Bold.woff2");
+
+const FONT_DM_MONO_400_LATIN: &[u8] =
+    include_bytes!("../../chrono-connector/assets/fonts/dm-mono-400-latin.woff2");
+const FONT_DM_MONO_400_LATIN_EXT: &[u8] =
+    include_bytes!("../../chrono-connector/assets/fonts/dm-mono-400-latin-ext.woff2");
+const FONT_DM_MONO_500_LATIN: &[u8] =
+    include_bytes!("../../chrono-connector/assets/fonts/dm-mono-500-latin.woff2");
+const FONT_DM_MONO_500_LATIN_EXT: &[u8] =
+    include_bytes!("../../chrono-connector/assets/fonts/dm-mono-500-latin-ext.woff2");
 
 const CHRONO_ICON_PNG: &[u8] = include_bytes!("../../../src-tauri/icons/128x128.png");
 const CHRONO_ICON_SVG: &[u8] = include_bytes!("../../../public/chrono-icon.svg");
@@ -123,8 +130,17 @@ pub fn serve_custom_protocol(request: Request<Vec<u8>>) -> Response<Cow<'static,
         "/fonts/InterDisplay-SemiBold.woff2" => {
             build_response(200, "font/woff2", Cow::Borrowed(FONT_INTER_SEMIBOLD))
         }
-        "/fonts/InterDisplay-Bold.woff2" => {
-            build_response(200, "font/woff2", Cow::Borrowed(FONT_INTER_BOLD))
+        "/fonts/dm-mono-400-latin.woff2" => {
+            build_response(200, "font/woff2", Cow::Borrowed(FONT_DM_MONO_400_LATIN))
+        }
+        "/fonts/dm-mono-400-latin-ext.woff2" => {
+            build_response(200, "font/woff2", Cow::Borrowed(FONT_DM_MONO_400_LATIN_EXT))
+        }
+        "/fonts/dm-mono-500-latin.woff2" => {
+            build_response(200, "font/woff2", Cow::Borrowed(FONT_DM_MONO_500_LATIN))
+        }
+        "/fonts/dm-mono-500-latin-ext.woff2" => {
+            build_response(200, "font/woff2", Cow::Borrowed(FONT_DM_MONO_500_LATIN_EXT))
         }
         "/chrono-icon.svg" => {
             build_response(200, "image/svg+xml", Cow::Borrowed(CHRONO_ICON_SVG))

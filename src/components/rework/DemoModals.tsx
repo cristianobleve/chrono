@@ -65,15 +65,13 @@ import {
 } from "./demoData";
 import {
   CompactDropdown,
-  ISSUE_STATUS_META,
   IssueStatusGlyph,
   KbdHint,
-  PRIORITY_META,
-  PROJECT_STATUS_META,
   PriorityGlyph,
   RunProgressIndicator,
   RwNativeDialog,
   resolveProjectCover,
+  useReworkMeta,
 } from "./SaaSPrimitives";
 import { NodeProviderBadge, getProviderDisplayName } from "./NodeProviderIcon";
 import { ProjectSquircleBadge, inferProjectIconKey } from "./ProjectSquircleBadge";
@@ -83,6 +81,7 @@ import {
   type SupabaseCoverAsset,
 } from "@/components/projects/ProjectCoverPicker";
 import { ProjectIconPicker } from "@/components/projects/ProjectIconPicker";
+import { useTranslation, type SupportedLanguage } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 interface DemoNewIssueModalProps {
@@ -100,6 +99,8 @@ export const DemoNewIssueModal: React.FC<DemoNewIssueModalProps> = ({
   onClose,
   onCreate,
 }) => {
+  const { tr } = useTranslation();
+  const { issueStatusMeta, priorityMeta } = useReworkMeta();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<IssueStatus>("todo");
@@ -119,18 +120,18 @@ export const DemoNewIssueModal: React.FC<DemoNewIssueModalProps> = ({
 
   const statusOptions = (["backlog", "todo", "in_progress", "done"] as const).map((s) => ({
     value: s,
-    label: ISSUE_STATUS_META[s].label,
+    label: issueStatusMeta[s].label,
     icon: <IssueStatusGlyph status={s} />,
   }));
 
   const priorityOptions = (["urgent", "high", "medium", "low", "none"] as const).map((p) => ({
     value: p,
-    label: PRIORITY_META[p].label,
+    label: priorityMeta[p].label,
     icon: <PriorityGlyph priority={p} />,
   }));
 
   const assigneeOptions = [
-    { value: "none", label: "Non assegnata" },
+    { value: "none", label: tr("Unassigned", "Non assegnata") },
     ...users.map((u) => ({
       value: u.id,
       label: u.name,
@@ -139,7 +140,7 @@ export const DemoNewIssueModal: React.FC<DemoNewIssueModalProps> = ({
   ];
 
   const projectOptions = [
-    { value: "none", label: "Nessun progetto" },
+    { value: "none", label: tr("No project", "Nessun progetto") },
     ...projects.map((p) => ({
       value: p.id,
       label: p.name,
@@ -205,14 +206,14 @@ export const DemoNewIssueModal: React.FC<DemoNewIssueModalProps> = ({
               triggerClassName="min-h-[1.75rem]"
             />
             <span id="rw-new-issue-title" className="text-[12px] text-[#9ea4b0]">
-              Nuova issue
+              {tr("New issue", "Nuova issue")}
             </span>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Chiudi"
+            aria-label={tr("Close", "Chiudi")}
             className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -225,14 +226,17 @@ export const DemoNewIssueModal: React.FC<DemoNewIssueModalProps> = ({
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Titolo dell'issue"
+            placeholder={tr("Issue title", "Titolo dell'issue")}
             className="rw-borderless-input rw-font-display w-full bg-transparent text-[19px] font-semibold tracking-tight text-[#f1f3f5] placeholder:text-[#5e6573] focus:outline-none focus-visible:outline-none"
           />
           <textarea
             rows={5}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Scrivi contesto, dettagli tecnici o criteri di accettazione..."
+            placeholder={tr(
+              "Write context, technical details, or acceptance criteria...",
+              "Scrivi contesto, dettagli tecnici o criteri di accettazione..."
+            )}
             className="rw-borderless-input w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-[#d4d8e0] placeholder:text-[#5e6573] focus:outline-none focus-visible:outline-none"
           />
         </div>
@@ -268,7 +272,7 @@ export const DemoNewIssueModal: React.FC<DemoNewIssueModalProps> = ({
               onClick={onClose}
               className="min-h-[1.875rem] px-3 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-white cursor-pointer"
             >
-              Annulla
+              {tr("Cancel", "Annulla")}
             </button>
             <button
               type="button"
@@ -276,7 +280,7 @@ export const DemoNewIssueModal: React.FC<DemoNewIssueModalProps> = ({
               onClick={submit}
               className="min-h-[1.875rem] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-35 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <span>Crea issue</span>
+              <span>{tr("Create issue", "Crea issue")}</span>
               <KbdHint className="bg-black/10 border-black/15 text-[#0c0d10]">↵</KbdHint>
             </button>
           </div>
@@ -297,392 +301,800 @@ interface DemoCreateNodeModalProps {
   onUpdate?: (node: DemoNodeItem) => Promise<void> | void;
 }
 
-export const OFFLINE_FALLBACK_CATALOG: NodePluginCatalogEntry[] = [
-  {
-    id: "chrono",
-    name: "Chrono Core",
-    category: "automation",
-    description: "Trigger nativi su issue, costi e milestone.",
-    authType: "none",
-    credentialFields: [],
-    configFields: [],
-    triggers: [
-      { id: "issue.completed", label: "Issue completata", description: "Quando una issue entra in Completata", samplePayload: {} },
-      { id: "cost.created", label: "Nuovo costo registrato", description: "Alla registrazione di materiali o manodopera", samplePayload: {} },
-      { id: "milestone.reached", label: "Milestone raggiunta", description: "Al completamento di tutte le attività", samplePayload: {} },
-    ],
-    actions: [
-      {
-        id: "upsert_issue",
-        label: "Crea o aggiorna Issue",
-        description: "Crea un ticket automatico su Chrono",
-        requiresConnection: false,
-        paramFields: [
-          { name: "title", label: "Titolo issue", type: "text", defaultValue: "Nuovo task da automazione" },
-          { name: "description", label: "Descrizione", type: "textarea", defaultValue: "{{payload.text}}" },
-        ],
-      },
-      {
-        id: "create_cost_entry",
-        label: "Registra spesa commessa",
-        description: "Aggiunge una riga al registro costi",
-        requiresConnection: false,
-        paramFields: [
-          { name: "description", label: "Descrizione voce", type: "text", defaultValue: "Fornitura materiale" },
-          { name: "unitPrice", label: "Importo unitario (EUR)", type: "number", defaultValue: 100 },
-        ],
-      },
-    ],
-  },
-  {
-    id: "discord",
-    name: "Discord",
-    category: "communication",
-    description: "Invia embed e aggiornamenti ai canali team.",
-    authType: "webhook",
-    credentialFields: [],
-    configFields: [],
-    triggers: [],
-    actions: [
-      {
-        id: "send_webhook_message",
-        label: "Invia messaggio Webhook",
-        description: "Pubblica un embed sul canale collegato",
-        requiresConnection: true,
-        paramFields: [
-          { name: "title", label: "Titolo embed", type: "text", defaultValue: "Aggiornamento {{issue.identifier}}" },
-          { name: "content", label: "Messaggio", type: "textarea", required: true, defaultValue: "{{issue.title}} - stato: {{issue.status}}" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "smtp",
-    name: "SMTP Personalizzato",
-    category: "email",
-    description: "Invio email via server SMTP custom TLS/STARTTLS.",
-    authType: "api_key",
-    credentialFields: [],
-    configFields: [],
-    triggers: [],
-    actions: [
-      {
-        id: "send_email",
-        label: "Invia Email via SMTP",
-        description: "Spedisce email attraverso il relay configurato",
-        requiresConnection: true,
-        paramFields: [
-          { name: "to", label: "Destinatario", type: "text", required: true, placeholder: "cliente@azienda.it" },
-          { name: "subject", label: "Oggetto", type: "text", required: true, defaultValue: "[{{project.identifier}}] Aggiornamento" },
-          {
-            name: "format",
-            label: "Formato email",
-            type: "select",
-            defaultValue: "plain",
-            options: [
-              { value: "plain", label: "Testo semplice" },
-              { value: "markdown", label: "Markdown (Email HTML)" },
-              { value: "html", label: "HTML personalizzato" },
-            ],
-          },
-          { name: "body", label: "Testo email", type: "textarea", required: true, defaultValue: "{{issue.title}} completata." },
-        ],
-      },
-    ],
-  },
-  {
-    id: "gmail",
-    name: "Gmail / Email SMTP",
-    category: "email",
-    description: "Inoltri in ingresso e invio email tramite Gmail API o SMTP.",
-    authType: "oauth2",
-    credentialFields: [],
-    configFields: [],
-    triggers: [
-      { id: "gmail.inbound_email", label: "Email in arrivo", description: "Intercetta email su webhook inbound", inboundWebhook: true, samplePayload: {} },
-    ],
-    actions: [
-      {
-        id: "send_email",
-        label: "Invia Email",
-        description: "Invia email tramite connessione Gmail/SMTP",
-        requiresConnection: true,
-        paramFields: [
-          { name: "to", label: "Destinatario", type: "text", required: true, placeholder: "cliente@azienda.it" },
-          { name: "subject", label: "Oggetto", type: "text", required: true, defaultValue: "Aggiornamento da Chrono" },
-          {
-            name: "format",
-            label: "Formato email",
-            type: "select",
-            defaultValue: "plain",
-            options: [
-              { value: "plain", label: "Testo semplice" },
-              { value: "markdown", label: "Markdown (Email HTML)" },
-              { value: "html", label: "HTML personalizzato" },
-            ],
-          },
-          { name: "body", label: "Corpo messaggio", type: "textarea", required: true, defaultValue: "{{issue.title}}" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "google_drive",
-    name: "Google Drive",
-    category: "storage",
-    description: "Crea cartelle progetto e report Markdown su Google Drive via OAuth 2.0 e Google Picker.",
-    authType: "oauth2",
-    credentialFields: [],
-    configFields: [
-      { name: "parentFolderId", label: "Cartella radice", type: "text" },
-      { name: "parentFolderName", label: "Nome cartella selezionata", type: "text" },
-    ],
-    triggers: [
-      { id: "drive.file_uploaded", label: "File caricato su Drive", description: "Scatta quando un webhook Drive notifica un upload", inboundWebhook: true, samplePayload: {} },
-    ],
-    actions: [
-      {
-        id: "create_project_folder",
-        label: "Crea cartella su Google Drive",
-        description: "Crea una nuova cartella per commessa o progetto dentro Drive.",
-        requiresConnection: true,
-        paramFields: [
-          { name: "folderName", label: "Nome cartella", type: "text", required: true, placeholder: "{{project.identifier}} - {{project.name}}" },
-          { name: "parentFolderId", label: "Parent Folder ID (opzionale)", type: "text" },
-        ],
-      },
-      {
-        id: "create_markdown_report",
-        label: "Salva report testuale / README su Drive",
-        description: "Crea un file Markdown dentro Google Drive.",
-        requiresConnection: true,
-        paramFields: [
-          { name: "filename", label: "Nome file", type: "text", required: true, placeholder: "report-{{project.identifier}}.md" },
-          { name: "content", label: "Contenuto testuale", type: "textarea", required: true, placeholder: "{{update.body}}" },
-          { name: "parentFolderId", label: "Parent Folder ID (opzionale)", type: "text" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "google_sheets",
-    name: "Google Sheets",
-    category: "storage",
-    description: "Appende righe su Google Sheets tramite OAuth 2.0, Google Picker e trigger Apps Script HMAC.",
-    authType: "oauth2",
-    credentialFields: [],
-    configFields: [
-      { name: "spreadsheetId", label: "Foglio di calcolo", type: "text" },
-      { name: "spreadsheetTitle", label: "Titolo foglio", type: "text" },
-      { name: "range", label: "Scheda e intervallo", type: "text", defaultValue: "Foglio1!A:F" },
-    ],
-    triggers: [
-      { id: "sheets.row_added", label: "Nuova riga su Google Sheets", description: "Scatta via Apps Script firmato HMAC", inboundWebhook: true, samplePayload: {} },
-    ],
-    actions: [
-      {
-        id: "append_row",
-        label: "Aggiungi riga su Google Sheets",
-        description: "Appende i valori separati da | al foglio selezionato.",
-        requiresConnection: true,
-        paramFields: [
-          { name: "spreadsheetId", label: "Spreadsheet ID (vuoto = predefinito)", type: "text" },
-          { name: "range", label: "Intervallo (es. Costi!A:E)", type: "text", defaultValue: "Foglio1!A:E" },
-          { name: "rowValues", label: "Valori riga (separati da | )", type: "text", required: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: "telegram",
-    name: "Telegram Bot",
-    category: "communication",
-    description: "Invia notifiche formattate su chat o gruppi Telegram e ricevi comandi dal campo.",
-    authType: "bot_token",
-    credentialFields: [],
-    configFields: [],
-    triggers: [
-      { id: "telegram.message", label: "Messaggio ricevuto su Bot Telegram", description: "Scatta su update webhook Telegram", inboundWebhook: true, samplePayload: {} },
-    ],
-    actions: [
-      {
-        id: "send_message",
-        label: "Invia messaggio Telegram",
-        description: "Invia un messaggio su una chat o gruppo.",
-        requiresConnection: true,
-        paramFields: [
-          { name: "chatId", label: "Chat ID (vuoto = predefinito)", type: "text", placeholder: "-100123456789" },
-          {
-            name: "parseMode",
-            label: "Formato testo",
-            type: "select",
-            defaultValue: "plain",
-            options: [
-              { value: "plain", label: "Testo semplice" },
-              { value: "markdown", label: "Markdown (convertito in HTML)" },
-              { value: "HTML", label: "HTML Telegram diretto" },
-              { value: "MarkdownV2", label: "MarkdownV2" },
-            ],
-          },
-          { name: "text", label: "Testo messaggio", type: "textarea", required: true, defaultValue: "**{{issue.identifier}}**: {{issue.title}}" },
-        ],
-      },
-      {
-        id: "send_document_or_link",
-        label: "Invia file o PDF su Telegram Bot",
-        description: "Inoltra un URL documento su chat Telegram.",
-        requiresConnection: true,
-        paramFields: [
-          { name: "chatId", label: "Chat ID (vuoto = predefinito)", type: "text" },
-          {
-            name: "parseMode",
-            label: "Formato testo",
-            type: "select",
-            defaultValue: "plain",
-            options: [
-              { value: "plain", label: "Testo semplice" },
-              { value: "markdown", label: "Markdown (convertito in HTML)" },
-              { value: "HTML", label: "HTML Telegram diretto" },
-              { value: "MarkdownV2", label: "MarkdownV2" },
-            ],
-          },
-          { name: "documentUrl", label: "URL documento o PDF", type: "url", required: true },
-          { name: "caption", label: "Didascalia", type: "textarea", defaultValue: "Documento {{project.name}}" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "fatture_in_cloud",
-    name: "Fatture in Cloud",
-    category: "finance",
-    description: "Esporta bozze DDT su Fatture in Cloud v2.",
-    authType: "api_key",
-    credentialFields: [],
-    configFields: [],
-    triggers: [],
-    actions: [
-      {
-        id: "create_delivery_note_draft",
-        label: "Crea bozza DDT",
-        description: "Genera documento di trasporto da voci costi",
-        requiresConnection: true,
-        paramFields: [
-          { name: "clientName", label: "Nome cliente", type: "text", defaultValue: "Cliente Commessa" },
-          { name: "subject", label: "Oggetto documento", type: "text", defaultValue: "Consegna commessa {{project.identifier}}" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "ddt_pdf",
-    name: "Generatore DDT PDF",
-    category: "finance",
-    description: "Genera bozza DDT HTML/PDF conforme.",
-    authType: "none",
-    credentialFields: [],
-    configFields: [],
-    triggers: [],
-    actions: [
-      {
-        id: "generate_ddt_pdf",
-        label: "Genera documento DDT PDF",
-        description: "Compila il DDT per i costi del progetto",
-        requiresConnection: false,
-        paramFields: [
-          { name: "recipientName", label: "Destinatario DDT", type: "text", defaultValue: "Cliente Commessa" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "vercel",
-    name: "Vercel",
-    category: "dev",
-    description: "Monitora deployment e attiva Deploy Hooks su piu progetti Vercel.",
-    authType: "api_key",
-    credentialFields: [
-      { name: "accessToken", label: "Vercel API Token", type: "password", placeholder: "vcp_..." },
-      { name: "deployHookUrl", label: "Deploy Hook URL", type: "url", placeholder: "https://api.vercel.com/v1/integrations/deploy/..." },
-    ],
-    configFields: [
-      { name: "projectId", label: "Vercel Project ID (opzionale)", type: "text" },
-    ],
-    triggers: [
-      { id: "vercel.deployment_ready", label: "Deployment completato su Vercel", description: "Scatta quando una build raggiunge READY", inboundWebhook: true, samplePayload: {} },
-      { id: "vercel.deployment_error", label: "Errore build deployment Vercel", description: "Scatta su errore build", inboundWebhook: true, samplePayload: {} },
-    ],
-    actions: [
-      {
-        id: "trigger_deploy_hook",
-        label: "Attiva Deploy Hook Vercel",
-        description: "Lancia un redeploy immediato tramite Deploy Hook",
-        requiresConnection: true,
-        paramFields: [{ name: "deployHookUrl", label: "Override Deploy Hook URL", type: "url" }],
-      },
-      {
-        id: "inspect_deployment",
-        label: "Leggi stato deployment",
-        description: "Recupera stato e URL dell'ultimo deploy",
-        requiresConnection: true,
-        paramFields: [{ name: "projectId", label: "Vercel Project ID", type: "text" }],
-      },
-    ],
-  },
-  {
-    id: "custom_tool",
-    name: "Custom Tool",
-    category: "automation",
-    description: "Connettore programmabile con endpoint REST, auth header custom e logo dedicato.",
-    authType: "webhook",
-    credentialFields: [
-      { name: "apiKeyHeader", label: "Valore Header Authorization / X-API-Key", type: "password", placeholder: "Bearer ... o secret" },
-      { name: "hmacSecret", label: "Secret Firma HMAC SHA-256 (opzionale)", type: "password", placeholder: "whsec_..." },
-    ],
-    configFields: [
-      { name: "customLogoUrl", label: "Logo tool personalizzato", type: "url", placeholder: "https://chrono.cristianobleve.com/media/..." },
-      { name: "baseUrl", label: "Endpoint base REST API", type: "url", placeholder: "https://api.tuosistema.it/v1" },
-      { name: "authHeaderName", label: "Nome header auth", type: "text", defaultValue: "Authorization" },
-    ],
-    triggers: [
-      { id: "custom.webhook_event", label: "Evento da Custom Tool", description: "Scatta su chiamata webhook del tool custom", inboundWebhook: true, samplePayload: {} },
-      { id: "custom.manual_dispatch", label: "Esecuzione manuale Custom Tool", description: "Esegue la sequenza on-demand", samplePayload: {} },
-    ],
-    actions: [
-      {
-        id: "execute_custom_endpoint",
-        label: "Esegui endpoint Custom Tool (REST / JSON)",
-        description: "Chiama un endpoint HTTP usando il setup custom selezionato",
-        requiresConnection: false,
-        paramFields: [
-          { name: "pathOrUrl", label: "URL completo o path relativo", type: "text", required: true, placeholder: "/sync/work" },
-          {
-            name: "method",
-            label: "Metodo",
-            type: "select",
-            defaultValue: "POST",
-            options: [
-              { value: "POST", label: "POST" },
-              { value: "PUT", label: "PUT" },
-              { value: "PATCH", label: "PATCH" },
-              { value: "GET", label: "GET" },
-            ],
-          },
-          { name: "bodyTemplate", label: "Payload JSON", type: "textarea", placeholder: "{\"trigger\":\"{{trigger.event}}\"}" },
-        ],
-      },
-      {
-        id: "transform_json_payload",
-        label: "Trasforma e normalizza payload JSON",
-        description: "Produce un oggetto strutturato riutilizzabile negli step successivi",
-        requiresConnection: false,
-        paramFields: [
-          { name: "templateJson", label: "Mappa JSON di uscita", type: "textarea", required: true, placeholder: "{\"title\":\"{{title}}\"}" },
-        ],
-      },
-    ],
-  },
-];
+export function getLocalizedOfflineFallbackCatalog(
+  lang: SupportedLanguage
+): NodePluginCatalogEntry[] {
+  const isIt = lang === "it";
+  const l = (enText: string, itText: string) => (isIt ? itText : enText);
+
+  return [
+    {
+      id: "chrono",
+      name: "Chrono Core",
+      category: "automation",
+      description: l(
+        "Native triggers on issues, costs, and milestones.",
+        "Trigger nativi su issue, costi e milestone."
+      ),
+      authType: "none",
+      credentialFields: [],
+      configFields: [],
+      triggers: [
+        {
+          id: "issue.completed",
+          label: l("Issue completed", "Issue completata"),
+          description: l("When an issue moves to Done", "Quando una issue entra in Completata"),
+          samplePayload: {},
+        },
+        {
+          id: "cost.created",
+          label: l("New cost recorded", "Nuovo costo registrato"),
+          description: l(
+            "When materials or labor entries are logged",
+            "Alla registrazione di materiali o manodopera"
+          ),
+          samplePayload: {},
+        },
+        {
+          id: "milestone.reached",
+          label: l("Milestone reached", "Milestone raggiunta"),
+          description: l(
+            "When all tasks in a milestone are completed",
+            "Al completamento di tutte le attività"
+          ),
+          samplePayload: {},
+        },
+      ],
+      actions: [
+        {
+          id: "upsert_issue",
+          label: l("Create or update Issue", "Crea o aggiorna Issue"),
+          description: l(
+            "Creates an automated ticket in Chrono",
+            "Crea un ticket automatico su Chrono"
+          ),
+          requiresConnection: false,
+          paramFields: [
+            {
+              name: "title",
+              label: l("Issue title", "Titolo issue"),
+              type: "text",
+              defaultValue: l("New task from automation", "Nuovo task da automazione"),
+            },
+            {
+              name: "description",
+              label: l("Description", "Descrizione"),
+              type: "textarea",
+              defaultValue: "{{payload.text}}",
+            },
+          ],
+        },
+        {
+          id: "create_cost_entry",
+          label: l("Log project cost", "Registra spesa commessa"),
+          description: l(
+            "Adds a row to the cost ledger",
+            "Aggiunge una riga al registro costi"
+          ),
+          requiresConnection: false,
+          paramFields: [
+            {
+              name: "description",
+              label: l("Item description", "Descrizione voce"),
+              type: "text",
+              defaultValue: l("Material supply", "Fornitura materiale"),
+            },
+            {
+              name: "unitPrice",
+              label: l("Unit amount (EUR)", "Importo unitario (EUR)"),
+              type: "number",
+              defaultValue: 100,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "discord",
+      name: "Discord",
+      category: "communication",
+      description: l(
+        "Send embeds and updates to team channels.",
+        "Invia embed e aggiornamenti ai canali team."
+      ),
+      authType: "webhook",
+      credentialFields: [],
+      configFields: [],
+      triggers: [],
+      actions: [
+        {
+          id: "send_webhook_message",
+          label: l("Send Webhook message", "Invia messaggio Webhook"),
+          description: l(
+            "Posts an embed to the connected channel",
+            "Pubblica un embed sul canale collegato"
+          ),
+          requiresConnection: true,
+          paramFields: [
+            {
+              name: "title",
+              label: l("Embed title", "Titolo embed"),
+              type: "text",
+              defaultValue: l(
+                "Update {{issue.identifier}}",
+                "Aggiornamento {{issue.identifier}}"
+              ),
+            },
+            {
+              name: "content",
+              label: l("Message", "Messaggio"),
+              type: "textarea",
+              required: true,
+              defaultValue: l(
+                "{{issue.title}} - status: {{issue.status}}",
+                "{{issue.title}} - stato: {{issue.status}}"
+              ),
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "smtp",
+      name: l("Custom SMTP", "SMTP Personalizzato"),
+      category: "email",
+      description: l(
+        "Send emails via custom TLS/STARTTLS SMTP server.",
+        "Invio email via server SMTP custom TLS/STARTTLS."
+      ),
+      authType: "api_key",
+      credentialFields: [],
+      configFields: [],
+      triggers: [],
+      actions: [
+        {
+          id: "send_email",
+          label: l("Send Email via SMTP", "Invia Email via SMTP"),
+          description: l(
+            "Sends emails through the configured relay",
+            "Spedisce email attraverso il relay configurato"
+          ),
+          requiresConnection: true,
+          paramFields: [
+            {
+              name: "to",
+              label: l("Recipient", "Destinatario"),
+              type: "text",
+              required: true,
+              placeholder: l("client@company.com", "cliente@azienda.it"),
+            },
+            {
+              name: "subject",
+              label: l("Subject", "Oggetto"),
+              type: "text",
+              required: true,
+              defaultValue: l(
+                "[{{project.identifier}}] Update",
+                "[{{project.identifier}}] Aggiornamento"
+              ),
+            },
+            {
+              name: "format",
+              label: l("Email format", "Formato email"),
+              type: "select",
+              defaultValue: "plain",
+              options: [
+                { value: "plain", label: l("Plain text", "Testo semplice") },
+                { value: "markdown", label: l("Markdown (HTML Email)", "Markdown (Email HTML)") },
+                { value: "html", label: l("Custom HTML", "HTML personalizzato") },
+              ],
+            },
+            {
+              name: "body",
+              label: l("Email body", "Testo email"),
+              type: "textarea",
+              required: true,
+              defaultValue: l(
+                "{{issue.title}} completed.",
+                "{{issue.title}} completata."
+              ),
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "gmail",
+      name: "Gmail / Email SMTP",
+      category: "email",
+      description: l(
+        "Inbound forwarding and email sending via Gmail API or SMTP.",
+        "Inoltri in ingresso e invio email tramite Gmail API o SMTP."
+      ),
+      authType: "oauth2",
+      credentialFields: [],
+      configFields: [],
+      triggers: [
+        {
+          id: "gmail.inbound_email",
+          label: l("Inbound email", "Email in arrivo"),
+          description: l(
+            "Intercepts emails on an inbound webhook",
+            "Intercetta email su webhook inbound"
+          ),
+          inboundWebhook: true,
+          samplePayload: {},
+        },
+      ],
+      actions: [
+        {
+          id: "send_email",
+          label: l("Send Email", "Invia Email"),
+          description: l(
+            "Sends email via Gmail/SMTP connection",
+            "Invia email tramite connessione Gmail/SMTP"
+          ),
+          requiresConnection: true,
+          paramFields: [
+            {
+              name: "to",
+              label: l("Recipient", "Destinatario"),
+              type: "text",
+              required: true,
+              placeholder: l("client@company.com", "cliente@azienda.it"),
+            },
+            {
+              name: "subject",
+              label: l("Subject", "Oggetto"),
+              type: "text",
+              required: true,
+              defaultValue: l("Update from Chrono", "Aggiornamento da Chrono"),
+            },
+            {
+              name: "format",
+              label: l("Email format", "Formato email"),
+              type: "select",
+              defaultValue: "plain",
+              options: [
+                { value: "plain", label: l("Plain text", "Testo semplice") },
+                { value: "markdown", label: l("Markdown (HTML Email)", "Markdown (Email HTML)") },
+                { value: "html", label: l("Custom HTML", "HTML personalizzato") },
+              ],
+            },
+            {
+              name: "body",
+              label: l("Message body", "Corpo messaggio"),
+              type: "textarea",
+              required: true,
+              defaultValue: "{{issue.title}}",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "google_drive",
+      name: "Google Drive",
+      category: "storage",
+      description: l(
+        "Create project folders and Markdown reports on Google Drive via OAuth 2.0 and Google Picker.",
+        "Crea cartelle progetto e report Markdown su Google Drive via OAuth 2.0 e Google Picker."
+      ),
+      authType: "oauth2",
+      credentialFields: [],
+      configFields: [
+        { name: "parentFolderId", label: l("Root folder", "Cartella radice"), type: "text" },
+        {
+          name: "parentFolderName",
+          label: l("Selected folder name", "Nome cartella selezionata"),
+          type: "text",
+        },
+      ],
+      triggers: [
+        {
+          id: "drive.file_uploaded",
+          label: l("File uploaded to Drive", "File caricato su Drive"),
+          description: l(
+            "Triggers when a Drive webhook notifies an upload",
+            "Scatta quando un webhook Drive notifica un upload"
+          ),
+          inboundWebhook: true,
+          samplePayload: {},
+        },
+      ],
+      actions: [
+        {
+          id: "create_project_folder",
+          label: l("Create folder on Google Drive", "Crea cartella su Google Drive"),
+          description: l(
+            "Creates a new folder for a project inside Drive.",
+            "Crea una nuova cartella per commessa o progetto dentro Drive."
+          ),
+          requiresConnection: true,
+          paramFields: [
+            {
+              name: "folderName",
+              label: l("Folder name", "Nome cartella"),
+              type: "text",
+              required: true,
+              placeholder: "{{project.identifier}} - {{project.name}}",
+            },
+            {
+              name: "parentFolderId",
+              label: l("Parent Folder ID (optional)", "Parent Folder ID (opzionale)"),
+              type: "text",
+            },
+          ],
+        },
+        {
+          id: "create_markdown_report",
+          label: l("Save text report / README to Drive", "Salva report testuale / README su Drive"),
+          description: l(
+            "Creates a Markdown file inside Google Drive.",
+            "Crea un file Markdown dentro Google Drive."
+          ),
+          requiresConnection: true,
+          paramFields: [
+            {
+              name: "filename",
+              label: l("File name", "Nome file"),
+              type: "text",
+              required: true,
+              placeholder: "report-{{project.identifier}}.md",
+            },
+            {
+              name: "content",
+              label: l("Text content", "Contenuto testuale"),
+              type: "textarea",
+              required: true,
+              placeholder: "{{update.body}}",
+            },
+            {
+              name: "parentFolderId",
+              label: l("Parent Folder ID (optional)", "Parent Folder ID (opzionale)"),
+              type: "text",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "google_sheets",
+      name: "Google Sheets",
+      category: "storage",
+      description: l(
+        "Appends rows to Google Sheets via OAuth 2.0, Google Picker, and HMAC Apps Script triggers.",
+        "Appende righe su Google Sheets tramite OAuth 2.0, Google Picker e trigger Apps Script HMAC."
+      ),
+      authType: "oauth2",
+      credentialFields: [],
+      configFields: [
+        { name: "spreadsheetId", label: l("Spreadsheet", "Foglio di calcolo"), type: "text" },
+        { name: "spreadsheetTitle", label: l("Sheet title", "Titolo foglio"), type: "text" },
+        {
+          name: "range",
+          label: l("Sheet tab and range", "Scheda e intervallo"),
+          type: "text",
+          defaultValue: l("Sheet1!A:F", "Foglio1!A:F"),
+        },
+      ],
+      triggers: [
+        {
+          id: "sheets.row_added",
+          label: l("New row on Google Sheets", "Nuova riga su Google Sheets"),
+          description: l(
+            "Triggers via HMAC-signed Apps Script",
+            "Scatta via Apps Script firmato HMAC"
+          ),
+          inboundWebhook: true,
+          samplePayload: {},
+        },
+      ],
+      actions: [
+        {
+          id: "append_row",
+          label: l("Add row on Google Sheets", "Aggiungi riga su Google Sheets"),
+          description: l(
+            "Appends pipe-separated values to the selected sheet.",
+            "Appende i valori separati da | al foglio selezionato."
+          ),
+          requiresConnection: true,
+          paramFields: [
+            {
+              name: "spreadsheetId",
+              label: l("Spreadsheet ID (blank = default)", "Spreadsheet ID (vuoto = predefinito)"),
+              type: "text",
+            },
+            {
+              name: "range",
+              label: l("Range (e.g. Costs!A:E)", "Intervallo (es. Costi!A:E)"),
+              type: "text",
+              defaultValue: l("Sheet1!A:E", "Foglio1!A:E"),
+            },
+            {
+              name: "rowValues",
+              label: l("Row values (separated by | )", "Valori riga (separati da | )"),
+              type: "text",
+              required: true,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "telegram",
+      name: "Telegram Bot",
+      category: "communication",
+      description: l(
+        "Send formatted notifications to Telegram chats or groups and receive field commands.",
+        "Invia notifiche formattate su chat o gruppi Telegram e ricevi comandi dal campo."
+      ),
+      authType: "bot_token",
+      credentialFields: [],
+      configFields: [],
+      triggers: [
+        {
+          id: "telegram.message",
+          label: l("Message received on Telegram Bot", "Messaggio ricevuto su Bot Telegram"),
+          description: l(
+            "Triggers on Telegram webhook updates",
+            "Scatta su update webhook Telegram"
+          ),
+          inboundWebhook: true,
+          samplePayload: {},
+        },
+      ],
+      actions: [
+        {
+          id: "send_message",
+          label: l("Send Telegram message", "Invia messaggio Telegram"),
+          description: l(
+            "Sends a message to a chat or group.",
+            "Invia un messaggio su una chat o gruppo."
+          ),
+          requiresConnection: true,
+          paramFields: [
+            {
+              name: "chatId",
+              label: l("Chat ID (blank = default)", "Chat ID (vuoto = predefinito)"),
+              type: "text",
+              placeholder: "-100123456789",
+            },
+            {
+              name: "parseMode",
+              label: l("Text format", "Formato testo"),
+              type: "select",
+              defaultValue: "plain",
+              options: [
+                { value: "plain", label: l("Plain text", "Testo semplice") },
+                {
+                  value: "markdown",
+                  label: l("Markdown (converted to HTML)", "Markdown (convertito in HTML)"),
+                },
+                { value: "HTML", label: l("Direct Telegram HTML", "HTML Telegram diretto") },
+                { value: "MarkdownV2", label: "MarkdownV2" },
+              ],
+            },
+            {
+              name: "text",
+              label: l("Message text", "Testo messaggio"),
+              type: "textarea",
+              required: true,
+              defaultValue: "**{{issue.identifier}}**: {{issue.title}}",
+            },
+          ],
+        },
+        {
+          id: "send_document_or_link",
+          label: l("Send file or PDF on Telegram Bot", "Invia file o PDF su Telegram Bot"),
+          description: l(
+            "Forwards a document URL to a Telegram chat.",
+            "Inoltra un URL documento su chat Telegram."
+          ),
+          requiresConnection: true,
+          paramFields: [
+            {
+              name: "chatId",
+              label: l("Chat ID (blank = default)", "Chat ID (vuoto = predefinito)"),
+              type: "text",
+            },
+            {
+              name: "parseMode",
+              label: l("Text format", "Formato testo"),
+              type: "select",
+              defaultValue: "plain",
+              options: [
+                { value: "plain", label: l("Plain text", "Testo semplice") },
+                {
+                  value: "markdown",
+                  label: l("Markdown (converted to HTML)", "Markdown (convertito in HTML)"),
+                },
+                { value: "HTML", label: l("Direct Telegram HTML", "HTML Telegram diretto") },
+                { value: "MarkdownV2", label: "MarkdownV2" },
+              ],
+            },
+            {
+              name: "documentUrl",
+              label: l("Document or PDF URL", "URL documento o PDF"),
+              type: "url",
+              required: true,
+            },
+            {
+              name: "caption",
+              label: l("Caption", "Didascalia"),
+              type: "textarea",
+              defaultValue: l("Document {{project.name}}", "Documento {{project.name}}"),
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "fatture_in_cloud",
+      name: "Fatture in Cloud",
+      category: "finance",
+      description: l(
+        "Export delivery note drafts to Fatture in Cloud v2.",
+        "Esporta bozze DDT su Fatture in Cloud v2."
+      ),
+      authType: "api_key",
+      credentialFields: [],
+      configFields: [],
+      triggers: [],
+      actions: [
+        {
+          id: "create_delivery_note_draft",
+          label: l("Create delivery note draft", "Crea bozza DDT"),
+          description: l(
+            "Generates a delivery note document from cost items",
+            "Genera documento di trasporto da voci costi"
+          ),
+          requiresConnection: true,
+          paramFields: [
+            {
+              name: "clientName",
+              label: l("Client name", "Nome cliente"),
+              type: "text",
+              defaultValue: l("Project Client", "Cliente Commessa"),
+            },
+            {
+              name: "subject",
+              label: l("Document subject", "Oggetto documento"),
+              type: "text",
+              defaultValue: l(
+                "Project delivery {{project.identifier}}",
+                "Consegna commessa {{project.identifier}}"
+              ),
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "ddt_pdf",
+      name: l("Delivery Note PDF Generator", "Generatore DDT PDF"),
+      category: "finance",
+      description: l(
+        "Generates a compliant delivery note HTML/PDF draft.",
+        "Genera bozza DDT HTML/PDF conforme."
+      ),
+      authType: "none",
+      credentialFields: [],
+      configFields: [],
+      triggers: [],
+      actions: [
+        {
+          id: "generate_ddt_pdf",
+          label: l("Generate delivery note PDF document", "Genera documento DDT PDF"),
+          description: l(
+            "Compiles the delivery note for project costs",
+            "Compila il DDT per i costi del progetto"
+          ),
+          requiresConnection: false,
+          paramFields: [
+            {
+              name: "recipientName",
+              label: l("Delivery note recipient", "Destinatario DDT"),
+              type: "text",
+              defaultValue: l("Project Client", "Cliente Commessa"),
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "vercel",
+      name: "Vercel",
+      category: "dev",
+      description: l(
+        "Monitor deployments and trigger Deploy Hooks across multiple Vercel projects.",
+        "Monitora deployment e attiva Deploy Hooks su piu progetti Vercel."
+      ),
+      authType: "api_key",
+      credentialFields: [
+        { name: "accessToken", label: "Vercel API Token", type: "password", placeholder: "vcp_..." },
+        {
+          name: "deployHookUrl",
+          label: "Deploy Hook URL",
+          type: "url",
+          placeholder: "https://api.vercel.com/v1/integrations/deploy/...",
+        },
+      ],
+      configFields: [
+        {
+          name: "projectId",
+          label: l("Vercel Project ID (optional)", "Vercel Project ID (opzionale)"),
+          type: "text",
+        },
+      ],
+      triggers: [
+        {
+          id: "vercel.deployment_ready",
+          label: l("Deployment ready on Vercel", "Deployment completato su Vercel"),
+          description: l("Triggers when a build reaches READY", "Scatta quando una build raggiunge READY"),
+          inboundWebhook: true,
+          samplePayload: {},
+        },
+        {
+          id: "vercel.deployment_error",
+          label: l("Vercel deployment build error", "Errore build deployment Vercel"),
+          description: l("Triggers on build failure", "Scatta su errore build"),
+          inboundWebhook: true,
+          samplePayload: {},
+        },
+      ],
+      actions: [
+        {
+          id: "trigger_deploy_hook",
+          label: l("Trigger Vercel Deploy Hook", "Attiva Deploy Hook Vercel"),
+          description: l(
+            "Triggers an immediate redeploy via Deploy Hook",
+            "Lancia un redeploy immediato tramite Deploy Hook"
+          ),
+          requiresConnection: true,
+          paramFields: [{ name: "deployHookUrl", label: "Override Deploy Hook URL", type: "url" }],
+        },
+        {
+          id: "inspect_deployment",
+          label: l("Read deployment status", "Leggi stato deployment"),
+          description: l(
+            "Fetches status and URL of the latest deploy",
+            "Recupera stato e URL dell'ultimo deploy"
+          ),
+          requiresConnection: true,
+          paramFields: [{ name: "projectId", label: "Vercel Project ID", type: "text" }],
+        },
+      ],
+    },
+    {
+      id: "custom_tool",
+      name: "Custom Tool",
+      category: "automation",
+      description: l(
+        "Programmable connector with REST endpoint, custom auth header, and dedicated logo.",
+        "Connettore programmabile con endpoint REST, auth header custom e logo dedicato."
+      ),
+      authType: "webhook",
+      credentialFields: [
+        {
+          name: "apiKeyHeader",
+          label: l("Authorization / X-API-Key Header Value", "Valore Header Authorization / X-API-Key"),
+          type: "password",
+          placeholder: l("Bearer ... or secret", "Bearer ... o secret"),
+        },
+        {
+          name: "hmacSecret",
+          label: l("HMAC SHA-256 Signing Secret (optional)", "Secret Firma HMAC SHA-256 (opzionale)"),
+          type: "password",
+          placeholder: "whsec_...",
+        },
+      ],
+      configFields: [
+        {
+          name: "customLogoUrl",
+          label: l("Custom tool logo", "Logo tool personalizzato"),
+          type: "url",
+          placeholder: "https://chrono.cristianobleve.com/media/...",
+        },
+        {
+          name: "baseUrl",
+          label: l("REST API base endpoint", "Endpoint base REST API"),
+          type: "url",
+          placeholder: l("https://api.yoursystem.com/v1", "https://api.tuosistema.it/v1"),
+        },
+        {
+          name: "authHeaderName",
+          label: l("Auth header name", "Nome header auth"),
+          type: "text",
+          defaultValue: "Authorization",
+        },
+      ],
+      triggers: [
+        {
+          id: "custom.webhook_event",
+          label: l("Event from Custom Tool", "Evento da Custom Tool"),
+          description: l(
+            "Triggers on a custom tool webhook call",
+            "Scatta su chiamata webhook del tool custom"
+          ),
+          inboundWebhook: true,
+          samplePayload: {},
+        },
+        {
+          id: "custom.manual_dispatch",
+          label: l("Custom Tool manual run", "Esecuzione manuale Custom Tool"),
+          description: l("Runs the sequence on demand", "Esegue la sequenza on-demand"),
+          samplePayload: {},
+        },
+      ],
+      actions: [
+        {
+          id: "execute_custom_endpoint",
+          label: l(
+            "Execute Custom Tool endpoint (REST / JSON)",
+            "Esegui endpoint Custom Tool (REST / JSON)"
+          ),
+          description: l(
+            "Calls an HTTP endpoint using the selected custom setup",
+            "Chiama un endpoint HTTP usando il setup custom selezionato"
+          ),
+          requiresConnection: false,
+          paramFields: [
+            {
+              name: "pathOrUrl",
+              label: l("Full URL or relative path", "URL completo o path relativo"),
+              type: "text",
+              required: true,
+              placeholder: "/sync/work",
+            },
+            {
+              name: "method",
+              label: l("Method", "Metodo"),
+              type: "select",
+              defaultValue: "POST",
+              options: [
+                { value: "POST", label: "POST" },
+                { value: "PUT", label: "PUT" },
+                { value: "PATCH", label: "PATCH" },
+                { value: "GET", label: "GET" },
+              ],
+            },
+            {
+              name: "bodyTemplate",
+              label: l("JSON Payload", "Payload JSON"),
+              type: "textarea",
+              placeholder: "{\"trigger\":\"{{trigger.event}}\"}",
+            },
+          ],
+        },
+        {
+          id: "transform_json_payload",
+          label: l(
+            "Transform and normalize JSON payload",
+            "Trasforma e normalizza payload JSON"
+          ),
+          description: l(
+            "Produces a structured object reusable in subsequent steps",
+            "Produce un oggetto strutturato riutilizzabile negli step successivi"
+          ),
+          requiresConnection: false,
+          paramFields: [
+            {
+              name: "templateJson",
+              label: l("Output JSON map", "Mappa JSON di uscita"),
+              type: "textarea",
+              required: true,
+              placeholder: "{\"title\":\"{{title}}\"}",
+            },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
+export const OFFLINE_FALLBACK_CATALOG: NodePluginCatalogEntry[] =
+  getLocalizedOfflineFallbackCatalog("en");
 
 function slugifySetupIdentifier(raw: string): string {
   return raw
@@ -743,9 +1155,10 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
   onCreate,
   onUpdate,
 }) => {
+  const { lang, tr, tf } = useTranslation();
   const effectiveCatalog = useMemo(
-    () => (catalog.length > 0 ? catalog : OFFLINE_FALLBACK_CATALOG),
-    [catalog]
+    () => (catalog.length > 0 ? catalog : getLocalizedOfflineFallbackCatalog(lang)),
+    [catalog, lang]
   );
 
   const isEditing = Boolean(editingNode);
@@ -856,7 +1269,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
 
   const projectOptions = useMemo(
     () => [
-      { value: "all", label: "Tutti i progetti" },
+      { value: "all", label: tr("All projects", "Tutti i progetti") },
       ...projects.map((p) => ({
         value: p.id,
         label: `${p.identifier} ${p.name}`,
@@ -872,7 +1285,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
         ),
       })),
     ],
-    [projects]
+    [projects, tr]
   );
 
   const triggerMeta =
@@ -886,7 +1299,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
     const matches = connections.filter((c) => c.provider === triggerProvider);
     if (matches.length === 0) return [];
     return [
-      { value: "__none__", label: "Automatica / Webhook generico" },
+      { value: "__none__", label: tr("Automatic / Generic webhook", "Automatica / Webhook generico") },
       ...matches.map((c) => ({
         value: c.id,
         label: c.name,
@@ -900,7 +1313,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
         hint: getConnectionHintText(c),
       })),
     ];
-  }, [connections, triggerProvider]);
+  }, [connections, triggerProvider, tr]);
 
   const workflowCode = useMemo(
     () =>
@@ -992,7 +1405,11 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
       .find(Boolean);
     if (missingRequiredField) {
       setBuilderTab("visual");
-      setBuilderError(`Completa il campo obbligatorio "${missingRequiredField.label}".`);
+      setBuilderError(
+        tf('Complete the required field "{label}".', 'Completa il campo obbligatorio "{label}".', {
+          label: missingRequiredField.label,
+        })
+      );
       return;
     }
     setBuilderError(null);
@@ -1054,7 +1471,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
         }),
         runCount: editingNode?.runCount || 0,
         avgDurationMs: editingNode?.avgDurationMs || 120,
-        lastRun: editingNode?.lastRun || "Mai eseguito",
+        lastRun: editingNode?.lastRun || tr("Never run", "Mai eseguito"),
         inboundUrl: editingNode?.inboundUrl,
       };
 
@@ -1117,7 +1534,9 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
           <div className="flex flex-col gap-1.5 min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#9ea4b0]">
               <span id="rw-node-modal-title" className="font-medium text-[#f1f3f5]">
-                {isEditing ? "Modifica workflow Node" : "Nuovo workflow Node"}
+                {isEditing
+                  ? tr("Edit Node workflow", "Modifica workflow Node")
+                  : tr("New Node workflow", "Nuovo workflow Node")}
               </span>
               <span>/</span>
               <CompactDropdown
@@ -1139,13 +1558,13 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                       : "border-[#262932] bg-[#17191f] text-[#9ea4b0]"
                   )}
                 >
-                  {enabled ? "Attivo" : "In pausa"}
+                  {enabled ? tr("Active", "Attivo") : tr("Paused", "In pausa")}
                 </button>
               )}
             </div>
 
             <label htmlFor="rw-node-name-input" className="sr-only">
-              Nome automazione
+              {tr("Automation name", "Nome automazione")}
             </label>
             <input
               id="rw-node-name-input"
@@ -1154,7 +1573,10 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Nome automazione (es. Notifica Discord + Email cliente)"
+              placeholder={tr(
+                "Automation name (e.g. Discord alert + Client email)",
+                "Nome automazione (es. Notifica Discord + Email cliente)"
+              )}
               className="rw-borderless-input rw-validated-input rw-font-notch w-full bg-transparent text-[1.1875rem] font-semibold tracking-tight text-[#f1f3f5] placeholder:text-[#5e6573] focus:outline-none pt-1"
             />
           </div>
@@ -1162,7 +1584,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Chiudi"
+            aria-label={tr("Close", "Chiudi")}
             className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
@@ -1172,7 +1594,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
         <div className="flex items-center justify-between gap-3 pb-2 shrink-0">
           <div
             role="tablist"
-            aria-label="Modalità editor workflow"
+            aria-label={tr("Workflow editor mode", "Modalità editor workflow")}
             className="p-0.5 rw-squircle-tray inline-flex items-center gap-0.5"
           >
             <button
@@ -1188,7 +1610,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
               )}
             >
               <Workflow className="w-3.5 h-3.5" />
-              Visuale
+              {tr("Visual", "Visuale")}
             </button>
             <button
               type="button"
@@ -1213,7 +1635,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
               className="h-[28px] px-2.5 rw-squircle-control border border-[#323642] hover:border-[#4b505d] text-[11.5px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              Scarica JSON
+              {tr("Download JSON", "Scarica JSON")}
             </button>
           )}
         </div>
@@ -1243,23 +1665,29 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                 />
                 <div>
                   <div className="text-[13px] font-semibold text-[#f1f3f5]">
-                    Quando accade questo (Trigger)
+                    {tr("When this happens (Trigger)", "Quando accade questo (Trigger)")}
                   </div>
                   <div className="text-[11.5px] text-[#9ea4b0]">
-                    {triggerEventMeta?.description || "Seleziona sorgente ed evento scatenante."}
+                    {triggerEventMeta?.description ||
+                      tr(
+                        "Select source and trigger event.",
+                        "Seleziona sorgente ed evento scatenante."
+                      )}
                   </div>
                 </div>
               </div>
               {triggerEventMeta?.inboundWebhook && (
                 <span className="text-[11px] font-mono text-[#9ea4b0]">
-                  Webhook inbound
+                  {tr("Inbound webhook", "Webhook inbound")}
                 </span>
               )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="flex flex-col gap-1">
-                <span className="text-[11.5px] text-[#9ea4b0]">Sorgente trigger</span>
+                <span className="text-[11.5px] text-[#9ea4b0]">
+                  {tr("Trigger source", "Sorgente trigger")}
+                </span>
                 <CompactDropdown
                   fullWidth
                   size="md"
@@ -1283,7 +1711,9 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
               </div>
 
               <div className="flex flex-col gap-1">
-                <span className="text-[11.5px] text-[#9ea4b0]">Evento scatenante</span>
+                <span className="text-[11.5px] text-[#9ea4b0]">
+                  {tr("Trigger event", "Evento scatenante")}
+                </span>
                 <CompactDropdown
                   fullWidth
                   size="md"
@@ -1299,7 +1729,9 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
 
             {triggerConnOptions.length > 0 && (
               <div className="flex flex-col gap-1">
-                <span className="text-[11.5px] text-[#9ea4b0]">Connessione sorgente</span>
+                <span className="text-[11.5px] text-[#9ea4b0]">
+                  {tr("Source connection", "Connessione sorgente")}
+                </span>
                 <CompactDropdown
                   fullWidth
                   size="md"
@@ -1356,7 +1788,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                             type="button"
                             disabled={index === 0}
                             onClick={() => moveStep(index, -1)}
-                            aria-label="Sposta step su"
+                            aria-label={tr("Move step up", "Sposta step su")}
                             className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] disabled:opacity-30 text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -1365,7 +1797,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                             type="button"
                             disabled={index === steps.length - 1}
                             onClick={() => moveStep(index, 1)}
-                            aria-label="Sposta step giu"
+                            aria-label={tr("Move step down", "Sposta step giù")}
                             className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] disabled:opacity-30 text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -1375,7 +1807,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                             onClick={() =>
                               setSteps((prev) => prev.filter((s) => s.id !== step.id))
                             }
-                            aria-label="Rimuovi step"
+                            aria-label={tr("Remove step", "Rimuovi step")}
                             className="w-7 h-7 rw-squircle-control hover:bg-rose-500/15 text-[#9ea4b0] hover:text-rose-300 flex items-center justify-center cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1387,7 +1819,9 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="flex flex-col gap-1">
-                      <span className="text-[11.5px] text-[#9ea4b0]">Servizio destinazione</span>
+                      <span className="text-[11.5px] text-[#9ea4b0]">
+                        {tr("Destination service", "Servizio destinazione")}
+                      </span>
                       <CompactDropdown
                         fullWidth
                         size="md"
@@ -1426,7 +1860,9 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                     </div>
 
                     <div className="flex flex-col gap-1">
-                      <span className="text-[11.5px] text-[#9ea4b0]">Azione</span>
+                      <span className="text-[11.5px] text-[#9ea4b0]">
+                        {tr("Action", "Azione")}
+                      </span>
                       <CompactDropdown
                         fullWidth
                         size="md"
@@ -1462,7 +1898,12 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                   {(stepAct?.requiresConnection || matchingConns.length > 0) && (
                     <div className="flex flex-col gap-1">
                       <span className="text-[11.5px] text-[#9ea4b0]">
-                        Configurazione strumento {matchingConns.length > 1 ? `(${matchingConns.length} disponibili)` : ""}
+                        {tr("Tool configuration", "Configurazione strumento")}{" "}
+                        {matchingConns.length > 1
+                          ? tf("({count} available)", "({count} disponibili)", {
+                              count: matchingConns.length,
+                            })
+                          : ""}
                       </span>
                       {matchingConns.length > 0 ? (
                         <CompactDropdown
@@ -1470,7 +1911,15 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                           size="md"
                           options={[
                             ...(!stepAct?.requiresConnection
-                              ? [{ value: "__none__", label: "Usa solo parametri manuali dello step" }]
+                              ? [
+                                  {
+                                    value: "__none__",
+                                    label: tr(
+                                      "Use manual step parameters only",
+                                      "Usa solo parametri manuali dello step"
+                                    ),
+                                  },
+                                ]
                               : []),
                             ...matchingConns.map((c) => ({
                               value: c.id,
@@ -1501,12 +1950,19 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                         />
                       ) : (
                         <div className="px-3 py-2 rw-squircle-control bg-amber-500/10 border border-amber-500/25 text-[11.5px] text-amber-200">
-                          Nessuna connessione {getProviderDisplayName(step.provider)} attiva nel workspace. Collegala nel tab Plugin prima di eseguire.
+                          {tf(
+                            "No active {provider} connection in this workspace. Connect it in the Plugins tab before running.",
+                            "Nessuna connessione {provider} attiva nel workspace. Collegala nel tab Plugin prima di eseguire.",
+                            { provider: getProviderDisplayName(step.provider) }
+                          )}
                         </div>
                       )}
                       {stepAct?.requiresConnection && matchingConns.length > 0 && activeConnCount === 0 && (
                         <span className="text-[11px] text-amber-300">
-                          Verifica la connessione selezionata nel tab Plugin.
+                          {tr(
+                            "Verify the selected connection in the Plugins tab.",
+                            "Verifica la connessione selezionata nel tab Plugin."
+                          )}
                         </span>
                       )}
                     </div>
@@ -1664,17 +2120,17 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
             className="min-h-[2.25rem] rw-squircle-control border border-dashed border-[#323642] hover:border-[#4b5163] bg-transparent hover:bg-white/[0.03] text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Aggiungi step in sequenza</span>
+            <span>{tr("Add step in sequence", "Aggiungi step in sequenza")}</span>
           </button>
         </div>
         ) : (
           <div className="flex-1 min-h-0 overflow-y-auto chrono-rework-scroll mt-3 rounded-lg border border-[#262932] bg-[#0d0e12] p-3">
             <div className="mb-2 flex items-center justify-between gap-2 text-[10.5px] text-[#7c8290]">
-              <span>Definizione completa del workflow</span>
+              <span>{tr("Full workflow definition", "Definizione completa del workflow")}</span>
               <span className="font-mono">JSON, chrono.workflow v1</span>
             </div>
             <pre
-              aria-label="Codice JSON completo del workflow"
+              aria-label={tr("Full workflow JSON code", "Codice JSON completo del workflow")}
               className="whitespace-pre-wrap break-words text-[11px] leading-relaxed text-[#d4d8e0] font-mono"
             >
               {workflowCode}
@@ -1696,7 +2152,8 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
               ))}
             </div>
             <span className="font-mono text-[11px] text-[#9ea4b0]">
-              Trigger + {steps.length} {steps.length === 1 ? "azione" : "azioni"}
+              Trigger + {steps.length}{" "}
+              {steps.length === 1 ? tr("action", "azione") : tr("actions", "azioni")}
             </span>
           </div>
 
@@ -1706,7 +2163,7 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
               onClick={onClose}
               className="min-h-[1.875rem] px-3 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-white cursor-pointer"
             >
-              Annulla
+              {tr("Cancel", "Annulla")}
             </button>
             <button
               type="submit"
@@ -1715,10 +2172,10 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
             >
               <span>
                 {submitting
-                  ? "Salvataggio..."
+                  ? tr("Saving...", "Salvataggio...")
                   : isEditing
-                    ? "Salva modifiche"
-                    : "Attiva Node"}
+                    ? tr("Save changes", "Salva modifiche")
+                    : tr("Activate Node", "Attiva Node")}
               </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -1744,6 +2201,7 @@ export const DemoCommandMenu: React.FC<DemoCommandMenuProps> = ({
   onAction,
   onSelectProject,
 }) => {
+  const { tr } = useTranslation();
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -1751,14 +2209,14 @@ export const DemoCommandMenu: React.FC<DemoCommandMenuProps> = ({
   }, [open]);
 
   const commands = [
-    { id: "go-projects", label: "Vai a Progetti", shortcut: "G P", run: () => onAction("projects") },
-    { id: "go-issues", label: "Vai a Issue", shortcut: "G I", run: () => onAction("issues") },
-    { id: "go-nodes", label: "Vai a Nodes e Plugin", shortcut: "G N", run: () => onAction("nodes") },
-    { id: "go-costs", label: "Vai a Costi e DDT", shortcut: "G C", run: () => onAction("costs") },
-    { id: "go-clients", label: "Vai a Clienti", shortcut: "G L", run: () => onAction("clients") },
-    { id: "go-settings", label: "Vai a Impostazioni", shortcut: "G S", run: () => onAction("settings") },
-    { id: "new-issue", label: "Nuova issue", shortcut: "C", run: () => onAction("new_issue") },
-    { id: "new-node", label: "Nuovo Node", run: () => onAction("new_node") },
+    { id: "go-projects", label: tr("Go to Projects", "Vai a Progetti"), shortcut: "G P", run: () => onAction("projects") },
+    { id: "go-issues", label: tr("Go to Issues", "Vai a Issue"), shortcut: "G I", run: () => onAction("issues") },
+    { id: "go-nodes", label: tr("Go to Nodes & Plugins", "Vai a Nodes e Plugin"), shortcut: "G N", run: () => onAction("nodes") },
+    { id: "go-costs", label: tr("Go to Costs & Delivery Notes", "Vai a Costi e DDT"), shortcut: "G C", run: () => onAction("costs") },
+    { id: "go-clients", label: tr("Go to Clients", "Vai a Clienti"), shortcut: "G L", run: () => onAction("clients") },
+    { id: "go-settings", label: tr("Go to Settings", "Vai a Impostazioni"), shortcut: "G S", run: () => onAction("settings") },
+    { id: "new-issue", label: tr("New issue", "Nuova issue"), shortcut: "C", run: () => onAction("new_issue") },
+    { id: "new-node", label: tr("New Node", "Nuovo Node"), run: () => onAction("new_node") },
   ].filter((c) => !query.trim() || c.label.toLowerCase().includes(query.toLowerCase()));
 
   const matchingProjects =
@@ -1776,7 +2234,7 @@ export const DemoCommandMenu: React.FC<DemoCommandMenuProps> = ({
     <RwNativeDialog
       open={open}
       onClose={onClose}
-      ariaLabel="Menu comandi rapidi"
+      ariaLabel={tr("Quick command menu", "Menu comandi rapidi")}
       maxWidth="34rem"
       alignTop
       className="p-2.5 flex flex-col gap-2"
@@ -1784,7 +2242,7 @@ export const DemoCommandMenu: React.FC<DemoCommandMenuProps> = ({
       <div className="px-3.5 min-h-[2.5rem] rw-squircle-tray flex items-center gap-2.5">
         <Search className="w-4 h-4 text-[#9ea4b0] shrink-0" />
         <label htmlFor="rw-cmd-search" className="sr-only">
-          Cerca comando o progetto
+          {tr("Search command or project", "Cerca comando o progetto")}
         </label>
         <input
           id="rw-cmd-search"
@@ -1792,7 +2250,7 @@ export const DemoCommandMenu: React.FC<DemoCommandMenuProps> = ({
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Digita un comando o cerca progetto..."
+          placeholder={tr("Type a command or search project...", "Digita un comando o cerca progetto...")}
           className="rw-borderless-input flex-1 bg-transparent text-[13px] text-[#f1f3f5] placeholder:text-[#6c727f] focus:outline-none focus-visible:outline-none"
         />
         <KbdHint>ESC</KbdHint>
@@ -1894,6 +2352,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
   onSave,
   onDisconnect,
 }) => {
+  const { isIt, tr, tf } = useTranslation();
   const formIdPrefix = useId();
   const [name, setName] = useState("");
   const [identifier, setIdentifier] = useState("");
@@ -1924,7 +2383,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
       setIdentifier(existingIdent);
       setIdentifierTouched(true);
     } else if (cloneFromConnection) {
-      const suggestedName = `${cloneFromConnection.name} (Copia)`;
+      const suggestedName = `${cloneFromConnection.name} (${isIt ? "Copia" : "Copy"})`;
       const usedIds = new Set(
         existingConnectionsForProvider
           .map((c) =>
@@ -1934,7 +2393,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
           )
           .filter(Boolean)
       );
-      let candidateId = slugifySetupIdentifier(suggestedName) || `${pluginMeta.id}-copia`;
+      let candidateId = slugifySetupIdentifier(suggestedName) || `${pluginMeta.id}-${isIt ? "copia" : "copy"}`;
       let suffix = 2;
       while (usedIds.has(candidateId.toLowerCase())) {
         candidateId = `${slugifySetupIdentifier(cloneFromConnection.name) || pluginMeta.id}-${suffix}`;
@@ -2020,6 +2479,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
     existingConnectionsForProvider,
     workspaceId,
     oauthProvidersConfigured,
+    isIt,
   ]);
 
   if (!pluginMeta) return null;
@@ -2055,7 +2515,10 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.url) {
         setConfig((prev) => ({ ...prev, customLogoUrl: String(data.url) }));
-        setTestResult({ ok: true, message: "Logo caricato su chrono-media." });
+        setTestResult({
+          ok: true,
+          message: tr("Logo uploaded to chrono-media.", "Logo caricato su chrono-media."),
+        });
       } else {
         const reader = new FileReader();
         reader.onload = () => {
@@ -2087,16 +2550,16 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
           />
           <h2 id="rw-conn-modal-title" className="rw-font-display text-[16px] font-semibold text-[#f1f3f5]">
             {existingConnection
-              ? `Configura ${existingConnection.name}`
+              ? tf("Configure {name}", "Configura {name}", { name: existingConnection.name })
               : cloneFromConnection
-                ? `Duplica ${cloneFromConnection.name}`
-                : `Nuovo setup ${pluginMeta.name}`}
+                ? tf("Duplicate {name}", "Duplica {name}", { name: cloneFromConnection.name })
+                : tf("New {name} setup", "Nuovo setup {name}", { name: pluginMeta.name })}
           </h2>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Chiudi"
+          aria-label={tr("Close", "Chiudi")}
           className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
         >
           <X className="w-4 h-4" />
@@ -2123,8 +2586,10 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
             }
             setTestResult({
               ok: false,
-              message:
-                "Collega un account OAuth oppure inserisci le credenziali richieste prima di salvare.",
+              message: tr(
+                "Connect an OAuth account or enter the required credentials before saving.",
+                "Collega un account OAuth oppure inserisci le credenziali richieste prima di salvare."
+              ),
             });
             return;
           }
@@ -2149,7 +2614,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="flex flex-col gap-1 text-[12px]">
             <label htmlFor={`${formIdPrefix}-conn-name`} className="text-[#9ea4b0]">
-              Nome configurazione *
+              {tr("Configuration name *", "Nome configurazione *")}
             </label>
             <input
               id={`${formIdPrefix}-conn-name`}
@@ -2170,7 +2635,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
 
           <div className="flex flex-col gap-1 text-[12px]">
             <label htmlFor={`${formIdPrefix}-conn-ident`} className="text-[#9ea4b0]">
-              Identificativo setup *
+              {tr("Setup identifier *", "Identificativo setup *")}
             </label>
             <input
               id={`${formIdPrefix}-conn-ident`}
@@ -2193,7 +2658,10 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
 
         {cloneFromConnection?.hasCredentials && !existingConnection && (
           <div className="px-3 py-2 rw-squircle-control bg-[#171921] border border-[#2b2f3d] text-[11.5px] text-[#c3c8d4]">
-            Le credenziali cifrate vengono clonate automaticamente dalla configurazione di origine se lasci vuoti i campi segreti.
+            {tr(
+              "Encrypted credentials are automatically cloned from the source configuration if you leave secret fields blank.",
+              "Le credenziali cifrate vengono clonate automaticamente dalla configurazione di origine se lasci vuoti i campi segreti."
+            )}
           </div>
         )}
 
@@ -2270,8 +2738,12 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                 className="self-start text-[11.5px] text-[#8b92a1] hover:text-[#f1f3f5] cursor-pointer"
               >
                 {showProviderManualFallback
-                  ? "Nascondi credenziali manuali"
-                  : `Oppure inserisci ${PROVIDER_OAUTH_UI_META[pluginMeta.id as OAuthProviderId].manualFallbackLabel}`}
+                  ? tr("Hide manual credentials", "Nascondi credenziali manuali")
+                  : tf("Or enter {label}", "Oppure inserisci {label}", {
+                      label:
+                        PROVIDER_OAUTH_UI_META[pluginMeta.id as OAuthProviderId]
+                          .manualFallbackLabel,
+                    })}
               </button>
             )}
           </>
@@ -2284,8 +2756,11 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
             className="self-start text-[11.5px] text-[#8b92a1] hover:text-[#f1f3f5] cursor-pointer"
           >
             {showGmailSmtpFallback
-              ? "Nascondi impostazioni SMTP manuali"
-              : "Usa credenziali SMTP personalizzate invece di Gmail OAuth"}
+              ? tr("Hide manual SMTP settings", "Nascondi impostazioni SMTP manuali")
+              : tr(
+                  "Use custom SMTP credentials instead of Gmail OAuth",
+                  "Usa credenziali SMTP personalizzate invece di Gmail OAuth"
+                )}
           </button>
         )}
 
@@ -2319,7 +2794,9 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                   }
                   placeholder={
                     storedHintText
-                      ? `Salvata (${storedHintText}), lascia vuoto per mantenere`
+                      ? tf("Saved ({hint}), leave blank to keep", "Salvata ({hint}), lascia vuoto per mantenere", {
+                          hint: storedHintText,
+                        })
                       : field.placeholder || ""
                   }
                   className={cn(
@@ -2330,7 +2807,11 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                 {isPassword && (
                   <button
                     type="button"
-                    aria-label={revealed ? `Nascondi ${field.label}` : `Mostra ${field.label}`}
+                    aria-label={
+                      revealed
+                        ? tf("Hide {label}", "Nascondi {label}", { label: field.label })
+                        : tf("Show {label}", "Mostra {label}", { label: field.label })
+                    }
                     aria-pressed={revealed}
                     onClick={() =>
                       setRevealedSecrets((prev) => ({ ...prev, [field.name]: !revealed }))
@@ -2465,7 +2946,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[12px] text-[#d4d8e0] font-medium">
               <ImageIcon className="w-3.5 h-3.5 text-[#9ea4b0]" />
-              <span>Logo personalizzato strumento (opzionale)</span>
+              <span>{tr("Custom tool logo (optional)", "Logo personalizzato strumento (opzionale)")}</span>
             </div>
             {config.customLogoUrl && (
               <button
@@ -2473,7 +2954,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                 onClick={() => setConfig((prev) => ({ ...prev, customLogoUrl: "" }))}
                 className="text-[11px] text-[#6c727f] hover:text-rose-300 cursor-pointer"
               >
-                Ripristina default
+                {tr("Reset to default", "Ripristina default")}
               </button>
             )}
           </div>
@@ -2483,12 +2964,15 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
               type="url"
               value={config.customLogoUrl || ""}
               onChange={(e) => setConfig((prev) => ({ ...prev, customLogoUrl: e.target.value }))}
-              placeholder="URL SVG/WebP/PNG o carica dal computer"
+              placeholder={tr(
+                "SVG/WebP/PNG URL or upload from computer",
+                "URL SVG/WebP/PNG o carica dal computer"
+              )}
               className="flex-1 h-[32px] px-2.5 rw-squircle-control bg-[#181a21] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
             />
             <label className="h-[32px] px-3 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
               <Upload className="w-3.5 h-3.5" />
-              <span>{uploadingLogo ? "Caricamento..." : "Carica file"}</span>
+              <span>{uploadingLogo ? tr("Uploading...", "Caricamento...") : tr("Upload file", "Carica file")}</span>
               <input
                 type="file"
                 accept="image/*"
@@ -2560,7 +3044,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
               className="min-h-[1.875rem] px-3 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plug className="w-3.5 h-3.5" />
-              <span>{testing ? "Verifica..." : "Testa connessione"}</span>
+              <span>{testing ? tr("Testing...", "Verifica...") : tr("Test connection", "Testa connessione")}</span>
             </button>
 
             {existingConnection && onDisconnect && (
@@ -2572,7 +3056,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
                 }}
                 className="min-h-[1.875rem] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 cursor-pointer"
               >
-                Elimina setup
+                {tr("Delete setup", "Elimina setup")}
               </button>
             )}
           </div>
@@ -2583,12 +3067,12 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
             className="min-h-[1.875rem] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
           >
             {saving
-              ? "Salvataggio..."
+              ? tr("Saving...", "Salvataggio...")
               : activeConnectionId
-                ? "Salva configurazione"
+                ? tr("Save configuration", "Salva configurazione")
                 : cloneFromConnection
-                  ? "Duplica configurazione"
-                  : "Crea configurazione"}
+                  ? tr("Duplicate configuration", "Duplica configurazione")
+                  : tr("Create configuration", "Crea configurazione")}
           </button>
         </div>
       </form>
@@ -2619,6 +3103,8 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
   onCreate,
   onRequestNewClient,
 }) => {
+  const { tr } = useTranslation();
+  const { projectStatusMeta, priorityMeta } = useReworkMeta();
   const [name, setName] = useState("");
   const [summary, setSummary] = useState("");
   const [description, setDescription] = useState("");
@@ -2647,25 +3133,25 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
 
   const statusOptions = (["Planned", "In Progress", "Backlog", "Paused"] as const).map((s) => ({
     value: s,
-    label: PROJECT_STATUS_META[s].label,
+    label: projectStatusMeta[s].label,
     icon: (
       <span
         className="w-2 h-2 rounded-full shrink-0"
-        style={{ backgroundColor: PROJECT_STATUS_META[s].dotColor }}
+        style={{ backgroundColor: projectStatusMeta[s].dotColor }}
       />
     ),
   }));
 
   const priorityOptions = (["urgent", "high", "medium", "low", "none"] as const).map((p) => ({
     value: p,
-    label: PRIORITY_META[p].label,
+    label: priorityMeta[p].label,
     icon: <PriorityGlyph priority={p} />,
   }));
 
   const leadOptions =
     users.length > 0
       ? users.map((u) => ({ value: u.id, label: u.name, hint: u.initials }))
-      : [{ value: "u-1", label: "Operatore", hint: "OP" }];
+      : [{ value: "u-1", label: tr("Operator", "Operatore"), hint: "OP" }];
 
   if (!open) return null;
 
@@ -2678,7 +3164,12 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
       id: `p-${Date.now()}`,
       identifier: `PRJ-${nextNum}`,
       name: cleanName,
-      summary: summary.trim() || "Nuovo progetto workspace con milestone e costi collegati.",
+      summary:
+        summary.trim() ||
+        tr(
+          "New workspace project with linked milestones and costs.",
+          "Nuovo progetto workspace con milestone e costi collegati."
+        ),
       description: description.trim() || "",
       coverUrl: coverUrl || "",
       coverGradient,
@@ -2698,7 +3189,9 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
         ? [
             {
               id: `lnk-${Date.now()}`,
-              title: cleanRepo.includes("github") ? "Repository GitHub" : "Risorsa progetto",
+              title: cleanRepo.includes("github")
+                ? tr("GitHub Repository", "Repository GitHub")
+                : tr("Project resource", "Risorsa progetto"),
               url: cleanRepo,
               category: cleanRepo.includes("github") ? "github" : "custom",
             },
@@ -2738,7 +3231,7 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
             {coverUrl ? (
               <img
                 src={resolveProjectCover(coverUrl, name || "chrono-new")}
-                alt="Copertina nuovo progetto"
+                alt={tr("New project cover", "Copertina nuovo progetto")}
                 className="w-full h-full object-cover"
               />
             ) : coverGradient ? (
@@ -2757,7 +3250,7 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
                 id="rw-new-project-title"
                 className="text-[12px] font-medium text-[#d4d8e0]/90 bg-[#14161c]/75 backdrop-blur-sm px-2.5 py-1 rw-squircle-control"
               >
-                Nuovo progetto
+                {tr("New project", "Nuovo progetto")}
               </span>
 
               <div className="flex items-center gap-1.5">
@@ -2767,12 +3260,12 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
                   className="h-7 px-2.5 rw-squircle-control bg-[#14161c]/80 hover:bg-[#1c1e25] text-[11.5px] text-[#e4e7ed] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Camera className="w-3.5 h-3.5" />
-                  <span>Copertina</span>
+                  <span>{tr("Cover", "Copertina")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label="Chiudi finestra"
+                  aria-label={tr("Close dialog", "Chiudi finestra")}
                   className="w-7 h-7 rw-squircle-control bg-[#14161c]/80 hover:bg-[#1c1e25] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -2787,7 +3280,7 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
               <button
                 type="button"
                 onClick={() => setIconPickerOpen(true)}
-                title="Personalizza icona progetto"
+                title={tr("Customize project icon", "Personalizza icona progetto")}
                 className="shrink-0 mt-0.5 cursor-pointer hover:opacity-90 transition-opacity"
               >
                 <ProjectSquircleBadge
@@ -2795,7 +3288,7 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
                   icon={icon}
                   iconBg={iconBg}
                   iconColor={iconColor}
-                  name={name || "Nuovo"}
+                  name={name || tr("New", "Nuovo")}
                   size="lg"
                 />
               </button>
@@ -2806,7 +3299,7 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
                   autoFocus
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Nome del progetto"
+                  placeholder={tr("Project name", "Nome del progetto")}
                   data-autofocus="true"
                   className="rw-borderless-input rw-font-display w-full bg-transparent text-[20px] font-semibold tracking-tight text-[#f1f3f5] placeholder:text-[#555b68] focus:outline-none"
                 />
@@ -2814,7 +3307,7 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
                   type="text"
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
-                  placeholder="Breve sommario dell'obiettivo..."
+                  placeholder={tr("Brief objective summary...", "Breve sommario dell'obiettivo...")}
                   className="rw-borderless-input w-full bg-transparent text-[13px] text-[#c5cad4] placeholder:text-[#555b68] focus:outline-none"
                 />
               </div>
@@ -2824,7 +3317,10 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Specifiche tecniche, architettura o deliverable (supporta Markdown)..."
+              placeholder={tr(
+                "Technical specs, architecture, or deliverables (supports Markdown)...",
+                "Specifiche tecniche, architettura o deliverable (supporta Markdown)..."
+              )}
               className="rw-borderless-input w-full resize-none bg-[#191b22]/65 rw-squircle-control px-3 py-2.5 text-[13px] leading-relaxed text-[#d4d8e0] placeholder:text-[#555b68] focus:outline-none"
             />
 
@@ -2855,7 +3351,7 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
                 clients={clients}
                 value={clientIds}
                 onChange={setClientIds}
-                placeholder="Clienti (opzionale)"
+                placeholder={tr("Clients (optional)", "Clienti (opzionale)")}
                 triggerClassName="min-h-[1.875rem]"
                 onRequestNewClient={onRequestNewClient}
               />
@@ -2877,7 +3373,10 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
                 type="url"
                 value={repoUrl}
                 onChange={(e) => setRepoUrl(e.target.value)}
-                placeholder="Repository o link principale (https://github.com/...)"
+                placeholder={tr(
+                  "Repository or main link (https://github.com/...)",
+                  "Repository o link principale (https://github.com/...)"
+                )}
                 className="w-full h-8 pl-8 pr-3 rw-squircle-control bg-[#191b22] border border-[#262932] focus:border-[#4c5160] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#555b68] focus:outline-none"
               />
             </div>
@@ -2889,7 +3388,7 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
                 onClick={onClose}
                 className="h-8 px-3 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] cursor-pointer"
               >
-                Annulla
+                {tr("Cancel", "Annulla")}
               </button>
               <button
                 type="button"
@@ -2897,7 +3396,7 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
                 onClick={submit}
                 className="h-8 px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-35 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
               >
-                <span>Crea progetto</span>
+                <span>{tr("Create project", "Crea progetto")}</span>
                 <KbdHint className="bg-black/10 border-black/15 text-[#0c0d10]">↵</KbdHint>
               </button>
             </div>
@@ -2911,7 +3410,7 @@ export const DemoNewProjectModal: React.FC<DemoNewProjectModalProps> = ({
         icon={icon}
         iconBg={iconBg}
         iconColor={iconColor}
-        projectName={name || "Nuovo progetto"}
+        projectName={name || tr("New project", "Nuovo progetto")}
         supabaseAssets={supabaseMedia}
         onSave={({ icon: nextIcon, iconBg: nextBg, iconColor: nextColor }) => {
           setIcon(nextIcon);
@@ -2962,6 +3461,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
   onToggle,
   onDelete,
 }) => {
+  const { tr, tf, translateTerm } = useTranslation();
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedRunId, setCopiedRunId] = useState<string | null>(null);
   const deletingRef = React.useRef(false);
@@ -2992,7 +3492,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                   node.enabled ? "bg-emerald-400" : "bg-[#525663]"
                 )}
               />
-              <span>{node.enabled ? "Attivo" : "In pausa"}</span>
+              <span>{node.enabled ? tr("Active", "Attivo") : tr("Paused", "In pausa")}</span>
             </span>
             {project && (
               <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rw-squircle-badge-sm bg-[#1c1e25] border border-[#2c303b] text-[11px] text-[#d4d8e0]">
@@ -3007,7 +3507,13 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
               </span>
             )}
             <span className="text-[11px] font-mono text-[#6c727f]">
-              {node.runCount} run, ultimo: {node.lastRun}
+              {tf("{count} runs, last: {last}", "{count} run, ultimo: {last}", {
+                count: node.runCount,
+                last:
+                  node.lastRun === "Mai eseguito"
+                    ? tr("Never run", "Mai eseguito")
+                    : translateTerm(node.lastRun),
+              })}
             </span>
           </div>
 
@@ -3025,17 +3531,17 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Chiudi dettaglio flusso"
+          aria-label={tr("Close workflow details", "Chiudi dettaglio flusso")}
           className="w-8 h-8 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Section 1: Trigger Ingresso */}
+      {/* Section 1: Initial Trigger */}
       <div className="rw-squircle-tray p-4 bg-[#17191f] border border-[#262932] flex flex-col gap-3">
         <span className="text-[11.5px] font-medium text-[#9ea4b0]">
-          Trigger iniziale
+          {tr("Initial trigger", "Trigger iniziale")}
         </span>
 
         <div className="flex items-center gap-3.5">
@@ -3053,7 +3559,11 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                 : getProviderDisplayName(node.triggerProvider)}: {triggerMeta?.label || node.triggerLabel}
             </span>
             <span className="text-[12px] text-[#9ea4b0]">
-              {triggerMeta?.description || "Evento configurato come punto di ingresso del workflow."}
+              {triggerMeta?.description ||
+                tr(
+                  "Event configured as workflow entry point.",
+                  "Evento configurato come punto di ingresso del workflow."
+                )}
             </span>
           </div>
         </div>
@@ -3076,17 +3586,23 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
               className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#262933] border border-[#323642] text-[11px] text-[#f1f3f5] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               {copiedUrl ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-              <span>{copiedUrl ? "Copiato" : "Copia URL"}</span>
+              <span>{copiedUrl ? tr("Copied", "Copiato") : tr("Copy URL", "Copia URL")}</span>
             </button>
           </div>
         )}
       </div>
 
-      {/* Section 2: Stack Sequenziale delle Azioni */}
+      {/* Section 2: Sequential Action Stack */}
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <span className="text-[12.5px] font-medium text-[#f1f3f5]">
-            Stack utilizzato ({node.steps.length} {node.steps.length === 1 ? "step" : "step in sequenza"})
+            {tf("Stack used ({count} {unit})", "Stack utilizzato ({count} {unit})", {
+              count: node.steps.length,
+              unit:
+                node.steps.length === 1
+                  ? tr("step", "step")
+                  : tr("steps in sequence", "step in sequenza"),
+            })}
           </span>
         </div>
 
@@ -3148,14 +3664,19 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
         </div>
       </div>
 
-      {/* Section 3: Ultime Tracce di Esecuzione */}
+      {/* Section 3: Recent Run Traces */}
       <div className="flex flex-col gap-2">
         <span className="text-[12.5px] font-medium text-[#f1f3f5]">
-          Esecuzioni recenti ({matchingRuns.length})
+          {tf("Recent runs ({count})", "Esecuzioni recenti ({count})", {
+            count: matchingRuns.length,
+          })}
         </span>
         {matchingRuns.length === 0 ? (
           <div className="rw-squircle-tray p-4 text-[12px] text-[#6c727f]">
-            Nessuna esecuzione registrata per questo flusso. Premi Testa esecuzione per verificarlo.
+            {tr(
+              "No runs recorded for this workflow. Press Test run to verify it.",
+              "Nessuna esecuzione registrata per questo flusso. Premi Testa esecuzione per verificarlo."
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-1.5">
@@ -3180,7 +3701,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                         setCopiedRunId(r.id);
                         setTimeout(() => setCopiedRunId((prev) => (prev === r.id ? null : prev)), 1400);
                       }}
-                      title="Copia Run ID"
+                      title={tr("Copy Run ID", "Copia Run ID")}
                       className="h-[22px] px-2 rw-squircle-badge-sm bg-[#101115] border border-[#252833] hover:border-[#3e4354] text-[10.5px] font-mono text-[#8a909e] hover:text-[#f1f3f5] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <span>{r.id}</span>
@@ -3193,7 +3714,9 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
                   </div>
                   <div className="flex items-center gap-3 text-[11px] font-mono text-[#6c727f] shrink-0">
                     <span>
-                      {r.status === "running" || r.status === "pending" ? "In corso..." : `${r.durationMs}ms`}
+                      {r.status === "running" || r.status === "pending"
+                        ? tr("Running...", "In corso...")
+                        : `${r.durationMs}ms`}
                     </span>
                     <span>{r.executedAt}</span>
                   </div>
@@ -3214,7 +3737,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
               className="min-h-[36px] px-3.5 rw-squircle-control border border-[#2e323d] bg-[#17191f] hover:bg-[#1f222b] text-[12.5px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Pause className="w-3.5 h-3.5" />
-              <span>{node.enabled ? "Metti in pausa" : "Attiva flusso"}</span>
+              <span>{node.enabled ? tr("Pause", "Metti in pausa") : tr("Activate workflow", "Attiva flusso")}</span>
             </button>
           )}
           {onDelete && (
@@ -3231,7 +3754,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
               className="min-h-[36px] px-3.5 rw-squircle-control border border-rose-500/30 text-[12.5px] text-rose-300 hover:bg-rose-500/10 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Elimina</span>
+              <span>{tr("Delete", "Elimina")}</span>
             </button>
           )}
         </div>
@@ -3247,7 +3770,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
               className="min-h-[36px] px-4 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] text-[12.5px] font-medium text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
-              <span>Modifica</span>
+              <span>{tr("Edit", "Modifica")}</span>
             </button>
           )}
           {onTestRun && (
@@ -3265,7 +3788,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
               ) : (
                 <Play className="w-3.5 h-3.5" />
               )}
-              <span>{busyRun ? "In esecuzione..." : "Testa esecuzione"}</span>
+              <span>{busyRun ? tr("Running...", "In esecuzione...") : tr("Test run", "Testa esecuzione")}</span>
             </button>
           )}
         </div>

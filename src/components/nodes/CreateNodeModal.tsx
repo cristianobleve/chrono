@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/cloudConfig";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
 import type { NodeConnection, NodeProviderId, NodeStepConfig, NodeWorkflow, Project } from "@/types";
+import { useTranslation } from "@/i18n";
 
 export interface CreateNodeModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
   onClose,
   onCreated,
 }) => {
+  const { t, tr, tf } = useTranslation();
   const triggerPlugins = useMemo(
     () => catalog.filter((p) => p.triggers.length > 0),
     [catalog]
@@ -60,13 +62,16 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
         action: "send_webhook_message",
         connectionId: "",
         params: {
-          title: "Aggiornamento {{issue.identifier}}",
-          content: "{{issue.title}} - stato: {{issue.status}}",
+          title: tr("Update {{issue.identifier}}", "Aggiornamento {{issue.identifier}}"),
+          content: tr(
+            "{{issue.title}} - status: {{issue.status}}",
+            "{{issue.title}} - stato: {{issue.status}}"
+          ),
         },
       },
     ]);
     setErrorMsg(null);
-  }, [isOpen]);
+  }, [isOpen, tr]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -167,13 +172,15 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Creazione del Node non riuscita.");
+        setErrorMsg(data.error || tr("Failed to create Node.", "Creazione del Node non riuscita."));
         return;
       }
       onCreated(data.node, data.inboundToken || null);
       onClose();
     } catch (err: any) {
-      setErrorMsg(err?.message || "Errore di rete durante la creazione.");
+      setErrorMsg(
+        err?.message || tr("Network error during creation.", "Errore di rete durante la creazione.")
+      );
     } finally {
       setSaving(false);
     }
@@ -198,17 +205,20 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 id="create-node-modal-title" className="text-sm font-semibold text-white">
-                Nuovo Node di Automazione
+                {tr("New Automation Node", "Nuovo Node di Automazione")}
               </h2>
               <p className="text-[11px] text-zinc-400">
-                Collega un trigger in ingresso o interno a una sequenza di azioni su app esterne.
+                {tr(
+                  "Connect an inbound or internal trigger to a sequence of actions across external apps.",
+                  "Collega un trigger in ingresso o interno a una sequenza di azioni su app esterne."
+                )}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Chiudi finestra"
+            aria-label={t.common.close}
             className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-[8px] text-zinc-400 hover:text-white hover:bg-white/5 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -219,7 +229,7 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="node-name" className="text-xs font-medium text-zinc-300">
-                Nome del Node
+                {tr("Node Name", "Nome del Node")}
               </label>
               <input
                 id="node-name"
@@ -227,14 +237,14 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Notifica Discord + Bozza DDT"
+                placeholder={tr("Discord Notification + DDT Draft", "Notifica Discord + Bozza DDT")}
                 className="h-9 px-3 rounded-[8px] bg-[#141519] border border-white/10 focus:border-white/30 text-xs text-white focus:outline-none"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="node-project" className="text-xs font-medium text-zinc-300">
-                Ambito progetto (opzionale)
+                {tr("Project scope (optional)", "Ambito progetto (opzionale)")}
               </label>
               <select
                 id="node-project"
@@ -242,7 +252,7 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
                 onChange={(e) => setProjectId(e.target.value)}
                 className="h-9 px-3 rounded-[8px] bg-[#141519] border border-white/10 focus:border-white/30 text-xs text-white focus:outline-none"
               >
-                <option value="">Tutti i progetti del workspace</option>
+                <option value="">{tr("All workspace projects", "Tutti i progetti del workspace")}</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.identifier ? `${p.identifier} - ${p.name}` : p.name}
@@ -254,11 +264,13 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
 
           {/* Trigger Section */}
           <div className="p-4 rounded-[10px] bg-[#141519] border border-white/10 flex flex-col gap-3">
-            <span className="text-xs font-semibold text-white">1. Quando succede questo (Trigger)</span>
+            <span className="text-xs font-semibold text-white">
+              {tr("1. When this happens (Trigger)", "1. Quando succede questo (Trigger)")}
+            </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="trigger-provider" className="text-[11px] text-zinc-400">
-                  Sorgente
+                  {tr("Source", "Sorgente")}
                 </label>
                 <select
                   id="trigger-provider"
@@ -276,7 +288,7 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
 
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="trigger-event" className="text-[11px] text-zinc-400">
-                  Evento
+                  {tr("Event", "Evento")}
                 </label>
                 <select
                   id="trigger-event"
@@ -296,7 +308,10 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
             {triggerConnections.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="trigger-conn" className="text-[11px] text-zinc-400">
-                  Connessione sorgente (opzionale per verifica firma webhook)
+                  {tr(
+                    "Source connection (optional for webhook signature verification)",
+                    "Connessione sorgente (opzionale per verifica firma webhook)"
+                  )}
                 </label>
                 <select
                   id="trigger-conn"
@@ -304,7 +319,9 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
                   onChange={(e) => setTriggerConnectionId(e.target.value)}
                   className="h-9 px-3 rounded-[8px] bg-[#0e0f12] border border-white/10 text-xs text-white focus:outline-none"
                 >
-                  <option value="">Usa solo token webhook dedicato</option>
+                  <option value="">
+                    {tr("Use dedicated webhook token only", "Usa solo token webhook dedicato")}
+                  </option>
                   {triggerConnections.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -319,7 +336,9 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-white">
-                2. Esegui in sequenza ({steps.length})
+                {tf("2. Run in sequence ({{count}})", "2. Esegui in sequenza ({{count}})", {
+                  count: steps.length,
+                })}
               </span>
               <button
                 type="button"
@@ -327,7 +346,7 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
                 className="h-8 px-3 rounded-[8px] bg-[#18191d] hover:bg-[#22242a] border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Aggiungi step</span>
+                <span>{tr("Add step", "Aggiungi step")}</span>
               </button>
             </div>
 
@@ -350,7 +369,7 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemoveStep(idx)}
-                        aria-label={`Rimuovi step ${idx + 1}`}
+                        aria-label={tf("Remove step {{num}}", "Rimuovi step {{num}}", { num: idx + 1 })}
                         className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -360,7 +379,9 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="flex flex-col gap-1">
-                      <label className="text-[11px] text-zinc-400">Plugin destinazione</label>
+                      <label className="text-[11px] text-zinc-400">
+                        {tr("Target plugin", "Plugin destinazione")}
+                      </label>
                       <select
                         value={step.provider}
                         onChange={(e) =>
@@ -377,7 +398,7 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
                     </div>
 
                     <div className="flex flex-col gap-1">
-                      <label className="text-[11px] text-zinc-400">Azione</label>
+                      <label className="text-[11px] text-zinc-400">{tr("Action", "Azione")}</label>
                       <select
                         value={step.action}
                         onChange={(e) => handleChangeStepAction(idx, e.target.value)}
@@ -394,10 +415,16 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
 
                   {actionDef?.requiresConnection && (
                     <div className="flex flex-col gap-1">
-                      <label className="text-[11px] text-zinc-400">Connessione attiva</label>
+                      <label className="text-[11px] text-zinc-400">
+                        {tr("Active connection", "Connessione attiva")}
+                      </label>
                       {matchingConns.length === 0 ? (
                         <span className="text-[11px] text-amber-300">
-                          Nessuna connessione {plugin?.name} salvata. Collegala prima nel tab Connessioni.
+                          {tf(
+                            "No {{name}} connection saved. Connect it first in the Connections tab.",
+                            "Nessuna connessione {{name}} salvata. Collegala prima nel tab Connessioni.",
+                            { name: plugin?.name || "" }
+                          )}
                         </span>
                       ) : (
                         <select
@@ -408,7 +435,7 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
                           required
                           className="h-9 px-3 rounded-[8px] bg-[#0e0f12] border border-white/10 text-xs text-white focus:outline-none"
                         >
-                          <option value="">Seleziona connessione...</option>
+                          <option value="">{tr("Select connection...", "Seleziona connessione...")}</option>
                           {matchingConns.map((c) => (
                             <option key={c.id} value={c.id}>
                               {c.name} {c.credentialHint ? `(${c.credentialHint})` : ""}
@@ -501,14 +528,14 @@ export const CreateNodeModal: React.FC<CreateNodeModalProps> = ({
               onClick={onClose}
               className="min-h-[38px] px-3.5 rounded-[8px] text-xs text-zinc-400 hover:text-white cursor-pointer"
             >
-              Annulla
+              {t.common.cancel}
             </button>
             <button
               type="submit"
               disabled={saving || !name.trim()}
               className="min-h-[38px] px-4 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-40"
             >
-              {saving ? "Creazione..." : "Crea Node"}
+              {saving ? tr("Creating...", "Creazione...") : tr("Create Node", "Crea Node")}
             </button>
           </div>
         </form>

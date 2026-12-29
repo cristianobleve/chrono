@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import {
   X,
@@ -30,8 +30,165 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/i18n";
 
+const EN_SAMPLE_PROJECT_MARKDOWN = `# Cloud Infrastructure & Database Migration
+
+> Complete migration of the data architecture to Supabase PostgreSQL and distributed S3/R2 storage.
+
+## Metadata
+- **Status**: In Progress
+- **Priority**: High
+- **Target Date**: 2026-11-30
+- **Icon**: database
+- **Icon Color**: #38bdf8
+- **Icon Bg**: #082f49
+- **Cover**: https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1600&q=80
+- **Lead**: Team Lead
+
+## Description
+This project aims to modernize the entire workspace data persistence pipeline.
+It includes creating the relational schema on PostgreSQL, enabling Row Level Security (RLS) for multi-tenancy, and optimizing composite indexes for minimal latency.
+
+## Milestones
+- [x] Milestone 1: Supabase Project & Client SDK Setup (Target: 2026-09-15)
+- [ ] Milestone 2: Table Migration & Relational Seed Scripts (Target: 2026-10-15)
+- [ ] Milestone 3: Performance Benchmarks & Production Release (Target: 2026-11-30)
+
+## Issues
+### Setup Supabase Client & Environment Variables
+- **Status**: Done
+- **Priority**: Urgent
+- **Estimate**: 2
+- **Labels**: Backend, Security
+Install @supabase/supabase-js and configure NEXT_PUBLIC_SUPABASE_URL and secret keys in .env.local.
+
+### Define RLS Policies for Multi-Tenancy Isolation
+- **Status**: In Progress
+- **Priority**: High
+- **Estimate**: 5
+- **Labels**: Security, PostgreSQL
+Implement workspace isolation policies across all tables using team_id and auth.uid().
+
+### Optimize Composite Indexes for Query Latency
+- **Status**: Todo
+- **Priority**: Medium
+- **Estimate**: 3
+- **Labels**: Database, Performance
+Create indexes on issues and projects to speed up Kanban board loading.
+`;
+
+const EN_SAMPLE_BULK_PROJECTS_MARKDOWN = `# Cloud Infrastructure & Database Migration
+
+> Complete migration of the data architecture to Supabase PostgreSQL and distributed S3/R2 storage.
+
+## Metadata
+- **Status**: In Progress
+- **Priority**: High
+- **Target Date**: 2026-11-30
+- **Icon**: database
+- **Icon Color**: #38bdf8
+- **Icon Bg**: #082f49
+- **Cover**: https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1600&q=80
+
+## Description
+Modernize the entire workspace data persistence pipeline with indexes and multi-tenant RLS.
+
+## Milestones
+- [x] Phase 1: Supabase Setup & Relational Schema (Target: 2026-09-15)
+- [ ] Phase 2: Migration Scripts & Latency Benchmarks (Target: 2026-10-30)
+
+## Issues
+### Setup Supabase Client SDK & Connection Pooling
+- **Status**: Done
+- **Priority**: Urgent
+- **Estimate**: 3
+- **Labels**: Database, Infra
+Configure Supabase connection pooling for high-concurrency queries.
+
+### Implement Row Level Security (RLS)
+- **Status**: In Progress
+- **Priority**: High
+- **Estimate**: 5
+- **Labels**: Security
+Enforce strict per-workspace data isolation.
+
+__sep
+
+# AI Autonomous Agent & Neural Router
+
+> Integrated multi-model system for autonomous task execution, summaries, and sprint planning.
+
+## Metadata
+- **Status**: Planned
+- **Priority**: Urgent
+- **Target Date**: 2026-12-15
+- **Icon**: sparkles
+- **Icon Color**: #c084fc
+- **Icon Bg**: #2e1065
+- **Cover**: https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1600&q=80
+
+## Description
+Integrate language models to orchestrate tasks and update project status directly from chat.
+
+## Milestones
+- [ ] Milestone 1: Function Calling & Action Tags Architecture (Target: 2026-10-10)
+- [ ] Milestone 2: Docker Containers & Local LLM Support (Target: 2026-11-20)
+- [ ] Milestone 3: End-to-End Testing & Voice Input (Target: 2026-12-15)
+
+## Issues
+### Bulk Action Parser & Exclusion Filters
+- **Status**: In Progress
+- **Priority**: High
+- **Estimate**: 5
+- **Labels**: AI, Core
+Support natural language bulk commands and exclusion filters ("all except X").
+
+### Multi-Provider API Key Hub & Custom Endpoints
+- **Status**: Todo
+- **Priority**: Medium
+- **Estimate**: 3
+- **Labels**: AI, Settings
+Configure tokens and custom Docker endpoints (Ollama, vLLM).
+
+__sep
+
+# Superquadrato Design System & Dark Craft UI
+
+> Full interface refactoring with continuous Lame curves and precision typography.
+
+## Metadata
+- **Status**: Completed
+- **Priority**: Medium
+- **Target Date**: 2026-09-30
+- **Icon**: layers
+- **Icon Color**: #34d399
+- **Icon Bg**: #062316
+- **Cover**: https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&w=1600&q=80
+
+## Description
+Create the high-precision Chrono design system with continuous superellipse corners, dark surface palette, and crisp display typography.
+
+## Milestones
+- [x] Phase 1: Superellipse CSS Engine Implementation (Target: 2026-08-30)
+- [x] Phase 2: Vector Chrono Logo & Typography Integration (Target: 2026-08-31)
+
+## Issues
+### Webfont Integration & Weight Hierarchy
+- **Status**: Done
+- **Priority**: High
+- **Estimate**: 2
+- **Labels**: Design, Typography
+Configure display and body weights for headings and high-density tables.
+
+### Standardize ID Badges & Micro-interactions
+- **Status**: Done
+- **Priority**: Medium
+- **Estimate**: 3
+- **Labels**: UI, UX
+Adopt InternalIdBadge with instant clipboard copy and toast feedback.
+`;
+
 export const ImportProjectModal: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, isIt, tr, tf, pick, translateTerm } = useTranslation();
   const {
     activeModal,
     setActiveModal,
@@ -40,13 +197,33 @@ export const ImportProjectModal: React.FC = () => {
   } = useLinearStore();
   const router = useRouter();
 
-  const [markdown, setMarkdown] = useState<string>(sampleBulkProjectsMarkdown);
+  const localizedBulkSample = pick(EN_SAMPLE_BULK_PROJECTS_MARKDOWN, sampleBulkProjectsMarkdown);
+  const localizedSingleSample = pick(EN_SAMPLE_PROJECT_MARKDOWN, sampleProjectMarkdown);
+
+  const [markdown, setMarkdown] = useState<string>(localizedBulkSample);
   const [activeTab, setActiveTab] = useState<"editor" | "preview">("preview");
-  const [parsedList, setParsedList] = useState<ParsedProjectImport[]>(() =>
-    parseBulkProjectsMarkdown(sampleBulkProjectsMarkdown)
-  );
   const [selectedIdx, setSelectedIdx] = useState<number>(0);
   const [dragActive, setDragActive] = useState(false);
+
+  useEffect(() => {
+    setMarkdown((prev) => {
+      if (prev === EN_SAMPLE_BULK_PROJECTS_MARKDOWN || prev === sampleBulkProjectsMarkdown) {
+        return isIt ? sampleBulkProjectsMarkdown : EN_SAMPLE_BULK_PROJECTS_MARKDOWN;
+      }
+      if (prev === EN_SAMPLE_PROJECT_MARKDOWN || prev === sampleProjectMarkdown) {
+        return isIt ? sampleProjectMarkdown : EN_SAMPLE_PROJECT_MARKDOWN;
+      }
+      return prev;
+    });
+  }, [isIt]);
+
+  const parsedList = useMemo(() => parseBulkProjectsMarkdown(markdown), [markdown]);
+
+  useEffect(() => {
+    if (selectedIdx >= parsedList.length && parsedList.length > 0) {
+      setSelectedIdx(0);
+    }
+  }, [parsedList.length, selectedIdx]);
 
   useEffect(() => {
     if (activeModal === "import_project") {
@@ -98,7 +275,7 @@ export const ImportProjectModal: React.FC = () => {
   };
 
   const handleDownloadTemplate = (bulk: boolean = true) => {
-    const content = bulk ? sampleBulkProjectsMarkdown : sampleProjectMarkdown;
+    const content = bulk ? localizedBulkSample : localizedSingleSample;
     const filename = bulk ? "chrono-bulk-projects-template.md" : "chrono-project-template.md";
     const blob = new Blob([content], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
@@ -153,7 +330,7 @@ export const ImportProjectModal: React.FC = () => {
           <button
             onClick={() => setActiveModal(null)}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
-            aria-label="Chiudi modale"
+            aria-label={t.common.close}
           >
             <X className="w-4 h-4" />
           </button>
@@ -208,7 +385,8 @@ export const ImportProjectModal: React.FC = () => {
               2
             </span>
             <span>
-              {t.modals.tabSummary} ({parsedList.length} Progett{parsedList.length === 1 ? "o" : "i"})
+              {t.modals.tabSummary} ({parsedList.length}{" "}
+              {parsedList.length === 1 ? tr("Project", "Progetto") : tr("Projects", "Progetti")})
             </span>
             {activeTab === "preview" && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white rounded-full" />
@@ -258,33 +436,35 @@ export const ImportProjectModal: React.FC = () => {
 
               {/* Template quick loader bar */}
               <div className="flex items-center justify-between pt-1">
-                <span className="text-[11px] text-zinc-400 font-medium">Modelli precompilati:</span>
+                <span className="text-[11px] text-zinc-400 font-medium">
+                  {tr("Starter templates:", "Modelli precompilati:")}
+                </span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
-                      setMarkdown(sampleBulkProjectsMarkdown);
+                      setMarkdown(localizedBulkSample);
                       setActiveTab("preview");
                     }}
                     className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer text-xs"
                   >
-                    Carica Esempio Bulk (__sep)
+                    {tr("Load Bulk Sample (__sep)", "Carica Esempio Bulk (__sep)")}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      setMarkdown(sampleProjectMarkdown);
+                      setMarkdown(localizedSingleSample);
                       setActiveTab("preview");
                     }}
                     className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer text-xs"
                   >
-                    Carica Esempio Singolo
+                    {tr("Load Single Sample", "Carica Esempio Singolo")}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDownloadTemplate(true)}
                     className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                    title="Scarica template .md"
+                    title={tr("Download .md template", "Scarica template .md")}
                   >
                     <Download className="w-3.5 h-3.5" />
                   </button>
@@ -294,13 +474,18 @@ export const ImportProjectModal: React.FC = () => {
               {/* Markdown Editor */}
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                  <span>Contenuto Markdown sorgente</span>
-                  <span className="font-mono">{markdown.split("\n").length} righe</span>
+                  <span>{tr("Source Markdown content", "Contenuto Markdown sorgente")}</span>
+                  <span className="font-mono">
+                    {markdown.split("\n").length} {tr("lines", "righe")}
+                  </span>
                 </div>
                 <textarea
                   value={markdown}
                   onChange={(e) => setMarkdown(e.target.value)}
-                  placeholder="# Progetto 1...&#10;&#10;__sep&#10;&#10;# Progetto 2..."
+                  placeholder={tr(
+                    "# Project 1...\n\n__sep\n\n# Project 2...",
+                    "# Progetto 1...\n\n__sep\n\n# Progetto 2..."
+                  )}
                   style={{ fontFamily: "'DM Mono', monospace" }}
                   className="w-full h-48 p-3.5 rounded-xl bg-zinc-900/60 border border-white/10 focus:border-white/25 text-white text-xs leading-relaxed resize-none focus:outline-none select-text font-mono tracking-tight"
                 />
@@ -313,7 +498,7 @@ export const ImportProjectModal: React.FC = () => {
                   onClick={() => setActiveTab("preview")}
                   className="h-9 px-4 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
                 >
-                  <span>Prosegui al riepilogo</span>
+                  <span>{tr("Continue to summary", "Prosegui al riepilogo")}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -325,10 +510,13 @@ export const ImportProjectModal: React.FC = () => {
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-2 text-white font-heading font-bold text-sm">
                   <Box className="w-4 h-4 text-zinc-400" />
-                  <span>Informazioni Progetti Rilevati</span>
+                  <span>{tr("Detected Projects Overview", "Informazioni Progetti Rilevati")}</span>
                 </div>
                 <p className="text-[11px] text-zinc-400">
-                  Riepilogo essenziale dei progetti e delle attività rilevate nel file.
+                  {tr(
+                    "Summary of projects and tasks detected in the file.",
+                    "Riepilogo essenziale dei progetti e delle attività rilevate nel file."
+                  )}
                 </p>
               </div>
 
@@ -336,7 +524,9 @@ export const ImportProjectModal: React.FC = () => {
               {isBulk && (
                 <div className="flex flex-col gap-2">
                   <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                    Progetti Trovati ({parsedList.length})
+                    {tf("Projects Found ({{count}})", "Progetti Trovati ({{count}})", {
+                      count: parsedList.length,
+                    })}
                   </span>
                   <div className="flex items-center gap-2 overflow-x-auto pb-1">
                     {parsedList.map((p, idx) => {
@@ -374,13 +564,21 @@ export const ImportProjectModal: React.FC = () => {
                     <div className="flex flex-col gap-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-[10px] text-zinc-500">
-                          {isBulk ? `PROGETTO ${selectedIdx + 1} DI ${parsedList.length}` : "PROGETTO RILEVATO"}
+                          {isBulk
+                            ? tf("PROJECT {{idx}} OF {{total}}", "PROGETTO {{idx}} DI {{total}}", {
+                                idx: selectedIdx + 1,
+                                total: parsedList.length,
+                              })
+                            : tr("DETECTED PROJECT", "PROGETTO RILEVATO")}
                         </span>
                         <span className="px-1.5 py-0.2 rounded bg-white/10 text-white border border-white/20 text-[10px] font-medium">
-                          {currentProject.status}
+                          {translateTerm(currentProject.status)}
                         </span>
                         <span className="px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-300 border border-white/10 text-[10px] uppercase font-mono">
-                          {currentProject.priority}
+                          {translateTerm(
+                            currentProject.priority.charAt(0).toUpperCase() +
+                              currentProject.priority.slice(1)
+                          )}
                         </span>
                       </div>
                       <h3 className="text-sm font-bold text-white tracking-tight font-heading truncate">
@@ -391,13 +589,17 @@ export const ImportProjectModal: React.FC = () => {
                     {currentProject.targetDate && (
                       <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-white/10 text-[11px] text-zinc-300 shrink-0">
                         <Calendar className="w-3 h-3 text-zinc-400" />
-                        <span>Scadenza: {currentProject.targetDate}</span>
+                        <span>
+                          {tr("Due:", "Scadenza:")} {currentProject.targetDate}
+                        </span>
                       </div>
                     )}
                   </div>
 
                   <p className="text-xs text-zinc-400 leading-relaxed line-clamp-2">
-                    {currentProject.summary || currentProject.description || "Nessuna descrizione specificata."}
+                    {currentProject.summary ||
+                      currentProject.description ||
+                      tr("No description provided.", "Nessuna descrizione specificata.")}
                   </p>
                 </div>
               )}
@@ -407,7 +609,9 @@ export const ImportProjectModal: React.FC = () => {
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      Milestone Rilevate ({currentProject.milestones.length})
+                      {tf("Detected Milestones ({{count}})", "Milestone Rilevate ({{count}})", {
+                        count: currentProject.milestones.length,
+                      })}
                     </span>
                   </div>
 
@@ -430,7 +634,7 @@ export const ImportProjectModal: React.FC = () => {
                     </div>
                   ) : (
                     <span className="text-xs text-zinc-500 italic">
-                      Nessuna milestone specificata nel file.
+                      {tr("No milestones specified in the file.", "Nessuna milestone specificata nel file.")}
                     </span>
                   )}
                 </div>
@@ -444,10 +648,16 @@ export const ImportProjectModal: React.FC = () => {
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      Issue e Task Collegate da Creare ({currentProject.issues.length})
+                      {tf(
+                        "Linked Issues & Tasks to Create ({{count}})",
+                        "Issue e Task Collegate da Creare ({{count}})",
+                        { count: currentProject.issues.length }
+                      )}
                     </span>
                     <span className="text-[10px] text-zinc-500">
-                      Assegnate a {currentProject.name}
+                      {tf("Assigned to {{name}}", "Assegnate a {{name}}", {
+                        name: currentProject.name,
+                      })}
                     </span>
                   </div>
 
@@ -486,12 +696,18 @@ export const ImportProjectModal: React.FC = () => {
           <div className="text-xs text-zinc-400">
             {activeTab === "preview" ? (
               <span>
-                Totale: <strong className="text-white">{parsedList.length} Progett{parsedList.length === 1 ? "o" : "i"}</strong> •{" "}
-                <strong className="text-white">{totalMilestones} Milestone</strong> •{" "}
-                <strong className="text-white">{totalIssues} Task</strong>
+                {tr("Total:", "Totale:")}{" "}
+                <strong className="text-white">
+                  {parsedList.length}{" "}
+                  {parsedList.length === 1 ? tr("Project", "Progetto") : tr("Projects", "Progetti")}
+                </strong>{" "}
+                - <strong className="text-white">{totalMilestones} {t.projects.milestones}</strong>{" "}
+                - <strong className="text-white">{totalIssues} {tr("Tasks", "Task")}</strong>
               </span>
             ) : (
-              <span className="text-zinc-500">File Markdown caricato</span>
+              <span className="text-zinc-500">
+                {tr("Markdown file loaded", "File Markdown caricato")}
+              </span>
             )}
           </div>
 
@@ -510,7 +726,11 @@ export const ImportProjectModal: React.FC = () => {
               className="h-9 px-4 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
               <span>
-                Importa {parsedList.length === 1 ? "il Progetto" : `tutti i ${parsedList.length} Progetti`}
+                {parsedList.length === 1
+                  ? tr("Import Project", "Importa il Progetto")
+                  : tf("Import all {{count}} Projects", "Importa tutti i {{count}} Progetti", {
+                      count: parsedList.length,
+                    })}
               </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>

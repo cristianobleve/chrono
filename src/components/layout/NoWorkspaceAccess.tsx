@@ -8,6 +8,7 @@ import { performClientSignOut } from "@/lib/authClient";
 import { apiFetch, hasRemoteApiBackend, isOfflineModeActive, saveCloudConfig } from "@/lib/cloudConfig";
 import { isDesktopApp } from "@/lib/desktop";
 import { CreateWorkspacePage } from "@/components/workspaces/CreateWorkspacePage";
+import { useTranslation } from "@/i18n";
 
 type PendingInvite = {
   id: string;
@@ -17,6 +18,7 @@ type PendingInvite = {
 };
 
 export const NoWorkspaceAccess: React.FC = () => {
+  const { tr, tf } = useTranslation();
   const { currentUser, pullFromSupabase, addToast, ensureLocalStandaloneWorkspace } = useLinearStore();
 
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
@@ -95,7 +97,7 @@ export const NoWorkspaceAccess: React.FC = () => {
             workspace_id: inv.workspace_id,
             role: inv.role,
             workspace_name: notif
-              ? notif.title.replace(/^Invito a\s+/i, "")
+              ? notif.title.replace(/^(Invito a|Invitation to)\s+/i, "")
               : "Workspace",
           };
         }
@@ -161,16 +163,16 @@ export const NoWorkspaceAccess: React.FC = () => {
       const json = await res.json();
       if (!res.ok) {
         addToast({
-          title: "Errore accettazione",
-          description: json.error || "Impossibile accettare l'invito.",
+          title: tr("Acceptance error", "Errore accettazione"),
+          description: json.error || tr("Unable to accept invitation.", "Impossibile accettare l'invito."),
           type: "error",
         });
         return;
       }
 
       addToast({
-        title: "Invito accettato",
-        description: "Accesso al workspace abilitato.",
+        title: tr("Invitation accepted", "Invito accettato"),
+        description: tr("Workspace access enabled.", "Accesso al workspace abilitato."),
         type: "success",
       });
 
@@ -178,9 +180,9 @@ export const NoWorkspaceAccess: React.FC = () => {
       window.location.reload();
     } catch (err: unknown) {
       const message =
-        err instanceof Error ? err.message : "Riprova tra poco.";
+        err instanceof Error ? err.message : tr("Please try again shortly.", "Riprova tra poco.");
       addToast({
-        title: "Errore di rete",
+        title: tr("Network error", "Errore di rete"),
         description: message,
         type: "error",
       });
@@ -229,7 +231,7 @@ export const NoWorkspaceAccess: React.FC = () => {
           className="inline-flex items-center gap-1.5 text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
-          <span>Esci</span>
+          <span>{tr("Sign out", "Esci")}</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -259,10 +261,13 @@ export const NoWorkspaceAccess: React.FC = () => {
         <div className="rw-squircle-card bg-[#121317] p-6 sm:p-7 flex flex-col gap-5 text-left">
           <div className="flex flex-col gap-1">
             <h1 className="rw-font-display text-xl font-semibold tracking-tight text-[#f1f3f5]">
-              Inviti in sospeso
+              {tr("Pending invitations", "Inviti in sospeso")}
             </h1>
             <p className="text-[12.5px] text-[#9ea4b0]">
-              Hai ricevuto l&apos;accesso per collaborare nei seguenti workspace.
+              {tr(
+                "You have been granted access to collaborate in the following workspaces.",
+                "Hai ricevuto l'accesso per collaborare nei seguenti workspace."
+              )}
             </p>
           </div>
 
@@ -281,7 +286,7 @@ export const NoWorkspaceAccess: React.FC = () => {
                       {inv.workspace_name}
                     </p>
                     <p className="text-[11px] text-[#9ea4b0] font-mono capitalize mt-0.5">
-                      Ruolo: {inv.role}
+                      {tf("Role: {role}", "Ruolo: {role}", { role: inv.role })}
                     </p>
                   </div>
                 </div>
@@ -297,7 +302,7 @@ export const NoWorkspaceAccess: React.FC = () => {
                   ) : (
                     <Check className="h-3.5 w-3.5" />
                   )}
-                  <span>Accetta invito</span>
+                  <span>{tr("Accept invitation", "Accetta invito")}</span>
                 </button>
               </div>
             ))}
@@ -313,7 +318,7 @@ export const NoWorkspaceAccess: React.FC = () => {
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`}
               />
-              <span>Aggiorna</span>
+              <span>{tr("Refresh", "Aggiorna")}</span>
             </button>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -324,7 +329,7 @@ export const NoWorkspaceAccess: React.FC = () => {
                   className="inline-flex items-center gap-1.5 text-[12px] text-[#d4d8e0] hover:text-white transition-colors cursor-pointer"
                 >
                   <HardDrive className="w-3.5 h-3.5" />
-                  <span>Usa modalita locale</span>
+                  <span>{tr("Use local mode", "Usa modalita locale")}</span>
                 </button>
               )}
 
@@ -333,7 +338,7 @@ export const NoWorkspaceAccess: React.FC = () => {
                 onClick={() => setShowCreateWorkspace(true)}
                 className="text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors cursor-pointer underline underline-offset-4"
               >
-                Crea un nuovo workspace
+                {tr("Create a new workspace", "Crea un nuovo workspace")}
               </button>
             </div>
           </div>

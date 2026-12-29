@@ -23,6 +23,7 @@ import {
 } from "@/lib/nodes/providerOAuthClient";
 import { CompactDropdown, type CompactOption } from "@/components/rework/SaaSPrimitives";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 export interface ProviderOAuthAccountPanelProps {
   workspaceId: string;
@@ -55,6 +56,7 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
   onChangeConfig,
   onOAuthCompleted,
 }) => {
+  const { tr, tf } = useTranslation();
   const meta = PROVIDER_OAUTH_UI_META[provider];
   const providerIdentities = identities.filter(
     (item) => (item.providerFamily || "google") === provider
@@ -71,11 +73,20 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const identityOptions: CompactOption[] = [
-    { value: "__new__", label: `Nuovo account ${meta.label} via OAuth` },
+    {
+      value: "__new__",
+      label: tf("New {provider} account via OAuth", "Nuovo account {provider} via OAuth", {
+        provider: meta.label,
+      }),
+    },
     ...providerIdentities.map((idItem) => ({
       value: idItem.id,
       label: idItem.email,
-      hint: idItem.displayName || (idItem.status === "needs_reconnect" ? "Da ricollegare" : "Attivo"),
+      hint:
+        idItem.displayName ||
+        (idItem.status === "needs_reconnect"
+          ? tr("Reconnect required", "Da ricollegare")
+          : tr("Active", "Attivo")),
     })),
   ];
 
@@ -90,7 +101,14 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
         redirectAfter: "/settings/nodes",
       });
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error || `Collegamento ${meta.label} fallito.` });
+        setFeedback({
+          ok: false,
+          text:
+            res.error ||
+            tf("Failed to connect {provider}.", "Collegamento {provider} fallito.", {
+              provider: meta.label,
+            }),
+        });
         return;
       }
       if (res.redirected) return;
@@ -100,8 +118,14 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
       setFeedback({
         ok: true,
         text: res.email
-          ? `Account ${res.email} collegato e cifrato sul server.`
-          : `Account ${meta.label} collegato.`,
+          ? tf(
+              "Account {email} connected and encrypted on server.",
+              "Account {email} collegato e cifrato sul server.",
+              { email: res.email }
+            )
+          : tf("{provider} account connected.", "Account {provider} collegato.", {
+              provider: meta.label,
+            }),
       });
       await onOAuthCompleted({
         connectionId: res.connectionId,
@@ -126,12 +150,17 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
         identityId: targetConnId ? null : activeIdentity?.id || null,
       });
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error || "Disconnessione fallita." });
+        setFeedback({ ok: false, text: res.error || tr("Disconnection failed.", "Disconnessione fallita.") });
         return;
       }
       onSelectIdentityId(null);
       setResources([]);
-      setFeedback({ ok: true, text: `Account ${meta.label} scollegato.` });
+      setFeedback({
+        ok: true,
+        text: tf("{provider} account disconnected.", "Account {provider} scollegato.", {
+          provider: meta.label,
+        }),
+      });
       await onOAuthCompleted({});
     } finally {
       setRevoking(false);
@@ -152,16 +181,25 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
         baseUrl: config.baseUrl || null,
       });
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error || "Impossibile caricare le risorse." });
+        setFeedback({
+          ok: false,
+          text: res.error || tr("Unable to load resources.", "Impossibile caricare le risorse."),
+        });
         return;
       }
       setResources(res.resources);
       if (res.resources.length === 0) {
-        setFeedback({ ok: true, text: "Nessuna risorsa trovata per questo account." });
+        setFeedback({
+          ok: true,
+          text: tr("No resources found for this account.", "Nessuna risorsa trovata per questo account."),
+        });
       } else {
         setFeedback({
           ok: true,
-          text: `${res.resources.length} risorse caricate da ${meta.label}.`,
+          text: tf("{count} resources loaded from {provider}.", "{count} risorse caricate da {provider}.", {
+            count: res.resources.length,
+            provider: meta.label,
+          }),
         });
       }
     } finally {
@@ -206,7 +244,9 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col min-w-0">
           <span className="text-[12.5px] font-medium text-[#f1f3f5]">
-            Login con account {meta.label}
+            {tf("Sign in with {provider} account", "Login con account {provider}", {
+              provider: meta.label,
+            })}
           </span>
           <span className="text-[11px] text-[#7c8290]">
             {meta.notes}
@@ -224,10 +264,10 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
           )}
         >
           {needsReconnect
-            ? "Da ricollegare"
+            ? tr("Reconnect required", "Da ricollegare")
             : activeIdentity
-              ? "Collegato"
-              : "Non collegato"}
+              ? tr("Connected", "Collegato")
+              : tr("Not connected", "Non collegato")}
         </span>
       </div>
 
@@ -235,10 +275,16 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
         <div className="p-2.5 rw-squircle-control bg-amber-500/10 border border-amber-500/25 text-[11.5px] text-amber-200 flex flex-col gap-1">
           <div className="flex items-center gap-1.5 font-medium">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            <span>OAuth {meta.label} non ancora configurato su .env.local</span>
+            <span>
+              {tf(
+                "{provider} OAuth is not configured yet in .env.local",
+                "OAuth {provider} non ancora configurato su .env.local",
+                { provider: meta.label }
+              )}
+            </span>
           </div>
           <span className="text-[#c9b38c]">
-            Imposta {meta.envHint} con callback URI{" "}
+            {tr("Set", "Imposta")} {meta.envHint} {tr("with callback URI", "con callback URI")}{" "}
             <code className="font-mono text-[#f1f3f5] break-all">
               {originHint}/api/nodes/oauth/{provider}/callback
             </code>
@@ -248,7 +294,11 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
 
       {providerIdentities.length > 0 && (
         <div className="flex flex-col gap-1 text-[12px]">
-          <span className="text-[#9ea4b0]">Account {meta.label} nel workspace</span>
+          <span className="text-[#9ea4b0]">
+            {tf("{provider} account in workspace", "Account {provider} nel workspace", {
+              provider: meta.label,
+            })}
+          </span>
           <CompactDropdown
             fullWidth
             size="md"
@@ -277,9 +327,11 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
           <span>
             {activeIdentity
               ? needsReconnect
-                ? `Ricollega ${meta.label}`
-                : `Riautorizza ${activeIdentity.email}`
-              : `Collega account ${meta.label}`}
+                ? tf("Reconnect {provider}", "Ricollega {provider}", { provider: meta.label })
+                : tf("Reauthorize {email}", "Riautorizza {email}", { email: activeIdentity.email })
+              : tf("Connect {provider} account", "Collega account {provider}", {
+                  provider: meta.label,
+                })}
           </span>
         </button>
 
@@ -291,7 +343,7 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
             className="min-h-[38px] px-3 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Search className="w-3.5 h-3.5" />
-            <span>{discovering ? "Caricamento..." : meta.resourceActionLabel}</span>
+            <span>{discovering ? tr("Loading...", "Caricamento...") : meta.resourceActionLabel}</span>
           </button>
         )}
 
@@ -303,7 +355,7 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
             className="min-h-[38px] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Unlink className="w-3.5 h-3.5" />
-            <span>{revoking ? "Scollegamento..." : "Scollega"}</span>
+            <span>{revoking ? tr("Disconnecting...", "Scollegamento...") : tr("Disconnect", "Scollega")}</span>
           </button>
         )}
       </div>
@@ -316,7 +368,9 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
             size="md"
             options={resourceOptions}
             value={currentTargetValue || resources[0]?.id || ""}
-            placeholder={`Seleziona ${meta.resourceFieldLabel.toLowerCase()}...`}
+            placeholder={tf("Select {field}...", "Seleziona {field}...", {
+              field: meta.resourceFieldLabel.toLowerCase(),
+            })}
             onChange={(val) => {
               const matched = resources.find((r) => r.id === val);
               if (matched?.extra) {
@@ -364,6 +418,7 @@ export const CloudflareZoneDiscoveryBar: React.FC<CloudflareZoneDiscoveryBarProp
   selectedZoneId,
   onSelectZoneId,
 }) => {
+  const { tr } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [zones, setZones] = useState<ProviderResourceOption[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -379,12 +434,12 @@ export const CloudflareZoneDiscoveryBar: React.FC<CloudflareZoneDiscoveryBarProp
         inlineToken: inlineApiToken.trim() || null,
       });
       if (!res.ok) {
-        setError(res.error || "Impossibile caricare le Zone Cloudflare.");
+        setError(res.error || tr("Unable to load Cloudflare Zones.", "Impossibile caricare le Zone Cloudflare."));
         return;
       }
       setZones(res.resources);
       if (res.resources.length === 0) {
-        setError("Nessuna zona trovata con questo API Token.");
+        setError(tr("No zones found with this API Token.", "Nessuna zona trovata con questo API Token."));
       }
     } finally {
       setBusy(false);
@@ -395,7 +450,10 @@ export const CloudflareZoneDiscoveryBar: React.FC<CloudflareZoneDiscoveryBarProp
     <div className="p-3 rw-squircle-control bg-[#121317] border border-[#262932] flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11.5px] text-[#9ea4b0]">
-          Scopri automaticamente le Zone Cloudflare dal tuo API Token
+          {tr(
+            "Automatically discover Cloudflare Zones from your API Token",
+            "Scopri automaticamente le Zone Cloudflare dal tuo API Token"
+          )}
         </span>
         <button
           type="button"
@@ -404,7 +462,7 @@ export const CloudflareZoneDiscoveryBar: React.FC<CloudflareZoneDiscoveryBarProp
           className="min-h-[34px] px-3 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] disabled:opacity-45 text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Search className="w-3.5 h-3.5" />
-          <span>{busy ? "Caricamento..." : "Carica Zone Cloudflare"}</span>
+          <span>{busy ? tr("Loading...", "Caricamento...") : tr("Load Cloudflare Zones", "Carica Zone Cloudflare")}</span>
         </button>
       </div>
 

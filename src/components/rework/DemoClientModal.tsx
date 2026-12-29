@@ -30,6 +30,7 @@ import type { DemoCostRow, DemoProject } from "./demoData";
 import { ClientLogoBadge, ClientSelectDropdown } from "./ClientSelector";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import { CompactDropdown, RwNativeDialog } from "./SaaSPrimitives";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export interface DemoClientModalProps {
@@ -52,39 +53,45 @@ export interface DemoClientModalProps {
   onSelectClient?: (clientId: string) => void;
 }
 
-const OFFLINE_ENRICHMENT_PRESETS: EnrichmentCandidate[] = [
-  {
-    id: "preset-vercel",
-    source: "wikidata",
-    sourceLabel: "Wikidata",
-    name: "Vercel Inc.",
-    legalForm: "Corporation",
-    website: "https://vercel.com",
-    domain: "vercel.com",
-    addressCity: "San Francisco",
-    addressCountry: "US",
-    logoUrl: "https://www.google.com/s2/favicons?domain=vercel.com&sz=128",
-    summary: "Cloud platform frontend e Edge Runtime",
-  },
-  {
-    id: "preset-ferrero",
-    source: "vies",
-    sourceLabel: "EU VIES",
-    name: "FERRERO COMMERCIALE ITALIA S.R.L.",
-    legalForm: "S.r.l.",
-    vatNumber: "IT03629090048",
-    taxCode: "03629090048",
-    website: "https://ferrero.it",
-    domain: "ferrero.it",
-    addressStreet: "PIAZZALE PIETRO FERRERO 1",
-    addressZip: "12051",
-    addressCity: "ALBA",
-    addressProvince: "CN",
-    addressCountry: "IT",
-    logoUrl: "https://www.google.com/s2/favicons?domain=ferrero.it&sz=128",
-    summary: "Partita IVA verificata VIES UE",
-  },
-];
+function getOfflineEnrichmentPresets(isIt: boolean): EnrichmentCandidate[] {
+  return [
+    {
+      id: "preset-vercel",
+      source: "wikidata",
+      sourceLabel: "Wikidata",
+      name: "Vercel Inc.",
+      legalForm: "Corporation",
+      website: "https://vercel.com",
+      domain: "vercel.com",
+      addressCity: "San Francisco",
+      addressCountry: "US",
+      logoUrl: "https://www.google.com/s2/favicons?domain=vercel.com&sz=128",
+      summary: isIt
+        ? "Piattaforma cloud frontend ed Edge Runtime"
+        : "Frontend cloud platform & Edge Runtime",
+    },
+    {
+      id: "preset-ferrero",
+      source: "vies",
+      sourceLabel: "EU VIES",
+      name: "FERRERO COMMERCIALE ITALIA S.R.L.",
+      legalForm: "S.r.l.",
+      vatNumber: "IT03629090048",
+      taxCode: "03629090048",
+      website: "https://ferrero.it",
+      domain: "ferrero.it",
+      addressStreet: "PIAZZALE PIETRO FERRERO 1",
+      addressZip: "12051",
+      addressCity: "ALBA",
+      addressProvince: "CN",
+      addressCountry: "IT",
+      logoUrl: "https://www.google.com/s2/favicons?domain=ferrero.it&sz=128",
+      summary: isIt
+        ? "Partita IVA verificata VIES UE"
+        : "EU VIES verified VAT number",
+    },
+  ];
+}
 
 export const DemoClientModal: React.FC<DemoClientModalProps> = ({
   open,
@@ -101,6 +108,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
   onOpenProject,
   onSelectClient,
 }) => {
+  const { isIt, tr, tf, formatCurrency } = useTranslation();
   const formId = useId();
   const isEditing = Boolean(client);
 
@@ -247,7 +255,12 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
   const runEnrichmentLookup = async (customQuery?: string) => {
     const q = (customQuery ?? lookupQuery).trim() || vatNumber.trim() || domain.trim() || name.trim();
     if (!q) {
-      setLookupNotice("Inserisci una P.IVA IT/UE, ragione sociale o dominio web prima di cercare.");
+      setLookupNotice(
+        tr(
+          "Enter an IT/EU VAT number, company name, or web domain before searching.",
+          "Inserisci una P.IVA IT/UE, ragione sociale o dominio web prima di cercare."
+        )
+      );
       return;
     }
 
@@ -257,7 +270,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
     try {
       if (!isLiveBackend) {
         const ql = q.toLowerCase();
-        const matches = OFFLINE_ENRICHMENT_PRESETS.filter(
+        const matches = getOfflineEnrichmentPresets(isIt).filter(
           (p) =>
             p.name.toLowerCase().includes(ql) ||
             (p.vatNumber || "").toLowerCase().includes(ql) ||
@@ -266,27 +279,41 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
         if (matches.length > 0) {
           setLookupResults(matches);
           applyCandidate(matches[0]);
-          setLookupNotice(`Trovati dati da ${matches[0].sourceLabel}.`);
+          setLookupNotice(
+            tf("Data found from {source}.", "Trovati dati da {source}.", {
+              source: matches[0].sourceLabel,
+            })
+          );
         } else {
           const cleanDom = ql.replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
           if (cleanDom.includes(".")) {
             const synthetic: EnrichmentCandidate = {
               id: `dom-${cleanDom}`,
               source: "domain",
-              sourceLabel: "Dominio Web",
+              sourceLabel: tr("Web Domain", "Dominio Web"),
               name: cleanDom.split(".")[0].toUpperCase(),
               website: `https://${cleanDom}`,
               domain: cleanDom,
               logoUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleanDom)}&sz=128`,
-              summary: `Logo recuperato da ${cleanDom}`,
+              summary: tf("Logo fetched from {domain}", "Logo recuperato da {domain}", {
+                domain: cleanDom,
+              }),
             };
             setLookupResults([synthetic]);
             applyCandidate(synthetic);
-            setLookupNotice("Recuperato dominio e logo in anteprima locale.");
+            setLookupNotice(
+              tr(
+                "Fetched domain and logo in local preview.",
+                "Recuperato dominio e logo in anteprima locale."
+              )
+            );
           } else {
             setLookupResults([]);
             setLookupNotice(
-              "In anteprima locale prova con un dominio (es. vercel.com) o IT03629090048. Collega Supabase per query live su VIES/GLEIF/Wikidata."
+              tr(
+                "In local preview, try a domain (e.g. vercel.com) or IT03629090048. Connect Supabase for live VIES/GLEIF/Wikidata queries.",
+                "In anteprima locale prova con un dominio (es. vercel.com) o IT03629090048. Collega Supabase per query live su VIES/GLEIF/Wikidata."
+              )
             );
           }
         }
@@ -308,7 +335,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setLookupNotice(data.error || "Ricerca metadati non riuscita.");
+        setLookupNotice(data.error || tr("Metadata lookup failed.", "Ricerca metadati non riuscita."));
         return;
       }
 
@@ -321,11 +348,21 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
       const sources = Array.isArray(data.sourcesUsed) ? data.sourcesUsed.join(", ") : "";
       const warnings = Array.isArray(data.warnings) ? data.warnings.join(" ") : "";
       if (cands.length > 0) {
-        setLookupNotice(`Compilato da: ${sources}. Seleziona una variante sotto per perfezionare.`);
+        setLookupNotice(
+          tf(
+            "Filled from: {sources}. Select a variant below to refine.",
+            "Compilato da: {sources}. Seleziona una variante sotto per perfezionare.",
+            { sources }
+          )
+        );
       } else {
         setLookupNotice(
           warnings ||
-            `Nessun riscontro automatico da ${sources || "registri pubblici"}. Puoi inserire i dati manualmente.`
+            tf(
+              "No automatic match from {sources}. You can enter the details manually.",
+              "Nessun riscontro automatico da {sources}. Puoi inserire i dati manualmente.",
+              { sources: sources || tr("public registries", "registri pubblici") }
+            )
         );
       }
     } finally {
@@ -480,8 +517,8 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
     if (!resolvedName) {
       setFormError(
         clientType === "company"
-          ? "Inserisci la ragione sociale."
-          : "Inserisci nome e cognome."
+          ? tr("Enter the company name.", "Inserisci la ragione sociale.")
+          : tr("Enter first and last name.", "Inserisci nome e cognome.")
       );
       return;
     }
@@ -523,7 +560,9 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
       });
       if (ok) onClose();
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Errore salvataggio cliente.");
+      setFormError(
+        err instanceof Error ? err.message : tr("Failed to save client.", "Errore salvataggio cliente.")
+      );
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -542,7 +581,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
       <div className="flex items-start justify-between gap-3 pb-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <ClientLogoBadge
-            name={name || "Nuovo cliente"}
+            name={name || tr("New client", "Nuovo cliente")}
             logoUrl={logoUrl}
             clientType={clientType}
             size="md"
@@ -552,11 +591,13 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
               id="rw-client-modal-title"
               className="rw-font-display text-[17px] font-semibold text-[#f1f3f5] truncate"
             >
-              {isEditing ? client?.name : "Nuova scheda cliente"}
+              {isEditing ? client?.name : tr("New client record", "Nuova scheda cliente")}
             </h2>
             {isEditing && (
               <span className="text-[11.5px] font-mono text-[#7c8290]">
-                {clientType === "company" ? "Azienda / P.IVA" : "Persona Fisica"}
+                {clientType === "company"
+                  ? tr("Company / VAT", "Azienda / P.IVA")
+                  : tr("Individual", "Persona Fisica")}
                 {vatNumber ? ` - ${vatNumber}` : ""}
               </span>
             )}
@@ -576,7 +617,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                     : "text-[#8a909e] hover:text-white"
                 )}
               >
-                Anagrafica
+                {tr("Details", "Anagrafica")}
               </button>
               <button
                 type="button"
@@ -588,7 +629,9 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                     : "text-[#8a909e] hover:text-white"
                 )}
               >
-                Collegamenti ({linkedProjects.length + linkedCosts.length + linkedIndividuals.length})
+                {tf("Links ({count})", "Collegamenti ({count})", {
+                  count: linkedProjects.length + linkedCosts.length + linkedIndividuals.length,
+                })}
               </button>
             </div>
           )}
@@ -596,7 +639,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Chiudi scheda cliente"
+            aria-label={tr("Close client record", "Chiudi scheda cliente")}
             className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -610,11 +653,18 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
             <section className="flex flex-col gap-2">
               <h3 className="text-[12.5px] font-medium text-[#f1f3f5] flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-[#9ea4b0]" />
-                <span>Persone fisiche associate ({linkedIndividuals.length})</span>
+                <span>
+                  {tf("Associated individuals ({count})", "Persone fisiche associate ({count})", {
+                    count: linkedIndividuals.length,
+                  })}
+                </span>
               </h3>
               {linkedIndividuals.length === 0 ? (
                 <div className="rw-squircle-tray p-4 text-[12px] text-[#7c8290]">
-                  Nessuna persona fisica associata a questa azienda.
+                  {tr(
+                    "No individuals associated with this company.",
+                    "Nessuna persona fisica associata a questa azienda."
+                  )}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -637,7 +687,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                             {person.name}
                           </span>
                           <span className="text-[11px] text-[#8a909e] truncate">
-                            {person.companyRole || person.email || "Associato"}
+                            {person.companyRole || person.email || tr("Member", "Associato")}
                           </span>
                         </span>
                       </span>
@@ -651,11 +701,18 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
           <section className="flex flex-col gap-2">
             <h3 className="text-[12.5px] font-medium text-[#f1f3f5] flex items-center gap-1.5">
               <FolderKanban className="w-3.5 h-3.5 text-[#9ea4b0]" />
-              <span>Progetti collegati ({linkedProjects.length})</span>
+              <span>
+                {tf("Linked projects ({count})", "Progetti collegati ({count})", {
+                  count: linkedProjects.length,
+                })}
+              </span>
             </h3>
             {linkedProjects.length === 0 ? (
               <div className="rw-squircle-tray p-4 text-[12px] text-[#7c8290]">
-                Nessun progetto collegato a questo cliente. Selezionalo dalle proprietà di un progetto.
+                {tr(
+                  "No project linked to this client. Select it from a project's properties.",
+                  "Nessun progetto collegato a questo cliente. Selezionalo dalle proprietà di un progetto."
+                )}
               </div>
             ) : (
               <div className="flex flex-col gap-1.5">
@@ -694,11 +751,18 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
           <section className="flex flex-col gap-2">
             <h3 className="text-[12.5px] font-medium text-[#f1f3f5] flex items-center gap-1.5">
               <Receipt className="w-3.5 h-3.5 text-[#9ea4b0]" />
-              <span>Voci costo e DDT intestati ({linkedCosts.length})</span>
+              <span>
+                {tf("Cost entries & delivery notes ({count})", "Voci costo e DDT intestati ({count})", {
+                  count: linkedCosts.length,
+                })}
+              </span>
             </h3>
             {linkedCosts.length === 0 ? (
               <div className="rw-squircle-tray p-4 text-[12px] text-[#7c8290]">
-                Nessuna voce economica associata direttamente.
+                {tr(
+                  "No cost entries directly associated.",
+                  "Nessuna voce economica associata direttamente."
+                )}
               </div>
             ) : (
               <div className="flex flex-col gap-1.5">
@@ -709,7 +773,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   >
                     <span className="text-[#f1f3f5] truncate">{c.description}</span>
                     <span className="font-mono text-[#d4d8e0] shrink-0">
-                      {(c.quantity * c.unitPrice).toFixed(2)} EUR
+                      {formatCurrency(c.quantity * c.unitPrice)}
                     </span>
                   </div>
                 ))}
@@ -734,7 +798,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   )}
                 >
                   <Building2 className="w-3.5 h-3.5" />
-                  <span>Azienda / Ente</span>
+                  <span>{tr("Company / Organization", "Azienda / Ente")}</span>
                 </button>
                 <button
                   type="button"
@@ -747,7 +811,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   )}
                 >
                   <User className="w-3.5 h-3.5" />
-                  <span>Persona Fisica</span>
+                  <span>{tr("Individual", "Persona Fisica")}</span>
                 </button>
               </div>
 
@@ -755,9 +819,9 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                 <CompactDropdown
                   fullWidth
                   options={[
-                    { value: "active", label: "Stato: Attivo" },
-                    { value: "prospect", label: "Stato: Prospect" },
-                    { value: "archived", label: "Stato: Archiviato" },
+                    { value: "active", label: tr("Status: Active", "Stato: Attivo") },
+                    { value: "prospect", label: tr("Status: Prospect", "Stato: Prospect") },
+                    { value: "archived", label: tr("Status: Archived", "Stato: Archiviato") },
                   ]}
                   value={status}
                   onChange={(v) => setStatus(v as ClientStatus)}
@@ -772,7 +836,10 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   htmlFor={`${formId}-lookup`}
                   className="text-[12px] font-medium text-[#d4d8e0]"
                 >
-                  Autocompila da registro o dominio (VIES, GLEIF, Wikidata, Openapi)
+                  {tr(
+                    "Auto-fill from registry or domain (VIES, GLEIF, Wikidata, Openapi)",
+                    "Autocompila da registro o dominio (VIES, GLEIF, Wikidata, Openapi)"
+                  )}
                 </label>
                 {domain && (
                   <button
@@ -780,7 +847,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                     onClick={() => void runEnrichmentLookup(domain)}
                     className="text-[11px] text-[#9ea4b0] hover:text-white underline underline-offset-4 cursor-pointer"
                   >
-                    Aggiorna logo da {domain}
+                    {tf("Update logo from {domain}", "Aggiorna logo da {domain}", { domain })}
                   </button>
                 )}
               </div>
@@ -802,7 +869,10 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                     autoCorrect="off"
                     autoCapitalize="none"
                     spellCheck={false}
-                    placeholder="Es. IT03629090048, vercel.com o Ferrero"
+                    placeholder={tr(
+                      "e.g. IT03629090048, vercel.com, or Ferrero",
+                      "Es. IT03629090048, vercel.com o Ferrero"
+                    )}
                     className="w-full h-[34px] pl-8 pr-3 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                   />
                 </div>
@@ -812,7 +882,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   onClick={() => void runEnrichmentLookup()}
                   className="h-[34px] px-3.5 rw-squircle-control bg-[#232632] hover:bg-[#2c3040] border border-[#323644] text-[12px] font-medium text-[#f1f3f5] shrink-0 cursor-pointer disabled:opacity-50"
                 >
-                  {lookupBusy ? "Ricerca..." : "Cerca e compila"}
+                  {lookupBusy ? tr("Searching...", "Ricerca...") : tr("Search & fill", "Cerca e compila")}
                 </button>
               </div>
 
@@ -847,7 +917,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                           </span>
                         </div>
                         <span className="text-[11px] text-[#8a909e] truncate">
-                          {cand.vatNumber || cand.domain || cand.summary || "Applica dati"}
+                          {cand.vatNumber || cand.domain || cand.summary || tr("Apply data", "Applica dati")}
                         </span>
                       </div>
                     </button>
@@ -861,7 +931,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2 flex flex-col gap-1 text-[12px]">
                   <label htmlFor={`${formId}-company-name`} className="text-[#9ea4b0]">
-                    Ragione sociale *
+                    {tr("Company name *", "Ragione sociale *")}
                   </label>
                   <input
                     id={`${formId}-company-name`}
@@ -869,20 +939,20 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Es. Impianti Nord S.r.l."
+                    placeholder={tr("e.g. North Systems Ltd.", "Es. Impianti Nord S.r.l.")}
                     className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12.5px] text-[#f1f3f5] outline-none"
                   />
                 </div>
                 <div className="flex flex-col gap-1 text-[12px]">
                   <label htmlFor={`${formId}-legal-form`} className="text-[#9ea4b0]">
-                    Forma giuridica
+                    {tr("Legal form", "Forma giuridica")}
                   </label>
                   <input
                     id={`${formId}-legal-form`}
                     type="text"
                     value={legalForm}
                     onChange={(e) => setLegalForm(e.target.value)}
-                    placeholder="S.r.l., S.p.A., Ditta ind."
+                    placeholder={tr("LLC, Ltd., Sole Prop.", "S.r.l., S.p.A., Ditta ind.")}
                     className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12.5px] text-[#f1f3f5] outline-none"
                   />
                 </div>
@@ -892,7 +962,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="flex flex-col gap-1 text-[12px]">
                     <label htmlFor={`${formId}-first-name`} className="text-[#9ea4b0]">
-                      Nome *
+                      {tr("First name *", "Nome *")}
                     </label>
                     <input
                       id={`${formId}-first-name`}
@@ -906,13 +976,13 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                           setName([val.trim(), lastName.trim()].filter(Boolean).join(" "));
                         }
                       }}
-                      placeholder="Mario"
+                      placeholder={tr("Alex", "Mario")}
                       className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12.5px] text-[#f1f3f5] outline-none"
                     />
                   </div>
                   <div className="flex flex-col gap-1 text-[12px]">
                     <label htmlFor={`${formId}-last-name`} className="text-[#9ea4b0]">
-                      Cognome *
+                      {tr("Last name *", "Cognome *")}
                     </label>
                     <input
                       id={`${formId}-last-name`}
@@ -926,13 +996,13 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                           setName([firstName.trim(), val.trim()].filter(Boolean).join(" "));
                         }
                       }}
-                      placeholder="Rossi"
+                      placeholder={tr("Morgan", "Rossi")}
                       className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12.5px] text-[#f1f3f5] outline-none"
                     />
                   </div>
                   <div className="flex flex-col gap-1 text-[12px]">
                     <label htmlFor={`${formId}-display-name`} className="text-[#9ea4b0]">
-                      Nome scheda
+                      {tr("Display name", "Nome scheda")}
                     </label>
                     <input
                       id={`${formId}-display-name`}
@@ -942,7 +1012,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                         setNameTouched(true);
                         setName(e.target.value);
                       }}
-                      placeholder="Mario Rossi"
+                      placeholder={tr("Alex Morgan", "Mario Rossi")}
                       className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12.5px] text-[#f1f3f5] outline-none"
                     />
                   </div>
@@ -952,7 +1022,9 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rw-squircle-tray p-3 bg-[#17191f]/75 border border-[#242731]">
                   <div className="flex flex-col gap-1 text-[12px]">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#9ea4b0]">Associazione azienda</span>
+                      <span className="text-[#9ea4b0]">
+                        {tr("Company association", "Associazione azienda")}
+                      </span>
                       {companyClientId && (
                         <button
                           type="button"
@@ -962,7 +1034,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                           }}
                           className="text-[11px] text-[#9ea4b0] hover:text-white underline underline-offset-2 cursor-pointer"
                         >
-                          Riapplica dati azienda
+                          {tr("Re-apply company data", "Riapplica dati azienda")}
                         </button>
                       )}
                     </div>
@@ -971,15 +1043,18 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                       filterType="company"
                       excludeClientId={client?.id}
                       value={companyClientId}
-                      emptyLabel="Cliente autonomo (nessuna azienda)"
-                      placeholder="Seleziona azienda associata"
+                      emptyLabel={tr(
+                        "Independent client (no company)",
+                        "Cliente autonomo (nessuna azienda)"
+                      )}
+                      placeholder={tr("Select associated company", "Seleziona azienda associata")}
                       fullWidth
                       onChange={handleSelectAssociatedCompany}
                     />
                   </div>
                   <div className="flex flex-col gap-1 text-[12px]">
                     <label htmlFor={`${formId}-comp-role`} className="text-[#9ea4b0]">
-                      Ruolo in azienda
+                      {tr("Role in company", "Ruolo in azienda")}
                     </label>
                     <input
                       id={`${formId}-comp-role`}
@@ -987,7 +1062,11 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                       disabled={!companyClientId}
                       value={companyRole}
                       onChange={(e) => setCompanyRole(e.target.value)}
-                      placeholder={companyClientId ? "Es. Responsabile Acquisti" : "Disponibile se associata"}
+                      placeholder={
+                        companyClientId
+                          ? tr("e.g. Procurement Manager", "Es. Responsabile Acquisti")
+                          : tr("Available when associated", "Disponibile se associata")
+                      }
                       className="h-[32px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] disabled:opacity-45 text-[12px] text-[#f1f3f5] outline-none"
                     />
                   </div>
@@ -999,7 +1078,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div className="flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-vat`} className="text-[#9ea4b0]">
-                  Partita IVA
+                  {tr("VAT Number", "Partita IVA")}
                 </label>
                 <input
                   id={`${formId}-vat`}
@@ -1015,7 +1094,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
               </div>
               <div className="flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-tax`} className="text-[#9ea4b0]">
-                  Codice Fiscale
+                  {tr("Tax Code", "Codice Fiscale")}
                 </label>
                 <input
                   id={`${formId}-tax`}
@@ -1031,7 +1110,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
               </div>
               <div className="flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-sdi`} className="text-[#9ea4b0]">
-                  Codice SDI
+                  {tr("SDI Code", "Codice SDI")}
                 </label>
                 <input
                   id={`${formId}-sdi`}
@@ -1048,7 +1127,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
               </div>
               <div className="flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-pec`} className="text-[#9ea4b0]">
-                  Indirizzo PEC
+                  {tr("PEC Email", "Indirizzo PEC")}
                 </label>
                 <input
                   id={`${formId}-pec`}
@@ -1058,7 +1137,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   spellCheck={false}
                   value={pec}
                   onChange={(e) => setPec(e.target.value.toLowerCase())}
-                  placeholder="azienda@pec.it"
+                  placeholder={tr("company@pec.it", "azienda@pec.it")}
                   className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] outline-none"
                 />
               </div>
@@ -1068,7 +1147,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-email`} className="text-[#9ea4b0]">
-                  Email principale
+                  {tr("Primary email", "Email principale")}
                 </label>
                 <input
                   id={`${formId}-email`}
@@ -1078,26 +1157,26 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   spellCheck={false}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="amministrazione@azienda.it"
+                  placeholder={tr("billing@company.com", "amministrazione@azienda.it")}
                   className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] outline-none"
                 />
               </div>
               <div className="flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-phone`} className="text-[#9ea4b0]">
-                  Telefono
+                  {tr("Phone", "Telefono")}
                 </label>
                 <input
                   id={`${formId}-phone`}
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+39 02 1234567"
+                  placeholder={tr("+1 555 123 4567", "+39 02 1234567")}
                   className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] outline-none"
                 />
               </div>
               <div className="flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-website`} className="text-[#9ea4b0]">
-                  Sito web / Dominio
+                  {tr("Website / Domain", "Sito web / Dominio")}
                 </label>
                 <div className="relative flex items-center">
                   <Globe className="w-3.5 h-3.5 text-[#6c727f] absolute left-2.5 pointer-events-none" />
@@ -1120,7 +1199,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                           .split("/")[0] || ""
                       );
                     }}
-                    placeholder="azienda.it"
+                    placeholder={tr("company.com", "azienda.it")}
                     className="w-full h-[34px] pl-8 pr-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] outline-none"
                   />
                 </div>
@@ -1131,20 +1210,20 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
               <div className="col-span-2 sm:col-span-3 flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-street`} className="text-[#9ea4b0]">
-                  Indirizzo sede
+                  {tr("Street address", "Indirizzo sede")}
                 </label>
                 <input
                   id={`${formId}-street`}
                   type="text"
                   value={addressStreet}
                   onChange={(e) => setAddressStreet(e.target.value)}
-                  placeholder="Via Roma 12"
+                  placeholder={tr("12 Main Street", "Via Roma 12")}
                   className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] outline-none"
                 />
               </div>
               <div className="flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-zip`} className="text-[#9ea4b0]">
-                  CAP
+                  {tr("Postal code", "CAP")}
                 </label>
                 <input
                   id={`${formId}-zip`}
@@ -1152,26 +1231,26 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   inputMode="numeric"
                   value={addressZip}
                   onChange={(e) => setAddressZip(e.target.value)}
-                  placeholder="20121"
+                  placeholder={tr("10001", "20121")}
                   className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] outline-none"
                 />
               </div>
               <div className="flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-city`} className="text-[#9ea4b0]">
-                  Città
+                  {tr("City", "Città")}
                 </label>
                 <input
                   id={`${formId}-city`}
                   type="text"
                   value={addressCity}
                   onChange={(e) => setAddressCity(e.target.value)}
-                  placeholder="Milano"
+                  placeholder={tr("New York", "Milano")}
                   className="h-[34px] px-3 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] outline-none"
                 />
               </div>
               <div className="flex flex-col gap-1 text-[12px]">
                 <label htmlFor={`${formId}-prov`} className="text-[#9ea4b0]">
-                  Prov / Stato
+                  {tr("State / Prov", "Prov / Stato")}
                 </label>
                 <div className="flex gap-1.5">
                   <input
@@ -1180,16 +1259,16 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                     maxLength={4}
                     value={addressProvince}
                     onChange={(e) => setAddressProvince(e.target.value.toUpperCase())}
-                    placeholder="MI"
+                    placeholder={tr("NY", "MI")}
                     className="w-1/2 h-[34px] px-2 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] outline-none"
                   />
                   <input
-                    aria-label="Paese"
+                    aria-label={tr("Country", "Paese")}
                     type="text"
                     maxLength={2}
                     value={addressCountry}
                     onChange={(e) => setAddressCountry(e.target.value.toUpperCase())}
-                    placeholder="IT"
+                    placeholder={tr("US", "IT")}
                     className="w-1/2 h-[34px] px-2 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] outline-none"
                   />
                 </div>
@@ -1200,7 +1279,10 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
             <div className="rw-squircle-tray p-3 bg-[#121317] border border-[#242731] flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-medium text-[#d4d8e0]">
-                  Logo / Foto cliente (mostrato nei selettori e DDT)
+                  {tr(
+                    "Client logo / photo (shown in selectors and delivery notes)",
+                    "Logo / Foto cliente (mostrato nei selettori e DDT)"
+                  )}
                 </span>
                 {logoUrl && (
                   <button
@@ -1208,7 +1290,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                     onClick={() => setLogoUrl("")}
                     className="text-[11px] text-[#7c8290] hover:text-rose-300 cursor-pointer"
                   >
-                    Rimuovi
+                    {tr("Remove", "Rimuovi")}
                   </button>
                 )}
               </div>
@@ -1223,12 +1305,15 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   type="url"
                   value={logoUrl}
                   onChange={(e) => setLogoUrl(e.target.value)}
-                  placeholder="URL logo SVG/PNG o carica immagine locale"
+                  placeholder={tr(
+                    "SVG/PNG logo URL or upload local image",
+                    "URL logo SVG/PNG o carica immagine locale"
+                  )}
                   className="flex-1 h-[32px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                 />
                 <label className="h-[32px] px-3 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{uploadingLogo ? "Carico..." : "Carica"}</span>
+                  <span>{uploadingLogo ? tr("Uploading...", "Carico...") : tr("Upload", "Carica")}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1264,7 +1349,9 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
               <div className="rw-squircle-tray p-3.5 bg-[#121317] border border-[#242731] flex flex-col gap-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[12px] font-medium text-[#d4d8e0]">
-                    Referenti aziendali ({contacts.length})
+                    {tf("Company contacts ({count})", "Referenti aziendali ({count})", {
+                      count: contacts.length,
+                    })}
                   </span>
                   <button
                     type="button"
@@ -1272,13 +1359,16 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                     className="h-[26px] px-2.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#323642] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
-                    <span>Aggiungi referente</span>
+                    <span>{tr("Add contact", "Aggiungi referente")}</span>
                   </button>
                 </div>
 
                 {contacts.length === 0 ? (
                   <span className="text-[11.5px] text-[#7c8290]">
-                    Nessun referente aggiunto. Aggiungi nome, ruolo e recapiti diretti del referente commerciale o amministrativo.
+                    {tr(
+                      "No contacts added. Add name, role, and direct contact details for sales or billing.",
+                      "Nessun referente aggiunto. Aggiungi nome, ruolo e recapiti diretti del referente commerciale o amministrativo."
+                    )}
                   </span>
                 ) : (
                   <div className="flex flex-col gap-2">
@@ -1291,35 +1381,38 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                           type="text"
                           value={cnt.name}
                           onChange={(e) => updateContact(cnt.id, { name: e.target.value })}
-                          placeholder="Nome e cognome"
+                          placeholder={tr("Full name", "Nome e cognome")}
                           className="sm:col-span-3 h-[30px] px-2.5 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] outline-none"
                         />
                         <input
                           type="text"
                           value={cnt.role || ""}
                           onChange={(e) => updateContact(cnt.id, { role: e.target.value })}
-                          placeholder="Ruolo (es. Resp. Ufficio Tecnico)"
+                          placeholder={tr("Role (e.g. Technical Lead)", "Ruolo (es. Resp. Ufficio Tecnico)")}
                           className="sm:col-span-3 h-[30px] px-2.5 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] outline-none"
                         />
                         <input
                           type="email"
                           value={cnt.email || ""}
                           onChange={(e) => updateContact(cnt.id, { email: e.target.value })}
-                          placeholder="Email referente"
+                          placeholder={tr("Contact email", "Email referente")}
                           className="sm:col-span-3 h-[30px] px-2.5 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] outline-none"
                         />
                         <input
                           type="tel"
                           value={cnt.phone || ""}
                           onChange={(e) => updateContact(cnt.id, { phone: e.target.value })}
-                          placeholder="Telefono"
+                          placeholder={tr("Phone", "Telefono")}
                           className="sm:col-span-2 h-[30px] px-2.5 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] outline-none"
                         />
                         <div className="sm:col-span-1 flex items-center justify-end gap-1">
                           <button
                             type="button"
-                            title="Referente principale"
-                            aria-label="Imposta come referente principale"
+                            title={tr("Primary contact", "Referente principale")}
+                            aria-label={tr(
+                              "Set as primary contact",
+                              "Imposta come referente principale"
+                            )}
                             onClick={() => updateContact(cnt.id, { isPrimary: !cnt.isPrimary })}
                             className={cn(
                               "w-7 h-7 rw-squircle-control flex items-center justify-center cursor-pointer",
@@ -1332,7 +1425,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                           </button>
                           <button
                             type="button"
-                            aria-label="Rimuovi referente"
+                            aria-label={tr("Remove contact", "Rimuovi referente")}
                             onClick={() =>
                               setContacts((prev) => prev.filter((item) => item.id !== cnt.id))
                             }
@@ -1351,14 +1444,17 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
             {/* Notes */}
             <div className="flex flex-col gap-1 text-[12px]">
               <label htmlFor={`${formId}-notes`} className="text-[#9ea4b0]">
-                Note operative / condizioni pagamento
+                {tr("Operational notes / payment terms", "Note operative / condizioni pagamento")}
               </label>
               <textarea
                 id={`${formId}-notes`}
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Condizioni pagamento, riferimenti contratto, note DDT..."
+                placeholder={tr(
+                  "Payment terms, contract references, delivery notes...",
+                  "Condizioni pagamento, riferimenti contratto, note DDT..."
+                )}
                 className="p-2.5 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] outline-none resize-y"
               />
             </div>
@@ -1393,7 +1489,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   }}
                   className="h-[32px] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 disabled:opacity-45 cursor-pointer disabled:cursor-wait"
                 >
-                  {deleting ? "Eliminazione..." : "Elimina cliente"}
+                  {deleting ? tr("Deleting...", "Eliminazione...") : tr("Delete client", "Elimina cliente")}
                 </button>
               )}
             </div>
@@ -1404,7 +1500,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                 onClick={onClose}
                 className="h-[32px] px-3 rw-squircle-control text-[12px] text-[#9ea4b0] hover:text-white cursor-pointer"
               >
-                Annulla
+                {tr("Cancel", "Annulla")}
               </button>
               <button
                 type="submit"
@@ -1414,10 +1510,10 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                 <Check className="w-3.5 h-3.5" />
                 <span>
                   {saving
-                    ? "Salvataggio..."
+                    ? tr("Saving...", "Salvataggio...")
                     : isEditing
-                      ? "Salva modifiche"
-                      : "Crea scheda cliente"}
+                      ? tr("Save changes", "Salva modifiche")
+                      : tr("Create client record", "Crea scheda cliente")}
                 </span>
               </button>
             </div>

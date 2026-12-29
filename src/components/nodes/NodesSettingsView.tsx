@@ -21,6 +21,7 @@ import { CreateNodeModal } from "@/components/nodes/CreateNodeModal";
 import { NodeConnectionModal } from "@/components/nodes/NodeConnectionModal";
 import { useLinearStore } from "@/store/useLinearStore";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 import type {
   GoogleOAuthIdentitySummary,
   NodeConnection,
@@ -30,18 +31,19 @@ import type {
 
 type ActiveTab = "workflows" | "plugins" | "runs";
 
-const CATEGORY_LABELS: Record<"all" | NodePluginCategory, string> = {
-  all: "Tutti",
-  communication: "Comunicazione",
-  email: "Email",
-  finance: "Costi e Fisco",
-  dev: "Sviluppo",
-  storage: "Storage",
-  automation: "Automazione",
-};
-
 export const NodesSettingsView: React.FC = () => {
+  const { t, tr, tf, formatDate, formatTime } = useTranslation();
   const { currentWorkspaceId, workspace, projects, addToast } = useLinearStore();
+
+  const categoryLabels: Record<"all" | NodePluginCategory, string> = {
+    all: t.common.all,
+    communication: tr("Communication", "Comunicazione"),
+    email: "Email",
+    finance: tr("Costs & Tax", "Costi e Fisco"),
+    dev: tr("Development", "Sviluppo"),
+    storage: "Storage",
+    automation: tr("Automation", "Automazione"),
+  };
 
   const [tab, setTab] = useState<ActiveTab>("workflows");
   const [categoryFilter, setCategoryFilter] = useState<"all" | NodePluginCategory>("all");
@@ -127,11 +129,16 @@ export const NodesSettingsView: React.FC = () => {
         setMissingTable(false);
       }
     } catch {
-      setErrorMsg("Impossibile contattare il server Chrono per caricare i Nodes.");
+      setErrorMsg(
+        tr(
+          "Unable to reach the Chrono server to load Nodes.",
+          "Impossibile contattare il server Chrono per caricare i Nodes."
+        )
+      );
     } finally {
       setLoading(false);
     }
-  }, [currentWorkspaceId, remoteEnabled]);
+  }, [currentWorkspaceId, remoteEnabled, tr]);
 
   useEffect(() => {
     loadAll();
@@ -156,12 +163,16 @@ export const NodesSettingsView: React.FC = () => {
       });
       const data = await res.json();
       if (!res.ok) {
-        addToast({ title: "Aggiornamento non riuscito", description: data.error, type: "error" });
+        addToast({
+          title: tr("Update failed", "Aggiornamento non riuscito"),
+          description: data.error,
+          type: "error",
+        });
         return;
       }
       setNodes((prev) => prev.map((n) => (n.id === node.id ? data.node : n)));
     } catch {
-      addToast({ title: "Errore di rete", type: "error" });
+      addToast({ title: tr("Network error", "Errore di rete"), type: "error" });
     }
   };
 
@@ -174,9 +185,9 @@ export const NodesSettingsView: React.FC = () => {
       );
       if (!res.ok) return;
       setNodes((prev) => prev.filter((n) => n.id !== nodeId));
-      addToast({ title: "Node eliminato", type: "info" });
+      addToast({ title: tr("Node deleted", "Node eliminato"), type: "info" });
     } catch {
-      addToast({ title: "Impossibile eliminare il Node", type: "error" });
+      addToast({ title: tr("Unable to delete Node", "Impossibile eliminare il Node"), type: "error" });
     }
   };
 
@@ -202,19 +213,24 @@ export const NodesSettingsView: React.FC = () => {
       }
       if (data.success) {
         addToast({
-          title: `Node eseguito: ${node.name}`,
-          description: `Completato in ${data.run?.durationMs ?? 0} ms.`,
+          title: tf("Node executed: {{name}}", "Node eseguito: {{name}}", { name: node.name }),
+          description: tf("Completed in {{ms}} ms.", "Completato in {{ms}} ms.", {
+            ms: data.run?.durationMs ?? 0,
+          }),
           type: "success",
         });
       } else {
         addToast({
-          title: `Esecuzione fallita: ${node.name}`,
-          description: data.run?.errorMessage || data.error || "Controlla il log esecuzioni.",
+          title: tf("Execution failed: {{name}}", "Esecuzione fallita: {{name}}", { name: node.name }),
+          description:
+            data.run?.errorMessage ||
+            data.error ||
+            tr("Check the execution log.", "Controlla il log esecuzioni."),
           type: "error",
         });
       }
     } catch {
-      addToast({ title: "Errore durante test del Node", type: "error" });
+      addToast({ title: tr("Error testing Node", "Errore durante test del Node"), type: "error" });
     } finally {
       setRunningNodeId(null);
     }
@@ -246,12 +262,14 @@ export const NodesSettingsView: React.FC = () => {
         )
       );
       addToast({
-        title: data.ok ? `${conn.name}: connesso` : `${conn.name}: errore verifica`,
+        title: data.ok
+          ? tf("{{name}}: connected", "{{name}}: connesso", { name: conn.name })
+          : tf("{{name}}: check error", "{{name}}: errore verifica", { name: conn.name }),
         description: data.message,
         type: data.ok ? "success" : "error",
       });
     } catch {
-      addToast({ title: "Errore test connessione", type: "error" });
+      addToast({ title: tr("Connection test error", "Errore test connessione"), type: "error" });
     } finally {
       setTestingConnId(null);
     }
@@ -266,9 +284,9 @@ export const NodesSettingsView: React.FC = () => {
       );
       if (!res.ok) return;
       setConnections((prev) => prev.filter((c) => c.id !== connId));
-      addToast({ title: "Connessione rimossa", type: "info" });
+      addToast({ title: tr("Connection removed", "Connessione rimossa"), type: "info" });
     } catch {
-      addToast({ title: "Errore durante la rimozione", type: "error" });
+      addToast({ title: tr("Error removing connection", "Errore durante la rimozione"), type: "error" });
     }
   };
 
@@ -289,9 +307,14 @@ export const NodesSettingsView: React.FC = () => {
   if (!remoteEnabled) {
     return (
       <div className="flex-1 p-6 md:p-10 w-full max-w-4xl flex flex-col gap-4">
-        <h1 className="text-xl font-semibold text-white tracking-tight">Nodes e Plugin</h1>
+        <h1 className="text-xl font-semibold text-white tracking-tight">
+          {tr("Nodes & Plugins", "Nodes e Plugin")}
+        </h1>
         <div className="p-5 rounded-[12px] bg-[#101014] border border-white/10 text-xs text-zinc-400">
-          I Nodes e i webhook richiedono il backend cloud Chrono attivo. Collega il workspace a Supabase e al server web nelle impostazioni database.
+          {tr(
+            "Nodes and webhooks require the Chrono cloud backend. Connect your workspace to Supabase and the web server in database settings.",
+            "I Nodes e i webhook richiedono il backend cloud Chrono attivo. Collega il workspace a Supabase e al server web nelle impostazioni database."
+          )}
         </div>
       </div>
     );
@@ -303,10 +326,13 @@ export const NodesSettingsView: React.FC = () => {
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-5">
         <div className="flex flex-col gap-1">
           <h1 className="text-xl md:text-2xl font-semibold text-white tracking-tight">
-            Nodes e Plugin ({workspace?.name || "Workspace"})
+            {tr("Nodes & Plugins", "Nodes e Plugin")} ({workspace?.name || "Workspace"})
           </h1>
           <p className="text-xs text-zinc-400 max-w-[65ch]">
-            Collega programmi esterni come Discord, Gmail, Telegram, GitHub e Fatture in Cloud per automatizzare aggiornamenti lavori, costi e DDT.
+            {tr(
+              "Connect external tools like Discord, Gmail, Telegram, GitHub, and Fatture in Cloud to automate project updates, costs, and delivery notes.",
+              "Collega programmi esterni come Discord, Gmail, Telegram, GitHub e Fatture in Cloud per automatizzare aggiornamenti lavori, costi e DDT."
+            )}
           </p>
         </div>
 
@@ -318,7 +344,7 @@ export const NodesSettingsView: React.FC = () => {
             className="min-h-[40px] sm:min-h-[36px] px-3 rounded-[8px] bg-[#141519] hover:bg-[#1c1d22] border border-white/10 text-xs text-zinc-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
-            <span>Aggiorna</span>
+            <span>{t.databaseSettings.refresh}</span>
           </button>
           <button
             type="button"
@@ -326,7 +352,7 @@ export const NodesSettingsView: React.FC = () => {
             className="min-h-[40px] sm:min-h-[36px] px-4 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Nuovo Node</span>
+            <span>{tr("New Node", "Nuovo Node")}</span>
           </button>
         </div>
       </header>
@@ -335,9 +361,17 @@ export const NodesSettingsView: React.FC = () => {
         <div className="p-4 rounded-[12px] bg-[#101014] border border-white/10 text-xs text-zinc-300 flex items-start gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-zinc-400" />
           <div className="flex flex-col gap-1">
-            <span className="font-semibold text-white">Chiave di cifratura dedicata non impostata</span>
+            <span className="font-semibold text-white">
+              {tr("Dedicated encryption key not set", "Chiave di cifratura dedicata non impostata")}
+            </span>
             <span className="text-zinc-400">
-              Le credenziali stanno usando il fallback su <code className="font-mono text-zinc-300">SUPABASE_SECRET_KEY</code>. Imposta <code className="font-mono text-zinc-300">NODES_ENCRYPTION_KEY</code> nelle variabili ambiente di Vercel e in <code className="font-mono text-zinc-300">.env.local</code> per isolare i segreti dei plugin.
+              {tr("Credentials are falling back to", "Le credenziali stanno usando il fallback su")}{" "}
+              <code className="font-mono text-zinc-300">SUPABASE_SECRET_KEY</code>.{" "}
+              {tr("Set", "Imposta")}{" "}
+              <code className="font-mono text-zinc-300">NODES_ENCRYPTION_KEY</code>{" "}
+              {tr("in Vercel environment variables and in", "nelle variabili ambiente di Vercel e in")}{" "}
+              <code className="font-mono text-zinc-300">.env.local</code>{" "}
+              {tr("to isolate plugin secrets.", "per isolare i segreti dei plugin.")}
             </span>
           </div>
         </div>
@@ -347,9 +381,16 @@ export const NodesSettingsView: React.FC = () => {
         <div className="p-4 rounded-[12px] bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 flex items-start gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <div className="flex flex-col gap-1">
-            <span className="font-semibold">Migrazione database richiesta</span>
+            <span className="font-semibold">
+              {tr("Database migration required", "Migrazione database richiesta")}
+            </span>
             <span className="text-amber-200/80">
-              Esegui la migrazione <code className="font-mono">supabase/migrations/20261226000000_nodes_and_costs.sql</code> su Supabase Postgres per attivare salvataggio connessioni, flussi e costi.
+              {tr("Run migration", "Esegui la migrazione")}{" "}
+              <code className="font-mono">supabase/migrations/20261226000000_nodes_and_costs.sql</code>{" "}
+              {tr(
+                "on Supabase Postgres to enable connections, workflows, and costs.",
+                "su Supabase Postgres per attivare salvataggio connessioni, flussi e costi."
+              )}
             </span>
           </div>
         </div>
@@ -366,7 +407,11 @@ export const NodesSettingsView: React.FC = () => {
         <div className="p-4 rounded-[12px] bg-emerald-500/[0.06] border border-emerald-500/25 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-emerald-300">
-              Webhook in ingresso pronto per {createdInboundInfo.nodeName} (copia ora il token)
+              {tf(
+                "Inbound webhook ready for {{name}} (copy token now)",
+                "Webhook in ingresso pronto per {{name}} (copia ora il token)",
+                { name: createdInboundInfo.nodeName }
+              )}
             </span>
             <button
               type="button"
@@ -374,7 +419,11 @@ export const NodesSettingsView: React.FC = () => {
               className="min-h-[32px] px-2.5 rounded-[6px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
             >
               {copiedInbound ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-              <span>{copiedInbound ? "Copiato" : "Copia endpoint e token"}</span>
+              <span>
+                {copiedInbound
+                  ? t.common.copied
+                  : tr("Copy endpoint and token", "Copia endpoint e token")}
+              </span>
             </button>
           </div>
           <code className="p-2.5 rounded-[8px] bg-black/50 border border-white/10 text-[11px] font-mono text-zinc-200 break-all select-all">
@@ -386,19 +435,19 @@ export const NodesSettingsView: React.FC = () => {
       {/* Metrics Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 border border-white/10 rounded-[12px] bg-[#101014] divide-y sm:divide-y-0 sm:divide-x divide-white/10">
         <div className="p-4 flex flex-col gap-1">
-          <span className="text-[11px] text-zinc-500">Plugin disponibili</span>
+          <span className="text-[11px] text-zinc-500">{tr("Available plugins", "Plugin disponibili")}</span>
           <span className="text-lg font-semibold font-mono tabular-nums text-white">{catalog.length}</span>
         </div>
         <div className="p-4 flex flex-col gap-1">
-          <span className="text-[11px] text-zinc-500">Connessioni attive</span>
+          <span className="text-[11px] text-zinc-500">{tr("Active connections", "Connessioni attive")}</span>
           <span className="text-lg font-semibold font-mono tabular-nums text-white">{connections.length}</span>
         </div>
         <div className="p-4 flex flex-col gap-1">
-          <span className="text-[11px] text-zinc-500">Nodes configurati</span>
+          <span className="text-[11px] text-zinc-500">{tr("Configured Nodes", "Nodes configurati")}</span>
           <span className="text-lg font-semibold font-mono tabular-nums text-white">{nodes.length}</span>
         </div>
         <div className="p-4 flex flex-col gap-1">
-          <span className="text-[11px] text-zinc-500">Esecuzioni recenti</span>
+          <span className="text-[11px] text-zinc-500">{tr("Recent runs", "Esecuzioni recenti")}</span>
           <span className="text-lg font-semibold font-mono tabular-nums text-white">{runs.length}</span>
         </div>
       </div>
@@ -407,9 +456,20 @@ export const NodesSettingsView: React.FC = () => {
       <div className="flex items-center gap-1 border-b border-white/10 overflow-x-auto">
         {(
           [
-            { id: "workflows", label: `Flussi Nodes (${nodes.length})` },
-            { id: "plugins", label: `Plugin e Connessioni (${connections.length})` },
-            { id: "runs", label: `Log Esecuzioni (${runs.length})` },
+            {
+              id: "workflows",
+              label: tf("Node Workflows ({{count}})", "Flussi Nodes ({{count}})", { count: nodes.length }),
+            },
+            {
+              id: "plugins",
+              label: tf("Plugins & Connections ({{count}})", "Plugin e Connessioni ({{count}})", {
+                count: connections.length,
+              }),
+            },
+            {
+              id: "runs",
+              label: tf("Execution Logs ({{count}})", "Log Esecuzioni ({{count}})", { count: runs.length }),
+            },
           ] as const
         ).map((item) => {
           const active = tab === item.id;
@@ -438,10 +498,13 @@ export const NodesSettingsView: React.FC = () => {
             <div className="p-8 rounded-[12px] bg-[#101014] border border-white/10 flex flex-col items-start gap-3">
               <div className="flex items-center gap-2 text-white text-sm font-medium">
                 <Workflow className="w-4 h-4 text-zinc-400" />
-                <span>Nessun Node configurato</span>
+                <span>{tr("No Nodes configured", "Nessun Node configurato")}</span>
               </div>
               <p className="text-xs text-zinc-400 max-w-[58ch]">
-                Crea il tuo primo flusso collegando un evento Chrono (es. issue completata o nuovo costo) a Discord, Gmail, Webhook o Fatture in Cloud.
+                {tr(
+                  "Create your first workflow connecting a Chrono event (e.g. completed issue or new cost) to Discord, Gmail, Webhook, or Fatture in Cloud.",
+                  "Crea il tuo primo flusso collegando un evento Chrono (es. issue completata o nuovo costo) a Discord, Gmail, Webhook o Fatture in Cloud."
+                )}
               </p>
               <button
                 type="button"
@@ -449,7 +512,7 @@ export const NodesSettingsView: React.FC = () => {
                 className="min-h-[38px] px-4 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Crea primo Node</span>
+                <span>{tr("Create first Node", "Crea primo Node")}</span>
               </button>
             </div>
           ) : (
@@ -474,7 +537,7 @@ export const NodesSettingsView: React.FC = () => {
                               : "bg-zinc-900 border-white/10 text-zinc-500"
                           )}
                         >
-                          {node.enabled ? "attivo" : "in pausa"}
+                          {node.enabled ? tr("active", "attivo") : tr("paused", "in pausa")}
                         </span>
                         {scopedProject && (
                           <span className="px-1.5 py-0.5 rounded-[4px] bg-white/[0.05] border border-white/10 text-[10px] font-mono text-zinc-300">
@@ -489,7 +552,7 @@ export const NodesSettingsView: React.FC = () => {
                         </span>
                         {node.steps.map((s, idx) => (
                           <React.Fragment key={`${s.id}-${idx}`}>
-                            <span className="text-zinc-600">-&gt;</span>
+                            <span className="text-zinc-600">{"->"}</span>
                             <span className="text-zinc-300">
                               {s.provider}.{s.action}
                             </span>
@@ -498,10 +561,11 @@ export const NodesSettingsView: React.FC = () => {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
-                        <span>Esecuzioni: {node.runCount}</span>
+                        <span>{tf("Runs: {{count}}", "Esecuzioni: {{count}}", { count: node.runCount })}</span>
                         {node.lastRunAt && (
                           <span>
-                            Ultimo avvio: {new Date(node.lastRunAt).toLocaleString("it-IT")}
+                            {tr("Last run:", "Ultimo avvio:")} {formatDate(node.lastRunAt)}{" "}
+                            {formatTime(node.lastRunAt)}
                           </span>
                         )}
                         {node.hasInboundWebhook && (
@@ -521,13 +585,17 @@ export const NodesSettingsView: React.FC = () => {
                         className="min-h-[36px] px-3 rounded-[8px] bg-[#18191d] hover:bg-[#22242a] border border-white/10 text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
                         <Play className="w-3 h-3" />
-                        <span>{runningNodeId === node.id ? "Esecuzione..." : "Test Run"}</span>
+                        <span>
+                          {runningNodeId === node.id
+                            ? tr("Running...", "Esecuzione...")
+                            : tr("Test Run", "Test Run")}
+                        </span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleToggleNode(node)}
-                        title={node.enabled ? "Metti in pausa" : "Attiva Node"}
+                        title={node.enabled ? tr("Pause", "Metti in pausa") : tr("Enable Node", "Attiva Node")}
                         className="min-h-[36px] px-2.5 rounded-[8px] bg-[#18191d] hover:bg-[#22242a] border border-white/10 text-xs text-zinc-300 cursor-pointer inline-flex items-center gap-1"
                       >
                         <Power className="w-3.5 h-3.5" />
@@ -536,7 +604,7 @@ export const NodesSettingsView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleDeleteNode(node.id)}
-                        title="Elimina Node"
+                        title={tr("Delete Node", "Elimina Node")}
                         className="min-h-[36px] px-2.5 rounded-[8px] text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -555,10 +623,15 @@ export const NodesSettingsView: React.FC = () => {
         <section className="flex flex-col gap-6">
           {/* Active Connections */}
           <div className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium text-white">Connessioni salvate nel workspace</h2>
+            <h2 className="text-sm font-medium text-white">
+              {tr("Saved connections in workspace", "Connessioni salvate nel workspace")}
+            </h2>
             {connections.length === 0 ? (
               <div className="p-4 rounded-[10px] bg-[#101014] border border-white/10 text-xs text-zinc-500">
-                Nessuna connessione salvata. Seleziona un plugin dal catalogo qui sotto per inserire token o credenziali.
+                {tr(
+                  "No saved connections yet. Choose a plugin from the catalog below to add tokens or credentials.",
+                  "Nessuna connessione salvata. Seleziona un plugin dal catalogo qui sotto per inserire token o credenziali."
+                )}
               </div>
             ) : (
               <div className="rounded-[12px] border border-white/10 bg-[#101014] divide-y divide-white/10 overflow-hidden">
@@ -601,12 +674,14 @@ export const NodesSettingsView: React.FC = () => {
                         disabled={testingConnId === conn.id}
                         className="min-h-[34px] px-3 rounded-[8px] bg-[#18191d] hover:bg-[#22242a] border border-white/10 text-xs text-zinc-200 cursor-pointer disabled:opacity-50"
                       >
-                        {testingConnId === conn.id ? "Verifica..." : "Testa"}
+                        {testingConnId === conn.id ? tr("Checking...", "Verifica...") : tr("Test", "Testa")}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteConnection(conn.id)}
-                        aria-label={`Rimuovi connessione ${conn.name}`}
+                        aria-label={tf("Remove connection {{name}}", "Rimuovi connessione {{name}}", {
+                          name: conn.name,
+                        })}
                         className="min-h-[34px] px-2.5 rounded-[8px] text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -621,9 +696,9 @@ export const NodesSettingsView: React.FC = () => {
           {/* Plugin Catalog */}
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-medium text-white">Catalogo Plugin</h2>
+              <h2 className="text-sm font-medium text-white">{tr("Plugin Catalog", "Catalogo Plugin")}</h2>
               <div className="flex flex-wrap items-center gap-1.5">
-                {(Object.keys(CATEGORY_LABELS) as Array<"all" | NodePluginCategory>).map((cat) => (
+                {(Object.keys(categoryLabels) as Array<"all" | NodePluginCategory>).map((cat) => (
                   <button
                     key={cat}
                     type="button"
@@ -635,7 +710,7 @@ export const NodesSettingsView: React.FC = () => {
                         : "bg-[#141519] text-zinc-400 border-white/10 hover:text-white"
                     )}
                   >
-                    {CATEGORY_LABELS[cat]}
+                    {categoryLabels[cat]}
                   </button>
                 ))}
               </div>
@@ -656,7 +731,7 @@ export const NodesSettingsView: React.FC = () => {
                           <span className="text-sm font-semibold text-white">{plugin.name}</span>
                         </div>
                         <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/10 text-zinc-400">
-                          {CATEGORY_LABELS[plugin.category]}
+                          {categoryLabels[plugin.category]}
                         </span>
                       </div>
                       <p className="text-xs text-zinc-400 leading-relaxed">{plugin.description}</p>
@@ -664,8 +739,11 @@ export const NodesSettingsView: React.FC = () => {
 
                     <div className="flex items-center justify-between gap-2 pt-3 border-t border-white/5 text-[11px]">
                       <span className="text-zinc-500">
-                        {plugin.triggers.length} trigger, {plugin.actions.length} azioni
-                        {count > 0 ? ` (${count} collegati)` : ""}
+                        {tf("{{triggers}} triggers, {{actions}} actions", "{{triggers}} trigger, {{actions}} azioni", {
+                          triggers: plugin.triggers.length,
+                          actions: plugin.actions.length,
+                        })}
+                        {count > 0 ? ` (${tf("{{count}} connected", "{{count}} collegati", { count })})` : ""}
                       </span>
                       {plugin.authType !== "none" ? (
                         <button
@@ -673,10 +751,12 @@ export const NodesSettingsView: React.FC = () => {
                           onClick={() => setConnectPlugin(plugin)}
                           className="min-h-[34px] px-3 rounded-[8px] bg-[#18191d] hover:bg-white hover:text-zinc-950 border border-white/10 text-xs font-medium text-white cursor-pointer transition-colors"
                         >
-                          Collega
+                          {tr("Connect", "Collega")}
                         </button>
                       ) : (
-                        <span className="text-[11px] font-mono text-zinc-400">Nativo Chrono</span>
+                        <span className="text-[11px] font-mono text-zinc-400">
+                          {tr("Native Chrono", "Nativo Chrono")}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -692,7 +772,10 @@ export const NodesSettingsView: React.FC = () => {
         <section className="flex flex-col gap-3">
           {runs.length === 0 ? (
             <div className="p-6 rounded-[12px] bg-[#101014] border border-white/10 text-xs text-zinc-500">
-              Nessuna esecuzione registrata finora. Avvia un &quot;Test Run&quot; da un Node per ispezionare input, output e tempi.
+              {tr(
+                'No executions recorded yet. Start a "Test Run" from a Node to inspect input, output, and timing.',
+                'Nessuna esecuzione registrata finora. Avvia un "Test Run" da un Node per ispezionare input, output e tempi.'
+              )}
             </div>
           ) : (
             <div className="rounded-[12px] border border-white/10 bg-[#101014] divide-y divide-white/10 overflow-hidden">
@@ -724,7 +807,9 @@ export const NodesSettingsView: React.FC = () => {
 
                       <div className="flex items-center gap-3 text-[11px] text-zinc-500 font-mono tabular-nums">
                         {run.durationMs !== null && <span>{run.durationMs} ms</span>}
-                        <span>{new Date(run.executedAt).toLocaleString("it-IT")}</span>
+                        <span>
+                          {formatDate(run.executedAt)} {formatTime(run.executedAt)}
+                        </span>
                       </div>
                     </summary>
 
@@ -764,7 +849,7 @@ export const NodesSettingsView: React.FC = () => {
         onSaved={(conn) => {
           setConnections((prev) => [conn, ...prev]);
           addToast({
-            title: `Plugin collegato: ${conn.name}`,
+            title: tf("Plugin connected: {{name}}", "Plugin collegato: {{name}}", { name: conn.name }),
             type: "success",
           });
         }}
@@ -787,7 +872,7 @@ export const NodesSettingsView: React.FC = () => {
             });
           }
           addToast({
-            title: `Node creato: ${created.name}`,
+            title: tf("Node created: {{name}}", "Node creato: {{name}}", { name: created.name }),
             type: "success",
           });
         }}

@@ -100,6 +100,38 @@ pub struct ConnectorConfig {
     #[serde(default = "default_log_max_mb")]
     pub log_max_size_mb: u64,
 
+    // Setup & multi-backend storage configuration
+    #[serde(default)]
+    pub setup_completed: Option<bool>,
+    #[serde(default = "default_db_backend")]
+    pub db_backend: String,
+    #[serde(default = "default_db_provider")]
+    pub db_provider: String,
+    #[serde(default = "default_local_db_host")]
+    pub local_db_host: String,
+    #[serde(default = "default_local_db_port")]
+    pub local_db_port: u16,
+    #[serde(default = "default_local_db_name")]
+    pub local_db_name: String,
+    #[serde(default = "default_local_db_user")]
+    pub local_db_user: String,
+    #[serde(default)]
+    pub local_db_password: String,
+    #[serde(default)]
+    pub local_db_url: String,
+    #[serde(default)]
+    pub sqlite_path: String,
+    #[serde(default = "default_media_backend")]
+    pub media_backend: String,
+    #[serde(default = "default_media_provider")]
+    pub media_provider: String,
+    #[serde(default)]
+    pub media_s3_endpoint: String,
+    #[serde(default = "default_media_s3_region")]
+    pub media_s3_region: String,
+    #[serde(default)]
+    pub local_media_dir: String,
+
     #[serde(skip)]
     pub queue_file_path: PathBuf,
     #[serde(skip)]
@@ -113,7 +145,7 @@ fn default_listen_addr() -> String {
 }
 
 fn default_dashboard_url() -> String {
-    "https://chrono.cristianobleve.com".to_string()
+    String::new()
 }
 
 fn default_rest_path() -> String {
@@ -125,7 +157,7 @@ fn default_storage_path() -> String {
 }
 
 fn default_bucket() -> String {
-    "chrono-media".to_string()
+    "media".to_string()
 }
 
 fn default_true() -> bool {
@@ -192,37 +224,118 @@ fn default_log_max_mb() -> u64 {
     2
 }
 
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-struct GlobalChronoFile {
-    api_key: Option<String>,
-    default_workspace_id: Option<String>,
+fn default_db_backend() -> String {
+    "cloud".to_string()
 }
 
-pub fn gemini_config_dir() -> PathBuf {
+fn default_db_provider() -> String {
+    "supabase".to_string()
+}
+
+fn default_local_db_host() -> String {
+    "127.0.0.1".to_string()
+}
+
+fn default_local_db_port() -> u16 {
+    5432
+}
+
+fn default_local_db_name() -> String {
+    "chrono".to_string()
+}
+
+fn default_local_db_user() -> String {
+    "postgres".to_string()
+}
+
+fn default_media_backend() -> String {
+    "remote".to_string()
+}
+
+fn default_media_provider() -> String {
+    "supabase".to_string()
+}
+
+fn default_media_s3_region() -> String {
+    "auto".to_string()
+}
+
+pub fn user_home_dir() -> PathBuf {
     let home = env::var("USERPROFILE")
         .or_else(|_| env::var("HOME"))
         .unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".gemini").join("config")
+    PathBuf::from(home)
 }
 
-fn load_env_value_from_file(path: &PathBuf, key: &str) -> Option<String> {
-    let content = fs::read_to_string(path).ok()?;
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
+pub fn expand_user_path(raw: &str) -> PathBuf {
+    let trimmed = raw.trim();
+    if trimmed == "~" {
+        return user_home_dir();
+    }
+    if let Some(rest) = trimmed
+        .strip_prefix("~/")
+        .or_else(|| trimmed.strip_prefix("~\\"))
+    {
+        let mut pb = user_home_dir();
+        for part in rest.split(['/', '\\']).filter(|s| !s.is_empty()) {
+            pb.push(part);
         }
-        if let Some((k, v)) = trimmed.split_once('=') {
-            if k.trim() == key {
-                let cleaned = v.trim().trim_matches('"').trim_matches('\'').trim();
-                if !cleaned.is_empty() {
-                    return Some(cleaned.to_string());
-                }
+        return pb;
+    }
+    PathBuf::from(trimmed)
+}
+
+pub fn connector_data_dir() -> PathBuf {
+    let args: Vec<String> = env::args().collect();
+    let mut i = 1usize;
+    while i < args.len() {
+        let arg = args[i].trim();
+        if let Some(val) = arg.strip_prefix("--config-dir=") {
+            let clean = val.trim().trim_matches('"');
+            if !clean.is_empty() {
+                return expand_user_path(clean);
             }
+        } else if arg == "--config-dir" && i + 1 < args.len() {
+            let clean = args[i + 1].trim().trim_matches('"');
+            if !clean.is_empty() {
+                return expand_user_path(clean);
+            }
+            i += 1;
+        }
+        i += 1;
+    }
+
+    if let Ok(env_dir) = env::var("CHRONO_CONNECTOR_CONFIG_DIR") {
+        let clean = env_dir.trim();
+        if !clean.is_empty() {
+            return expand_user_path(clean);
         }
     }
-    None
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(appdata) = env::var("APPDATA") {
+            let clean = appdata.trim();
+            if !clean.is_empty() {
+                return PathBuf::from(clean).join("ChronoConnector");
+            }
+        }
+        return user_home_dir()
+            .join("AppData")
+            .join("Roaming")
+            .join("ChronoConnector");
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Ok(xdg) = env::var("XDG_CONFIG_HOME") {
+            let clean = xdg.trim();
+            if !clean.is_empty() {
+                return PathBuf::from(clean).join("chrono-connector");
+            }
+        }
+        user_home_dir().join(".config").join("chrono-connector")
+    }
 }
 
 fn normalize_subpath(raw: &str, default_val: &str) -> String {
@@ -245,9 +358,42 @@ pub fn normalize_priority(raw: Option<&str>) -> String {
     }
 }
 
+pub fn normalize_db_backend(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "local" => "local".to_string(),
+        "offline" => "offline".to_string(),
+        _ => "cloud".to_string(),
+    }
+}
+
+pub fn normalize_db_provider(raw: &str) -> String {
+    let clean = raw.trim().to_ascii_lowercase();
+    if clean.is_empty() {
+        default_db_provider()
+    } else {
+        clean
+    }
+}
+
+pub fn normalize_media_backend(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "local" => "local".to_string(),
+        _ => "remote".to_string(),
+    }
+}
+
+pub fn normalize_media_provider(raw: &str) -> String {
+    let clean = raw.trim().to_ascii_lowercase();
+    if clean.is_empty() {
+        default_media_provider()
+    } else {
+        clean
+    }
+}
+
 impl Default for ConnectorConfig {
     fn default() -> Self {
-        let cfg_dir = gemini_config_dir();
+        let cfg_dir = connector_data_dir();
         Self {
             listen_addr: default_listen_addr(),
             dashboard_url: default_dashboard_url(),
@@ -289,6 +435,21 @@ impl Default for ConnectorConfig {
             tray_notifications_on_error: true,
             log_to_file: true,
             log_max_size_mb: default_log_max_mb(),
+            setup_completed: None,
+            db_backend: default_db_backend(),
+            db_provider: default_db_provider(),
+            local_db_host: default_local_db_host(),
+            local_db_port: default_local_db_port(),
+            local_db_name: default_local_db_name(),
+            local_db_user: default_local_db_user(),
+            local_db_password: String::new(),
+            local_db_url: String::new(),
+            sqlite_path: cfg_dir.join("chrono-local.db").to_string_lossy().to_string(),
+            media_backend: default_media_backend(),
+            media_provider: default_media_provider(),
+            media_s3_endpoint: String::new(),
+            media_s3_region: default_media_s3_region(),
+            local_media_dir: cfg_dir.join("media").to_string_lossy().to_string(),
             queue_file_path: cfg_dir.join("chrono-connector-queue.json"),
             config_file_path: cfg_dir.join("chrono-connector.json"),
             log_file_path: cfg_dir.join("chrono-connector.log"),
@@ -298,18 +459,12 @@ impl Default for ConnectorConfig {
 
 impl ConnectorConfig {
     pub fn load() -> Result<Self, String> {
-        let cfg_dir = gemini_config_dir();
+        let cfg_dir = connector_data_dir();
         let config_file_path = cfg_dir.join("chrono-connector.json");
         let mut cfg: ConnectorConfig = fs::read_to_string(&config_file_path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-
-        let chrono_cfg: GlobalChronoFile = fs::read_to_string(cfg_dir.join("chrono.json"))
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
-        let fallback_env = PathBuf::from("E:/Progetti/linear-clone/.env.local");
 
         if let Ok(v) = env::var("CHRONO_CONNECTOR_ADDR") {
             if !v.trim().is_empty() {
@@ -326,36 +481,25 @@ impl ConnectorConfig {
                 cfg.public_media_base_url = v.trim().to_string();
             }
         }
-        if let Ok(v) = env::var("SUPABASE_URL").or_else(|_| env::var("NEXT_PUBLIC_SUPABASE_URL")) {
+        if let Ok(v) = env::var("SUPABASE_URL") {
             if !v.trim().is_empty() {
                 cfg.supabase_url = v.trim().to_string();
             }
-        } else if cfg.supabase_url.trim().is_empty() && fallback_env.exists() {
-            cfg.supabase_url = load_env_value_from_file(&fallback_env, "SUPABASE_URL")
-                .or_else(|| load_env_value_from_file(&fallback_env, "NEXT_PUBLIC_SUPABASE_URL"))
-                .unwrap_or_default();
         }
         if let Ok(v) = env::var("SUPABASE_SECRET_KEY") {
             if !v.trim().is_empty() {
                 cfg.supabase_secret_key = v.trim().to_string();
             }
-        } else if cfg.supabase_secret_key.trim().is_empty() && fallback_env.exists() {
-            cfg.supabase_secret_key =
-                load_env_value_from_file(&fallback_env, "SUPABASE_SECRET_KEY").unwrap_or_default();
         }
         if let Ok(v) = env::var("CHRONO_WORKSPACE_ID") {
             if !v.trim().is_empty() {
                 cfg.default_workspace_id = Some(v.trim().to_string());
             }
-        } else if cfg.default_workspace_id.is_none() {
-            cfg.default_workspace_id = chrono_cfg.default_workspace_id;
         }
         if let Ok(v) = env::var("CHRONO_API_KEY") {
             if !v.trim().is_empty() {
                 cfg.default_api_key = Some(v.trim().to_string());
             }
-        } else if cfg.default_api_key.is_none() {
-            cfg.default_api_key = chrono_cfg.api_key;
         }
 
         cfg.dashboard_url = cfg.dashboard_url.trim_end_matches('/').to_string();
@@ -384,11 +528,77 @@ impl ConnectorConfig {
         cfg.media_icon_max_size = cfg.media_icon_max_size.clamp(64, 2048);
         cfg.media_max_upload_mb = cfg.media_max_upload_mb.clamp(1, 50);
         cfg.log_max_size_mb = cfg.log_max_size_mb.clamp(1, 50);
+        cfg.normalize_backends();
         cfg.queue_file_path = cfg_dir.join("chrono-connector-queue.json");
         cfg.config_file_path = config_file_path;
         cfg.log_file_path = cfg_dir.join("chrono-connector.log");
 
         Ok(cfg)
+    }
+
+    pub fn normalize_backends(&mut self) {
+        let cfg_dir = connector_data_dir();
+        self.db_backend = normalize_db_backend(&self.db_backend);
+        self.db_provider = normalize_db_provider(&self.db_provider);
+        self.local_db_host = {
+            let h = self.local_db_host.trim();
+            if h.is_empty() {
+                default_local_db_host()
+            } else {
+                h.to_string()
+            }
+        };
+        self.local_db_port = self.local_db_port.max(1);
+        self.local_db_name = {
+            let n = self.local_db_name.trim();
+            if n.is_empty() {
+                default_local_db_name()
+            } else {
+                n.to_string()
+            }
+        };
+        self.local_db_user = {
+            let u = self.local_db_user.trim();
+            if u.is_empty() {
+                default_local_db_user()
+            } else {
+                u.to_string()
+            }
+        };
+        self.local_db_password = self.local_db_password.trim().to_string();
+        self.local_db_url = self.local_db_url.trim().to_string();
+        self.sqlite_path = {
+            let p = self.sqlite_path.trim();
+            if p.is_empty() {
+                cfg_dir.join("chrono-local.db").to_string_lossy().to_string()
+            } else {
+                p.to_string()
+            }
+        };
+        self.media_backend = normalize_media_backend(&self.media_backend);
+        self.media_provider = normalize_media_provider(&self.media_provider);
+        self.media_s3_endpoint = self.media_s3_endpoint.trim().trim_end_matches('/').to_string();
+        self.media_s3_region = {
+            let r = self.media_s3_region.trim();
+            if r.is_empty() {
+                default_media_s3_region()
+            } else {
+                r.to_string()
+            }
+        };
+        self.local_media_dir = {
+            let d = self.local_media_dir.trim();
+            if d.is_empty() {
+                cfg_dir.join("media").to_string_lossy().to_string()
+            } else {
+                d.to_string()
+            }
+        };
+    }
+
+    pub fn is_setup_completed(&self) -> bool {
+        self.setup_completed
+            .unwrap_or_else(|| self.supabase_configured() || self.local_offline_mode)
     }
 
     pub fn supabase_configured(&self) -> bool {

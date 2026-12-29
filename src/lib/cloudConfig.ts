@@ -1,3 +1,4 @@
+import { getRuntimeLanguage, trStatic } from "@/i18n/translator";
 import { isDesktopApp } from "./desktop";
 import { saveCloudConfigToSqlite } from "./desktopStorage";
 
@@ -253,13 +254,27 @@ export function buildApiUrl(path: string): string {
 
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   if (typeof window !== "undefined" && isOfflineModeActive()) {
-    throw new Error("Modalita locale offline attiva: chiamate di rete disabilitate.");
+    throw new Error(
+      trStatic(
+        "Local offline mode active: network calls are disabled.",
+        "Modalità locale offline attiva: chiamate di rete disabilitate."
+      )
+    );
   }
   if (typeof window !== "undefined" && isDesktopApp() && !hasRemoteApiBackend()) {
-    throw new Error("Nessun server Chrono remoto configurato per questa azione online.");
+    throw new Error(
+      trStatic(
+        "No remote Chrono server configured for this online action.",
+        "Nessun server Chrono remoto configurato per questa azione online."
+      )
+    );
   }
   const url = buildApiUrl(path);
-  return fetch(url, init);
+  const headers = new Headers(init?.headers);
+  if (!headers.has("x-chrono-lang")) {
+    headers.set("x-chrono-lang", getRuntimeLanguage());
+  }
+  return fetch(url, { ...init, headers });
 }
 
 export interface RemoteChronoServerProbe {
@@ -274,10 +289,21 @@ export interface RemoteChronoServerProbe {
 export async function probeChronoServer(rawUrl: string): Promise<RemoteChronoServerProbe> {
   const serverUrl = normalizeServerUrl(rawUrl);
   if (!serverUrl) {
-    return { ok: false, serverUrl: "", error: "Inserisci un indirizzo server Chrono valido." };
+    return {
+      ok: false,
+      serverUrl: "",
+      error: trStatic(
+        "Enter a valid Chrono server address.",
+        "Inserisci un indirizzo server Chrono valido."
+      ),
+    };
   }
   if (!hasNetworkConnection()) {
-    return { ok: false, serverUrl, error: "Connessione internet assente." };
+    return {
+      ok: false,
+      serverUrl,
+      error: trStatic("No internet connection.", "Connessione internet assente."),
+    };
   }
 
   const started = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -295,7 +321,11 @@ export async function probeChronoServer(rawUrl: string): Promise<RemoteChronoSer
         ok: false,
         serverUrl,
         latencyMs: elapsed,
-        error: `Il server ha risposto con stato ${res.status}.`,
+        error: trStatic(
+          "The server responded with status {{status}}.",
+          "Il server ha risposto con stato {{status}}.",
+          { status: res.status }
+        ),
       };
     }
 
@@ -310,7 +340,10 @@ export async function probeChronoServer(rawUrl: string): Promise<RemoteChronoSer
         ok: false,
         serverUrl,
         latencyMs: elapsed,
-        error: "Configurazione pubblica Supabase mancante sul server Chrono remoto.",
+        error: trStatic(
+          "Public Supabase configuration missing on the remote Chrono server.",
+          "Configurazione pubblica Supabase mancante sul server Chrono remoto."
+        ),
       };
     }
 
@@ -322,7 +355,10 @@ export async function probeChronoServer(rawUrl: string): Promise<RemoteChronoSer
       latencyMs: elapsed,
     };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Errore di connessione al server";
+    const message =
+      err instanceof Error
+        ? err.message
+        : trStatic("Server connection error", "Errore di connessione al server");
     return { ok: false, serverUrl, error: message };
   }
 }

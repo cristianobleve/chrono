@@ -11,40 +11,30 @@ import type {
 import { cn } from "@/lib/utils";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import { getLocalAvatar } from "@/lib/storage";
+import {
+  useTranslation,
+  getLocalizedAvailabilityMeta,
+  getLocalizedIssueStatusMeta,
+  getLocalizedPriorityMeta,
+  getLocalizedProjectStatusMeta,
+} from "@/i18n";
 
-export const ISSUE_STATUS_META: Record<
-  IssueStatus,
-  { label: string; toneClass: string }
-> = {
-  backlog: { label: "Backlog", toneClass: "text-sky-400" },
-  todo: { label: "Da fare", toneClass: "text-zinc-300" },
-  in_progress: { label: "In corso", toneClass: "text-amber-400" },
-  done: { label: "Completata", toneClass: "text-emerald-400" },
-  canceled: { label: "Annullata", toneClass: "text-zinc-500" },
-};
+export const ISSUE_STATUS_META = getLocalizedIssueStatusMeta("en");
 
-export const PROJECT_STATUS_META: Record<
-  ProjectStatus,
-  { label: string; dotColor: string }
-> = {
-  Planned: { label: "Pianificato", dotColor: "#8b92a1" },
-  "In Progress": { label: "In corso", dotColor: "#e5b54f" },
-  Completed: { label: "Completato", dotColor: "#34d399" },
-  Backlog: { label: "Backlog", dotColor: "#38bdf8" },
-  Paused: { label: "In pausa", dotColor: "#6c727f" },
-  Canceled: { label: "Annullato", dotColor: "#f87171" },
-};
+export const PROJECT_STATUS_META = getLocalizedProjectStatusMeta("en");
 
-export const PRIORITY_META: Record<
-  IssuePriority,
-  { label: string; color: string }
-> = {
-  urgent: { label: "Urgente", color: "#ef6461" },
-  high: { label: "Alta", color: "#e89838" },
-  medium: { label: "Media", color: "#d5c668" },
-  low: { label: "Bassa", color: "#689ff2" },
-  none: { label: "Nessuna", color: "#5e6573" },
-};
+export const PRIORITY_META = getLocalizedPriorityMeta("en");
+
+export function useReworkMeta() {
+  const { lang } = useTranslation();
+  return {
+    lang,
+    issueStatusMeta: getLocalizedIssueStatusMeta(lang),
+    projectStatusMeta: getLocalizedProjectStatusMeta(lang),
+    priorityMeta: getLocalizedPriorityMeta(lang),
+    availabilityMeta: getLocalizedAvailabilityMeta(lang),
+  };
+}
 
 export const IssueStatusGlyph: React.FC<{ status: IssueStatus; className?: string }> = ({
   status,
@@ -166,7 +156,7 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
   options,
   value,
   onChange,
-  placeholder = "Seleziona",
+  placeholder,
   align = "left",
   size = "sm",
   triggerClassName,
@@ -175,6 +165,8 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
   iconOnly = false,
   ariaLabel,
 }) => {
+  const { tr } = useTranslation();
+  const effectivePlaceholder = placeholder ?? tr("Select", "Seleziona");
   const reactId = useId();
   const safeToken = reactId.replace(/[^a-zA-Z0-9_-]/g, "");
   const popoverId = `rw-pop-${safeToken}`;
@@ -287,7 +279,7 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
         <span className="inline-flex items-center gap-2 min-w-0 truncate">
           {current?.icon}
           {!iconOnly && (
-            <span className="truncate">{current ? current.label : placeholder}</span>
+            <span className="truncate">{current ? current.label : effectivePlaceholder}</span>
           )}
         </span>
         {showChevron && !iconOnly && (
@@ -575,22 +567,15 @@ export const RwUserAvatar: React.FC<{
   );
 };
 
-export const AVAILABILITY_META: Record<
-  UserAvailabilityStatus,
-  { label: string; color: string; dotClass: string }
-> = {
-  online: { label: "Online", color: "#10b981", dotClass: "bg-emerald-400" },
-  away: { label: "Via", color: "#f59e0b", dotClass: "bg-amber-400" },
-  busy: { label: "Non disturbare", color: "#ef4444", dotClass: "bg-rose-400" },
-  offline: { label: "Offline", color: "#71717a", dotClass: "bg-zinc-500" },
-};
+export const AVAILABILITY_META = getLocalizedAvailabilityMeta("en");
 
 export const UserPresenceDot: React.FC<{
   status?: UserAvailabilityStatus | null;
   className?: string;
   withLabel?: boolean;
 }> = ({ status = "online", className, withLabel = false }) => {
-  const meta = AVAILABILITY_META[status || "online"] || AVAILABILITY_META.online;
+  const { availabilityMeta } = useReworkMeta();
+  const meta = availabilityMeta[status || "online"] || availabilityMeta.online;
   return (
     <span className={cn("inline-flex items-center gap-1.5 shrink-0", className)}>
       <span
@@ -617,6 +602,7 @@ export const CompletionRing: React.FC<{
   strokeWidth?: number;
   className?: string;
 }> = ({ percent, size = 16, strokeWidth = 2.2, className }) => {
+  const { tf } = useTranslation();
   const clamped = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
   const r = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * r;
@@ -631,7 +617,7 @@ export const CompletionRing: React.FC<{
       viewBox={`0 0 ${size} ${size}`}
       className={cn("shrink-0 -rotate-90", className)}
       role="img"
-      aria-label={`${Math.round(clamped)}% completato`}
+      aria-label={tf("{pct}% completed", "{pct}% completato", { pct: Math.round(clamped) })}
     >
       <circle
         cx={size / 2}
@@ -674,6 +660,7 @@ export const RunProgressIndicator: React.FC<RunProgressIndicatorProps> = ({
   showCount = true,
   className,
 }) => {
+  const { tf } = useTranslation();
   const safeTotal = Math.max(1, totalCount);
   const safePassed = Math.min(safeTotal, Math.max(0, passedCount));
   const isRunning = status === "running" || status === "pending";
@@ -688,10 +675,10 @@ export const RunProgressIndicator: React.FC<RunProgressIndicatorProps> = ({
       )}
       aria-label={
         isRunning
-          ? `In esecuzione ${safePassed} su ${safeTotal}`
+          ? tf("Running {passed} of {total}", "In esecuzione {passed} su {total}", { passed: safePassed, total: safeTotal })
           : isFailed
-            ? `Fallita (${safePassed} su ${safeTotal} completati)`
-            : `Completata (${safePassed} su ${safeTotal})`
+            ? tf("Failed ({passed} of {total} completed)", "Fallita ({passed} su {total} completati)", { passed: safePassed, total: safeTotal })
+            : tf("Completed ({passed} of {total})", "Completata ({passed} su {total})", { passed: safePassed, total: safeTotal })
       }
     >
       {isRunning ? (
@@ -993,11 +980,12 @@ export const SkeletonCardGrid: React.FC<{
   count?: number;
   className?: string;
 }> = ({ count = 6, className }) => {
+  const { tr } = useTranslation();
   const safeCount = Math.max(1, Math.min(24, count));
   return (
     <div
       aria-busy="true"
-      aria-label="Caricamento contenuti"
+      aria-label={tr("Loading content", "Caricamento contenuti")}
       className={cn(
         "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4",
         className

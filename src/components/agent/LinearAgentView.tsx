@@ -43,7 +43,7 @@ import { useTranslation } from "@/i18n";
 import { apiFetch } from "@/lib/cloudConfig";
 
 export const LinearAgentView: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, tr, tf, translateTerm, formatTime } = useTranslation();
   const {
     chatSessions,
     activeSessionId,
@@ -131,8 +131,15 @@ export const LinearAgentView: React.FC = () => {
     updatePreferences({ aiModel: modelId });
     const targetModel = AVAILABLE_AI_MODELS.find((m) => m.id === modelId);
     addToast({
-      title: "Modello AI Modificato",
-      description: `Ora stai usando ${targetModel?.name || modelId} (${targetModel?.provider})`,
+      title: tr("AI Model Changed", "Modello AI Modificato"),
+      description: tf(
+        "Now using {{name}} ({{provider}})",
+        "Ora stai usando {{name}} ({{provider}})",
+        {
+          name: targetModel?.name || modelId,
+          provider: targetModel?.provider || "",
+        }
+      ),
       type: "info",
     });
   };
@@ -145,7 +152,7 @@ export const LinearAgentView: React.FC = () => {
       id: "msg-" + Date.now(),
       sender: "user",
       text: promptText.trim(),
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      timestamp: formatTime(new Date(), { hour: "2-digit", minute: "2-digit" }),
     };
 
     addMessageToActiveSession(userMsg);
@@ -179,17 +186,21 @@ export const LinearAgentView: React.FC = () => {
       ) {
         const isBulk = actionResult.type !== "project_deleted" && actionResult.data?.filter === "all";
         const actionLabel = actionResult.type === "project_deleted"
-          ? "eliminare il progetto"
+          ? tr("delete the project", "eliminare il progetto")
           : isBulk
-          ? "aggiornare tutte le risorse selezionate"
-          : "aggiornare la risorsa selezionata";
+          ? tr("update all selected resources", "aggiornare tutte le risorse selezionate")
+          : tr("update the selected resource", "aggiornare la risorsa selezionata");
 
-        if (!window.confirm(`Confermi di voler ${actionLabel}?`)) {
+        if (!window.confirm(tf("Confirm you want to {{action}}?", "Confermi di voler {{action}}?", { action: actionLabel }))) {
           actionResult = {
             type: "action_cancelled",
             data: { reason: "User declined confirmation", requestedAction: actionResult.type },
           };
-          addToast({ title: "Azione annullata", description: "Nessuna modifica è stata applicata.", type: "info" });
+          addToast({
+            title: tr("Action cancelled", "Azione annullata"),
+            description: tr("No changes were applied.", "Nessuna modifica è stata applicata."),
+            type: "info",
+          });
         }
       }
 
@@ -211,11 +222,15 @@ export const LinearAgentView: React.FC = () => {
           },
           { exclude: excludeList }
         );
+        const excludedText = excludeList
+          ? ` (${tr("excluded", "esclusi")} ${Array.isArray(excludeList) ? excludeList.join(", ") : excludeList})`
+          : "";
         addToast({
-          title: "Progetti aggiornati",
-          description: `${count || projects.length} progetti impostati come ${newStatus}${
-            excludeList ? ` (esclusi ${Array.isArray(excludeList) ? excludeList.join(", ") : excludeList})` : ""
-          }`,
+          title: tr("Projects updated", "Progetti aggiornati"),
+          description: `${tf("{{count}} projects set to {{status}}", "{{count}} progetti impostati come {{status}}", {
+            count: count || projects.length,
+            status: translateTerm(newStatus),
+          })}${excludedText}`,
           type: "success",
         });
       } else if (actionResult?.type === "issues_updated") {
@@ -234,8 +249,11 @@ export const LinearAgentView: React.FC = () => {
           { exclude: excludeList }
         );
         addToast({
-          title: "Issue aggiornate",
-          description: `${count || issues.length} task impostate come ${newStatus}`,
+          title: tr("Issues updated", "Issue aggiornate"),
+          description: tf("{{count}} issues set to {{status}}", "{{count}} task impostate come {{status}}", {
+            count: count || issues.length,
+            status: translateTerm(newStatus),
+          }),
           type: "success",
         });
       } else if (actionResult?.type === "issue_created" && actionResult.data?.title) {
@@ -257,7 +275,7 @@ export const LinearAgentView: React.FC = () => {
         actionResult.data = created;
       } else if (actionResult?.type === "project_deleted" && actionResult.data?.targetId) {
         deleteProject(actionResult.data.targetId);
-        addToast({ title: "Progetto eliminato", type: "info" });
+        addToast({ title: tr("Project deleted", "Progetto eliminato"), type: "info" });
       } else if (actionResult?.type === "bulk_projects_imported" && actionResult.data?.markdown) {
         const parsed = parseBulkProjectsMarkdown(actionResult.data.markdown);
         const created = importBulkProjectsFromMarkdown(parsed);
@@ -267,8 +285,8 @@ export const LinearAgentView: React.FC = () => {
       const agentMsg: ChatMessage = {
         id: "msg-agent-" + Date.now(),
         sender: "agent",
-        text: data.text || "Ho eseguito l'azione richiesta.",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        text: data.text || tr("Requested action completed.", "Ho eseguito l'azione richiesta."),
+        timestamp: formatTime(new Date(), { hour: "2-digit", minute: "2-digit" }),
         actionResult,
       };
 
@@ -278,8 +296,11 @@ export const LinearAgentView: React.FC = () => {
       const fallbackMsg: ChatMessage = {
         id: "msg-agent-" + Date.now(),
         sender: "agent",
-        text: "Si è verificato un temporaneo timeout di rete. Riprova tra poco.",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        text: tr(
+          "A temporary network timeout occurred. Please try again shortly.",
+          "Si è verificato un temporaneo timeout di rete. Riprova tra poco."
+        ),
+        timestamp: formatTime(new Date(), { hour: "2-digit", minute: "2-digit" }),
       };
       addMessageToActiveSession(fallbackMsg);
     } finally {
@@ -495,7 +516,8 @@ export const LinearAgentView: React.FC = () => {
                           <div className="flex items-center gap-2.5 min-w-0">
                             <CheckCheck className="w-4 h-4 text-zinc-300 shrink-0" />
                             <span className="text-white font-medium">
-                              Stato Progetti aggiornato a <strong>{m.actionResult.data?.status || "Completed"}</strong>
+                              {tr("Projects status updated to", "Stato Progetti aggiornato a")}{" "}
+                              <strong>{translateTerm(m.actionResult.data?.status || "Completed")}</strong>
                             </span>
                           </div>
                           <Link
@@ -514,7 +536,8 @@ export const LinearAgentView: React.FC = () => {
                           <div className="flex items-center gap-2.5 min-w-0">
                             <CheckCheck className="w-4 h-4 text-zinc-300 shrink-0" />
                             <span className="text-white font-medium">
-                              Stato Task aggiornato a <strong>{m.actionResult.data?.status || "done"}</strong>
+                              {tr("Tasks status updated to", "Stato Task aggiornato a")}{" "}
+                              <strong>{translateTerm(m.actionResult.data?.status || "Done")}</strong>
                             </span>
                           </div>
                           <Link
@@ -577,7 +600,10 @@ export const LinearAgentView: React.FC = () => {
                           <div className="flex items-center gap-2.5 min-w-0">
                             <Layers className="w-4 h-4 text-zinc-300 shrink-0" />
                             <span className="text-white font-medium">
-                              <strong>{m.actionResult.data.count} Progetti</strong> importati con successo da file Markdown
+                              <strong>
+                                {m.actionResult.data.count} {tr("Projects", "Progetti")}
+                              </strong>{" "}
+                              {tr("imported successfully from Markdown", "importati con successo da file Markdown")}
                             </span>
                           </div>
                           <Link

@@ -1,4 +1,4 @@
-use crate::config::normalize_priority;
+use crate::config::{connector_data_dir, normalize_priority};
 use crate::handlers::{flush_queue_now, AppState};
 use crate::win::{
     apply_process_priority, open_target_shell, post_quit_message, run_tray_message_loop,
@@ -77,18 +77,18 @@ fn format_tooltip(state: &AppState) -> String {
     let synced = state.queue.total_flushed.load(Ordering::Relaxed);
     let err = state.sb.get_last_error();
     let mode_lbl = if !cfg.supabase_configured() {
-        "Modalita locale offline (Non configurato)"
+        "Local offline mode (Not configured)"
     } else if cfg.local_offline_mode {
-        "Modalita locale offline"
+        "Local offline mode"
     } else if err.is_some() && cfg.tray_notifications_on_error {
-        "Errore sync"
+        "Sync error"
     } else if cfg.pause_sync {
-        "In pausa"
+        "Paused"
     } else {
-        "Attivo"
+        "Online"
     };
     format!(
-        "Chrono Connector - {} ({})\nCoda: {} | Cache: {} | Flush: {}",
+        "Chrono Connector - {} ({})\nQueue: {} | Cache: {} | Flushed: {}",
         mode_lbl, cfg.listen_addr, pending, hits, synced
     )
 }
@@ -99,7 +99,7 @@ fn format_metrics_line(state: &AppState) -> String {
     let flushed = state.queue.total_flushed.load(Ordering::Relaxed);
     let retries = state.sb.total_retries.load(Ordering::Relaxed);
     format!(
-        "Coda: {} | Flush: {} | Cache: {} | Retry: {}",
+        "Queue: {} | Flushed: {} | Cache: {} | Retries: {}",
         pending, flushed, hits, retries
     )
 }
@@ -107,33 +107,18 @@ fn format_metrics_line(state: &AppState) -> String {
 fn format_status_line(state: &AppState) -> String {
     let cfg = state.sb.get_config();
     if !cfg.supabase_configured() || cfg.local_offline_mode {
-        return format!("Chrono Connector - Modalita locale offline ({})", cfg.listen_addr);
+        return format!("Chrono Connector - Local offline mode ({})", cfg.listen_addr);
     }
     if let Some(err) = state.sb.get_last_error() {
         if cfg.tray_notifications_on_error {
             let short: String = err.chars().take(42).collect();
-            return format!("Errore sync: {}", short);
+            return format!("Sync error: {}", short);
         }
     }
     if cfg.pause_sync {
-        return format!("Chrono Connector - In pausa ({})", cfg.listen_addr);
+        return format!("Chrono Connector - Paused ({})", cfg.listen_addr);
     }
-    format!("Chrono Connector - Attivo ({})", cfg.listen_addr)
-}
-
-fn update_strict_local_flag(strict: bool) {
-    let chrono_path = crate::config::gemini_config_dir().join("chrono.json");
-    if let Ok(raw) = std::fs::read_to_string(&chrono_path) {
-        if let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&raw) {
-            if let Some(obj) = json.as_object_mut() {
-                obj.insert("preferConnector".to_string(), serde_json::json!(true));
-                obj.insert("strictLocalOnly".to_string(), serde_json::json!(strict));
-                if let Ok(formatted) = serde_json::to_string_pretty(&json) {
-                    let _ = std::fs::write(&chrono_path, format!("{}\n", formatted));
-                }
-            }
-        }
-    }
+    format!("Chrono Connector - Active ({})", cfg.listen_addr)
 }
 
 pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
@@ -144,90 +129,90 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
     let status_item = MenuItem::new(format_status_line(&state), false, None);
     let metrics_item = MenuItem::new(format_metrics_line(&state), false, None);
 
-    let open_panel_item = MenuItem::new("Apri pannello connettore", true, None);
-    let flush_item = MenuItem::new("Sincronizza coda ora (Flush)", true, None);
-    let open_web_item = MenuItem::new("Apri Chrono Web", true, None);
+    let open_panel_item = MenuItem::new("Open Connector UI", true, None);
+    let flush_item = MenuItem::new("Flush queue now", true, None);
+    let open_web_item = MenuItem::new("Open Web Dashboard", true, None);
 
     let local_offline_check = CheckMenuItem::new(
-        "Modalita locale offline",
+        "Local offline mode",
         true,
         init_cfg.local_offline_mode,
         None,
     );
-    let pause_check = CheckMenuItem::new("Pausa sincronizzazione", true, init_cfg.pause_sync, None);
+    let pause_check = CheckMenuItem::new("Pause sync", true, init_cfg.pause_sync, None);
     let autostart_check = CheckMenuItem::new(
-        "Avvio automatico con Windows",
+        "Start with Windows",
         true,
         init_cfg.autostart,
         None,
     );
     let priority_check = CheckMenuItem::new(
-        "Priorita alta all'avvio",
+        "High startup priority",
         true,
         init_cfg.startup_priority != "normal",
         None,
     );
 
-    // Submenu Avanzate
+    // Advanced submenu
     let auto_flush_check = CheckMenuItem::new(
-        "Flush automatico coda",
+        "Auto flush queue",
         true,
         init_cfg.auto_flush_enabled,
         None,
     );
     let offline_queue_check = CheckMenuItem::new(
-        "Coda offline persistente",
+        "Persistent offline queue",
         true,
         init_cfg.offline_queue_enabled,
         None,
     );
     let cache_check = CheckMenuItem::new(
-        "Cache snapshot locale",
+        "Local snapshot cache",
         true,
         init_cfg.enable_cache,
         None,
     );
     let dedup_check = CheckMenuItem::new(
-        "Deduplica patch issue",
+        "Deduplicate issue patches",
         true,
         init_cfg.dedup_issue_patches,
         None,
     );
     let strict_local_check = CheckMenuItem::new(
-        "Solo connettore locale (Zero Vercel)",
+        "Strict local mode",
         true,
         init_cfg.strict_local_only,
         None,
     );
     let webui_check = CheckMenuItem::new(
-        "Pannello Web locale (/ui)",
+        "Local Web UI (/ui)",
         true,
         init_cfg.enable_local_web_ui,
         None,
     );
     let log_file_check = CheckMenuItem::new(
-        "Log rotante su file",
+        "Rotating log file",
         true,
         init_cfg.log_to_file,
         None,
     );
     let left_click_check = CheckMenuItem::new(
-        "Menu anche con clic sinistro",
+        "Open menu on left click",
         true,
         init_cfg.tray_menu_on_left_click,
         None,
     );
     let err_badge_check = CheckMenuItem::new(
-        "Indicatore errori su icona",
+        "Show error dot on tray icon",
         true,
         init_cfg.tray_notifications_on_error,
         None,
     );
-    let clear_cache_item = MenuItem::new("Svuota cache locale", true, None);
-    let clear_queue_item = MenuItem::new("Scarta coda pendente", true, None);
+    let clear_cache_item = MenuItem::new("Clear local cache", true, None);
+    let clear_queue_item = MenuItem::new("Discard pending queue", true, None);
 
     let advanced_sub = Submenu::with_items(
-        "Avanzate",
+        "Advanced",
         true,
         &[
             &auto_flush_check,
@@ -246,13 +231,13 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
     )
     .map_err(|e| format!("Failed creating submenu: {}", e))?;
 
-    let open_settings_item = MenuItem::new("Apri file impostazioni", true, None);
-    let open_log_item = MenuItem::new("Apri file log", true, None);
-    let reload_settings_item = MenuItem::new("Ricarica impostazioni", true, None);
-    let open_folder_item = MenuItem::new("Apri cartella config", true, None);
+    let open_settings_item = MenuItem::new("Open settings file", true, None);
+    let open_log_item = MenuItem::new("Open log file", true, None);
+    let reload_settings_item = MenuItem::new("Reload settings", true, None);
+    let open_folder_item = MenuItem::new("Open config folder", true, None);
 
-    let restart_item = MenuItem::new("Riavvia connettore", true, None);
-    let quit_item = MenuItem::new("Esci", true, None);
+    let restart_item = MenuItem::new("Restart connector", true, None);
+    let quit_item = MenuItem::new("Quit", true, None);
 
     let menu = Menu::new();
     let _ = menu.append_items(&[
@@ -321,7 +306,7 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
             } = ev
             {
                 let cfg = state.sb.get_config();
-                if cfg.enable_local_web_ui {
+                if cfg.enable_local_web_ui || cfg.dashboard_url.trim().is_empty() {
                     open_target_shell(&format!("http://{}/ui", cfg.listen_addr));
                 } else {
                     open_target_shell(&cfg.dashboard_url);
@@ -344,8 +329,13 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
                     let _ = flush_queue_now(&st, true);
                 });
             } else if id == open_web_item.id() {
-                let dash = state.sb.get_config().dashboard_url;
-                open_target_shell(&dash);
+                let cfg = state.sb.get_config();
+                let target = if cfg.dashboard_url.trim().is_empty() {
+                    format!("http://{}/ui", cfg.listen_addr)
+                } else {
+                    cfg.dashboard_url
+                };
+                open_target_shell(&target);
             } else if id == clear_cache_item.id() {
                 state.sb.clear_all_caches();
             } else if id == clear_queue_item.id() {
@@ -362,7 +352,14 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
                 }
                 open_target_shell(&cfg.log_file_path.to_string_lossy());
             } else if id == open_folder_item.id() {
-                open_target_shell(&crate::config::gemini_config_dir().to_string_lossy());
+                let dir = state
+                    .sb
+                    .get_config()
+                    .config_file_path
+                    .parent()
+                    .map(|p| p.to_path_buf())
+                    .unwrap_or_else(connector_data_dir);
+                open_target_shell(&dir.to_string_lossy());
             } else if id == reload_settings_item.id() {
                 if let Ok(reloaded) = state.reload_settings() {
                     sync_menu_checks(&reloaded);
@@ -419,7 +416,6 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
             } else if id == strict_local_check.id() {
                 let next_val = strict_local_check.is_checked();
                 let _ = state.update_setting(|c| c.strict_local_only = next_val);
-                update_strict_local_flag(next_val);
             } else if id == webui_check.id() {
                 let next_val = webui_check.is_checked();
                 let _ = state.update_setting(|c| c.enable_local_web_ui = next_val);

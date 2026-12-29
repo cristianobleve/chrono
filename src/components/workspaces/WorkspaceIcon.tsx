@@ -24,6 +24,7 @@ import { ChronoLogo } from "@/components/ui/ChronoLogo";
 import { getReicon } from "@/lib/icons/reiconRegistry";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 export interface WorkspaceIconProps {
   icon?: string | null;
@@ -36,24 +37,24 @@ export interface WorkspaceIconProps {
 }
 
 export const WORKSPACE_ICON_LIST = [
-  { id: "chrono", label: "Chrono Logo", component: ChronoLogo },
-  { id: "zap", label: "Zap / Fulmine", component: Bolt },
-  { id: "rocket", label: "Rocket / Lancio", component: Rocket },
-  { id: "terminal", label: "Terminal / Dev", component: BrowserTerminal },
-  { id: "layers", label: "Layers / Stack", component: Layers },
-  { id: "sparkles", label: "Sparkles / AI", component: Sparkles },
-  { id: "shield", label: "Shield / Security", component: Shield },
-  { id: "database", label: "Database / Cloud", component: Database },
-  { id: "globe", label: "Globe / Web", component: Globe },
-  { id: "briefcase", label: "Briefcase / Business", component: Briefcase },
-  { id: "flame", label: "Flame / Focus", component: Flame },
-  { id: "target", label: "Target / Obiettivi", component: Target },
-  { id: "box", label: "Box / Prodotti", component: Box },
-  { id: "code", label: "Code / Sviluppo", component: Code },
-  { id: "cpu", label: "CPU / Hardware", component: Cpu },
-  { id: "compass", label: "Compass / Roadmap", component: Compass },
-  { id: "crown", label: "Crown / Premium", component: Crown },
-  { id: "command", label: "Command / Sistema", component: Command },
+  { id: "chrono", label: "Chrono Logo", labelIt: "Logo Chrono", component: ChronoLogo },
+  { id: "zap", label: "Zap / Lightning", labelIt: "Zap / Fulmine", component: Bolt },
+  { id: "rocket", label: "Rocket / Launch", labelIt: "Razzo / Lancio", component: Rocket },
+  { id: "terminal", label: "Terminal / Dev", labelIt: "Terminale / Dev", component: BrowserTerminal },
+  { id: "layers", label: "Layers / Stack", labelIt: "Livelli / Stack", component: Layers },
+  { id: "sparkles", label: "Sparkles / AI", labelIt: "Sparkles / AI", component: Sparkles },
+  { id: "shield", label: "Shield / Security", labelIt: "Scudo / Sicurezza", component: Shield },
+  { id: "database", label: "Database / Cloud", labelIt: "Database / Cloud", component: Database },
+  { id: "globe", label: "Globe / Web", labelIt: "Globo / Web", component: Globe },
+  { id: "briefcase", label: "Briefcase / Business", labelIt: "Valigetta / Business", component: Briefcase },
+  { id: "flame", label: "Flame / Focus", labelIt: "Fiamma / Focus", component: Flame },
+  { id: "target", label: "Target / Goals", labelIt: "Target / Obiettivi", component: Target },
+  { id: "box", label: "Box / Products", labelIt: "Box / Prodotti", component: Box },
+  { id: "code", label: "Code / Development", labelIt: "Codice / Sviluppo", component: Code },
+  { id: "cpu", label: "CPU / Hardware", labelIt: "CPU / Hardware", component: Cpu },
+  { id: "compass", label: "Compass / Roadmap", labelIt: "Bussola / Roadmap", component: Compass },
+  { id: "crown", label: "Crown / Premium", labelIt: "Corona / Premium", component: Crown },
+  { id: "command", label: "Command / System", labelIt: "Comando / Sistema", component: Command },
 ];
 
 export const WorkspaceIcon: React.FC<WorkspaceIconProps> = ({
@@ -65,6 +66,7 @@ export const WorkspaceIcon: React.FC<WorkspaceIconProps> = ({
   size = "md",
   className,
 }) => {
+  const { tr } = useTranslation();
   const sizeMap = {
     xs: { box: "w-4 h-4 rounded-[5px] text-[8px]", iconSize: 10, text: "text-[8px]" },
     sm: { box: "w-5 h-5 rounded-[6px] text-[9px]", iconSize: 12, text: "text-[9px]" },
@@ -98,7 +100,7 @@ export const WorkspaceIcon: React.FC<WorkspaceIconProps> = ({
     iconContent = (
       <img
         src={resolvedMediaUrl}
-        alt={name || "Logo workspace"}
+        alt={name || tr("Workspace logo", "Logo workspace")}
         onError={() => setImgFailed(true)}
         className="w-full h-full object-cover rounded-[inherit]"
       />

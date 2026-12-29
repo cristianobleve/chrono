@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import { CookieSettingsTrigger } from "@/components/privacy/CookieSettingsTrigger";
 import { useLinearStore } from "@/store/useLinearStore";
-import { useTranslation, type SupportedLanguage } from "@/i18n";
+import { useTranslation, getTranslation, type SupportedLanguage } from "@/i18n";
 import { AVAILABLE_AI_MODELS } from "@/lib/aiModels";
 import {
   apiFetch,
@@ -146,18 +146,17 @@ interface ApiKeyRow {
   created_at: string;
 }
 
-const SECTION_ITEMS: Array<{
-  id: SettingsSectionId;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: "general", label: "Profilo", icon: KeyRound },
-  { id: "preferences", label: "Preferenze", icon: Sliders },
-  { id: "workspace", label: "Workspace", icon: Building2 },
-  { id: "members", label: "Membri", icon: Users },
-  { id: "ai", label: "Agenti e API", icon: Sparkles },
-  { id: "database", label: "Dati e Backup", icon: Database },
-];
+const SECTION_ICONS: Record<
+  SettingsSectionId,
+  React.ComponentType<{ className?: string }>
+> = {
+  general: KeyRound,
+  preferences: Sliders,
+  workspace: Building2,
+  members: Users,
+  ai: Sparkles,
+  database: Database,
+};
 
 const WORKSPACE_ACCENT_SWATCHES = [
   "#5e6ad2",
@@ -169,15 +168,6 @@ const WORKSPACE_ACCENT_SWATCHES = [
   "#06b6d4",
   "#71717a",
 ];
-
-const LLM_PROVIDER_FIELDS = [
-  { key: "gemini", label: "Google Gemini API Key", placeholder: "AIzaSy...", isSecret: true },
-  { key: "claude", label: "Anthropic Claude API Key", placeholder: "sk-ant-...", isSecret: true },
-  { key: "openai", label: "OpenAI API Key", placeholder: "sk-proj-...", isSecret: true },
-  { key: "deepseek", label: "DeepSeek API Key", placeholder: "sk-...", isSecret: true },
-  { key: "openrouter", label: "OpenRouter API Key", placeholder: "sk-or-v1-...", isSecret: true },
-  { key: "ollama", label: "Ollama Host Locale", placeholder: "http://localhost:11434", isSecret: false },
-] as const;
 
 export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
   activeSection,
@@ -218,7 +208,37 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
     pushToSupabase,
   } = useLinearStore();
 
-  const { t, lang, setLanguage, languages } = useTranslation();
+  const { t, lang, setLanguage, languages, tr, tf, translateTerm, formatDate } =
+    useTranslation();
+
+  const sectionItems = useMemo(
+    () => [
+      { id: "general" as const, label: tr("Profile", "Profilo"), icon: SECTION_ICONS.general },
+      { id: "preferences" as const, label: t.preferences.title, icon: SECTION_ICONS.preferences },
+      { id: "workspace" as const, label: tr("Workspace", "Workspace"), icon: SECTION_ICONS.workspace },
+      { id: "members" as const, label: tr("Members", "Membri"), icon: SECTION_ICONS.members },
+      { id: "ai" as const, label: tr("Agents & API", "Agenti e API"), icon: SECTION_ICONS.ai },
+      { id: "database" as const, label: tr("Data & Backup", "Dati e Backup"), icon: SECTION_ICONS.database },
+    ],
+    [t.preferences.title, tr]
+  );
+
+  const llmProviderFields = useMemo(
+    () => [
+      { key: "gemini", label: "Google Gemini API Key", placeholder: "AIzaSy...", isSecret: true },
+      { key: "claude", label: "Anthropic Claude API Key", placeholder: "sk-ant-...", isSecret: true },
+      { key: "openai", label: "OpenAI API Key", placeholder: "sk-proj-...", isSecret: true },
+      { key: "deepseek", label: "DeepSeek API Key", placeholder: "sk-...", isSecret: true },
+      { key: "openrouter", label: "OpenRouter API Key", placeholder: "sk-or-v1-...", isSecret: true },
+      {
+        key: "ollama",
+        label: tr("Ollama Local Host", "Ollama Host Locale"),
+        placeholder: "http://localhost:11434",
+        isSecret: false,
+      },
+    ],
+    [tr]
+  );
 
   // Profile form
   const [name, setName] = useState(currentUser.name || "");
@@ -346,17 +366,28 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setMembersError(data.error || "Permessi insufficienti per gestire i membri.");
+        setMembersError(
+          data.error ||
+            tr(
+              "Insufficient permissions to manage members.",
+              "Permessi insufficienti per gestire i membri."
+            )
+        );
         return;
       }
       setMembers(data.members || []);
       setInvitations(data.invitations || []);
     } catch {
-      setMembersError("Impossibile contattare /api/workspace/invites.");
+      setMembersError(
+        tr(
+          "Unable to reach /api/workspace/invites.",
+          "Impossibile contattare /api/workspace/invites."
+        )
+      );
     } finally {
       setMembersLoading(false);
     }
-  }, [currentWorkspaceId, isLiveBackend]);
+  }, [currentWorkspaceId, isLiveBackend, tr]);
 
   const loadApiKeys = useCallback(async () => {
     if (!isLiveBackend || !currentWorkspaceId || !hasRemoteApiBackend()) return;
@@ -381,9 +412,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
     const res = await supabaseSync.checkConnection();
     setLatencyMs(res.connected ? res.latencyMs : null);
     if (!res.connected) {
-      setDbError(res.error || "Connessione Supabase non attiva.");
+      setDbError(res.error || tr("Supabase connection is not active.", "Connessione Supabase non attiva."));
     }
-  }, [isLiveBackend]);
+  }, [isLiveBackend, tr]);
 
   const loadWorkspaceSmtp = useCallback(async () => {
     if (!isLiveBackend || !currentWorkspaceId || !hasRemoteApiBackend()) return;
@@ -420,7 +451,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
         } else if (smtp.lastTestedAt && smtp.configured) {
           setSmtpStatusMsg({
             ok: true,
-            text: `Ultima verifica riuscita il ${new Date(smtp.lastTestedAt).toLocaleDateString("it-IT")}`,
+            text: tf("Last verification succeeded on {date}", "Ultima verifica riuscita il {date}", {
+              date: formatDate(smtp.lastTestedAt),
+            }),
           });
         } else {
           setSmtpStatusMsg(null);
@@ -429,7 +462,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
     } finally {
       setSmtpLoading(false);
     }
-  }, [currentWorkspaceId, isLiveBackend]);
+  }, [currentWorkspaceId, isLiveBackend, tf, formatDate]);
 
   // Cold-start hydration from prefetched workspace data (eliminates lazy loading shifts)
   useEffect(() => {
@@ -452,11 +485,13 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       } else if (smtp.lastTestedAt && smtp.configured) {
         setSmtpStatusMsg({
           ok: true,
-          text: `Ultima verifica riuscita il ${new Date(smtp.lastTestedAt).toLocaleDateString("it-IT")}`,
+          text: tf("Last verification succeeded on {date}", "Ultima verifica riuscita il {date}", {
+            date: formatDate(smtp.lastTestedAt),
+          }),
         });
       }
     }
-  }, [preloadedSmtp]);
+  }, [preloadedSmtp, tf, formatDate]);
 
   useEffect(() => {
     if (!preloadedMembers) return;
@@ -503,9 +538,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       await navigator.clipboard.writeText(text);
       setCopiedId(keyId);
       setTimeout(() => setCopiedId((prev) => (prev === keyId ? null : prev)), 1800);
-      onNotify("Copiato negli appunti.");
+      onNotify(tr("Copied to clipboard.", "Copiato negli appunti."));
     } catch {
-      onNotify("Copia non riuscita.");
+      onNotify(tr("Copy failed.", "Copia non riuscita."));
     }
   };
 
@@ -520,7 +555,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       bio: bio.trim() || null,
       avatarUrl: avatarUrl || null,
     });
-    onNotify("Profilo aggiornato.");
+    onNotify(tr("Profile updated.", "Profilo aggiornato."));
   };
 
   const handleUploadAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -528,11 +563,16 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
     e.target.value = "";
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      onNotify("L'immagine supera il limite di 5 MB.");
+      onNotify(tr("Image exceeds the 5 MB limit.", "L'immagine supera il limite di 5 MB."));
       return;
     }
     if (!hasRemoteApiBackend() || !isLiveBackend) {
-      onNotify("Collega un backend Supabase per caricare immagini.");
+      onNotify(
+        tr(
+          "Connect a Supabase backend to upload images.",
+          "Collega un backend Supabase per caricare immagini."
+        )
+      );
       return;
     }
     setUploadingAvatar(true);
@@ -540,9 +580,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       const uploaded = await uploadMediaFile(file, { kind: "avatar" });
       setAvatarUrl(uploaded.url);
       updateCurrentUser({ avatarUrl: uploaded.url });
-      onNotify("Avatar caricato e salvato.");
+      onNotify(tr("Avatar uploaded and saved.", "Avatar caricato e salvato."));
     } catch {
-      onNotify("Upload avatar non riuscito.");
+      onNotify(tr("Avatar upload failed.", "Upload avatar non riuscito."));
     } finally {
       setUploadingAvatar(false);
     }
@@ -551,11 +591,13 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword.length < 8) {
-      onNotify("La password deve avere almeno 8 caratteri.");
+      onNotify(
+        tr("Password must be at least 8 characters.", "La password deve avere almeno 8 caratteri.")
+      );
       return;
     }
     if (newPassword !== confirmPassword) {
-      onNotify("Le password non coincidono.");
+      onNotify(tr("Passwords do not match.", "Le password non coincidono."));
       return;
     }
     setUpdatingPassword(true);
@@ -567,7 +609,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       }
       setNewPassword("");
       setConfirmPassword("");
-      onNotify("Password aggiornata.");
+      onNotify(tr("Password updated.", "Password aggiornata."));
     } finally {
       setUpdatingPassword(false);
     }
@@ -583,7 +625,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       logoUrl: wsLogoUrl,
       ...(wsLogoUrl ? { icon: wsLogoUrl } : {}),
     });
-    onNotify("Impostazioni workspace salvate.");
+    onNotify(tr("Workspace settings saved.", "Impostazioni workspace salvate."));
   };
 
   const handleUploadWsLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -591,7 +633,12 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
     e.target.value = "";
     if (!file || !workspace?.id) return;
     if (!hasRemoteApiBackend() || !isLiveBackend) {
-      onNotify("Upload logo disponibile solo con sessione Supabase attiva.");
+      onNotify(
+        tr(
+          "Logo upload is only available with an active Supabase session.",
+          "Upload logo disponibile solo con sessione Supabase attiva."
+        )
+      );
       return;
     }
     setUploadingWsLogo(true);
@@ -599,9 +646,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       const uploaded = await uploadMediaFile(file, { kind: "icon" });
       setWsLogoUrl(uploaded.url);
       updateWorkspace(workspace.id, { logoUrl: uploaded.url, icon: uploaded.url });
-      onNotify("Logo workspace aggiornato su Supabase.");
+      onNotify(tr("Workspace logo updated on Supabase.", "Logo workspace aggiornato su Supabase."));
     } catch {
-      onNotify("Upload logo non riuscito.");
+      onNotify(tr("Logo upload failed.", "Upload logo non riuscito."));
     } finally {
       setUploadingWsLogo(false);
     }
@@ -635,7 +682,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setSmtpStatusMsg({ ok: false, text: data.error || "Salvataggio SMTP non riuscito." });
+        setSmtpStatusMsg({
+          ok: false,
+          text: data.error || tr("Failed to save SMTP settings.", "Salvataggio SMTP non riuscito."),
+        });
         return;
       }
       setSmtpConfigured(true);
@@ -645,9 +695,12 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       setSmtpPass("");
       setSmtpStatusMsg({
         ok: true,
-        text: "Configurazione SMTP cifrata lato server (AES-256-GCM) e salvata.",
+        text: tr(
+          "SMTP configuration encrypted server-side (AES-256-GCM) and saved.",
+          "Configurazione SMTP cifrata lato server (AES-256-GCM) e salvata."
+        ),
       });
-      onNotify("Server SMTP personalizzato salvato.");
+      onNotify(tr("Custom SMTP server saved.", "Server SMTP personalizzato salvato."));
     } finally {
       setSmtpSaving(false);
     }
@@ -682,7 +735,11 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       const data = await res.json().catch(() => ({}));
       setSmtpStatusMsg({
         ok: Boolean(data.ok),
-        text: data.message || (data.ok ? "Verifica SMTP completata." : "Verifica SMTP fallita."),
+        text:
+          data.message ||
+          (data.ok
+            ? tr("SMTP verification completed.", "Verifica SMTP completata.")
+            : tr("SMTP verification failed.", "Verifica SMTP fallita.")),
       });
     } finally {
       setSmtpTesting(false);
@@ -707,8 +764,11 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       setSmtpFromName("");
       setSmtpUser("");
       setSmtpPass("");
-      setSmtpStatusMsg({ ok: true, text: "Configurazione custom SMTP rimossa." });
-      onNotify("Server SMTP personalizzato rimosso.");
+      setSmtpStatusMsg({
+        ok: true,
+        text: tr("Custom SMTP configuration removed.", "Configurazione custom SMTP rimossa."),
+      });
+      onNotify(tr("Custom SMTP server removed.", "Server SMTP personalizzato rimosso."));
     }
   };
 
@@ -730,7 +790,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        onNotify(data.error || "Salvataggio chiavi enrichment non riuscito.");
+        onNotify(
+          data.error ||
+            tr("Failed to save enrichment keys.", "Salvataggio chiavi enrichment non riuscito.")
+        );
         return;
       }
       if (data.hints) {
@@ -739,9 +802,14 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       setOpenapiApiKeyInput("");
       setBrandfetchClientIdInput("");
       setLogoDevPublicKeyInput("");
-      onNotify("Chiavi banche dati e loghi salvate e cifrate.");
+      onNotify(
+        tr(
+          "Registry and logo keys saved and encrypted.",
+          "Chiavi banche dati e loghi salvate e cifrate."
+        )
+      );
     } catch (err: unknown) {
-      onNotify(err instanceof Error ? err.message : "Errore salvataggio chiavi.");
+      onNotify(err instanceof Error ? err.message : tr("Failed to save keys.", "Errore salvataggio chiavi."));
     } finally {
       setEnrichmentSaving(false);
     }
@@ -754,9 +822,11 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       await createWorkspace({ name: newWsName.trim() }, false);
       setNewWsName("");
       setCreatingWorkspace(false);
-      onNotify("Nuovo workspace creato e attivato.");
+      onNotify(tr("New workspace created and activated.", "Nuovo workspace creato e attivato."));
     } catch (err: unknown) {
-      onNotify(err instanceof Error ? err.message : "Errore creazione workspace.");
+      onNotify(
+        err instanceof Error ? err.message : tr("Failed to create workspace.", "Errore creazione workspace.")
+      );
     }
   };
 
@@ -777,12 +847,12 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        onNotify(data.error || "Invito non riuscito.");
+        onNotify(data.error || tr("Failed to send invitation.", "Invito non riuscito."));
         return;
       }
       setInviteEmail("");
       if (data.inviteUrl) setLastInviteLink(data.inviteUrl);
-      onNotify("Invito creato e salvato.");
+      onNotify(tr("Invitation created and saved.", "Invito creato e salvato."));
       await loadMembers();
     } finally {
       setSendingInvite(false);
@@ -798,7 +868,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
     );
     if (res.ok) {
       setInvitations((prev) => prev.filter((i) => i.id !== inviteId));
-      onNotify("Invito revocato.");
+      onNotify(tr("Invitation revoked.", "Invito revocato."));
     }
   };
 
@@ -819,12 +889,12 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        onNotify(data.error || "Creazione API key non riuscita.");
+        onNotify(data.error || tr("Failed to create API key.", "Creazione API key non riuscita."));
         return;
       }
       setCreatedRawKey(data.rawKey || null);
       if (data.key) setApiKeys((prev) => [data.key, ...prev]);
-      onNotify("Chiave API generata.");
+      onNotify(tr("API key generated.", "Chiave API generata."));
     } finally {
       setCreatingKey(false);
     }
@@ -841,7 +911,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       setApiKeys((prev) =>
         prev.map((k) => (k.id === keyId ? { ...k, revoked_at: new Date().toISOString() } : k))
       );
-      onNotify("Chiave revocata.");
+      onNotify(tr("Key revoked.", "Chiave revocata."));
     }
   };
 
@@ -860,7 +930,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
     a.download = `chrono-backup-${workspace?.slug || "workspace"}-${new Date().toISOString().slice(0, 10)}.chrono.json`;
     a.click();
     URL.revokeObjectURL(url);
-    onNotify("Archivio JSON esportato.");
+    onNotify(tr("JSON archive exported.", "Archivio JSON esportato."));
   };
 
   const handleExportMarkdown = () => {
@@ -871,10 +941,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `chrono-progetti-${workspace?.slug || "workspace"}.md`;
+    a.download = `chrono-projects-${workspace?.slug || "workspace"}.md`;
     a.click();
     URL.revokeObjectURL(url);
-    onNotify("Esportazione Markdown completata.");
+    onNotify(tr("Markdown export completed.", "Esportazione Markdown completata."));
   };
 
   const handleSelectArchiveFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -890,7 +960,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       });
       setImportPreview(preview);
     } catch (err: unknown) {
-      onNotify(err instanceof Error ? err.message : "File archivio non valido.");
+      onNotify(err instanceof Error ? err.message : tr("Invalid archive file.", "File archivio non valido."));
     }
   };
 
@@ -906,9 +976,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
       );
       useLinearStore.setState(next);
       setImportPreview(null);
-      onNotify("Archivio importato nello stato del workspace.");
+      onNotify(tr("Archive imported into workspace state.", "Archivio importato nello stato del workspace."));
     } catch {
-      onNotify("Importazione non riuscita.");
+      onNotify(tr("Import failed.", "Importazione non riuscita."));
     } finally {
       setImportBusy(false);
     }
@@ -918,53 +988,94 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
     typeof window !== "undefined" ? `${window.location.origin}/api/v1` : "/api/v1";
 
   const languageOptions: CompactOption[] = useMemo(
-    () => languages.map((l) => ({ value: l.code, label: l.nativeName })),
+    () =>
+      languages
+        .filter((l) => l.code === "en" || l.code === "it")
+        .map((l) => ({ value: l.code, label: l.nativeName })),
     [languages]
   );
 
-  const homeViewOptions: CompactOption[] = [
-    { value: "projects", label: "Progetti" },
-    { value: "my_issues", label: "Le mie Issue" },
-    { value: "all_issues", label: "Tutte le Issue" },
-    { value: "inbox", label: "Inbox" },
-  ];
+  const homeViewOptions: CompactOption[] = useMemo(
+    () => [
+      { value: "projects", label: t.nav.projects },
+      { value: "my_issues", label: t.nav.myIssues },
+      { value: "all_issues", label: tr("All Issues", "Tutte le Issue") },
+      { value: "inbox", label: t.nav.inbox },
+    ],
+    [t.nav.projects, t.nav.myIssues, t.nav.inbox, tr]
+  );
 
-  const firstDayOptions: CompactOption[] = [
-    { value: "monday", label: "Lunedì" },
-    { value: "sunday", label: "Domenica" },
-  ];
+  const firstDayOptions: CompactOption[] = useMemo(
+    () => [
+      { value: "monday", label: t.preferences.options.monday },
+      { value: "sunday", label: t.preferences.options.sunday },
+    ],
+    [t.preferences.options.monday, t.preferences.options.sunday]
+  );
 
-  const fontSizeOptions: CompactOption[] = [
-    { value: "default", label: "Predefinito" },
-    { value: "small", label: "Compatto" },
-    { value: "large", label: "Grande" },
-  ];
+  const fontSizeOptions: CompactOption[] = useMemo(
+    () => [
+      { value: "default", label: tr("Default", "Predefinito") },
+      { value: "small", label: tr("Compact", "Compatto") },
+      { value: "large", label: tr("Large", "Grande") },
+    ],
+    [tr]
+  );
 
-  const roleOptions: CompactOption[] = [
-    { value: "member", label: "Associato" },
-    { value: "admin", label: "Admin" },
-    { value: "guest", label: "Ospite" },
-  ];
+  const roleOptions: CompactOption[] = useMemo(
+    () => [
+      { value: "member", label: t.membersSettings.roleMember },
+      { value: "admin", label: t.membersSettings.roleAdmin },
+      { value: "guest", label: t.membersSettings.roleGuest },
+    ],
+    [t.membersSettings.roleMember, t.membersSettings.roleAdmin, t.membersSettings.roleGuest]
+  );
 
   const modelOptions: CompactOption[] = useMemo(
     () => AVAILABLE_AI_MODELS.map((m) => ({ value: m.id, label: `${m.name} (${m.provider})` })),
     []
   );
 
-  const importModeOptions: CompactOption[] = [
-    { value: "new_workspace", label: "Crea come nuovo workspace" },
-    { value: "merge", label: "Unisci ai dati esistenti" },
-    { value: "replace", label: "Sostituisci stato locale" },
-  ];
+  const importModeOptions: CompactOption[] = useMemo(
+    () => [
+      { value: "new_workspace", label: tr("Create as new workspace", "Crea come nuovo workspace") },
+      { value: "merge", label: tr("Merge with existing data", "Unisci ai dati esistenti") },
+      { value: "replace", label: tr("Replace local state", "Sostituisci stato locale") },
+    ],
+    [tr]
+  );
+
+  const notifPermissionLabel =
+    notifPermission === "granted"
+      ? tr("granted", "consentito")
+      : notifPermission === "denied"
+        ? tr("denied", "negato")
+        : notifPermission === "unsupported"
+          ? tr("unsupported", "non supportato")
+          : tr("default", "predefinito");
+
+  const getRoleLabel = (role: WorkspaceMemberRow["role"]) => {
+    if (role === "owner") return t.membersSettings.roleOwner;
+    if (role === "admin") return t.membersSettings.roleAdmin;
+    if (role === "guest") return t.membersSettings.roleGuest;
+    return t.membersSettings.roleMember;
+  };
+
+  const getInviteStatusLabel = (status: WorkspaceInvitationRow["status"]) => {
+    if (status === "accepted") return tr("accepted", "accettato");
+    if (status === "revoked") return tr("revoked", "revocato");
+    if (status === "expired") return tr("expired", "scaduto");
+    return tr("pending", "in attesa");
+  };
 
   return (
     <div className="h-full w-full overflow-y-auto chrono-rework-scroll px-5 md:px-7 pt-2 pb-16">
       <div className="w-full max-w-[1040px] mx-auto flex flex-col gap-6">
-        <h1 className="sr-only">Impostazioni</h1>
+        <h1 className="sr-only">{t.nav.settings}</h1>
         <PlaneSectionHeadingTabs
           icon={<Settings className="w-4 h-4" />}
-          title="Impostazioni"
-          tabs={SECTION_ITEMS.map((item) => {
+          title={t.nav.settings}
+          tabs={sectionItems.map((item) => {
             const IconComp = item.icon;
             return {
               id: item.id,
@@ -977,7 +1088,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
         />
 
         <TabPanelTransition tabKey={activeSection}>
-        {/* SECTION: PROFILO */}
+        {/* SECTION: PROFILE */}
         {activeSection === "general" && (
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
             <form onSubmit={handleSaveProfile} className="rw-squircle-card p-5 flex flex-col gap-4">
@@ -990,10 +1101,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   />
                   <div className="flex flex-col min-w-0">
                     <span className="text-[13.5px] font-semibold text-[#f1f3f5] truncate">
-                      {currentUser.name || "Profilo utente"}
+                      {currentUser.name || tr("User profile", "Profilo utente")}
                     </span>
                     <span className="text-[12px] font-mono text-[#6c727f] truncate">
-                      {currentUser.email || "Nessuna email associata"}
+                      {currentUser.email || tr("No email associated", "Nessuna email associata")}
                     </span>
                   </div>
                 </div>
@@ -1013,14 +1124,18 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:border-[#4b5163] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{uploadingAvatar ? "Caricamento..." : "Carica foto"}</span>
+                    <span>
+                      {uploadingAvatar
+                        ? tr("Uploading...", "Caricamento...")
+                        : t.generalSettings.uploadPhoto}
+                    </span>
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
                 <label className="flex flex-col gap-1.5 text-[12px]">
-                  <span className="text-[#9ea4b0]">Nome completo</span>
+                  <span className="text-[#9ea4b0]">{t.generalSettings.fullNameLabel}</span>
                   <input
                     type="text"
                     value={name}
@@ -1030,7 +1145,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 </label>
 
                 <label className="flex flex-col gap-1.5 text-[12px]">
-                  <span className="text-[#9ea4b0]">Username</span>
+                  <span className="text-[#9ea4b0]">{t.generalSettings.usernameLabel}</span>
                   <input
                     type="text"
                     value={username}
@@ -1040,35 +1155,38 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 </label>
 
                 <label className="flex flex-col gap-1.5 text-[12px]">
-                  <span className="text-[#9ea4b0]">Ruolo / Qualifica</span>
+                  <span className="text-[#9ea4b0]">{tr("Role / Title", "Ruolo / Qualifica")}</span>
                   <input
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="es. Software Engineer"
+                    placeholder={tr("e.g. Software Engineer", "es. Software Engineer")}
                     className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] focus:border-[#4b5163] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                   />
                 </label>
 
                 <label className="flex flex-col gap-1.5 text-[12px]">
-                  <span className="text-[#9ea4b0]">Località</span>
+                  <span className="text-[#9ea4b0]">{tr("Location", "Località")}</span>
                   <input
                     type="text"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
-                    placeholder="es. Milano, Italia"
+                    placeholder={tr("e.g. Milan, Italy", "es. Milano, Italia")}
                     className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] focus:border-[#4b5163] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                   />
                 </label>
               </div>
 
               <label className="flex flex-col gap-1.5 text-[12px]">
-                <span className="text-[#9ea4b0]">Bio</span>
+                <span className="text-[#9ea4b0]">{tr("Bio", "Bio")}</span>
                 <textarea
                   rows={3}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
-                  placeholder="Note o specializzazione tecnica nel workspace..."
+                  placeholder={tr(
+                    "Notes or technical specialization in this workspace...",
+                    "Note o specializzazione tecnica nel workspace..."
+                  )}
                   className="p-3 rw-squircle-control bg-[#14151a] border border-[#262932] focus:border-[#4b5163] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none resize-none"
                 />
               </label>
@@ -1079,7 +1197,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   className="h-[30px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Salva profilo</span>
+                  <span>{tr("Save profile", "Salva profilo")}</span>
                 </button>
               </div>
             </form>
@@ -1090,20 +1208,23 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 className="rw-squircle-tray p-4 flex flex-col gap-3"
               >
                 <div className="text-[12.5px] font-semibold text-[#f1f3f5]">
-                  Sicurezza e password
+                  {tr("Security & password", "Sicurezza e password")}
                 </div>
                 <input
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Nuova password (min. 8 caratteri)"
+                  placeholder={tr(
+                    "New password (min. 8 characters)",
+                    "Nuova password (min. 8 caratteri)"
+                  )}
                   className="h-[32px] px-2.5 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                 />
                 <input
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Conferma password"
+                  placeholder={tr("Confirm password", "Conferma password")}
                   className="h-[32px] px-2.5 rw-squircle-control bg-[#121317] border border-[#262932] text-[12px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                 />
                 <button
@@ -1111,21 +1232,25 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   disabled={updatingPassword || !isLiveBackend}
                   className="h-[30px] px-3 rw-squircle-control bg-[#242730] hover:bg-[#2c303b] disabled:opacity-45 text-[12px] text-[#f1f3f5] font-medium cursor-pointer self-start"
                 >
-                  {updatingPassword ? "Aggiornamento..." : "Aggiorna password"}
+                  {updatingPassword
+                    ? tr("Updating...", "Aggiornamento...")
+                    : tr("Update password", "Aggiorna password")}
                 </button>
               </form>
 
               <div className="rw-squircle-tray p-4 flex items-center justify-between gap-3">
                 <div className="flex flex-col">
-                  <span className="text-[12.5px] font-semibold text-[#f1f3f5]">Sessione</span>
+                  <span className="text-[12.5px] font-semibold text-[#f1f3f5]">
+                    {tr("Session", "Sessione")}
+                  </span>
                   <span className="text-[11.5px] text-[#6c727f]">
                     {isOfflineModeActive()
                       ? isDesktopApp()
-                        ? "Modalita Locale (SQLite)"
-                        : "Modalita Locale (Offline)"
+                        ? tr("Local Mode (SQLite)", "Modalità Locale (SQLite)")
+                        : tr("Local Mode (Offline)", "Modalità Locale (Offline)")
                       : isLiveBackend
-                        ? "Connessa a Supabase"
-                        : "Anteprima locale"}
+                        ? tr("Connected to Supabase", "Connessa a Supabase")
+                        : tr("Local preview", "Anteprima locale")}
                   </span>
                 </div>
                 <button
@@ -1134,14 +1259,14 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   className="h-[30px] px-3 rw-squircle-control border border-[#323642] hover:border-rose-500/40 text-[12px] text-[#d4d8e0] hover:text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Esci</span>
+                  <span>{t.nav.signOut}</span>
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* SECTION: PREFERENZE */}
+        {/* SECTION: PREFERENCES */}
         {activeSection === "preferences" && (
           <div className="flex flex-col gap-5">
             <div className="rw-squircle-card p-5 flex flex-col gap-4">
@@ -1152,15 +1277,16 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                       {t.preferences.languageLabel}
                     </div>
                     <div className="text-[11.5px] text-[#6c727f]">
-                      Lingua interfaccia e date
+                      {tr("Interface language and dates", "Lingua interfaccia e date")}
                     </div>
                   </div>
                   <CompactDropdown
                     options={languageOptions}
                     value={lang}
                     onChange={(val) => {
-                      setLanguage(val as SupportedLanguage);
-                      onNotify("Lingua aggiornata.");
+                      const nextLang = val as SupportedLanguage;
+                      setLanguage(nextLang);
+                      onNotify(getTranslation(nextLang).preferences.languageUpdatedToast);
                     }}
                   />
                 </div>
@@ -1168,10 +1294,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="text-[12.5px] font-medium text-[#f1f3f5]">
-                      Vista predefinita
+                      {t.preferences.defaultHomeView}
                     </div>
                     <div className="text-[11.5px] text-[#6c727f]">
-                      Schermata iniziale all&apos;apertura
+                      {tr("Initial screen on startup", "Schermata iniziale all'apertura")}
                     </div>
                   </div>
                   <CompactDropdown
@@ -1181,7 +1307,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                       updatePreferences({
                         defaultHomeView: val as typeof preferences.defaultHomeView,
                       });
-                      onNotify("Vista iniziale salvata.");
+                      onNotify(tr("Default view saved.", "Vista iniziale salvata."));
                     }}
                   />
                 </div>
@@ -1189,10 +1315,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="text-[12.5px] font-medium text-[#f1f3f5]">
-                      Primo giorno settimana
+                      {t.preferences.firstDayOfWeek}
                     </div>
                     <div className="text-[11.5px] text-[#6c727f]">
-                      Calendario e milestone
+                      {tr("Calendar and milestones", "Calendario e milestone")}
                     </div>
                   </div>
                   <CompactDropdown
@@ -1200,7 +1326,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     value={preferences.firstDayOfWeek || "monday"}
                     onChange={(val) => {
                       updatePreferences({ firstDayOfWeek: val as "monday" | "sunday" });
-                      onNotify("Calendario aggiornato.");
+                      onNotify(tr("Calendar updated.", "Calendario aggiornato."));
                     }}
                   />
                 </div>
@@ -1208,10 +1334,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="text-[12.5px] font-medium text-[#f1f3f5]">
-                      Dimensione carattere
+                      {t.preferences.fontSize}
                     </div>
                     <div className="text-[11.5px] text-[#6c727f]">
-                      Densità lettura viste
+                      {tr("View reading density", "Densità lettura viste")}
                     </div>
                   </div>
                   <CompactDropdown
@@ -1219,7 +1345,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     value={preferences.fontSize || "default"}
                     onChange={(val) => {
                       updatePreferences({ fontSize: val as "default" | "small" | "large" });
-                      onNotify("Scala caratteri salvata.");
+                      onNotify(tr("Font scale saved.", "Scala caratteri salvata."));
                     }}
                   />
                 </div>
@@ -1233,7 +1359,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     {t.preferences.usePointerCursors}
                   </div>
                   <div className="text-[11.5px] text-[#6c727f]">
-                    Cursore pointer sugli elementi interattivi
+                    {t.preferences.usePointerCursorsDesc}
                   </div>
                 </div>
                 <button
@@ -1242,7 +1368,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   aria-checked={preferences.usePointerCursors}
                   onClick={() => {
                     updatePreferences({ usePointerCursors: !preferences.usePointerCursors });
-                    onNotify("Preferenza cursore salvata.");
+                    onNotify(tr("Cursor preference saved.", "Preferenza cursore salvata."));
                   }}
                   className={cn(
                     "w-9 h-5 rounded-full p-0.5 flex items-center cursor-pointer transition-colors shrink-0",
@@ -1263,10 +1389,12 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
               <div className="rw-squircle-tray p-4 flex items-center justify-between gap-3">
                 <div>
                   <div className="text-[12.5px] font-medium text-[#f1f3f5]">
-                    Notifiche e segnali acustici
+                    {tr("Notifications & sound alerts", "Notifiche e segnali acustici")}
                   </div>
                   <div className="text-[11.5px] text-[#6c727f]">
-                    Stato permesso browser: {notifPermission}
+                    {tf("Browser permission status: {status}", "Stato permesso browser: {status}", {
+                      status: notifPermissionLabel,
+                    })}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1275,26 +1403,41 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     onClick={async () => {
                       const next = await requestNotificationPermission();
                       setNotifPermission(next);
-                      onNotify(`Permesso notifiche: ${next}`);
+                      const nextLabel =
+                        next === "granted"
+                          ? tr("granted", "consentito")
+                          : next === "denied"
+                            ? tr("denied", "negato")
+                            : next === "unsupported"
+                              ? tr("unsupported", "non supportato")
+                              : tr("default", "predefinito");
+                      onNotify(
+                        tf("Notification permission: {status}", "Permesso notifiche: {status}", {
+                          status: nextLabel,
+                        })
+                      );
                     }}
                     className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Bell className="w-3.5 h-3.5" />
-                    <span>Abilita</span>
+                    <span>{tr("Enable", "Abilita")}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       playNotificationChime();
-                      void sendDesktopNotification("Test Chrono", {
-                        body: "Le notifiche locali sono attive.",
+                      void sendDesktopNotification(tr("Chrono Test", "Test Chrono"), {
+                        body: tr(
+                          "Local notifications are active.",
+                          "Le notifiche locali sono attive."
+                        ),
                       });
-                      onNotify("Notifica di test inviata.");
+                      onNotify(tr("Test notification sent.", "Notifica di test inviata."));
                     }}
                     className="h-[28px] px-2.5 rw-squircle-control bg-[#242730] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
-                    <span>Testa</span>
+                    <span>{tr("Test", "Testa")}</span>
                   </button>
                 </div>
               </div>
@@ -1303,10 +1446,13 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
             <div className="rw-squircle-tray p-4 flex items-center justify-between gap-4">
               <div>
                 <div className="text-[12.5px] font-medium text-[#f1f3f5]">
-                  Guida interattiva Chrono
+                  {tr("Chrono Interactive Guide", "Guida interattiva Chrono")}
                 </div>
                 <div className="text-[11.5px] text-[#6c727f]">
-                  Riavvia il percorso rapido sui controlli principali del workspace.
+                  {tr(
+                    "Restart the quick walkthrough on the main workspace controls.",
+                    "Riavvia il percorso rapido sui controlli principali del workspace."
+                  )}
                 </div>
               </div>
               <button
@@ -1320,17 +1466,20 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 className="h-[28px] px-3 rw-squircle-control bg-[#242730] hover:bg-[#2d313d] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Compass className="w-3.5 h-3.5" />
-                <span>Riavvia tour</span>
+                <span>{tr("Restart tour", "Riavvia tour")}</span>
               </button>
             </div>
 
             <div className="rw-squircle-tray p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <div className="text-[12.5px] font-medium text-[#f1f3f5]">
-                  Preferenze privacy e cookie
+                  {tr("Privacy & cookie preferences", "Preferenze privacy e cookie")}
                 </div>
                 <div className="text-[11.5px] text-[#6c727f]">
-                  Modifica o revoca il consenso per cookie funzionali, diagnostica e media esterni.
+                  {tr(
+                    "Update or withdraw consent for functional cookies, diagnostics, and external media.",
+                    "Modifica o revoca il consenso per cookie funzionali, diagnostica e media esterni."
+                  )}
                 </div>
               </div>
               <CookieSettingsTrigger
@@ -1381,7 +1530,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 className="h-[28px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Nuovo workspace</span>
+                <span>{tr("New workspace", "Nuovo workspace")}</span>
               </button>
             </div>
 
@@ -1395,14 +1544,17 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   autoFocus
                   value={newWsName}
                   onChange={(e) => setNewWsName(e.target.value)}
-                  placeholder="Nome nuovo workspace (es. Studio Ingegneria)"
+                  placeholder={tr(
+                    "New workspace name (e.g. Engineering Studio)",
+                    "Nome nuovo workspace (es. Studio Ingegneria)"
+                  )}
                   className="flex-1 h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                 />
                 <button
                   type="submit"
                   className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
                 >
-                  Crea workspace
+                  {tr("Create workspace", "Crea workspace")}
                 </button>
               </form>
             )}
@@ -1420,7 +1572,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   />
                   <div className="flex flex-col">
                     <span className="text-[13.5px] font-semibold text-[#f1f3f5]">
-                      {workspace?.name || "Workspace attivo"}
+                      {workspace?.name || tr("Active workspace", "Workspace attivo")}
                     </span>
                     {workspace?.slug && (
                       <span className="text-[11.5px] font-mono text-[#6c727f]">
@@ -1445,14 +1597,18 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{uploadingWsLogo ? "Caricamento..." : "Carica logo"}</span>
+                    <span>
+                      {uploadingWsLogo
+                        ? tr("Uploading...", "Caricamento...")
+                        : tr("Upload logo", "Carica logo")}
+                    </span>
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <label className="flex flex-col gap-1.5 text-[12px]">
-                  <span className="text-[#9ea4b0]">Nome workspace</span>
+                  <span className="text-[#9ea4b0]">{t.workspaceSettings.nameLabel}</span>
                   <input
                     type="text"
                     value={wsName}
@@ -1462,7 +1618,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 </label>
 
                 <label className="flex flex-col gap-1.5 text-[12px]">
-                  <span className="text-[#9ea4b0]">Slug URL</span>
+                  <span className="text-[#9ea4b0]">{tr("URL Slug", "Slug URL")}</span>
                   <input
                     type="text"
                     value={wsSlug}
@@ -1474,13 +1630,17 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
 
               <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-[12px] text-[#9ea4b0]">Colore identificativo</span>
+                  <span className="text-[12px] text-[#9ea4b0]">
+                    {tr("Accent color", "Colore identificativo")}
+                  </span>
                   {WORKSPACE_ACCENT_SWATCHES.map((swatch) => (
                     <button
                       key={swatch}
                       type="button"
                       onClick={() => setWsIconColor(swatch)}
-                      aria-label={`Seleziona colore ${swatch}`}
+                      aria-label={tf("Select color {swatch}", "Seleziona colore {swatch}", {
+                        swatch,
+                      })}
                       className={cn(
                         "w-5 h-5 rounded-full border cursor-pointer",
                         wsIconColor === swatch ? "border-white scale-110" : "border-white/15"
@@ -1505,7 +1665,11 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                       className="h-[30px] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>{confirmDeleteWs ? "Conferma eliminazione" : "Elimina"}</span>
+                      <span>
+                        {confirmDeleteWs
+                          ? tr("Confirm deletion", "Conferma eliminazione")
+                          : t.common.delete}
+                      </span>
                     </button>
                   )}
 
@@ -1514,7 +1678,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     className="h-[30px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>Salva workspace</span>
+                    <span>{tr("Save workspace", "Salva workspace")}</span>
                   </button>
                 </div>
               </div>
@@ -1522,7 +1686,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
               {supabaseMedia.filter((a) => a.kind === "icon" || a.kind === "other").length > 0 && (
                 <div className="flex flex-col gap-2 pt-1">
                   <span className="text-[12px] text-[#9ea4b0]">
-                    Asset loghi su Supabase Storage (chrono-media)
+                    {tr(
+                      "Logo assets on Supabase Storage (chrono-media)",
+                      "Asset loghi su Supabase Storage (chrono-media)"
+                    )}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     {supabaseMedia
@@ -1542,7 +1709,11 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                                   icon: asset.url,
                                 });
                               }
-                              onNotify(`Logo impostato: ${asset.name}`);
+                              onNotify(
+                                tf("Logo set: {name}", "Logo impostato: {name}", {
+                                  name: asset.name,
+                                })
+                              );
                             }}
                             title={asset.name}
                             className={cn(
@@ -1575,7 +1746,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   </div>
                   <div className="flex flex-col gap-0.5">
                     <h2 className="rw-font-display text-[14.5px] font-semibold text-[#f1f3f5]">
-                      Server SMTP Personalizzato
+                      {tr("Custom SMTP Server", "Server SMTP Personalizzato")}
                     </h2>
                   </div>
                 </div>
@@ -1589,10 +1760,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   {smtpEncryptionKeyReady === true && <ShieldCheck className="w-3.5 h-3.5" />}
                   <span>
                     {smtpConfigured
-                      ? "Configurato"
+                      ? tr("Configured", "Configurato")
                       : smtpEnvFallbackReady
-                        ? "Predefinito attivo"
-                        : "Non configurato"}
+                        ? tr("Default active", "Predefinito attivo")
+                        : tr("Not configured", "Non configurato")}
                   </span>
                 </span>
               </div>
@@ -1600,12 +1771,12 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 w-full">
                 {smtpLoading && (
                   <span className="sm:col-span-2 lg:col-span-3 text-[11px] font-mono text-[#6c727f]">
-                    Aggiornamento parametri SMTP...
+                    {tr("Updating SMTP parameters...", "Aggiornamento parametri SMTP...")}
                   </span>
                 )}
                     <div className="flex flex-col gap-1.5 text-[12px] sm:col-span-2 lg:col-span-1">
                       <label htmlFor="rw-smtp-host" className="text-[#9ea4b0]">
-                        Host SMTP *
+                        {tr("SMTP Host *", "Host SMTP *")}
                       </label>
                       <input
                         id="rw-smtp-host"
@@ -1618,14 +1789,14 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                         spellCheck={false}
                         value={smtpHost}
                         onChange={(e) => setSmtpHost(e.target.value)}
-                        placeholder="smtp.tuodominio.it"
+                        placeholder={tr("smtp.yourdomain.com", "smtp.tuodominio.it")}
                         className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                       />
                     </div>
 
                     <div className="flex flex-col gap-1.5 text-[12px]">
                       <label htmlFor="rw-smtp-port" className="text-[#9ea4b0]">
-                        Porta *
+                        {tr("Port *", "Porta *")}
                       </label>
                       <input
                         id="rw-smtp-port"
@@ -1643,13 +1814,19 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     </div>
 
                     <div className="flex flex-col gap-1.5 text-[12px]">
-                      <span className="text-[#9ea4b0]">Crittografia</span>
+                      <span className="text-[#9ea4b0]">{tr("Encryption", "Crittografia")}</span>
                       <CompactDropdown
                         fullWidth
                         options={[
-                          { value: "starttls", label: "STARTTLS (porta 587)" },
-                          { value: "tls", label: "TLS / SSL implicito (porta 465)" },
-                          { value: "none", label: "Nessuna / opportunistica (25)" },
+                          { value: "starttls", label: tr("STARTTLS (port 587)", "STARTTLS (porta 587)") },
+                          {
+                            value: "tls",
+                            label: tr("Implicit TLS / SSL (port 465)", "TLS / SSL implicito (porta 465)"),
+                          },
+                          {
+                            value: "none",
+                            label: tr("None / opportunistic (25)", "Nessuna / opportunistica (25)"),
+                          },
                         ]}
                         value={smtpEncryption}
                         onChange={(val) => {
@@ -1664,7 +1841,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
 
                     <div className="flex flex-col gap-1.5 text-[12px]">
                       <label htmlFor="rw-smtp-user" className="text-[#9ea4b0]">
-                        Username SMTP
+                        {tr("SMTP Username", "Username SMTP")}
                       </label>
                       <input
                         id="rw-smtp-user"
@@ -1678,8 +1855,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                         onChange={(e) => setSmtpUser(e.target.value)}
                         placeholder={
                           smtpHasCredentials
-                            ? `Salvato (${smtpCredHint || "cifrato"})`
-                            : "utente@tuodominio.it"
+                            ? tf("Saved ({hint})", "Salvato ({hint})", {
+                                hint: smtpCredHint || tr("encrypted", "cifrato"),
+                              })
+                            : tr("user@yourdomain.com", "utente@tuodominio.it")
                         }
                         className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                       />
@@ -1687,7 +1866,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
 
                     <div className="flex flex-col gap-1.5 text-[12px]">
                       <label htmlFor="rw-smtp-pass" className="text-[#9ea4b0]">
-                        Password SMTP {smtpHasCredentials ? "" : "*"}
+                        {tr("SMTP Password", "Password SMTP")} {smtpHasCredentials ? "" : "*"}
                       </label>
                       <div className="relative flex items-center">
                         <input
@@ -1703,14 +1882,21 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                           onChange={(e) => setSmtpPass(e.target.value)}
                           placeholder={
                             smtpHasCredentials
-                              ? "Lascia vuoto per mantenere quella cifrata"
-                              : "Password o App Password"
+                              ? tr(
+                                  "Leave blank to keep encrypted password",
+                                  "Lascia vuoto per mantenere quella cifrata"
+                                )
+                              : tr("Password or App Password", "Password o App Password")
                           }
                           className="rw-validated-input w-full h-[34px] px-3 pr-9 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                         />
                         <button
                           type="button"
-                          aria-label={smtpShowPass ? "Nascondi password SMTP" : "Mostra password SMTP"}
+                          aria-label={
+                            smtpShowPass
+                              ? tr("Hide SMTP password", "Nascondi password SMTP")
+                              : tr("Show SMTP password", "Mostra password SMTP")
+                          }
                           aria-pressed={smtpShowPass}
                           onClick={() => setSmtpShowPass((v) => !v)}
                           className="absolute right-2 w-6 h-6 rw-squircle-control text-[#9ea4b0] hover:text-white flex items-center justify-center cursor-pointer"
@@ -1726,7 +1912,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
 
                     <div className="flex flex-col gap-1.5 text-[12px]">
                       <label htmlFor="rw-smtp-from-email" className="text-[#9ea4b0]">
-                        Indirizzo mittente *
+                        {tr("Sender address *", "Indirizzo mittente *")}
                       </label>
                       <input
                         id="rw-smtp-from-email"
@@ -1739,14 +1925,14 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                         spellCheck={false}
                         value={smtpFromEmail}
                         onChange={(e) => setSmtpFromEmail(e.target.value)}
-                        placeholder="noreply@tuodominio.it"
+                        placeholder={tr("noreply@yourdomain.com", "noreply@tuodominio.it")}
                         className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                       />
                     </div>
 
                     <div className="flex flex-col gap-1.5 text-[12px]">
                       <label htmlFor="rw-smtp-from-name" className="text-[#9ea4b0]">
-                        Nome mittente
+                        {tr("Sender name", "Nome mittente")}
                       </label>
                       <input
                         id="rw-smtp-from-name"
@@ -1761,7 +1947,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
 
                     <div className="sm:col-span-2 flex items-center justify-between gap-3 px-3.5 py-2 rw-squircle-control bg-[#14151a] border border-[#262932]">
                       <label htmlFor="rw-smtp-cert" className="text-[12px] text-[#d4d8e0] cursor-pointer">
-                        Verifica rigorosa certificato TLS del server SMTP
+                        {tr(
+                          "Strict TLS certificate verification for SMTP server",
+                          "Verifica rigorosa certificato TLS del server SMTP"
+                        )}
                       </label>
                       <button
                         id="rw-smtp-cert"
@@ -1811,19 +2000,23 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                         className="min-h-[1.875rem] px-3 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] disabled:opacity-45 text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <Plug className="w-3.5 h-3.5" />
-                        <span>{smtpTesting ? "Verifica..." : "Verifica connessione"}</span>
+                        <span>
+                          {smtpTesting
+                            ? tr("Testing...", "Verifica...")
+                            : tr("Verify connection", "Verifica connessione")}
+                        </span>
                       </button>
 
                       <div className="inline-flex items-center gap-1.5">
                         <label htmlFor="rw-smtp-test-to" className="sr-only">
-                          Destinatario email di test
+                          {tr("Test email recipient", "Destinatario email di test")}
                         </label>
                         <input
                           id="rw-smtp-test-to"
                           type="email"
                           value={smtpTestRecipient}
                           onChange={(e) => setSmtpTestRecipient(e.target.value)}
-                          placeholder="destinatario@azienda.it"
+                          placeholder={tr("recipient@company.com", "destinatario@azienda.it")}
                           className="h-[30px] w-44 px-2.5 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                         />
                         <button
@@ -1833,7 +2026,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                           className="min-h-[1.875rem] px-3 rw-squircle-control border border-[#323642] bg-[#17191f] hover:bg-[#242730] disabled:opacity-45 text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Send className="w-3 h-3" />
-                          <span>Invia test</span>
+                          <span>{tr("Send test", "Invia test")}</span>
                         </button>
                       </div>
                     </div>
@@ -1845,7 +2038,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                           onClick={() => void handleDeleteWorkspaceSmtp()}
                           className="min-h-[1.875rem] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 cursor-pointer"
                         >
-                          Rimuovi SMTP
+                          {tr("Remove SMTP", "Rimuovi SMTP")}
                         </button>
                       )}
                       <button
@@ -1854,7 +2047,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                         className="min-h-[1.875rem] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
-                        <span>{smtpSaving ? "Cifratura..." : "Salva SMTP"}</span>
+                        <span>
+                          {smtpSaving ? tr("Encrypting...", "Cifratura...") : tr("Save SMTP", "Salva SMTP")}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -1867,10 +2062,13 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
             >
               <div className="flex flex-col gap-1">
                 <span className="text-[13px] font-semibold text-[#f1f3f5]">
-                  Banche dati aziende e loghi (Opzionale)
+                  {tr("Company & logo registries (Optional)", "Banche dati aziende e loghi (Opzionale)")}
                 </span>
                 <p className="text-[11.5px] text-[#8a909e] leading-relaxed max-w-[65ch]">
-                  VIES UE, GLEIF e Wikidata sono sempre attivi senza chiave. Aggiungi queste chiavi cifrate per arricchire anche ATECO, PEC e loghi ad alta definizione da Openapi.com, Brandfetch o Logo.dev.
+                  {tr(
+                    "EU VIES, GLEIF, and Wikidata are always active without a key. Add these encrypted keys to also enrich ATECO codes, PEC addresses, and HD logos from Openapi.com, Brandfetch, or Logo.dev.",
+                    "VIES UE, GLEIF e Wikidata sono sempre attivi senza chiave. Aggiungi queste chiavi cifrate per arricchire anche ATECO, PEC e loghi ad alta definizione da Openapi.com, Brandfetch o Logo.dev."
+                  )}
                 </p>
               </div>
 
@@ -1886,7 +2084,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     onChange={(e) => setOpenapiApiKeyInput(e.target.value)}
                     placeholder={
                       enrichmentHints.openapiApiKey
-                        ? `Attiva (${enrichmentHints.openapiApiKey})`
+                        ? tf("Active ({hint})", "Attiva ({hint})", {
+                            hint: enrichmentHints.openapiApiKey,
+                          })
                         : "Bearer token..."
                     }
                     className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#6e7482] outline-none"
@@ -1904,7 +2104,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     onChange={(e) => setBrandfetchClientIdInput(e.target.value)}
                     placeholder={
                       enrichmentHints.brandfetchClientId
-                        ? `Attiva (${enrichmentHints.brandfetchClientId})`
+                        ? tf("Active ({hint})", "Attiva ({hint})", {
+                            hint: enrichmentHints.brandfetchClientId,
+                          })
                         : "Client ID..."
                     }
                     className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#6e7482] outline-none"
@@ -1922,7 +2124,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     onChange={(e) => setLogoDevPublicKeyInput(e.target.value)}
                     placeholder={
                       enrichmentHints.logoDevPublicKey
-                        ? `Attiva (${enrichmentHints.logoDevPublicKey})`
+                        ? tf("Active ({hint})", "Attiva ({hint})", {
+                            hint: enrichmentHints.logoDevPublicKey,
+                          })
                         : "pk_..."
                     }
                     className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] font-mono text-[#f1f3f5] placeholder:text-[#6e7482] outline-none"
@@ -1943,14 +2147,18 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   className="min-h-[1.875rem] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{enrichmentSaving ? "Cifratura..." : "Salva chiavi"}</span>
+                  <span>
+                    {enrichmentSaving
+                      ? tr("Encrypting...", "Cifratura...")
+                      : tr("Save keys", "Salva chiavi")}
+                  </span>
                 </button>
               </div>
             </form>
           </div>
         )}
 
-        {/* SECTION: MEMBRI */}
+        {/* SECTION: MEMBERS */}
         {activeSection === "members" && (
           <div className="flex flex-col gap-5">
             <form
@@ -1961,7 +2169,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 type="email"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="collega@azienda.it"
+                placeholder={tr("colleague@company.com", "collega@azienda.it")}
                 className="flex-1 h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
               />
               <CompactDropdown
@@ -1975,7 +2183,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                <span>{sendingInvite ? "Invio..." : "Invita"}</span>
+                <span>{sendingInvite ? tr("Sending...", "Invio...") : tr("Invite", "Invita")}</span>
               </button>
             </form>
 
@@ -1990,7 +2198,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   className="h-[26px] px-2.5 rw-squircle-control bg-[#242730] text-[11px] text-[#f1f3f5] inline-flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   <Copy className="w-3 h-3" />
-                  <span>Copia link</span>
+                  <span>{tr("Copy link", "Copia link")}</span>
                 </button>
               </div>
             )}
@@ -2002,16 +2210,21 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
             <div className="rw-squircle-card p-4 flex flex-col gap-2">
               <div className="flex items-center justify-between pb-1">
                 <span className="text-[12.5px] font-semibold text-[#f1f3f5]">
-                  Membri attivi ({members.length})
+                  {tf("Active members ({count})", "Membri attivi ({count})", {
+                    count: members.length,
+                  })}
                 </span>
                 {membersLoading && (
-                  <span className="text-[11px] text-[#6c727f]">Caricamento...</span>
+                  <span className="text-[11px] text-[#6c727f]">{t.common.loading}</span>
                 )}
               </div>
 
               {members.length === 0 ? (
                 <div className="py-4 text-[12.5px] text-[#6c727f]">
-                  Nessun membro restituito dal workspace corrente.
+                  {tr(
+                    "No members returned by the current workspace.",
+                    "Nessun membro restituito dal workspace corrente."
+                  )}
                 </div>
               ) : (
                 members.map((m) => (
@@ -2027,15 +2240,15 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                       />
                       <div className="flex flex-col min-w-0">
                         <span className="text-[12.5px] font-medium text-[#f1f3f5] truncate">
-                          {m.account?.name || "Utente"}
+                          {m.account?.name || tr("User", "Utente")}
                         </span>
                         <span className="text-[11px] font-mono text-[#6c727f] truncate">
                           {m.account?.email || ""}
                         </span>
                       </div>
                     </div>
-                    <span className="px-2 py-0.5 rw-squircle-badge-sm bg-[#242730] text-[11px] font-mono text-[#d4d8e0] capitalize">
-                      {m.role}
+                    <span className="px-2 py-0.5 rw-squircle-badge-sm bg-[#242730] text-[11px] font-mono text-[#d4d8e0]">
+                      {getRoleLabel(m.role)}
                     </span>
                   </div>
                 ))
@@ -2044,7 +2257,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
               {invitations.length > 0 && (
                 <div className="pt-3 flex flex-col gap-1.5">
                   <span className="text-[11.5px] font-medium text-[#6c727f]">
-                    Inviti registrati ({invitations.length})
+                    {tf("Recorded invitations ({count})", "Inviti registrati ({count})", {
+                      count: invitations.length,
+                    })}
                   </span>
                   {invitations.map((inv) => (
                     <div
@@ -2054,7 +2269,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="text-[12px] text-[#d4d8e0] truncate">{inv.email}</span>
                         <span className="px-1.5 py-0.5 rw-squircle-badge-sm bg-[#1c1e25] text-[10.5px] font-mono text-[#9ea4b0]">
-                          {inv.role} ({inv.status})
+                          {getRoleLabel(inv.role)} ({getInviteStatusLabel(inv.status)})
                         </span>
                       </div>
                       {inv.status === "pending" && (
@@ -2063,7 +2278,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                           onClick={() => void handleRevokeInvite(inv.id)}
                           className="text-[11.5px] text-[#9ea4b0] hover:text-rose-300 cursor-pointer"
                         >
-                          Revoca
+                          {tr("Revoke", "Revoca")}
                         </button>
                       )}
                     </div>
@@ -2074,7 +2289,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
           </div>
         )}
 
-        {/* SECTION: AGENTI E API */}
+        {/* SECTION: AGENTS & API */}
         {activeSection === "ai" && (
           <div className="flex flex-col gap-5">
             <div className="rw-squircle-tray p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2082,7 +2297,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 <Terminal className="w-4 h-4 text-[#9ea4b0] shrink-0" />
                 <div className="flex flex-col min-w-0">
                   <span className="text-[12.5px] font-medium text-[#f1f3f5]">
-                    Endpoint API REST v1
+                    {tr("REST API v1 Endpoint", "Endpoint API REST v1")}
                   </span>
                   <code className="text-[11.5px] font-mono text-[#9ea4b0] truncate">
                     {apiEndpointUrl}
@@ -2099,17 +2314,19 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
-                <span>{copiedId === "endpoint" ? "Copiato" : "Copia URL"}</span>
+                <span>{copiedId === "endpoint" ? t.common.copied : tr("Copy URL", "Copia URL")}</span>
               </button>
             </div>
 
             <div className="rw-squircle-card p-5 flex flex-col gap-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[13px] font-semibold text-[#f1f3f5]">
-                  Chiavi API Workspace ({apiKeys.filter((k) => !k.revoked_at).length})
+                  {tf("Workspace API Keys ({count})", "Chiavi API Workspace ({count})", {
+                    count: apiKeys.filter((k) => !k.revoked_at).length,
+                  })}
                 </span>
                 {keysLoading && (
-                  <span className="text-[11px] text-[#6c727f]">Caricamento...</span>
+                  <span className="text-[11px] text-[#6c727f]">{t.common.loading}</span>
                 )}
               </div>
 
@@ -2118,7 +2335,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   type="text"
                   value={newKeyName}
                   onChange={(e) => setNewKeyName(e.target.value)}
-                  placeholder="Nome integrazione (es. Antigravity Agent)"
+                  placeholder={tr(
+                    "Integration name (e.g. Antigravity Agent)",
+                    "Nome integrazione (es. Antigravity Agent)"
+                  )}
                   className="flex-1 h-[32px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12px] text-[#f1f3f5] outline-none"
                 />
                 <button
@@ -2127,7 +2347,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   className="h-[32px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>{creatingKey ? "Generazione..." : "Nuova chiave"}</span>
+                  <span>
+                    {creatingKey ? tr("Generating...", "Generazione...") : tr("New key", "Nuova chiave")}
+                  </span>
                 </button>
               </form>
 
@@ -2135,7 +2357,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 <div className="rw-squircle-tray p-3 border border-emerald-500/30 bg-emerald-500/[0.06] flex items-center justify-between gap-3">
                   <div className="flex flex-col min-w-0">
                     <span className="text-[11px] text-emerald-300 font-medium">
-                      Copia questa chiave adesso (non verra mostrata di nuovo)
+                      {tr(
+                        "Copy this key now (it will not be shown again)",
+                        "Copia questa chiave adesso (non verrà mostrata di nuovo)"
+                      )}
                     </span>
                     <code className="text-[12px] font-mono text-[#f1f3f5] truncate">
                       {createdRawKey}
@@ -2146,7 +2371,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     onClick={() => void copyText("rawKey", createdRawKey)}
                     className="h-[26px] px-2.5 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[11px] font-semibold shrink-0 cursor-pointer"
                   >
-                    Copia token
+                    {tr("Copy token", "Copia token")}
                   </button>
                 </div>
               )}
@@ -2179,10 +2404,12 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                         onClick={() => void handleRevokeKey(k.id)}
                         className="text-[11.5px] text-[#9ea4b0] hover:text-rose-300 cursor-pointer"
                       >
-                        Revoca
+                        {tr("Revoke", "Revoca")}
                       </button>
                     ) : (
-                      <span className="text-[11px] font-mono text-[#6c727f]">Revocata</span>
+                      <span className="text-[11px] font-mono text-[#6c727f]">
+                        {tr("Revoked", "Revocata")}
+                      </span>
                     )}
                   </div>
                 ))}
@@ -2192,7 +2419,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
             <div className="rw-squircle-card p-5 flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="text-[13px] font-semibold text-[#f1f3f5]">
-                  Modello Chrono Agent e Provider LLM
+                  {tr("Chrono Agent Model & LLM Providers", "Modello Chrono Agent e Provider LLM")}
                 </span>
                 <CompactDropdown
                   options={modelOptions}
@@ -2202,7 +2429,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {LLM_PROVIDER_FIELDS.map((field) => {
+                {llmProviderFields.map((field) => {
                   const shown = Boolean(showSecrets[field.key]);
                   return (
                     <label key={field.key} className="flex flex-col gap-1 text-[11.5px]">
@@ -2223,7 +2450,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                             onClick={() =>
                               setShowSecrets((prev) => ({ ...prev, [field.key]: !prev[field.key] }))
                             }
-                            aria-label={`Mostra ${field.label}`}
+                            aria-label={tf("Show {label}", "Mostra {label}", { label: field.label })}
                             className="w-8 h-[32px] rw-squircle-control bg-[#1c1e25] border border-[#262932] flex items-center justify-center text-[#9ea4b0] hover:text-white cursor-pointer"
                           >
                             {shown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -2244,22 +2471,24 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                       geminiApiKey: (llmKeys.gemini || "").trim(),
                       apiKeys: { ...(preferences.apiKeys || {}), ...llmKeys },
                     });
-                    onNotify("Modello e chiavi provider salvate.");
+                    onNotify(
+                      tr("Model and provider keys saved.", "Modello e chiavi provider salvate.")
+                    );
                   }}
                   className="h-[30px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Salva configurazione AI</span>
+                  <span>{tr("Save AI configuration", "Salva configurazione AI")}</span>
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* SECTION: DATI E BACKUP */}
+        {/* SECTION: DATA & BACKUP */}
         {activeSection === "database" && (
           <div className="flex flex-col gap-5">
-            {/* Connessione & Modalita */}
+            {/* Connection & Mode */}
             <div className="rw-squircle-card p-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div className="flex items-start gap-3 min-w-0">
                 <span
@@ -2275,25 +2504,33 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 />
                 <div className="flex flex-col gap-1 min-w-0">
                   <span className="text-[13.5px] font-semibold text-[#f1f3f5]">
-                    Connessione e Modalita
+                    {tr("Connection & Mode", "Connessione e Modalità")}
                   </span>
                   <span className="text-[12px] text-[#9ea4b0]">
                     {!hasNetworkConnection()
-                      ? "Offline (Rete assente - Fallback Locale)"
+                      ? tr(
+                          "Offline (No network - Local fallback)",
+                          "Offline (Rete assente - Fallback Locale)"
+                        )
                       : isOfflineModeActive()
                         ? isDesktopApp()
-                          ? "Modalita Locale (Offline - SQLite)"
-                          : "Modalita Locale (Offline)"
-                        : "Cloud Connesso (Supabase)"}
+                          ? tr(
+                              "Local Mode (Offline - SQLite)",
+                              "Modalità Locale (Offline - SQLite)"
+                            )
+                          : tr("Local Mode (Offline)", "Modalità Locale (Offline)")
+                        : tr("Cloud Connected (Supabase)", "Cloud Connesso (Supabase)")}
                   </span>
                   {isDesktopApp() && (
                     <span className="text-[11.5px] font-mono text-[#6c727f]">
                       Connector 127.0.0.1:4789:{" "}
                       {!runtimeInfo?.connectorInstalled
-                        ? "Non installato"
+                        ? tr("Not installed", "Non installato")
                         : connectorHealth?.reachable
-                          ? `Attivo (${connectorHealth.offlineMode ? "Offline" : "Cloud"})`
-                          : "Fermo"}
+                          ? tf("Active ({mode})", "Attivo ({mode})", {
+                              mode: connectorHealth.offlineMode ? "Offline" : "Cloud",
+                            })
+                          : tr("Stopped", "Fermo")}
                     </span>
                   )}
                 </div>
@@ -2308,12 +2545,12 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                         onSwitchToCloudMode();
                       } else {
                         saveCloudConfig({ mode: "cloud", offlineMode: false });
-                        onNotify("Modalita Cloud attivata.");
+                        onNotify(tr("Cloud Mode activated.", "Modalità Cloud attivata."));
                       }
                     }}
                     className="min-h-10 md:min-h-[32px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
                   >
-                    Passa a Modalita Cloud
+                    {tr("Switch to Cloud Mode", "Passa a Modalità Cloud")}
                   </button>
                 ) : (
                   <button
@@ -2323,12 +2560,14 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                         onSwitchToLocalMode();
                       } else {
                         saveCloudConfig({ mode: "local", offlineMode: true });
-                        onNotify("Modalita Locale (Offline) attiva.");
+                        onNotify(
+                          tr("Local Mode (Offline) active.", "Modalità Locale (Offline) attiva.")
+                        );
                       }
                     }}
                     className="min-h-10 md:min-h-[32px] px-3.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#323642] text-[12px] text-[#f1f3f5] font-medium cursor-pointer"
                   >
-                    Passa a Modalita Locale (Offline)
+                    {tr("Switch to Local Mode (Offline)", "Passa a Modalità Locale (Offline)")}
                   </button>
                 )}
               </div>
@@ -2339,10 +2578,10 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                 <HardDrive className="w-5 h-5 text-[#9ea4b0] shrink-0" />
                 <div className="flex flex-col min-w-0">
                   <span className="text-[13px] font-semibold text-[#f1f3f5]">
-                    Stato PostgreSQL e Sincronizzazione
+                    {tr("PostgreSQL & Sync Status", "Stato PostgreSQL e Sincronizzazione")}
                   </span>
                   <span className="text-[12px] text-[#9ea4b0] font-mono">
-                    Stato: {supabaseStatus}
+                    {tr("Status", "Stato")}: {translateTerm(supabaseStatus)}
                     {latencyMs !== null ? ` (${latencyMs} ms)` : ""}
                     {isDesktopApp() ? " (Desktop)" : " (Web)"}
                   </span>
@@ -2359,7 +2598,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     try {
                       await pullFromSupabase();
                       await probeDatabase();
-                      onNotify("Dati aggiornati da Supabase.");
+                      onNotify(
+                        tr("Data updated from Supabase.", "Dati aggiornati da Supabase.")
+                      );
                     } finally {
                       setSyncingDb(false);
                     }
@@ -2367,7 +2608,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   className="min-h-10 md:min-h-[30px] px-3 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:bg-[#242730] disabled:opacity-45 text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Pull da Cloud</span>
+                  <span>{tr("Pull from Cloud", "Pull da Cloud")}</span>
                 </button>
 
                 <button
@@ -2377,7 +2618,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     setSyncingDb(true);
                     try {
                       await pushToSupabase();
-                      onNotify("Stato locale inviato su Supabase.");
+                      onNotify(
+                        tr("Local state pushed to Supabase.", "Stato locale inviato su Supabase.")
+                      );
                     } finally {
                       setSyncingDb(false);
                     }
@@ -2385,7 +2628,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   className="min-h-10 md:min-h-[30px] px-3.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Push su Cloud</span>
+                  <span>{tr("Push to Cloud", "Push su Cloud")}</span>
                 </button>
               </div>
             </div>
@@ -2399,9 +2642,15 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="rw-squircle-tray p-4 flex flex-col gap-3">
-                <div className="text-[12.5px] font-semibold text-[#f1f3f5]">Esportazione</div>
+                <div className="text-[12.5px] font-semibold text-[#f1f3f5]">
+                  {tr("Export", "Esportazione")}
+                </div>
                 <p className="text-[12px] text-[#9ea4b0]">
-                  Scarica un archivio JSON completo oppure un bundle Markdown di progetti ({projects.length}) e issue ({issues.length}).
+                  {tf(
+                    "Download a complete JSON archive or a Markdown bundle of projects ({projects}) and issues ({issues}).",
+                    "Scarica un archivio JSON completo oppure un bundle Markdown di progetti ({projects}) e issue ({issues}).",
+                    { projects: projects.length, issues: issues.length }
+                  )}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
@@ -2410,7 +2659,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     className="h-[30px] px-3 rw-squircle-control bg-[#242730] hover:bg-[#2d313d] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Esporta .chrono.json</span>
+                    <span>{tr("Export .chrono.json", "Esporta .chrono.json")}</span>
                   </button>
                   <button
                     type="button"
@@ -2418,13 +2667,15 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     className="h-[30px] px-3 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Esporta Markdown</span>
+                    <span>{tr("Export Markdown", "Esporta Markdown")}</span>
                   </button>
                 </div>
               </div>
 
               <div className="rw-squircle-tray p-4 flex flex-col gap-3">
-                <div className="text-[12.5px] font-semibold text-[#f1f3f5]">Importa archivio</div>
+                <div className="text-[12.5px] font-semibold text-[#f1f3f5]">
+                  {tr("Import archive", "Importa archivio")}
+                </div>
                 <input
                   ref={archiveInputRef}
                   type="file"
@@ -2439,12 +2690,20 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     className="h-[34px] px-3 rw-squircle-control border border-dashed border-[#323642] hover:border-[#4b5163] text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Seleziona file .chrono.json</span>
+                    <span>{tr("Select .chrono.json file", "Seleziona file .chrono.json")}</span>
                   </button>
                 ) : (
                   <div className="flex flex-col gap-2.5">
                     <div className="text-[12px] text-[#d4d8e0]">
-                      Anteprima: {importPreview.counts.projects} progetti, {importPreview.counts.issues} issue, {importPreview.counts.habits} habit
+                      {tf(
+                        "Preview: {projects} projects, {issues} issues, {habits} habits",
+                        "Anteprima: {projects} progetti, {issues} issue, {habits} habit",
+                        {
+                          projects: importPreview.counts.projects,
+                          issues: importPreview.counts.issues,
+                          habits: importPreview.counts.habits,
+                        }
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <CompactDropdown
@@ -2458,14 +2717,14 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                         onClick={handleConfirmImport}
                         className="h-[28px] px-3 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
                       >
-                        {importBusy ? "Importazione..." : "Conferma"}
+                        {importBusy ? tr("Importing...", "Importazione...") : t.common.confirm}
                       </button>
                       <button
                         type="button"
                         onClick={() => setImportPreview(null)}
                         className="text-[11.5px] text-[#9ea4b0] hover:text-white cursor-pointer"
                       >
-                        Annulla
+                        {t.common.cancel}
                       </button>
                     </div>
                   </div>

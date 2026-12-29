@@ -2,20 +2,20 @@ import type { Metadata } from "next";
 import { HomeLanding } from "@/components/marketing/HomeLanding";
 
 export const metadata: Metadata = {
-  title: "Chrono | Progetti, Issue, Nodes e Desktop Offline v3.0.0",
+  title: "Chrono | Projects, Issues, Nodes & Offline Desktop v3.0.0",
   description:
-    "Chrono unifica gestione progetti, backlog issue, costi DDT, CRM clienti, 25 connettori Nodes, 17 tool MCP e client desktop Windows con database SQLite locale.",
+    "Chrono unifies project management, issue backlogs, DDT costs, client CRM, 25 Node connectors, 17 MCP tools, and a Windows desktop client backed by local SQLite.",
   openGraph: {
     title: "Chrono v3.0.0",
     description:
-      "Piattaforma ingegneristica unificata con PostgreSQL RLS, client desktop offline su SQLite locale e connector Rust.",
+      "Unified engineering platform with PostgreSQL RLS, local SQLite offline desktop client, and Rust connector.",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
     title: "Chrono v3.0.0",
     description:
-      "Piattaforma ingegneristica unificata con PostgreSQL RLS, client desktop offline su SQLite locale e connector Rust.",
+      "Unified engineering platform with PostgreSQL RLS, local SQLite offline desktop client, and Rust connector.",
   },
 };
 

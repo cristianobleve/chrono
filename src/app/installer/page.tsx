@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { DownloadPortal } from "@/components/download/DownloadPortal";
 
 export const metadata: Metadata = {
-  title: "Installer Custom Chrono v3.0.0",
+  title: "Chrono v3.0.0 Custom Installer",
   description:
-    "Installa Chrono v3.0.0 tramite Bundle Unico Windows x64 scegliendo tra Installazione Completa (Dashboard + Connector Locale) o Installazione Parziale (solo Dashboard).",
+    "Install Chrono v3.0.0 via the Windows x64 Unified Bundle with modular Complete setup (Dashboard + Local Connector) or Partial setup (Dashboard only).",
   openGraph: {
-    title: "Installer Custom Chrono v3.0.0",
+    title: "Chrono v3.0.0 Custom Installer",
     description:
-      "Scelta modulare tra Installazione Completa (Dashboard + Connector) e Installazione Parziale (solo Dashboard su SQLite locale).",
+      "Modular choice between Complete setup (Dashboard + Connector) and Partial setup (Dashboard with local SQLite only).",
     type: "website",
   },
 };

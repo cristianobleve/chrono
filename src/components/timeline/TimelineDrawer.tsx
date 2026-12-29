@@ -26,12 +26,14 @@ import {
 import { useLinearStore } from "@/store/useLinearStore";
 import { TimelineEvent, TimelineEntityType, TimelineActionType } from "@/types";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 interface TimelineDrawerProps {
   projectId?: string; // Optional filter for specific project history
 }
 
 export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => {
+  const { t, tr, tf, formatDate, formatTime } = useTranslation();
   const {
     timelineEvents,
     isTimelineDrawerOpen,
@@ -93,19 +95,19 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
 
     filteredEvents.forEach((evt) => {
       const d = new Date(evt.timestamp);
-      let groupLabel = "Precedenti";
+      let groupLabel = t.timeline.groupPrevious;
       if (d.toDateString() === todayStr) {
-        groupLabel = "Oggi";
+        groupLabel = t.timeline.groupToday;
       } else if (d.toDateString() === yesterdayStr) {
-        groupLabel = "Ieri";
+        groupLabel = t.timeline.groupYesterday;
       } else {
         const diffDays = Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
         if (diffDays <= 7) {
-          groupLabel = "Questa Settimana";
+          groupLabel = t.timeline.groupThisWeek;
         } else if (diffDays <= 30) {
-          groupLabel = "Ultimi 30 Giorni";
+          groupLabel = t.timeline.groupLast30;
         } else {
-          groupLabel = d.toLocaleDateString("it-IT", { month: "long", year: "numeric" });
+          groupLabel = formatDate(d, { month: "long", year: "numeric" });
         }
       }
 
@@ -118,38 +120,39 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
     });
 
     return groups;
-  }, [filteredEvents]);
+  }, [filteredEvents, t, formatDate]);
 
   if (!isTimelineDrawerOpen) return null;
 
   const getActionBadge = (action: TimelineActionType, entityType: TimelineEntityType) => {
+    void entityType;
     if (action.includes("created")) {
       return {
         icon: PlusCircle,
-        label: "Creato",
+        label: tr("Created", "Creato"),
       };
     }
     if (action.includes("completed") || action === "issue_status_changed") {
       return {
         icon: CheckCircle2,
-        label: "Avanzamento",
+        label: t.timeline.badgeProgress,
       };
     }
     if (action.includes("deleted")) {
       return {
         icon: Trash2,
-        label: "Eliminato",
+        label: tr("Deleted", "Eliminato"),
       };
     }
     if (action.includes("restored")) {
       return {
         icon: RotateCcw,
-        label: "Ripristinato",
+        label: tr("Restored", "Ripristinato"),
       };
     }
     return {
       icon: Sparkles,
-      label: "Modificato",
+      label: tr("Updated", "Modificato"),
     };
   };
 
@@ -159,10 +162,10 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
       const now = new Date();
       const diffSec = Math.floor((now.getTime() - d.getTime()) / 1000);
 
-      if (diffSec < 60) return "Adesso";
-      if (diffSec < 3600) return `${Math.floor(diffSec / 60)} min fa`;
-      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} h fa`;
-      return d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+      if (diffSec < 60) return t.notifications.justNow;
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)} ${tr("m ago", "min fa")}`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} ${tr("h ago", "h fa")}`;
+      return formatTime(d, { hour: "2-digit", minute: "2-digit" });
     } catch {
       return isoString;
     }
@@ -187,13 +190,17 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-semibold text-white tracking-tight">Cronologia & Audit Storico</h2>
+                  <h2 className="text-sm font-semibold text-white tracking-tight">
+                    {tr("History & Audit Log", "Cronologia & Audit Storico")}
+                  </h2>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-zinc-900 text-zinc-400 border border-white/10">
                     {filteredEvents.length}
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-500">
-                  Cronoprogramma delle modifiche per {workspace?.name || "Workspace"}
+                  {tf("Change timeline for {{name}}", "Cronoprogramma delle modifiche per {{name}}", {
+                    name: workspace?.name || "Workspace",
+                  })}
                 </p>
               </div>
             </div>
@@ -203,13 +210,14 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
                 href="/timeline"
                 onClick={() => setTimelineDrawerOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors border border-transparent hover:border-white/10"
-                title="Apri pagina completa cronoprogramma"
+                title={tr("Open full timeline page", "Apri pagina completa cronoprogramma")}
               >
                 <Maximize2 className="w-4 h-4" />
               </Link>
               <button
                 type="button"
                 onClick={() => setTimelineDrawerOpen(false)}
+                aria-label={t.common.close}
                 className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors border border-transparent hover:border-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -226,13 +234,17 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cerca modifiche, issue, progetti, autori..."
+                placeholder={tr(
+                  "Search changes, issues, projects, authors...",
+                  "Cerca modifiche, issue, progetti, autori..."
+                )}
                 className="w-full bg-zinc-900 border border-white/10 focus:border-white/20 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors font-sans"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
+                  aria-label={tr("Clear search", "Svuota ricerca")}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white text-xs cursor-pointer"
                 >
                   <X className="w-3 h-3" />
@@ -243,10 +255,10 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
             {/* Entity Type Filter Tabs */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-[11px]">
               {[
-                { id: "all", label: "Tutti" },
-                { id: "project", label: "Progetti" },
-                { id: "issue", label: "Issue" },
-                { id: "milestone", label: "Milestone" },
+                { id: "all", label: t.common.all },
+                { id: "project", label: t.nav.projects },
+                { id: "issue", label: t.nav.issues },
+                { id: "milestone", label: t.projects.milestones },
                 { id: "workspace", label: "Workspace" },
               ].map((tab) => (
                 <button
@@ -273,11 +285,19 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
                 <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-center text-zinc-500 mb-3">
                   <Clock className="w-5 h-5" />
                 </div>
-                <h3 className="text-xs font-bold text-white mb-1">Nessuna modifica trovata</h3>
+                <h3 className="text-xs font-bold text-white mb-1">
+                  {tr("No changes found", "Nessuna modifica trovata")}
+                </h3>
                 <p className="text-[11px] text-zinc-500 max-w-xs">
                   {searchQuery
-                    ? "Nessun evento corrisponde ai criteri di ricerca impostati."
-                    : "Non ci sono ancora eventi registrati in questo workspace."}
+                    ? tr(
+                        "No events match the current search criteria.",
+                        "Nessun evento corrisponde ai criteri di ricerca impostati."
+                      )
+                    : tr(
+                        "There are no events recorded in this workspace yet.",
+                        "Non ci sono ancora eventi registrati in questo workspace."
+                      )}
                 </p>
               </div>
             ) : (
@@ -289,7 +309,10 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
                       {group.label}
                     </span>
                     <div className="flex-1 h-px bg-white/5" />
-                    <span className="text-[10px] font-mono text-zinc-500">{group.events.length} eventi</span>
+                    <span className="text-[10px] font-mono text-zinc-500">
+                      {group.events.length}{" "}
+                      {group.events.length === 1 ? t.issueDrawer.event : t.issueDrawer.events}
+                    </span>
                   </div>
 
                   {/* Events in this Group with continuous centered line */}
@@ -316,13 +339,13 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
                                   {evt.authorName.charAt(0).toUpperCase()}
                                 </div>
                                 <span className="text-xs font-semibold text-white truncate">{evt.authorName}</span>
-                                <span className="text-[10px] text-zinc-600">·</span>
+                                <span className="text-[10px] text-zinc-600">-</span>
                                 <span className="text-[10px] text-zinc-400 truncate">{badge.label}</span>
                               </div>
 
                               <span
                                 className="text-[10px] font-mono text-zinc-500 shrink-0"
-                                title={new Date(evt.timestamp).toLocaleString("it-IT")}
+                                title={`${formatDate(evt.timestamp)} ${formatTime(evt.timestamp)}`}
                               >
                                 {formatRelativeTime(evt.timestamp)}
                               </span>
@@ -364,7 +387,7 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
                                   onClick={() => setTimelineDrawerOpen(false)}
                                   className="text-zinc-300 hover:text-white flex items-center gap-1 font-medium hover:underline transition-colors"
                                 >
-                                  <span>Apri</span>
+                                  <span>{t.common.open}</span>
                                   <ExternalLink className="w-2.5 h-2.5" />
                                 </Link>
                               )}
@@ -387,7 +410,7 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({ projectId }) => 
               onClick={() => setTimelineDrawerOpen(false)}
               className="text-zinc-300 hover:text-white font-medium flex items-center gap-1.5 transition-colors"
             >
-              <span>Visualizza Cronoprogramma Esteso</span>
+              <span>{tr("Open Full Timeline", "Visualizza Cronoprogramma Esteso")}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
+import { useTranslation } from "@/i18n";
 import { isDesktopApp } from "@/lib/desktop";
 import { isDesktopSqliteReady } from "@/lib/desktopStorage";
 import {
@@ -39,13 +40,8 @@ import {
   Upload,
 } from "lucide-react";
 
-const IMPORT_MODE_OPTIONS: SelectOption[] = [
-  { value: "new_workspace", label: "Crea come nuovo workspace (nessuna sovrascrittura)" },
-  { value: "merge", label: "Unisci ai dati esistenti" },
-  { value: "replace", label: "Sostituisci completamente lo stato locale" },
-];
-
 export default function DatabaseSettingsPage() {
+  const { tr, tf } = useTranslation();
   const {
     workspaces,
     workspace,
@@ -60,6 +56,24 @@ export default function DatabaseSettingsPage() {
     disconnectCloudAccount,
     addToast,
   } = useLinearStore();
+
+  const importModeOptions: SelectOption[] = useMemo(
+    () => [
+      {
+        value: "new_workspace",
+        label: tr("Create as new workspace (no overwrite)", "Crea come nuovo workspace (nessuna sovrascrittura)"),
+      },
+      {
+        value: "merge",
+        label: tr("Merge with existing data", "Unisci ai dati esistenti"),
+      },
+      {
+        value: "replace",
+        label: tr("Replace local state completely", "Sostituisci completamente lo stato locale"),
+      },
+    ],
+    [tr]
+  );
 
   const [isDesktop, setIsDesktop] = useState(false);
   const [sqliteReady, setSqliteReady] = useState(false);
@@ -120,8 +134,8 @@ export default function DatabaseSettingsPage() {
       saveCloudConfig({ serverUrl: "", supabaseUrl: "", supabaseAnonKey: "" });
       refreshSupabaseClient();
       addToast({
-        title: "Indirizzo server rimosso",
-        description: "Configurazione server remoto azzerata.",
+        title: tr("Server address removed", "Indirizzo server rimosso"),
+        description: tr("Remote server configuration cleared.", "Configurazione server remoto azzerata."),
         type: "info",
       });
       await refreshConnectionInfo();
@@ -133,9 +147,9 @@ export default function DatabaseSettingsPage() {
     setIsCheckingServer(false);
 
     if (!res.ok || !res.supabaseUrl || !res.supabaseAnonKey) {
-      const message = res.error || "Impossibile contattare l'istanza Chrono indicata.";
+      const message = res.error || tr("Unable to reach the specified Chrono instance.", "Impossibile contattare l'istanza Chrono indicata.");
       setProbeError(message);
-      addToast({ title: "Server non raggiungibile", description: message, type: "error" });
+      addToast({ title: tr("Server unreachable", "Server non raggiungibile"), description: message, type: "error" });
       return;
     }
 
@@ -147,8 +161,8 @@ export default function DatabaseSettingsPage() {
     refreshSupabaseClient();
     setLatencyMs(res.latencyMs ?? null);
     addToast({
-      title: "Istanza Chrono collegata",
-      description: `Server verificato con latenza ${res.latencyMs ?? 0}ms.`,
+      title: tr("Chrono instance connected", "Istanza Chrono collegata"),
+      description: tf("Server verified with {ms}ms latency.", "Server verificato con latenza {ms}ms.", { ms: res.latencyMs ?? 0 }),
       type: "success",
     });
     await refreshConnectionInfo();
@@ -163,7 +177,7 @@ export default function DatabaseSettingsPage() {
       if (serverUrlInput.trim() && serverUrlInput.trim() !== cloudConfig.serverUrl) {
         const res = await probeChronoServer(serverUrlInput.trim());
         if (!res.ok || !res.supabaseUrl || !res.supabaseAnonKey) {
-          throw new Error(res.error || "Verifica l'indirizzo del server Chrono prima di accedere.");
+          throw new Error(res.error || tr("Verify the Chrono server address before signing in.", "Verifica l'indirizzo del server Chrono prima di accedere."));
         }
         saveCloudConfig({
           serverUrl: res.serverUrl,
@@ -179,7 +193,7 @@ export default function DatabaseSettingsPage() {
       });
 
       if (error || !data.session) {
-        throw error || new Error("Sessione non valida. Riprova tra qualche secondo.");
+        throw error || new Error(tr("Invalid session. Try again in a few seconds.", "Sessione non valida. Riprova tra qualche secondo."));
       }
 
       saveCloudConfig({
@@ -192,13 +206,13 @@ export default function DatabaseSettingsPage() {
       await refreshConnectionInfo();
 
       addToast({
-        title: "Account Chrono collegato",
-        description: "Accesso completato. I dati locali restano protetti sul computer.",
+        title: tr("Chrono account connected", "Account Chrono collegato"),
+        description: tr("Sign-in complete. Local data remains protected on your device.", "Accesso completato. I dati locali restano protetti sul computer."),
         type: "success",
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Credenziali non valide o rete assente.";
-      addToast({ title: "Accesso non riuscito", description: message, type: "error" });
+      const message = err instanceof Error ? err.message : tr("Invalid credentials or no network connection.", "Credenziali non valide o rete assente.");
+      addToast({ title: tr("Sign-in failed", "Accesso non riuscito"), description: message, type: "error" });
     } finally {
       setIsSigningIn(false);
     }
@@ -211,14 +225,14 @@ export default function DatabaseSettingsPage() {
         const res = await syncLocalWorkspaceToCloud(currentWorkspaceId);
         if (res.success) {
           addToast({
-            title: "Workspace caricato sul cloud",
-            description: "Il workspace locale e le sue entità sono ora sincronizzati.",
+            title: tr("Workspace uploaded to cloud", "Workspace caricato sul cloud"),
+            description: tr("Your local workspace and its entities are now synced.", "Il workspace locale e le sue entità sono ora sincronizzati."),
             type: "success",
           });
         } else {
           addToast({
-            title: "Sincronizzazione non completata",
-            description: res.error || "Verifica la connessione al server Chrono.",
+            title: tr("Sync incomplete", "Sincronizzazione non completata"),
+            description: res.error || tr("Check your connection to the Chrono server.", "Verifica la connessione al server Chrono."),
             type: "error",
           });
         }
@@ -227,8 +241,8 @@ export default function DatabaseSettingsPage() {
         if (pushRes.success) {
           await pullFromSupabase();
           addToast({
-            title: "Sincronizzazione completata",
-            description: "Dati aggiornati con Chrono Cloud.",
+            title: tr("Sync complete", "Sincronizzazione completata"),
+            description: tr("Data updated with Chrono Cloud.", "Dati aggiornati con Chrono Cloud."),
             type: "success",
           });
         }
@@ -269,13 +283,16 @@ export default function DatabaseSettingsPage() {
         "application/json"
       );
       addToast({
-        title: "Archivio esportato",
-        description: `${archive.data.projects.length} progetti e ${archive.data.issues.length} issue inclusi.`,
+        title: tr("Archive exported", "Archivio esportato"),
+        description: tf("{projects} projects and {issues} issues included.", "{projects} progetti e {issues} issue inclusi.", {
+          projects: archive.data.projects.length,
+          issues: archive.data.issues.length,
+        }),
         type: "success",
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Errore durante l'esportazione.";
-      addToast({ title: "Esportazione fallita", description: message, type: "error" });
+      const message = err instanceof Error ? err.message : tr("Error during export.", "Errore durante l'esportazione.");
+      addToast({ title: tr("Export failed", "Esportazione fallita"), description: message, type: "error" });
     } finally {
       setIsExporting(false);
     }
@@ -291,8 +308,10 @@ export default function DatabaseSettingsPage() {
     const dateStamp = new Date().toISOString().slice(0, 10);
     triggerDownload(markdown, `chrono-projects-${dateStamp}.md`, "text/markdown");
     addToast({
-      title: "Markdown esportato",
-      description: `${targetProjects.length} progetti salvati nel file .md.`,
+      title: tr("Markdown exported", "Markdown esportato"),
+      description: tf("{count} projects saved to the .md file.", "{count} progetti salvati nel file .md.", {
+        count: targetProjects.length,
+      }),
       type: "success",
     });
   };
@@ -309,7 +328,7 @@ export default function DatabaseSettingsPage() {
       setImportPreview(preview);
     } catch (err: unknown) {
       setImportPreview(null);
-      setImportError(err instanceof Error ? err.message : "File archivio non valido.");
+      setImportError(err instanceof Error ? err.message : tr("Invalid archive file.", "File archivio non valido."));
     }
   };
 
@@ -339,12 +358,15 @@ export default function DatabaseSettingsPage() {
       setImportPreview(null);
 
       addToast({
-        title: "Archivio importato",
-        description: `Caricati ${importedCount.projects} progetti e ${importedCount.issues} issue.`,
+        title: tr("Archive imported", "Archivio importato"),
+        description: tf("Loaded {projects} projects and {issues} issues.", "Caricati {projects} progetti e {issues} issue.", {
+          projects: importedCount.projects,
+          issues: importedCount.issues,
+        }),
         type: "success",
       });
     } catch (err: unknown) {
-      setImportError(err instanceof Error ? err.message : "Errore durante l'importazione.");
+      setImportError(err instanceof Error ? err.message : tr("Error during import.", "Errore durante l'importazione."));
     } finally {
       setIsImportingArchive(false);
     }
@@ -354,7 +376,7 @@ export default function DatabaseSettingsPage() {
   const isLocalWorkspaceActive = currentWorkspaceId.startsWith("ws-local-");
   const isCloudConnected = cloudConfig.mode === "cloud" && Boolean(sessionEmail);
 
-  let activeHostLabel = "Archivio locale sul dispositivo";
+  let activeHostLabel = tr("Local device storage", "Archivio locale sul dispositivo");
   if (isCloudConnected) {
     if (cloudConfig.serverUrl) {
       activeHostLabel = cloudConfig.serverUrl;
@@ -370,10 +392,10 @@ export default function DatabaseSettingsPage() {
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
         <div className="flex flex-col gap-1">
           <h1 className="text-xl md:text-2xl font-semibold text-white tracking-tight">
-            Dati e Backup
+            {tr("Data and Backup", "Dati e Backup")}
           </h1>
           <p className="text-xs text-zinc-400">
-            Sincronizzazione cloud, stato connessione e importazione/esportazione archivi.
+            {tr("Cloud sync, connection status, and archive import/export.", "Sincronizzazione cloud, stato connessione e importazione/esportazione archivi.")}
           </p>
         </div>
         <button
@@ -382,7 +404,7 @@ export default function DatabaseSettingsPage() {
           className="h-9 px-3.5 rounded-[8px] border border-white/10 bg-[#18191d] hover:bg-[#202227] text-xs font-medium text-zinc-200 hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 self-start"
         >
           <RefreshCw className="w-3.5 h-3.5" />
-          <span>Aggiorna stato</span>
+          <span>{tr("Refresh status", "Aggiorna stato")}</span>
         </button>
       </header>
 
@@ -395,7 +417,7 @@ export default function DatabaseSettingsPage() {
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-medium text-white">
-                {isCloudConnected ? "Chrono Cloud attivo" : "Modalità locale"}
+                {isCloudConnected ? tr("Chrono Cloud active", "Chrono Cloud attivo") : tr("Local mode", "Modalità locale")}
               </h2>
               <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-white/10 bg-[#18191d] px-2 py-0.5 text-[11px] font-medium text-zinc-300">
                 <span
@@ -407,24 +429,24 @@ export default function DatabaseSettingsPage() {
                       : "bg-zinc-400"
                   }`}
                 />
-                <span>{isCloudConnected ? "Connesso" : "Locale"}</span>
+                <span>{isCloudConnected ? tr("Connected", "Connesso") : tr("Local", "Locale")}</span>
               </span>
             </div>
             <p className="text-xs text-zinc-400 max-w-[65ch]">
               {isCloudConnected
-                ? `Sincronizzato con ${sessionEmail}.`
-                : "I dati restano salvati in locale sul dispositivo corrente."}
+                ? tf("Synced with {email}.", "Sincronizzato con {email}.", { email: sessionEmail })
+                : tr("Data stays stored locally on the current device.", "I dati restano salvati in locale sul dispositivo corrente.")}
             </p>
           </div>
         </div>
 
         <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 text-xs">
           <div className="flex flex-col gap-1 border-t border-white/10 pt-3">
-            <dt className="text-zinc-500">Destinazione</dt>
+            <dt className="text-zinc-500">{tr("Destination", "Destinazione")}</dt>
             <dd className="text-zinc-200 font-medium truncate">{activeHostLabel}</dd>
           </div>
           <div className="flex flex-col gap-1 border-t border-white/10 pt-3">
-            <dt className="text-zinc-500">Cache dispositivo</dt>
+            <dt className="text-zinc-500">{tr("Device cache", "Cache dispositivo")}</dt>
             <dd className="text-zinc-200">
               {isDesktop
                 ? sqliteReady
@@ -434,13 +456,17 @@ export default function DatabaseSettingsPage() {
             </dd>
           </div>
           <div className="flex flex-col gap-1 border-t border-white/10 pt-3">
-            <dt className="text-zinc-500">{isCloudConnected ? "Latenza" : "Elementi locali"}</dt>
+            <dt className="text-zinc-500">{isCloudConnected ? tr("Latency", "Latenza") : tr("Local items", "Elementi locali")}</dt>
             <dd className="text-zinc-200 tabular-nums">
               {isCloudConnected
                 ? latencyMs !== null
                   ? `${latencyMs} ms`
-                  : "Verifica in corso"
-                : `${workspaces.length} workspace, ${projects.length} progetti, ${issues.length} issue`}
+                  : tr("Checking", "Verifica in corso")
+                : tf("{ws} workspaces, {prj} projects, {iss} issues", "{ws} workspace, {prj} progetti, {iss} issue", {
+                    ws: workspaces.length,
+                    prj: projects.length,
+                    iss: issues.length,
+                  })}
             </dd>
           </div>
         </dl>
@@ -460,10 +486,10 @@ export default function DatabaseSettingsPage() {
               )}
               <span>
                 {isSyncing
-                  ? "Sincronizzazione..."
+                  ? tr("Syncing...", "Sincronizzazione...")
                   : isLocalWorkspaceActive
-                  ? "Carica workspace su Cloud"
-                  : "Sincronizza adesso"}
+                  ? tr("Upload workspace to Cloud", "Carica workspace su Cloud")
+                  : tr("Sync now", "Sincronizza adesso")}
               </span>
             </button>
 
@@ -474,7 +500,7 @@ export default function DatabaseSettingsPage() {
                 className="h-9 px-3.5 rounded-[8px] border border-white/10 bg-[#18191d] hover:bg-[#202227] text-xs font-medium text-zinc-300 hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Passa in modalità locale</span>
+                <span>{tr("Switch to local mode", "Passa in modalità locale")}</span>
               </button>
             )}
           </div>
@@ -484,15 +510,15 @@ export default function DatabaseSettingsPage() {
       {/* Portable Export & Import */}
       <section className="flex flex-col gap-4 pb-8 border-b border-white/10">
         <div className="flex flex-col gap-1">
-          <h2 className="text-sm font-medium text-white">Esportazione e Backup</h2>
+          <h2 className="text-sm font-medium text-white">{tr("Export and Backup", "Esportazione e Backup")}</h2>
           <p className="text-xs text-zinc-400 max-w-[65ch]">
-            Esporta o ripristina un archivio completo (.chrono.json) o i documenti progetto in Markdown (.md).
+            {tr("Export or restore a full archive (.chrono.json) or project documents in Markdown (.md).", "Esporta o ripristina un archivio completo (.chrono.json) o i documenti progetto in Markdown (.md).")}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <div className="flex items-center gap-2">
-            <span className="text-zinc-400">Ambito:</span>
+            <span className="text-zinc-400">{tr("Scope:", "Ambito:")}</span>
             <button
               type="button"
               onClick={() => setExportScope("workspace")}
@@ -502,7 +528,7 @@ export default function DatabaseSettingsPage() {
                   : "border-white/10 bg-[#18191d] text-zinc-300 hover:bg-[#202227]"
               }`}
             >
-              Workspace attivo
+              {tr("Active workspace", "Workspace attivo")}
             </button>
             <button
               type="button"
@@ -513,7 +539,7 @@ export default function DatabaseSettingsPage() {
                   : "border-white/10 bg-[#18191d] text-zinc-300 hover:bg-[#202227]"
               }`}
             >
-              Tutti i workspace
+              {tr("All workspaces", "Tutti i workspace")}
             </button>
           </div>
 
@@ -524,7 +550,7 @@ export default function DatabaseSettingsPage() {
               onChange={(e) => setIncludeSecrets(e.target.checked)}
               className="rounded border-white/20 bg-zinc-950"
             />
-            <span>Includi chiavi API personali</span>
+            <span>{tr("Include personal API keys", "Includi chiavi API personali")}</span>
           </label>
         </div>
 
@@ -536,7 +562,7 @@ export default function DatabaseSettingsPage() {
             className="h-9 px-4 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50 transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{isExporting ? "Esportazione..." : "Esporta .chrono.json"}</span>
+            <span>{isExporting ? tr("Exporting...", "Esportazione...") : tr("Export .chrono.json", "Esporta .chrono.json")}</span>
           </button>
 
           <button
@@ -545,7 +571,7 @@ export default function DatabaseSettingsPage() {
             className="h-9 px-3.5 rounded-[8px] border border-white/10 bg-[#18191d] hover:bg-[#202227] text-xs font-medium text-zinc-200 hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
             <FileText className="w-3.5 h-3.5" />
-            <span>Esporta progetti .md</span>
+            <span>{tr("Export .md projects", "Esporta progetti .md")}</span>
           </button>
 
           <input
@@ -561,7 +587,7 @@ export default function DatabaseSettingsPage() {
             className="h-9 px-3.5 rounded-[8px] border border-white/15 bg-[#18191d] hover:bg-[#202227] text-xs font-medium text-white inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
             <FileUp className="w-3.5 h-3.5" />
-            <span>Importa archivio</span>
+            <span>{tr("Import archive", "Importa archivio")}</span>
           </button>
         </div>
 
@@ -571,17 +597,25 @@ export default function DatabaseSettingsPage() {
           <div className="flex flex-col gap-4 rounded-[12px] border border-white/15 bg-[#101014] p-4 text-xs">
             <div className="flex flex-col gap-1">
               <span className="font-medium text-white">
-                Anteprima archivio ({importPreview.archive.sourcePlatform === "desktop" ? "Desktop" : "Web"})
+                {tf("Archive preview ({platform})", "Anteprima archivio ({platform})", {
+                  platform: importPreview.archive.sourcePlatform === "desktop" ? "Desktop" : "Web",
+                })}
               </span>
               <span className="text-zinc-400">
-                {importPreview.counts.workspaces} workspace, {importPreview.counts.projects} progetti, {importPreview.counts.issues} issue, {importPreview.counts.habits} habit, {importPreview.counts.tags} tag.
+                {tf("{ws} workspaces, {prj} projects, {iss} issues, {hab} habits, {tag} tags.", "{ws} workspace, {prj} progetti, {iss} issue, {hab} habit, {tag} tag.", {
+                  ws: importPreview.counts.workspaces,
+                  prj: importPreview.counts.projects,
+                  iss: importPreview.counts.issues,
+                  hab: importPreview.counts.habits,
+                  tag: importPreview.counts.tags,
+                })}
               </span>
             </div>
 
             <div className="flex flex-col gap-2 max-w-md">
-              <span className="text-zinc-400">Modalità importazione</span>
+              <span className="text-zinc-400">{tr("Import mode", "Modalità importazione")}</span>
               <LinearSelect
-                options={IMPORT_MODE_OPTIONS}
+                options={importModeOptions}
                 value={importMode}
                 onChange={(val) => setImportMode(val as ArchiveImportMode)}
                 fullWidth
@@ -595,14 +629,14 @@ export default function DatabaseSettingsPage() {
                 onClick={() => void handleConfirmArchiveImport()}
                 className="h-9 px-4 rounded-[8px] bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs disabled:opacity-50 transition-colors cursor-pointer"
               >
-                {isImportingArchive ? "Importazione..." : "Conferma importazione"}
+                {isImportingArchive ? tr("Importing...", "Importazione...") : tr("Confirm import", "Conferma importazione")}
               </button>
               <button
                 type="button"
                 onClick={() => setImportPreview(null)}
                 className="h-9 px-3.5 rounded-[8px] border border-white/10 bg-[#18191d] hover:bg-[#202227] text-zinc-300 text-xs transition-colors cursor-pointer"
               >
-                Annulla
+                {tr("Cancel", "Annulla")}
               </button>
             </div>
           </div>
@@ -617,16 +651,16 @@ export default function DatabaseSettingsPage() {
               <Server className="w-4 h-4" />
             </div>
             <div className="flex flex-col gap-1">
-              <h2 className="text-sm font-medium text-white">Collegamento istanza remota</h2>
+              <h2 className="text-sm font-medium text-white">{tr("Connect remote instance", "Collegamento istanza remota")}</h2>
               <p className="text-xs text-zinc-400">
-                Inserisci l'indirizzo del tuo server Chrono se sincronizzi un'installazione desktop offline.
+                {tr("Enter your Chrono server address if you are syncing an offline desktop installation.", "Inserisci l'indirizzo del tuo server Chrono se sincronizzi un'installazione desktop offline.")}
               </p>
             </div>
           </div>
 
           <form onSubmit={handleProbeAndSaveServer} className="flex flex-col sm:flex-row gap-2.5 max-w-2xl">
             <label htmlFor="chrono-server-url" className="sr-only">
-              Indirizzo server Chrono
+              {tr("Chrono server address", "Indirizzo server Chrono")}
             </label>
             <input
               id="chrono-server-url"
@@ -642,7 +676,7 @@ export default function DatabaseSettingsPage() {
               className="h-9 inline-flex items-center justify-center gap-2 rounded-[8px] border border-white/15 bg-[#18191d] hover:bg-[#202227] px-4 text-xs font-medium text-white disabled:opacity-50 transition-colors cursor-pointer shrink-0"
             >
               <Link2 className="w-3.5 h-3.5" />
-              <span>{isCheckingServer ? "Verifica..." : "Verifica e salva"}</span>
+              <span>{isCheckingServer ? tr("Checking...", "Verifica...") : tr("Verify and save", "Verifica e salva")}</span>
             </button>
           </form>
 
@@ -652,7 +686,7 @@ export default function DatabaseSettingsPage() {
             <form onSubmit={handleCloudSignIn} className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl pt-2">
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="cloud-email" className="text-xs text-zinc-400">
-                  Email account Chrono
+                  {tr("Chrono account email", "Email account Chrono")}
                 </label>
                 <input
                   id="cloud-email"
@@ -661,7 +695,7 @@ export default function DatabaseSettingsPage() {
                   disabled={!activeCreds && !serverUrlInput.trim()}
                   value={authEmail}
                   onChange={(e) => setAuthEmail(e.target.value)}
-                  placeholder="nome@dominio.com"
+                  placeholder={tr("name@domain.com", "nome@dominio.com")}
                   className="h-9 rounded-[8px] border border-white/10 bg-[#121316] px-3 text-xs text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none disabled:opacity-50"
                 />
               </div>
@@ -688,7 +722,7 @@ export default function DatabaseSettingsPage() {
                   disabled={isSigningIn || (!activeCreds && !serverUrlInput.trim())}
                   className="h-9 inline-flex items-center justify-center rounded-[8px] bg-white hover:bg-zinc-200 px-4 text-xs font-semibold text-black disabled:opacity-50 transition-colors cursor-pointer"
                 >
-                  {isSigningIn ? "Accesso..." : "Collega account e sincronizza"}
+                  {isSigningIn ? tr("Signing in...", "Accesso...") : tr("Connect account and sync", "Collega account e sincronizza")}
                 </button>
               </div>
             </form>

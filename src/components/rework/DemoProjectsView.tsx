@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { LayoutGrid, Plus, Search, Table as TableIcon } from "lucide-react";
 import type { ClientRecord, ProjectStatus } from "@/types";
 import type { DemoIssue, DemoProject, DemoUser } from "./demoData";
@@ -8,15 +8,15 @@ import { ClientLogoBadge } from "./ClientSelector";
 import {
   CompactDropdown,
   CompletionRing,
-  PROJECT_STATUS_META,
   PriorityGlyph,
-  PRIORITY_META,
   RwUserAvatar,
   resolveProjectCover,
+  useReworkMeta,
 } from "./SaaSPrimitives";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import { DemoNewProjectModal } from "./DemoModals";
 import type { SupabaseCoverAsset } from "@/components/projects/ProjectCoverPicker";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 interface DemoProjectsViewProps {
@@ -42,6 +42,8 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
   onCreateProject,
   onRequestNewClient,
 }) => {
+  const { tr } = useTranslation();
+  const { projectStatusMeta, priorityMeta } = useReworkMeta();
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
@@ -60,12 +62,15 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
     return true;
   });
 
-  const statusFilterOptions = [
-    { value: "all", label: "Stato: Tutti" },
-    { value: "In Progress", label: "Stato: In corso" },
-    { value: "Planned", label: "Stato: Pianificati" },
-    { value: "Completed", label: "Stato: Completati" },
-  ];
+  const statusFilterOptions = useMemo(
+    () => [
+      { value: "all", label: tr("Status: All", "Stato: Tutti") },
+      { value: "In Progress", label: tr("Status: In progress", "Stato: In corso") },
+      { value: "Planned", label: tr("Status: Planned", "Stato: Pianificati") },
+      { value: "Completed", label: tr("Status: Completed", "Stato: Completati") },
+    ],
+    [tr]
+  );
 
   return (
     <div className="flex flex-col h-full min-h-0 overflow-y-auto chrono-rework-scroll">
@@ -73,7 +78,7 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
       <div className="px-5 md:px-7 pt-2 pb-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="rw-font-display text-[18px] font-semibold tracking-tight text-[#f1f3f5]">
-            Progetti
+            {tr("Projects", "Progetti")}
           </h1>
           <span className="text-[11px] font-mono tabular-nums text-[#6c727f]">
             {filtered.length}
@@ -94,7 +99,7 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cerca progetto..."
+              placeholder={tr("Search project...", "Cerca progetto...")}
               className="h-[28px] w-40 sm:w-48 pl-7 pr-2.5 rw-squircle-control border border-[#262932] bg-[#17191f] text-[12px] text-[#f1f3f5] placeholder:text-[#6c727f] focus:outline-none"
             />
           </div>
@@ -113,7 +118,7 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
               )}
             >
               <LayoutGrid className="w-3 h-3" />
-              <span>Galleria</span>
+              <span>{tr("Gallery", "Galleria")}</span>
             </button>
             <button
               type="button"
@@ -126,7 +131,7 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
               )}
             >
               <TableIcon className="w-3 h-3" />
-              <span>Tabella</span>
+              <span>{tr("Table", "Tabella")}</span>
             </button>
           </div>
 
@@ -136,7 +141,7 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
             className="h-[28px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.25]" />
-            <span>Nuovo progetto</span>
+            <span>{tr("New project", "Nuovo progetto")}</span>
           </button>
         </div>
       </div>
@@ -155,7 +160,7 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
                 totalWork > 0
                   ? Math.round(((doneIssues + doneMs) / totalWork) * 100)
                   : 0;
-              const statusMeta = PROJECT_STATUS_META[proj.status as ProjectStatus];
+              const statusMeta = projectStatusMeta[proj.status as ProjectStatus];
               const lead = users.find((u) => u.id === proj.leadId);
               const members = users.filter((u) => proj.memberIds.includes(u.id));
 
@@ -306,13 +311,13 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
             <table className="w-full text-left border-collapse text-[12.5px]">
               <thead>
                 <tr className="text-[11px] font-medium text-[#6c727f]">
-                  <th className="pt-2.5 pb-3 pr-4 font-medium">Progetto</th>
+                  <th className="pt-2.5 pb-3 pr-4 font-medium">{tr("Project", "Progetto")}</th>
                   <th className="pt-2.5 pb-3 px-3 font-medium">ID</th>
-                  <th className="pt-2.5 pb-3 px-3 font-medium">Cliente</th>
-                  <th className="pt-2.5 pb-3 px-3 font-medium">Stato</th>
-                  <th className="pt-2.5 pb-3 px-3 font-medium">Priorità</th>
+                  <th className="pt-2.5 pb-3 px-3 font-medium">{tr("Client", "Cliente")}</th>
+                  <th className="pt-2.5 pb-3 px-3 font-medium">{tr("Status", "Stato")}</th>
+                  <th className="pt-2.5 pb-3 px-3 font-medium">{tr("Priority", "Priorità")}</th>
                   <th className="pt-2.5 pb-3 px-3 font-medium">Lead</th>
-                  <th className="pt-2.5 pb-3 px-3 font-medium text-right">Avanzamento</th>
+                  <th className="pt-2.5 pb-3 px-3 font-medium text-right">{tr("Progress", "Avanzamento")}</th>
                   <th className="pt-2.5 pb-3 pl-3 font-medium text-right">Target</th>
                 </tr>
               </thead>
@@ -324,7 +329,7 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
                   const totalWork = projIssues.length + proj.milestones.length;
                   const pct =
                     totalWork > 0 ? Math.round(((doneIssues + doneMs) / totalWork) * 100) : 0;
-                  const statusMeta = PROJECT_STATUS_META[proj.status as ProjectStatus];
+                  const statusMeta = projectStatusMeta[proj.status as ProjectStatus];
                   const lead = users.find((u) => u.id === proj.leadId);
                   const linkedClientIds =
                     proj.clientIds ?? (proj.clientId ? [proj.clientId] : []);
@@ -402,7 +407,7 @@ export const DemoProjectsView: React.FC<DemoProjectsViewProps> = ({
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 text-[#9ea4b0]">
                           <PriorityGlyph priority={proj.priority} />
-                          <span>{PRIORITY_META[proj.priority].label}</span>
+                          <span>{priorityMeta[proj.priority].label}</span>
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-[#9ea4b0] whitespace-nowrap">

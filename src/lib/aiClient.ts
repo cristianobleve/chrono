@@ -1,4 +1,5 @@
 import { ChatMessage, Issue, Project } from "@/types";
+import { trStatic } from "@/i18n/translator";
 import { apiFetch, hasRemoteApiBackend } from "./cloudConfig";
 
 export interface AgentChatRequest {
@@ -84,7 +85,7 @@ function parseActionFromText(rawText: string): AgentChatResponse {
         try {
           const parsedData = JSON.parse(match[0]) as Record<string, unknown>;
           return {
-            text: cleanText || "Azione completata.",
+            text: cleanText || trStatic("Action completed.", "Azione completata."),
             actionResult: { type, data: parsedData },
           };
         } catch {
@@ -118,7 +119,13 @@ async function runDirectStandaloneChat(req: AgentChatRequest): Promise<AgentChat
       }),
     });
     if (!res.ok) {
-      throw new Error(`Ollama ha risposto con stato ${res.status}. Verifica che Ollama sia avviato su ${endpoint}.`);
+      throw new Error(
+        trStatic(
+          "Ollama responded with status {{status}}. Verify that Ollama is running at {{endpoint}}.",
+          "Ollama ha risposto con stato {{status}}. Verifica che Ollama sia avviato su {{endpoint}}.",
+          { status: res.status, endpoint }
+        )
+      );
     }
     const data = (await res.json()) as { response?: string };
     return parseActionFromText(data.response || "");
@@ -190,7 +197,10 @@ async function runDirectStandaloneChat(req: AgentChatRequest): Promise<AgentChat
   }
 
   throw new Error(
-    "Modalità locale attiva: inserisci una API key in Impostazioni > AI oppure configura un endpoint Ollama locale (es. http://localhost:11434)."
+    trStatic(
+      "Local mode active: enter an API key in Settings > AI or configure a local Ollama endpoint (e.g. http://localhost:11434).",
+      "Modalità locale attiva: inserisci una API key in Impostazioni > AI oppure configura un endpoint Ollama locale (es. http://localhost:11434)."
+    )
   );
 }
 
@@ -205,7 +215,12 @@ export async function sendAgentChatRequest(
     });
     const data = (await res.json()) as AgentChatResponse;
     if (!res.ok) {
-      throw new Error(data.error || `Errore server AI (${res.status})`);
+      throw new Error(
+        data.error ||
+          trStatic("AI server error ({{status}})", "Errore server AI ({{status}})", {
+            status: res.status,
+          })
+      );
     }
     return data;
   }

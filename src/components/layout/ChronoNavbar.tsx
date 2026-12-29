@@ -38,10 +38,12 @@ export const ChronoNavbar: React.FC = () => {
     addToast,
     getUserDisplayName,
   } = useLinearStore();
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
 
   const isHydrated = useHydrated();
-  const currentUserName = isHydrated ? getUserDisplayName(currentUser) : (currentUser.name || "User");
+  const currentUserName = isHydrated
+    ? getUserDisplayName(currentUser)
+    : (currentUser.name || tr("User", "Utente"));
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -141,7 +143,8 @@ export const ChronoNavbar: React.FC = () => {
             type="button"
             onClick={() => setActiveModal("command_menu")}
             className="flex items-center justify-center lg:justify-between w-8 h-8 lg:w-32 xl:w-40 px-2 lg:px-2.5 squircle-control bg-[#18181e] border border-white/[0.06] hover:border-white/[0.15] text-zinc-400 hover:text-zinc-100 transition-colors text-xs cursor-pointer group shrink-0"
-            title="Cerca nel workspace o digita un comando (⌘K)"
+            title={tr("Search workspace or type a command (⌘K)", "Cerca nel workspace o digita un comando (⌘K)")}
+            aria-label={tr("Search workspace or type a command", "Cerca nel workspace o digita un comando")}
           >
             <div className="flex items-center gap-2 min-w-0">
               <Search size={14} className="text-zinc-500 group-hover:text-zinc-200 shrink-0" />
@@ -160,11 +163,11 @@ export const ChronoNavbar: React.FC = () => {
             type="button"
             onClick={() => setActiveModal("new_issue")}
             className="h-8 px-2.5 sm:px-3 squircle-control bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer shrink-0"
-            title="Nuova Issue (C)"
-            aria-label="Nuova Issue"
+            title={tr("New Issue (C)", "Nuova Issue (C)")}
+            aria-label={t.issues.newIssue}
           >
             <Add size={14} strokeWidth={2.5} className="shrink-0" />
-            <span className="hidden sm:inline">Nuovo</span>
+            <span className="hidden sm:inline">{tr("New", "Nuovo")}</span>
           </button>
 
           <NotificationCenter />
@@ -180,7 +183,7 @@ export const ChronoNavbar: React.FC = () => {
                 userMenuOpen && "border-white/45 ring-1 ring-white/25"
               )}
               title={currentUserName}
-              aria-label="Menu utente"
+              aria-label={tr("User menu", "Menu utente")}
             >
               <UserAvatar
                 name={currentUser.name}
@@ -207,8 +210,8 @@ export const ChronoNavbar: React.FC = () => {
                     <span className="text-[11px] text-zinc-400 font-sans truncate leading-tight mt-0.5">
                       {currentUser.email ||
                         (isDesktopApp() && getCloudConfig().mode === "local"
-                          ? "Modalita locale (SQLite)"
-                          : "Non autenticato")}
+                          ? tr("Local mode (SQLite)", "Modalita locale (SQLite)")
+                          : tr("Not signed in", "Non autenticato"))}
                     </span>
                   </div>
                 </div>
@@ -221,7 +224,7 @@ export const ChronoNavbar: React.FC = () => {
                     className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-[7px] text-xs text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors group cursor-pointer"
                   >
                     <User size={14} className="text-zinc-400 group-hover:text-white transition-colors" />
-                    <span>Profilo pubblico</span>
+                    <span>{tr("Public profile", "Profilo pubblico")}</span>
                   </Link>
 
                   <Link
@@ -279,7 +282,7 @@ export const ChronoNavbar: React.FC = () => {
                       className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[7px] text-xs text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer text-left group font-normal"
                     >
                       <Settings size={14} className="text-zinc-400 group-hover:text-white transition-colors" />
-                      <span>Collega account Chrono</span>
+                      <span>{tr("Connect Chrono account", "Collega account Chrono")}</span>
                     </Link>
                   ) : (
                     <button
@@ -289,7 +292,7 @@ export const ChronoNavbar: React.FC = () => {
                     >
                       <Logout size={14} className="text-zinc-400 group-hover:text-red-400 transition-colors" />
                       <span>
-                        {isDesktopApp() ? "Torna in modalita locale" : t.nav.signOut}
+                        {isDesktopApp() ? tr("Switch to local mode", "Torna in modalita locale") : t.nav.signOut}
                       </span>
                     </button>
                   )}
@@ -303,7 +306,7 @@ export const ChronoNavbar: React.FC = () => {
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="flex h-8 w-8 items-center justify-center squircle-control border border-white/10 bg-[#18181e] text-zinc-300 hover:text-white lg:hidden shrink-0 transition-colors cursor-pointer"
-            aria-label={mobileMenuOpen ? t.common.close : t.nav.settings}
+            aria-label={mobileMenuOpen ? t.common.close : tr("Open navigation menu", "Apri menu di navigazione")}
             aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <span className="text-lg leading-none">×</span> : <Grid2 size={16} />}
@@ -314,7 +317,7 @@ export const ChronoNavbar: React.FC = () => {
       {/* Mobile & Tablet Navigation Drawer */}
       {mobileMenuOpen && (
         <div className="mx-auto mt-2 w-full max-w-7xl squircle-shell border border-white/[0.11] bg-[#101013] p-2.5 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.85)] pointer-events-auto lg:hidden animate-slide-up select-none">
-          <nav className="grid grid-cols-2 sm:grid-cols-3 gap-1.5" aria-label="Navigazione mobile e tablet">
+          <nav className="grid grid-cols-2 sm:grid-cols-3 gap-1.5" aria-label={tr("Mobile and tablet navigation", "Navigazione mobile e tablet")}>
             {mainNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = item.match(pathname);

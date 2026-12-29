@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Building2, Check, ChevronDown, Plus, Search, User } from "lucide-react";
 import type { ClientRecord } from "@/types";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export interface ClientLogoBadgeProps {
@@ -27,6 +28,7 @@ export const ClientLogoBadge: React.FC<ClientLogoBadgeProps> = ({
   size = "sm",
   className,
 }) => {
+  const { tr } = useTranslation();
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
@@ -47,7 +49,7 @@ export const ClientLogoBadge: React.FC<ClientLogoBadgeProps> = ({
       >
         <img
           src={cleanLogo}
-          alt={name || "Logo cliente"}
+          alt={name || tr("Client logo", "Logo cliente")}
           onError={() => setImgFailed(true)}
           className="w-full h-full object-contain p-0.5"
         />
@@ -92,13 +94,16 @@ export const ClientSelectDropdown: React.FC<ClientSelectDropdownProps> = ({
   onChange,
   filterType = "all",
   excludeClientId,
-  emptyLabel = "Nessun cliente",
-  placeholder = "Seleziona cliente",
+  emptyLabel,
+  placeholder,
   fullWidth = false,
   align = "left",
   triggerClassName,
   onRequestNewClient,
 }) => {
+  const { tr, tf } = useTranslation();
+  const resolvedEmptyLabel = emptyLabel ?? tr("No client", "Nessun cliente");
+  const resolvedPlaceholder = placeholder ?? tr("Select client", "Seleziona cliente");
   const reactId = useId();
   const safeToken = reactId.replace(/[^a-zA-Z0-9_-]/g, "");
   const popoverId = `rw-client-pop-${safeToken}`;
@@ -222,7 +227,7 @@ export const ClientSelectDropdown: React.FC<ClientSelectDropdownProps> = ({
               <span className="truncate">{selected.name}</span>
             </>
           ) : (
-            <span className="truncate text-[#8d94a3]">{placeholder}</span>
+            <span className="truncate text-[#8d94a3]">{resolvedPlaceholder}</span>
           )}
         </span>
         <ChevronDown
@@ -249,7 +254,7 @@ export const ClientSelectDropdown: React.FC<ClientSelectDropdownProps> = ({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cerca cliente o P.IVA..."
+              placeholder={tr("Search client or VAT ID...", "Cerca cliente o P.IVA...")}
               autoCorrect="off"
               autoCapitalize="none"
               spellCheck={false}
@@ -269,13 +274,13 @@ export const ClientSelectDropdown: React.FC<ClientSelectDropdownProps> = ({
                 : "text-[#aeb5c2] hover:bg-white/[0.06] hover:text-white"
             )}
           >
-            <span className="truncate">{emptyLabel}</span>
+            <span className="truncate">{resolvedEmptyLabel}</span>
             {!selected && <Check className="w-3.5 h-3.5 text-[#f1f3f5] shrink-0" />}
           </button>
 
           {filteredClients.length === 0 ? (
             <div className="px-2.5 py-3 text-[11.5px] text-[#6c727f] text-center">
-              Nessun cliente trovato
+              {tr("No clients found", "Nessun cliente trovato")}
             </div>
           ) : (
             filteredClients.map((client) => {
@@ -287,7 +292,9 @@ export const ClientSelectDropdown: React.FC<ClientSelectDropdownProps> = ({
               const subHint =
                 client.vatNumber ||
                 client.taxCode ||
-                (parentCompany ? `Presso ${parentCompany}` : client.addressCity || undefined);
+                (parentCompany
+                  ? tf("At {company}", "Presso {company}", { company: parentCompany })
+                  : client.addressCity || undefined);
 
               return (
                 <button
@@ -338,7 +345,7 @@ export const ClientSelectDropdown: React.FC<ClientSelectDropdownProps> = ({
             className="mt-1 w-full h-[30px] px-2.5 rw-squircle-control bg-[#17191f] hover:bg-[#232630] border border-[#2b2e3a] text-[11.5px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Nuovo cliente</span>
+            <span>{tr("New client", "Nuovo cliente")}</span>
           </button>
         )}
       </div>
@@ -360,11 +367,13 @@ export const ClientMultiSelectDropdown: React.FC<ClientMultiSelectDropdownProps>
   clients,
   value,
   onChange,
-  placeholder = "Associa clienti",
+  placeholder,
   fullWidth = false,
   triggerClassName,
   onRequestNewClient,
 }) => {
+  const { tr } = useTranslation();
+  const resolvedPlaceholder = placeholder ?? tr("Link clients", "Associa clienti");
   const [query, setQuery] = useState("");
   const selectedIds = new Set(value);
   const availableClients = clients.filter(
@@ -408,7 +417,7 @@ export const ClientMultiSelectDropdown: React.FC<ClientMultiSelectDropdownProps>
               </span>
             </>
           ) : (
-            <span className="truncate text-[#8d94a3]">{placeholder}</span>
+            <span className="truncate text-[#8d94a3]">{resolvedPlaceholder}</span>
           )}
         </span>
         <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[#6c727f] transition-transform group-open:rotate-180" />
@@ -422,7 +431,7 @@ export const ClientMultiSelectDropdown: React.FC<ClientMultiSelectDropdownProps>
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cerca cliente..."
+              placeholder={tr("Search client...", "Cerca cliente...")}
               className="h-[28px] w-full rw-squircle-control border border-[#262932] bg-[#111216] pl-7 pr-2.5 text-[12px] text-[#f1f3f5] outline-none placeholder:text-[#5c6270]"
             />
           </div>
@@ -430,7 +439,7 @@ export const ClientMultiSelectDropdown: React.FC<ClientMultiSelectDropdownProps>
         <div className="max-h-56 overflow-y-auto chrono-rework-scroll">
           {filteredClients.length === 0 ? (
             <p className="px-2.5 py-3 text-center text-[11.5px] text-[#6c727f]">
-              Nessun cliente trovato
+              {tr("No clients found", "Nessun cliente trovato")}
             </p>
           ) : (
             filteredClients.map((client) => {
@@ -480,7 +489,7 @@ export const ClientMultiSelectDropdown: React.FC<ClientMultiSelectDropdownProps>
             className="mt-1 flex h-[30px] w-full items-center gap-1.5 rw-squircle-control border border-[#2b2e3a] bg-[#17191f] px-2.5 text-[11.5px] text-[#f1f3f5] hover:bg-[#232630]"
           >
             <Plus className="h-3.5 w-3.5" />
-            Nuovo cliente
+            {tr("New client", "Nuovo cliente")}
           </button>
         )}
       </div>

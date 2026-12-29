@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import type { NodePluginDefinition } from "@/lib/nodes/types";
 import { fetchJsonWithTimeout, readTemplateParam } from "@/lib/nodes/plugins/shared";
 
@@ -5,8 +6,12 @@ export const githubPlugin: NodePluginDefinition = {
   id: "github",
   name: "GitHub",
   category: "dev",
-  description:
-    "Collega repository GitHub per aprire o commentare issue dai progetti Chrono e reagire a push o pull request.",
+  get description() {
+    return trStatic(
+      "Connect GitHub repositories to open or comment on issues from Chrono projects and react to push or pull request events.",
+      "Collega repository GitHub per aprire o commentare issue dai progetti Chrono e reagire a push o pull request."
+    );
+  },
   authType: "api_key",
   credentialFields: [
     {
@@ -14,11 +19,15 @@ export const githubPlugin: NodePluginDefinition = {
       label: "GitHub Personal Access Token",
       type: "password",
       required: true,
-      placeholder: "ghp_... oppure github_pat_...",
+      get placeholder() {
+        return trStatic("ghp_... or github_pat_...", "ghp_... oppure github_pat_...");
+      },
     },
     {
       name: "webhookSecret",
-      label: "Webhook Secret (opzionale)",
+      get label() {
+        return trStatic("Webhook Secret (optional)", "Webhook Secret (opzionale)");
+      },
       type: "password",
       placeholder: "whsec_...",
     },
@@ -26,7 +35,12 @@ export const githubPlugin: NodePluginDefinition = {
   configFields: [
     {
       name: "defaultRepo",
-      label: "Repository predefinito (owner/repo)",
+      get label() {
+        return trStatic(
+          "Default repository (owner/repo)",
+          "Repository predefinito (owner/repo)"
+        );
+      },
       type: "text",
       placeholder: "cristianobleve/chrono",
     },
@@ -34,8 +48,15 @@ export const githubPlugin: NodePluginDefinition = {
   triggers: [
     {
       id: "github.push",
-      label: "Push su repository GitHub",
-      description: "Scatta quando GitHub invia un webhook push.",
+      get label() {
+        return trStatic("Push on GitHub repository", "Push su repository GitHub");
+      },
+      get description() {
+        return trStatic(
+          "Fires when GitHub sends a push webhook.",
+          "Scatta quando GitHub invia un webhook push."
+        );
+      },
       inboundWebhook: true,
       samplePayload: {
         repository: { full_name: "cristianobleve/chrono" },
@@ -45,8 +66,15 @@ export const githubPlugin: NodePluginDefinition = {
     },
     {
       id: "github.pull_request",
-      label: "Pull Request aperta o chiusa",
-      description: "Scatta su eventi pull_request di GitHub.",
+      get label() {
+        return trStatic("Pull Request opened or closed", "Pull Request aperta o chiusa");
+      },
+      get description() {
+        return trStatic(
+          "Fires on GitHub pull_request events.",
+          "Scatta su eventi pull_request di GitHub."
+        );
+      },
       inboundWebhook: true,
       samplePayload: {
         action: "closed",
@@ -60,8 +88,18 @@ export const githubPlugin: NodePluginDefinition = {
     },
     {
       id: "github.release_published",
-      label: "Nuova Release pubblicata su GitHub",
-      description: "Scatta alla pubblicazione di un tag release su GitHub.",
+      get label() {
+        return trStatic(
+          "New Release published on GitHub",
+          "Nuova Release pubblicata su GitHub"
+        );
+      },
+      get description() {
+        return trStatic(
+          "Fires when a release tag is published on GitHub.",
+          "Scatta alla pubblicazione di un tag release su GitHub."
+        );
+      },
       inboundWebhook: true,
       samplePayload: {
         action: "published",
@@ -72,26 +110,42 @@ export const githubPlugin: NodePluginDefinition = {
   actions: [
     {
       id: "create_issue",
-      label: "Crea Issue su GitHub",
-      description: "Apre una nuova issue sul repository configurato.",
+      get label() {
+        return trStatic("Create Issue on GitHub", "Crea Issue su GitHub");
+      },
+      get description() {
+        return trStatic(
+          "Opens a new issue on the configured repository.",
+          "Apre una nuova issue sul repository configurato."
+        );
+      },
       requiresConnection: true,
       paramFields: [
         {
           name: "repo",
-          label: "Repository (owner/repo, vuoto = predefinito)",
+          get label() {
+            return trStatic(
+              "Repository (owner/repo, empty = default)",
+              "Repository (owner/repo, vuoto = predefinito)"
+            );
+          },
           type: "text",
           placeholder: "cristianobleve/chrono",
         },
         {
           name: "title",
-          label: "Titolo issue",
+          get label() {
+            return trStatic("Issue title", "Titolo issue");
+          },
           type: "text",
           required: true,
           placeholder: "[{{issue.identifier}}] {{issue.title}}",
         },
         {
           name: "body",
-          label: "Corpo issue",
+          get label() {
+            return trStatic("Issue body", "Corpo issue");
+          },
           type: "textarea",
           placeholder: "{{issue.description}}",
         },
@@ -99,8 +153,15 @@ export const githubPlugin: NodePluginDefinition = {
     },
     {
       id: "comment_issue",
-      label: "Commenta Issue o PR su GitHub",
-      description: "Aggiunge un commento su un numero issue/PR esistente.",
+      get label() {
+        return trStatic("Comment on GitHub Issue or PR", "Commenta Issue o PR su GitHub");
+      },
+      get description() {
+        return trStatic(
+          "Adds a comment on an existing issue/PR number.",
+          "Aggiunge un commento su un numero issue/PR esistente."
+        );
+      },
       requiresConnection: true,
       paramFields: [
         {
@@ -111,33 +172,59 @@ export const githubPlugin: NodePluginDefinition = {
         },
         {
           name: "issueNumber",
-          label: "Numero Issue o PR",
+          get label() {
+            return trStatic("Issue or PR number", "Numero Issue o PR");
+          },
           type: "number",
           required: true,
         },
         {
           name: "body",
-          label: "Commento",
+          get label() {
+            return trStatic("Comment", "Commento");
+          },
           type: "textarea",
           required: true,
-          placeholder: "Aggiornamento Chrono: {{issue.status}}",
+          get placeholder() {
+            return trStatic("Chrono update: {{issue.status}}", "Aggiornamento Chrono: {{issue.status}}");
+          },
         },
       ],
     },
     {
       id: "dispatch_repository_event",
-      label: "Attiva GitHub Actions (repository_dispatch)",
-      description: "Scatena un workflow CI/CD su GitHub Actions inviando event_type custom.",
+      get label() {
+        return trStatic(
+          "Trigger GitHub Actions (repository_dispatch)",
+          "Attiva GitHub Actions (repository_dispatch)"
+        );
+      },
+      get description() {
+        return trStatic(
+          "Triggers a GitHub Actions workflow by sending a custom event_type.",
+          "Scatena un workflow CI/CD su GitHub Actions inviando event_type custom."
+        );
+      },
       requiresConnection: true,
       paramFields: [
         { name: "repo", label: "Repository (owner/repo)", type: "text" },
-        { name: "eventType", label: "event_type workflow", type: "text", required: true, defaultValue: "chrono-deploy" },
+        {
+          name: "eventType",
+          get label() {
+            return trStatic("Workflow event_type", "event_type workflow");
+          },
+          type: "text",
+          required: true,
+          defaultValue: "chrono-deploy",
+        },
       ],
     },
   ],
   async testConnection({ credentials }) {
     const token = (credentials.personalAccessToken || "").trim();
-    if (!token) return { ok: false, message: "Token GitHub mancante" };
+    if (!token) {
+      return { ok: false, message: trStatic("GitHub token missing", "Token GitHub mancante") };
+    }
 
     const res = await fetchJsonWithTimeout("https://api.github.com/user", {
       method: "GET",
@@ -148,27 +235,51 @@ export const githubPlugin: NodePluginDefinition = {
       },
     });
     if (!res.ok) {
-      return { ok: false, message: `Autenticazione GitHub fallita (HTTP ${res.status})` };
+      return {
+        ok: false,
+        message: trStatic(
+          "GitHub authentication failed (HTTP {{status}})",
+          "Autenticazione GitHub fallita (HTTP {{status}})",
+          { status: res.status }
+        ),
+      };
     }
     return {
       ok: true,
-      message: `Connesso come @${res.data?.login}`,
+      message: trStatic("Connected as @{{login}}", "Connesso come @{{login}}", {
+        login: res.data?.login || "",
+      }),
       details: { login: res.data?.login },
     };
   },
   async executeAction(actionId, params, ctx) {
     const token = (ctx.connection?.credentials?.personalAccessToken || "").trim();
-    if (!token) return { ok: false, error: "Token GitHub mancante nella connessione" };
+    if (!token) {
+      return {
+        ok: false,
+        error: trStatic(
+          "GitHub token missing in connection",
+          "Token GitHub mancante nella connessione"
+        ),
+      };
+    }
 
     const repo =
       readTemplateParam(params, "repo", ctx) ||
       String(ctx.connection?.config?.defaultRepo || "").trim();
     if (!repo || !repo.includes("/")) {
-      return { ok: false, error: "Repository non valido (usa formato owner/repo)" };
+      return {
+        ok: false,
+        error: trStatic(
+          "Invalid repository (use owner/repo format)",
+          "Repository non valido (usa formato owner/repo)"
+        ),
+      };
     }
 
     if (actionId === "create_issue") {
-      const title = readTemplateParam(params, "title", ctx) || "Issue da Chrono";
+      const title =
+        readTemplateParam(params, "title", ctx) || trStatic("Issue from Chrono", "Issue da Chrono");
       const body = readTemplateParam(params, "body", ctx) || "";
       const res = await fetchJsonWithTimeout(`https://api.github.com/repos/${repo}/issues`, {
         method: "POST",
@@ -181,7 +292,14 @@ export const githubPlugin: NodePluginDefinition = {
         body: JSON.stringify({ title, body }),
       });
       if (!res.ok) {
-        return { ok: false, error: `Errore GitHub (HTTP ${res.status}): ${res.text.slice(0, 200)}` };
+        return {
+          ok: false,
+          error: trStatic(
+            "GitHub error (HTTP {{status}}): {{detail}}",
+            "Errore GitHub (HTTP {{status}}): {{detail}}",
+            { status: res.status, detail: res.text.slice(0, 200) }
+          ),
+        };
       }
       return { ok: true, output: { number: res.data?.number, url: res.data?.html_url } };
     }
@@ -190,7 +308,13 @@ export const githubPlugin: NodePluginDefinition = {
       const issueNumber = readTemplateParam(params, "issueNumber", ctx);
       const body = readTemplateParam(params, "body", ctx);
       if (!issueNumber || !body) {
-        return { ok: false, error: "Numero issue e commento richiesti" };
+        return {
+          ok: false,
+          error: trStatic(
+            "Issue number and comment required",
+            "Numero issue e commento richiesti"
+          ),
+        };
       }
       const res = await fetchJsonWithTimeout(
         `https://api.github.com/repos/${repo}/issues/${encodeURIComponent(issueNumber)}/comments`,
@@ -206,7 +330,14 @@ export const githubPlugin: NodePluginDefinition = {
         }
       );
       if (!res.ok) {
-        return { ok: false, error: `Errore GitHub (HTTP ${res.status}): ${res.text.slice(0, 200)}` };
+        return {
+          ok: false,
+          error: trStatic(
+            "GitHub error (HTTP {{status}}): {{detail}}",
+            "Errore GitHub (HTTP {{status}}): {{detail}}",
+            { status: res.status, detail: res.text.slice(0, 200) }
+          ),
+        };
       }
       return { ok: true, output: { commentId: res.data?.id, url: res.data?.html_url } };
     }
@@ -224,11 +355,25 @@ export const githubPlugin: NodePluginDefinition = {
         body: JSON.stringify({ event_type: eventType, client_payload: ctx.payload }),
       });
       if (!res.ok) {
-        return { ok: false, error: `Errore GitHub Dispatch (HTTP ${res.status}): ${res.text.slice(0, 200)}` };
+        return {
+          ok: false,
+          error: trStatic(
+            "GitHub Dispatch error (HTTP {{status}}): {{detail}}",
+            "Errore GitHub Dispatch (HTTP {{status}}): {{detail}}",
+            { status: res.status, detail: res.text.slice(0, 200) }
+          ),
+        };
       }
       return { ok: true, output: { dispatched: true, repo, eventType } };
     }
 
-    return { ok: false, error: `Azione GitHub non supportata: ${actionId}` };
+    return {
+      ok: false,
+      error: trStatic(
+        "Unsupported GitHub action: {{action}}",
+        "Azione GitHub non supportata: {{action}}",
+        { action: actionId }
+      ),
+    };
   },
 };

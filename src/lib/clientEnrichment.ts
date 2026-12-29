@@ -1,3 +1,4 @@
+import { getRuntimeLanguage, trStatic } from "@/i18n/translator";
 import { extractDomainFromInput, loadClientEnrichmentSecrets, normalizeVatNumber } from "./clientService";
 import { assertSafeOutboundUrl } from "./nodes/crypto";
 import { fetchJsonWithTimeout } from "./nodes/plugins/shared";
@@ -163,7 +164,11 @@ async function queryViesVat(countryCode: string, vatDigits: string): Promise<{
     if (!res.ok || !res.data) {
       return {
         candidate: null,
-        warning: `VIES temporaneamente non disponibile (HTTP ${res.status}).`,
+        warning: trStatic(
+          "VIES is temporarily unavailable (HTTP {{status}}).",
+          "VIES temporaneamente non disponibile (HTTP {{status}}).",
+          { status: res.status }
+        ),
       };
     }
 
@@ -178,8 +183,10 @@ async function queryViesVat(countryCode: string, vatDigits: string): Promise<{
     if (!valid && !name) {
       return {
         candidate: null,
-        warning:
-          "VIES ha restituito P.IVA non attiva per operazioni intracomunitarie UE (potrebbe comunque essere valida a livello nazionale).",
+        warning: trStatic(
+          "VIES returned a VAT number inactive for EU intra-community operations (it may still be valid nationally).",
+          "VIES ha restituito P.IVA non attiva per operazioni intracomunitarie UE (potrebbe comunque essere valida a livello nazionale)."
+        ),
       };
     }
 
@@ -196,13 +203,15 @@ async function queryViesVat(countryCode: string, vatDigits: string): Promise<{
         addressProvince: parsedAddr.addressProvince || null,
         addressCountry: countryCode,
         validVat: valid,
-        summary: valid ? "Partita IVA verificata su VIES UE" : "Trovato su VIES (non attiva UE)",
+        summary: valid
+          ? trStatic("VAT number verified on EU VIES", "Partita IVA verificata su VIES UE")
+          : trStatic("Found on VIES (not active for EU)", "Trovato su VIES (non attiva UE)"),
       },
     };
   } catch {
     return {
       candidate: null,
-      warning: "Timeout nella verifica VIES UE.",
+      warning: trStatic("EU VIES verification timed out.", "Timeout nella verifica VIES UE."),
     };
   }
 }
@@ -246,7 +255,10 @@ async function queryOpenapiItaly(
       addressProvince: reg.province || reg.provincia || null,
       addressCountry: "IT",
       atecoCode: raw.atecoClassification?.ateco?.code || raw.codiceAteco || null,
-      summary: "Dati ufficiali Registro Imprese via Openapi",
+      summary: trStatic(
+        "Official Business Registry data via Openapi",
+        "Dati ufficiali Registro Imprese via Openapi"
+      ),
     };
   } catch {
     return null;
@@ -290,9 +302,10 @@ async function queryGleifByName(query: string): Promise<EnrichmentCandidate[]> {
 
 async function queryWikidataCompanies(query: string): Promise<EnrichmentCandidate[]> {
   try {
+    const uiLang = getRuntimeLanguage();
     const searchUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(
       query
-    )}&language=it&uselang=it&type=item&limit=5&format=json`;
+    )}&language=${uiLang}&uselang=${uiLang}&type=item&limit=5&format=json`;
     const searchRes = await fetchJsonWithTimeout(
       searchUrl,
       { headers: { Accept: "application/json" } },
@@ -304,7 +317,7 @@ async function queryWikidataCompanies(query: string): Promise<EnrichmentCandidat
 
     const entUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(
       ids.join("|")
-    )}&props=labels|descriptions|claims&languages=it|en&format=json`;
+    )}&props=labels|descriptions|claims&languages=en|it&format=json`;
     const entRes = await fetchJsonWithTimeout(
       entUrl,
       { headers: { Accept: "application/json" } },
@@ -330,9 +343,13 @@ async function queryWikidataCompanies(query: string): Promise<EnrichmentCandidat
       // Keep entities that look like organizations/companies (have site, VAT, LEI, or logo)
       if (!website && !vat && !logoFile && !lei) continue;
 
-      const label = ent.labels?.it?.value || ent.labels?.en?.value;
+      const label = ent.labels?.[uiLang]?.value || ent.labels?.en?.value || ent.labels?.it?.value;
       if (!label) continue;
-      const desc = ent.descriptions?.it?.value || ent.descriptions?.en?.value || null;
+      const desc =
+        ent.descriptions?.[uiLang]?.value ||
+        ent.descriptions?.en?.value ||
+        ent.descriptions?.it?.value ||
+        null;
       const domain = extractDomainFromInput(website, null, null);
       const logoUrl = logoFile
         ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(
@@ -351,7 +368,11 @@ async function queryWikidataCompanies(query: string): Promise<EnrichmentCandidat
         website: website || (domain ? `https://${domain}` : null),
         domain,
         logoUrl,
-        summary: desc ? String(desc) : domain ? `Sito: ${domain}` : `Wikidata ${qid}`,
+        summary: desc
+          ? String(desc)
+          : domain
+            ? trStatic("Website: {{domain}}", "Sito: {{domain}}", { domain })
+            : `Wikidata ${qid}`,
       });
     }
     return candidates;
@@ -388,7 +409,9 @@ async function queryBrandfetchSearch(
           `https://cdn.brandfetch.io/${encodeURIComponent(b.domain)}?c=${encodeURIComponent(
             clientId
           )}`,
-        summary: `Dominio ufficiale: ${b.domain}`,
+        summary: trStatic("Official domain: {{domain}}", "Dominio ufficiale: {{domain}}", {
+          domain: b.domain,
+        }),
       }));
   } catch {
     return [];
@@ -449,7 +472,7 @@ export async function lookupCompanyMetadata(params: {
         ? "Brandfetch"
         : secrets.logoDevPublicKey
           ? "Logo.dev"
-          : "Dominio Web"
+          : trStatic("Web Domain", "Dominio Web")
     );
     jobs.push(
       resolveLogoUrlForDomain({
@@ -460,12 +483,14 @@ export async function lookupCompanyMetadata(params: {
         candidates.push({
           id: `dom-${explicitDomain}`,
           source: "domain",
-          sourceLabel: "Dominio",
+          sourceLabel: trStatic("Domain", "Dominio"),
           name: explicitDomain.split(".")[0].replace(/-/g, " "),
           domain: explicitDomain,
           website: `https://${explicitDomain}`,
           logoUrl,
-          summary: `Logo recuperato da ${explicitDomain}`,
+          summary: trStatic("Logo retrieved from {{domain}}", "Logo recuperato da {{domain}}", {
+            domain: explicitDomain,
+          }),
         });
       })
     );

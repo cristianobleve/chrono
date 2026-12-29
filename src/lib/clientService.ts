@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import { trStatic } from "@/i18n/translator";
 import type { AuthenticatedApiContext } from "@/lib/apiAuth";
 import { isMissingRelationError } from "@/lib/costService";
 import { buildCredentialHint, decryptSecrets, encryptSecrets } from "@/lib/nodes/crypto";
@@ -127,7 +128,7 @@ export function sanitizeContacts(input: unknown): ClientContactPerson[] {
     if (!name && !item.email && !item.phone) continue;
     cleaned.push({
       id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : `cnt-${Date.now()}-${i}`,
-      name: name || String(item.email || "Referente"),
+      name: name || String(item.email || trStatic("Contact", "Referente")),
       ...(firstName ? { firstName } : {}),
       ...(lastName ? { lastName } : {}),
       ...(typeof item.role === "string" && item.role.trim() ? { role: item.role.trim() } : {}),
@@ -229,7 +230,7 @@ export async function createClientRecord(
   const computedName =
     input.name?.trim() ||
     [input.firstName?.trim(), input.lastName?.trim()].filter(Boolean).join(" ") ||
-    "Nuovo cliente";
+    trStatic("New client", "Nuovo cliente");
 
   const domain = extractDomainFromInput(input.website, input.domain, input.email);
   const row = {
@@ -435,12 +436,13 @@ export async function loadClientEnrichmentSecrets(workspaceId: string): Promise<
       .maybeSingle();
 
     if (!conn) {
+      const fromEnvLabel = trStatic("Configured from environment", "Configurata da ambiente");
       return {
         secrets: envDefaults,
         hints: {
-          openapiApiKey: envDefaults.openapiApiKey ? "Configurata da ambiente" : "",
-          brandfetchClientId: envDefaults.brandfetchClientId ? "Configurata da ambiente" : "",
-          logoDevPublicKey: envDefaults.logoDevPublicKey ? "Configurata da ambiente" : "",
+          openapiApiKey: envDefaults.openapiApiKey ? fromEnvLabel : "",
+          brandfetchClientId: envDefaults.brandfetchClientId ? fromEnvLabel : "",
+          logoDevPublicKey: envDefaults.logoDevPublicKey ? fromEnvLabel : "",
         },
       };
     }
@@ -464,27 +466,28 @@ export async function loadClientEnrichmentSecrets(workspaceId: string): Promise<
 
     const maskHint = (val?: string) => {
       if (!val) return "";
-      if (val.length <= 6) return "Configurata";
+      if (val.length <= 6) return trStatic("Configured", "Configurata");
       return `...${val.slice(-4)}`;
     };
 
+    const fromEnvLabel = trStatic("Configured from environment", "Configurata da ambiente");
     return {
       secrets: merged,
       hints: {
         openapiApiKey: stored.openapiApiKey
           ? maskHint(stored.openapiApiKey)
           : envDefaults.openapiApiKey
-            ? "Configurata da ambiente"
+            ? fromEnvLabel
             : "",
         brandfetchClientId: stored.brandfetchClientId
           ? maskHint(stored.brandfetchClientId)
           : envDefaults.brandfetchClientId
-            ? "Configurata da ambiente"
+            ? fromEnvLabel
             : "",
         logoDevPublicKey: stored.logoDevPublicKey
           ? maskHint(stored.logoDevPublicKey)
           : envDefaults.logoDevPublicKey
-            ? "Configurata da ambiente"
+            ? fromEnvLabel
             : "",
       },
     };

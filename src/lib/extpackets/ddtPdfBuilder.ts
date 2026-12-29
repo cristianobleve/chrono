@@ -1,3 +1,5 @@
+import { getRuntimeLanguage, tf, type SupportedLanguage } from "@/i18n/translator";
+
 export interface BuildDdtPdfInput {
   documentNumber: string;
   issueDate: string;
@@ -8,6 +10,7 @@ export interface BuildDdtPdfInput {
   recipientVat?: string;
   recipientAddress?: string;
   transportReason?: string;
+  lang?: SupportedLanguage;
   items: Array<{
     description: string;
     quantity: number;
@@ -49,6 +52,7 @@ function truncateLine(text: string, maxLen: number): string {
  * asynchronously using pdf-lib, ready for @cristianobleve/pdfvisualizer and @cristianobleve/pdfcompiler.
  */
 export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Array> {
+  const lang = input.lang || getRuntimeLanguage();
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([595.28, 841.89]);
@@ -82,11 +86,13 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
   });
   y -= 18;
 
+  const projectLabel = tf(lang, "Project", "Commessa");
+  const dateLabel = tf(lang, "Date", "Data");
   page.drawText(
-    `Commessa: ${toPdfAscii(input.projectIdentifier)} - ${truncateLine(input.projectName, 44)}`,
+    `${projectLabel}: ${toPdfAscii(input.projectIdentifier)} - ${truncateLine(input.projectName, 44)}`,
     { x: left, y, size: 10, font: fontRegular, color: inkMuted }
   );
-  page.drawText(`Data: ${toPdfAscii(input.issueDate)}`, {
+  page.drawText(`${dateLabel}: ${toPdfAscii(input.issueDate)}`, {
     x: right - 170,
     y,
     size: 10,
@@ -106,8 +112,14 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
     borderWidth: 1,
   });
 
-  page.drawText("DESTINATARIO", { x: left + 12, y: y - 10, size: 8, font: fontBold, color: inkMuted });
-  page.drawText(truncateLine(input.recipientName || "Cliente", 45), {
+  page.drawText(tf(lang, "RECIPIENT", "DESTINATARIO"), {
+    x: left + 12,
+    y: y - 10,
+    size: 8,
+    font: fontBold,
+    color: inkMuted,
+  });
+  page.drawText(truncateLine(input.recipientName || tf(lang, "Client", "Cliente"), 45), {
     x: left + 12,
     y: y - 24,
     size: 11,
@@ -115,7 +127,8 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
     color: inkPrimary,
   });
   if (input.recipientVat) {
-    page.drawText(truncateLine(`P.IVA / CF: ${input.recipientVat}`, 44), {
+    const vatPrefix = tf(lang, "VAT / Tax ID", "P.IVA / CF");
+    page.drawText(truncateLine(`${vatPrefix}: ${input.recipientVat}`, 44), {
       x: left + 12,
       y: y - 36,
       size: 8.5,
@@ -133,22 +146,37 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
     });
   }
 
-  page.drawText("CAUSALE TRASPORTO", { x: left + 275, y: y - 10, size: 8, font: fontBold, color: inkMuted });
-  page.drawText(truncateLine(input.transportReason || "Fornitura / Lavori", 38), {
+  page.drawText(tf(lang, "TRANSPORT REASON", "CAUSALE TRASPORTO"), {
     x: left + 275,
-    y: y - 26,
-    size: 10,
-    font: fontRegular,
-    color: inkPrimary,
+    y: y - 10,
+    size: 8,
+    font: fontBold,
+    color: inkMuted,
   });
+  page.drawText(
+    truncateLine(input.transportReason || tf(lang, "Supply / Works", "Fornitura / Lavori"), 38),
+    {
+      x: left + 275,
+      y: y - 26,
+      size: 10,
+      font: fontRegular,
+      color: inkPrimary,
+    }
+  );
   y -= 78;
 
   // Table Headers
-  page.drawText("DESCRIZIONE ARTICOLO / PRESTAZIONE", { x: left, y, size: 8, font: fontBold, color: inkMuted });
-  page.drawText("QTA", { x: 325, y, size: 8, font: fontBold, color: inkMuted });
-  page.drawText("PREZZO", { x: 392, y, size: 8, font: fontBold, color: inkMuted });
-  page.drawText("IVA", { x: 452, y, size: 8, font: fontBold, color: inkMuted });
-  page.drawText("NETTO", { x: 500, y, size: 8, font: fontBold, color: inkMuted });
+  page.drawText(tf(lang, "ITEM / SERVICE DESCRIPTION", "DESCRIZIONE ARTICOLO / PRESTAZIONE"), {
+    x: left,
+    y,
+    size: 8,
+    font: fontBold,
+    color: inkMuted,
+  });
+  page.drawText(tf(lang, "QTY", "QTA"), { x: 325, y, size: 8, font: fontBold, color: inkMuted });
+  page.drawText(tf(lang, "PRICE", "PREZZO"), { x: 392, y, size: 8, font: fontBold, color: inkMuted });
+  page.drawText(tf(lang, "VAT", "IVA"), { x: 452, y, size: 8, font: fontBold, color: inkMuted });
+  page.drawText(tf(lang, "NET", "NETTO"), { x: 500, y, size: 8, font: fontBold, color: inkMuted });
   y -= 8;
   page.drawLine({ start: { x: left, y }, end: { x: right, y }, thickness: 1, color: lineBorder });
   y -= 16;
@@ -197,7 +225,11 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
   y -= 20;
 
   const currency = toPdfAscii(input.totals.currency || "EUR");
-  page.drawText(`Imponibile: ${input.totals.netTotal.toFixed(2)} ${currency}`, {
+  const taxableLabel = tf(lang, "Taxable", "Imponibile");
+  const vatTotalLabel = tf(lang, "Total VAT", "IVA totale");
+  const grossTotalLabel = tf(lang, "Gross total", "Totale lordo");
+
+  page.drawText(`${taxableLabel}: ${input.totals.netTotal.toFixed(2)} ${currency}`, {
     x: 370,
     y,
     size: 10,
@@ -205,7 +237,7 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
     color: inkMuted,
   });
   y -= 16;
-  page.drawText(`IVA totale: ${input.totals.vatTotal.toFixed(2)} ${currency}`, {
+  page.drawText(`${vatTotalLabel}: ${input.totals.vatTotal.toFixed(2)} ${currency}`, {
     x: 370,
     y,
     size: 10,
@@ -213,7 +245,7 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
     color: inkMuted,
   });
   y -= 18;
-  page.drawText(`Totale lordo: ${input.totals.grossTotal.toFixed(2)} ${currency}`, {
+  page.drawText(`${grossTotalLabel}: ${input.totals.grossTotal.toFixed(2)} ${currency}`, {
     x: 370,
     y,
     size: 11.5,
@@ -225,7 +257,7 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
   const form = pdfDoc.getForm();
   const fieldY = Math.max(90, Math.min(200, y - 75));
 
-  page.drawText("DATA CONSEGNA / ACCETTAZIONE", {
+  page.drawText(tf(lang, "DELIVERY / ACCEPTANCE DATE", "DATA CONSEGNA / ACCETTAZIONE"), {
     x: left,
     y: fieldY + 32,
     size: 8,
@@ -236,7 +268,7 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
   deliveryDateField.setText(toPdfAscii(input.issueDate));
   deliveryDateField.addToPage(page, { x: left, y: fieldY, width: 150, height: 24 });
 
-  page.drawText("FIRMA CONDUCENTE / VETTORE", {
+  page.drawText(tf(lang, "DRIVER / CARRIER SIGNATURE", "FIRMA CONDUCENTE / VETTORE"), {
     x: left + 175,
     y: fieldY + 32,
     size: 8,
@@ -246,7 +278,7 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
   const driverField = form.createTextField("firma_vettore");
   driverField.addToPage(page, { x: left + 175, y: fieldY, width: 170, height: 24 });
 
-  page.drawText("FIRMA DESTINATARIO", {
+  page.drawText(tf(lang, "RECIPIENT SIGNATURE", "FIRMA DESTINATARIO"), {
     x: left + 365,
     y: fieldY + 32,
     size: 8,
@@ -257,7 +289,11 @@ export async function buildDdtPdfBytes(input: BuildDdtPdfInput): Promise<Uint8Ar
   recipientSignField.addToPage(page, { x: left + 365, y: fieldY, width: 146, height: 24 });
 
   page.drawText(
-    "Documento generato con Chrono e predisposto per ExtPackets PdfVisualizer / PdfCompiler.",
+    tf(
+      lang,
+      "Document generated with Chrono for ExtPackets PdfVisualizer / PdfCompiler.",
+      "Documento generato con Chrono e predisposto per ExtPackets PdfVisualizer / PdfCompiler."
+    ),
     { x: left, y: 42, size: 8, font: fontRegular, color: inkMuted }
   );
 

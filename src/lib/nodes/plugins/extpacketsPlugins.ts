@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import { findProjectInWorkspace } from "@/lib/chronoApiService";
 import { buildDdtDocumentPayload, listCostEntries } from "@/lib/costService";
 import { assertSafeOutboundUrl } from "@/lib/nodes/crypto";
@@ -9,13 +10,22 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
   id: "extpackets_pdf",
   name: "ExtPackets PDF",
   category: "storage",
-  description:
-    "Analizza PDF (codici fiscali, P.IVA, IBAN, importi), genera DDT pronti per PdfVisualizer e prepara moduli per PdfCompiler.",
+  get description() {
+    return trStatic(
+      "Analyze PDFs (tax codes, VAT numbers, IBANs, amounts), generate DDT payloads for PdfVisualizer, and prepare forms for PdfCompiler.",
+      "Analizza PDF (codici fiscali, P.IVA, IBAN, importi), genera DDT pronti per PdfVisualizer e prepara moduli per PdfCompiler."
+    );
+  },
   authType: "none",
   credentialFields: [
     {
       name: "webhookToken",
-      label: "Signature Key PDF Callback (opzionale)",
+      get label() {
+        return trStatic(
+          "PDF Callback Signature Key (optional)",
+          "Signature Key PDF Callback (opzionale)"
+        );
+      },
       type: "password",
       placeholder: "ep_pdf_...",
     },
@@ -23,17 +33,29 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
   configFields: [
     {
       name: "defaultTheme",
-      label: "Tema predefinito",
+      get label() {
+        return trStatic("Default theme", "Tema predefinito");
+      },
       type: "select",
       defaultValue: "studio-dark",
       options: [
-        { value: "studio-dark", label: "Studio Dark (predefinito)" },
+        {
+          value: "studio-dark",
+          get label() {
+            return trStatic("Studio Dark (default)", "Studio Dark (predefinito)");
+          },
+        },
         { value: "studio-light", label: "Studio Light" },
       ],
     },
     {
       name: "embedCertificatePage",
-      label: "Allega pagina certificato su firma",
+      get label() {
+        return trStatic(
+          "Embed certificate page on signature",
+          "Allega pagina certificato su firma"
+        );
+      },
       type: "boolean",
       defaultValue: false,
     },
@@ -41,11 +63,20 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
   triggers: [
     {
       id: "pdf.analyzed",
-      label: "Documento PDF analizzato",
-      description: "Scatta quando PdfVisualizer estrae metadati fiscali o link da un documento.",
+      get label() {
+        return trStatic("PDF document analyzed", "Documento PDF analizzato");
+      },
+      get description() {
+        return trStatic(
+          "Fires when PdfVisualizer extracts tax metadata or links from a document.",
+          "Scatta quando PdfVisualizer estrae metadati fiscali o link da un documento."
+        );
+      },
       inboundWebhook: true,
       samplePayload: {
-        filename: "fattura-fornitore-142.pdf",
+        get filename() {
+          return trStatic("supplier-invoice-142.pdf", "fattura-fornitore-142.pdf");
+        },
         pageCount: 2,
         entities: {
           vatNumbers: ["IT09876543210"],
@@ -57,8 +88,15 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
     },
     {
       id: "pdf.compiled_signed",
-      label: "Modulo PDF compilato o firmato",
-      description: "Scatta quando un operatore finalizza o appone firma digitale con PdfCompiler.",
+      get label() {
+        return trStatic("PDF form filled or signed", "Modulo PDF compilato o firmato");
+      },
+      get description() {
+        return trStatic(
+          "Fires when an operator finalizes or digitally signs a PDF with PdfCompiler.",
+          "Scatta quando un operatore finalizza o appone firma digitale con PdfCompiler."
+        );
+      },
       inboundWebhook: true,
       samplePayload: {
         filename: "DDT-20261227-signed.pdf",
@@ -72,46 +110,93 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
   actions: [
     {
       id: "prepare_ddt_compiler_payload",
-      label: "Prepara pacchetto DDT per PdfVisualizer / PdfCompiler",
-      description:
-        "Estrae i dati contabili del progetto e produce un manifest pronto per anteprima o compilazione PDF.",
+      get label() {
+        return trStatic(
+          "Prepare DDT package for PdfVisualizer / PdfCompiler",
+          "Prepara pacchetto DDT per PdfVisualizer / PdfCompiler"
+        );
+      },
+      get description() {
+        return trStatic(
+          "Extracts project accounting data and produces a manifest ready for PDF preview or form filling.",
+          "Estrae i dati contabili del progetto e produce un manifest pronto per anteprima o compilazione PDF."
+        );
+      },
       requiresConnection: false,
       paramFields: [
         {
           name: "projectId",
-          label: "Progetto Chrono (ID, slug o identifier)",
+          get label() {
+            return trStatic(
+              "Chrono project (ID, slug, or identifier)",
+              "Progetto Chrono (ID, slug o identifier)"
+            );
+          },
           type: "text",
           required: true,
           placeholder: "PRJ-321",
         },
         {
           name: "recipientName",
-          label: "Destinatario",
+          get label() {
+            return trStatic("Recipient", "Destinatario");
+          },
           type: "text",
-          placeholder: "Cliente S.r.l.",
+          get placeholder() {
+            return trStatic("Client LLC", "Cliente S.r.l.");
+          },
         },
         {
           name: "mode",
-          label: "Modalita apertura",
+          get label() {
+            return trStatic("Opening mode", "Modalita apertura");
+          },
           type: "select",
           defaultValue: "visualizer",
           options: [
-            { value: "visualizer", label: "PdfVisualizer (lettura e ispezione)" },
-            { value: "compiler", label: "PdfCompiler (compilazione e firma)" },
+            {
+              value: "visualizer",
+              get label() {
+                return trStatic(
+                  "PdfVisualizer (view and inspect)",
+                  "PdfVisualizer (lettura e ispezione)"
+                );
+              },
+            },
+            {
+              value: "compiler",
+              get label() {
+                return trStatic(
+                  "PdfCompiler (fill and sign)",
+                  "PdfCompiler (compilazione e firma)"
+                );
+              },
+            },
           ],
         },
       ],
     },
     {
       id: "analyze_pdf_entities",
-      label: "Estrai entita fiscali da testo o URL PDF",
-      description:
-        "Scansiona codice fiscale, Partita IVA, IBAN e totali in euro dal testo o callback di un PDF.",
+      get label() {
+        return trStatic(
+          "Extract tax entities from text or PDF URL",
+          "Estrai entita fiscali da testo o URL PDF"
+        );
+      },
+      get description() {
+        return trStatic(
+          "Scans tax codes, VAT numbers, IBANs, and EUR totals from PDF text or callback payloads.",
+          "Scansiona codice fiscale, Partita IVA, IBAN e totali in euro dal testo o callback di un PDF."
+        );
+      },
       requiresConnection: false,
       paramFields: [
         {
           name: "sourceText",
-          label: "Testo estratto dal documento",
+          get label() {
+            return trStatic("Text extracted from document", "Testo estratto dal documento");
+          },
           type: "textarea",
           required: true,
           placeholder: "{{text}}",
@@ -122,15 +207,25 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
   async testConnection() {
     return {
       ok: true,
-      message: "ExtPackets PDF (@cristianobleve/pdfvisualizer & pdfcompiler) attivo in locale.",
+      message: trStatic(
+        "ExtPackets PDF (@cristianobleve/pdfvisualizer & pdfcompiler) active locally.",
+        "ExtPackets PDF (@cristianobleve/pdfvisualizer & pdfcompiler) attivo in locale."
+      ),
     };
   },
   async executeAction(actionId, params, ctx) {
     if (actionId === "prepare_ddt_compiler_payload") {
       const projectRef = readTemplateParam(params, "projectId", ctx);
-      if (!projectRef) return { ok: false, error: "projectId richiesto" };
+      if (!projectRef) return { ok: false, error: trStatic("projectId required", "projectId richiesto") };
       const project = await findProjectInWorkspace(ctx.workspaceId, projectRef);
-      if (!project) return { ok: false, error: `Progetto '${projectRef}' non trovato` };
+      if (!project) {
+        return {
+          ok: false,
+          error: trStatic("Project '{{ref}}' not found", "Progetto '{{ref}}' non trovato", {
+            ref: projectRef,
+          }),
+        };
+      }
 
       const supabase = getSupabaseAdmin();
       const [{ data: ws }, { entries }] = await Promise.all([
@@ -157,7 +252,12 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
 
     if (actionId === "analyze_pdf_entities") {
       const raw = readTemplateParam(params, "sourceText", ctx);
-      if (!raw) return { ok: false, error: "Testo documento mancante" };
+      if (!raw) {
+        return {
+          ok: false,
+          error: trStatic("Document text missing", "Testo documento mancante"),
+        };
+      }
       const vatNumbers = Array.from(new Set(raw.match(/\b(?:IT)?\d{11}\b/gi) || []));
       const fiscalCodes = Array.from(
         new Set(raw.toUpperCase().match(/\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/g) || [])
@@ -171,7 +271,14 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
       };
     }
 
-    return { ok: false, error: `Azione ExtPackets PDF non supportata: ${actionId}` };
+    return {
+      ok: false,
+      error: trStatic(
+        "Unsupported ExtPackets PDF action: {{action}}",
+        "Azione ExtPackets PDF non supportata: {{action}}",
+        { action: actionId }
+      ),
+    };
   },
 };
 
@@ -179,13 +286,22 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
   id: "extpackets_media",
   name: "ExtPackets Media",
   category: "storage",
-  description:
-    "Orchestrazione video HLS/MP4 (ExtPlayer), audio (ExtAudio), lightbox e upload chunked verso chrono-media.",
+  get description() {
+    return trStatic(
+      "Orchestrate HLS/MP4 video (ExtPlayer), audio (ExtAudio), lightbox, and chunked uploads to chrono-media.",
+      "Orchestrazione video HLS/MP4 (ExtPlayer), audio (ExtAudio), lightbox e upload chunked verso chrono-media."
+    );
+  },
   authType: "none",
   credentialFields: [
     {
       name: "clearKeySecret",
-      label: "DRM ClearKey hex (opzionale per stream protetti)",
+      get label() {
+        return trStatic(
+          "DRM ClearKey hex (optional for protected streams)",
+          "DRM ClearKey hex (opzionale per stream protetti)"
+        );
+      },
       type: "password",
       placeholder: "kid:key",
     },
@@ -193,7 +309,9 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
   configFields: [
     {
       name: "playerTheme",
-      label: "Tema ExtPlayer / ExtAudio",
+      get label() {
+        return trStatic("ExtPlayer / ExtAudio Theme", "Tema ExtPlayer / ExtAudio");
+      },
       type: "select",
       defaultValue: "monochrome",
       options: [
@@ -203,7 +321,9 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
     },
     {
       name: "hlsBaseUrl",
-      label: "Base URL CDN stream HLS",
+      get label() {
+        return trStatic("HLS stream CDN Base URL", "Base URL CDN stream HLS");
+      },
       type: "url",
       placeholder: "https://cdn.cristianobleve.com/streams",
     },
@@ -211,8 +331,15 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
   triggers: [
     {
       id: "media.uploaded",
-      label: "Media caricato con ExtUploader",
-      description: "Scatta quando un allegato PDF, video, audio o immagine viene caricato su Chrono.",
+      get label() {
+        return trStatic("Media uploaded with ExtUploader", "Media caricato con ExtUploader");
+      },
+      get description() {
+        return trStatic(
+          "Fires when a PDF, video, audio, or image attachment is uploaded to Chrono.",
+          "Scatta quando un allegato PDF, video, audio o immagine viene caricato su Chrono."
+        );
+      },
       inboundWebhook: true,
       samplePayload: {
         filename: "demo-release-1080p.mp4",
@@ -223,8 +350,15 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
     },
     {
       id: "media.transcode_ready",
-      label: "Stream HLS pronto da Transcoder",
-      description: "Scatta al termine della conversione MP4 -> HLS ABR con @cristianobleve/transcoder.",
+      get label() {
+        return trStatic("HLS stream ready from Transcoder", "Stream HLS pronto da Transcoder");
+      },
+      get description() {
+        return trStatic(
+          "Fires when MP4 -> HLS ABR conversion completes with @cristianobleve/transcoder.",
+          "Scatta al termine della conversione MP4 -> HLS ABR con @cristianobleve/transcoder."
+        );
+      },
       inboundWebhook: true,
       samplePayload: {
         masterUrl: "https://cdn.cristianobleve.com/streams/demo/master.m3u8",
@@ -236,45 +370,81 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
   actions: [
     {
       id: "register_media_asset",
-      label: "Registra manifest stream per ExtPlayer / ExtAudio",
-      description: "Prepara metadati di riproduzione adattivi per player video/audio integrato.",
+      get label() {
+        return trStatic(
+          "Register stream manifest for ExtPlayer / ExtAudio",
+          "Registra manifest stream per ExtPlayer / ExtAudio"
+        );
+      },
+      get description() {
+        return trStatic(
+          "Prepares adaptive playback metadata for the integrated video/audio player.",
+          "Prepara metadati di riproduzione adattivi per player video/audio integrato."
+        );
+      },
       requiresConnection: false,
       paramFields: [
         {
           name: "mediaUrl",
-          label: "URL stream o file (.m3u8, .mp4, .mp3, .pdf)",
+          get label() {
+            return trStatic(
+              "Stream or file URL (.m3u8, .mp4, .mp3, .pdf)",
+              "URL stream o file (.m3u8, .mp4, .mp3, .pdf)"
+            );
+          },
           type: "url",
           required: true,
           placeholder: "{{url}}",
         },
         {
           name: "title",
-          label: "Titolo contenuto",
+          get label() {
+            return trStatic("Content title", "Titolo contenuto");
+          },
           type: "text",
           placeholder: "{{filename}}",
         },
         {
           name: "kind",
-          label: "Player target",
+          get label() {
+            return trStatic("Target player", "Player target");
+          },
           type: "select",
           defaultValue: "video",
           options: [
             { value: "video", label: "ExtPlayer (Video / HLS)" },
             { value: "audio", label: "ExtAudio (Waveform)" },
-            { value: "lightbox", label: "ExtLightbox (Galleria zoom)" },
+            {
+              value: "lightbox",
+              get label() {
+                return trStatic("ExtLightbox (Zoom gallery)", "ExtLightbox (Galleria zoom)");
+              },
+            },
           ],
         },
       ],
     },
     {
       id: "probe_stream_manifest",
-      label: "Verifica raggiungibilita manifest HLS o media",
-      description: "Esegue una richiesta HEAD/GET verso lo stream remoto per controllarne stato e Content-Type.",
+      get label() {
+        return trStatic(
+          "Check HLS or media manifest reachability",
+          "Verifica raggiungibilita manifest HLS o media"
+        );
+      },
+      get description() {
+        return trStatic(
+          "Sends a HEAD/GET request to the remote stream to check its status and Content-Type.",
+          "Esegue una richiesta HEAD/GET verso lo stream remoto per controllarne stato e Content-Type."
+        );
+      },
       requiresConnection: false,
       paramFields: [
         {
           name: "mediaUrl",
-          label: "URL stream",
+          get label() {
+            return trStatic("Stream URL", "URL stream");
+          },
           type: "url",
           required: true,
           placeholder: "https://cdn.cristianobleve.com/streams/demo/master.m3u8",
@@ -285,15 +455,22 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
   async testConnection() {
     return {
       ok: true,
-      message: "ExtPackets Media (@cristianobleve/player, audio, lightbox, uploader) pronto.",
+      message: trStatic(
+        "ExtPackets Media (@cristianobleve/player, audio, lightbox, uploader) ready.",
+        "ExtPackets Media (@cristianobleve/player, audio, lightbox, uploader) pronto."
+      ),
     };
   },
   async executeAction(actionId, params, ctx) {
     if (actionId === "register_media_asset") {
       const mediaUrl = readTemplateParam(params, "mediaUrl", ctx);
-      if (!mediaUrl) return { ok: false, error: "URL media richiesto" };
+      if (!mediaUrl) {
+        return { ok: false, error: trStatic("Media URL required", "URL media richiesto") };
+      }
       assertSafeOutboundUrl(mediaUrl);
-      const title = readTemplateParam(params, "title", ctx) || "Allegato Media";
+      const title =
+        readTemplateParam(params, "title", ctx) ||
+        trStatic("Media Attachment", "Allegato Media");
       const kind = readTemplateParam(params, "kind", ctx, "video");
       return {
         ok: true,
@@ -308,16 +485,33 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
 
     if (actionId === "probe_stream_manifest") {
       const mediaUrl = readTemplateParam(params, "mediaUrl", ctx);
-      if (!mediaUrl) return { ok: false, error: "URL media richiesto" };
+      if (!mediaUrl) {
+        return { ok: false, error: trStatic("Media URL required", "URL media richiesto") };
+      }
       const safe = assertSafeOutboundUrl(mediaUrl);
       const res = await fetchJsonWithTimeout(safe.toString(), { method: "HEAD" });
       return {
         ok: res.ok,
         output: { status: res.status, url: safe.toString() },
-        ...(res.ok ? {} : { error: `Stream non raggiungibile (HTTP ${res.status})` }),
+        ...(res.ok
+          ? {}
+          : {
+              error: trStatic(
+                "Stream unreachable (HTTP {{status}})",
+                "Stream non raggiungibile (HTTP {{status}})",
+                { status: res.status }
+              ),
+            }),
       };
     }
 
-    return { ok: false, error: `Azione ExtPackets Media non supportata: ${actionId}` };
+    return {
+      ok: false,
+      error: trStatic(
+        "Unsupported ExtPackets Media action: {{action}}",
+        "Azione ExtPackets Media non supportata: {{action}}",
+        { action: actionId }
+      ),
+    };
   },
 };

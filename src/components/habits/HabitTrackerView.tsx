@@ -15,15 +15,7 @@ export const HabitTrackerView: React.FC = () => {
   const { habits, addHabit, toggleHabitDate, preferences } = useLinearStore();
   const { t, lang } = useTranslation();
 
-  const localeMap: Record<string, string> = {
-    it: "it-IT",
-    en: "en-US",
-    de: "de-DE",
-    fr: "fr-FR",
-    es: "es-ES",
-    ru: "ru-RU",
-  };
-  const dateLocale = localeMap[lang] || "en-US";
+  const dateLocale = lang === "it" ? "it-IT" : "en-US";
 
   const isSundayFirst = preferences?.firstDayOfWeek === "sunday";
 

@@ -102,6 +102,7 @@ export const IssueDetailDrawer: React.FC = () => {
     timelineEvents,
   } = useLinearStore();
 
+  const { t, isIt, tr, tf, formatDate, formatTime } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [descMode, setDescMode] = useState<"write" | "preview">("write");
   const [newLabelInput, setNewLabelInput] = useState("");
@@ -119,7 +120,6 @@ export const IssueDetailDrawer: React.FC = () => {
   const [prUrlDraft, setPrUrlDraft] = useState("");
   const attachmentFileRef = useRef<HTMLInputElement | null>(null);
   const commentFileRef = useRef<HTMLInputElement | null>(null);
-  const { t } = useTranslation();
 
   const issue = issues.find((i) => i.id === selectedIssueId || i.identifier === selectedIssueId);
 
@@ -139,28 +139,15 @@ export const IssueDetailDrawer: React.FC = () => {
 
   const isSundayFirst = preferences?.firstDayOfWeek === "sunday";
   const weekdays = useMemo(() => {
-    const lang = preferences?.language || "it";
-    const names: Record<string, string[]> = {
-      it: ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"],
-      en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-      de: ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"],
-      fr: ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"],
-      es: ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"],
-      ru: ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"],
-    };
-    const labels: Record<string, string[]> = {
-      it: ["D", "L", "M", "M", "G", "V", "S"],
-      en: ["S", "M", "T", "W", "T", "F", "S"],
-      de: ["S", "M", "D", "M", "D", "F", "S"],
-      fr: ["D", "L", "M", "M", "J", "V", "S"],
-      es: ["D", "L", "M", "X", "J", "V", "S"],
-      ru: ["В", "П", "В", "С", "Ч", "П", "С"],
-    };
-    const n = names[lang] || names["en"];
-    const lbl = labels[lang] || labels["en"];
+    const names = isIt
+      ? ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"]
+      : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const labels = isIt
+      ? ["D", "L", "M", "M", "G", "V", "S"]
+      : ["S", "M", "T", "W", "T", "F", "S"];
     const order = isSundayFirst ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0];
-    return order.map((d) => ({ day: d, label: lbl[d], full: n[d] }));
-  }, [isSundayFirst, preferences?.language]);
+    return order.map((d) => ({ day: d, label: labels[d], full: names[d] }));
+  }, [isSundayFirst, isIt]);
 
   useEffect(() => {
     setPrUrlDraft(issue?.prUrl || "");
@@ -187,7 +174,7 @@ export const IssueDetailDrawer: React.FC = () => {
   }, [issues, issue]);
 
   const blockerOptions: SelectOption[] = useMemo(() => {
-    if (!issue) return [{ value: "none", label: "Seleziona blocker..." }];
+    if (!issue) return [{ value: "none", label: tr("Select blocker...", "Seleziona blocker...") }];
     const existingIds = new Set([issue.id, ...(issue.blockedByIds || [])]);
     const candidates = issues.filter(
       (i) =>
@@ -195,14 +182,14 @@ export const IssueDetailDrawer: React.FC = () => {
         (!issue.workspaceId || !i.workspaceId || i.workspaceId === issue.workspaceId)
     );
     return [
-      { value: "none", label: "Aggiungi dipendenza..." },
+      { value: "none", label: tr("Add dependency...", "Aggiungi dipendenza...") },
       ...candidates.map((cand) => ({
         value: cand.id,
         label: `${cand.identifier} - ${cand.title}`,
         icon: <StatusIcon status={cand.status} />,
       })),
     ];
-  }, [issues, issue]);
+  }, [issues, issue, tr]);
 
   if (!issue) return null;
 
@@ -233,14 +220,22 @@ export const IssueDetailDrawer: React.FC = () => {
         const nextAttachments = [...(issue.attachments || []), ...uploaded];
         updateIssue(issue.id, { attachments: nextAttachments });
         addToast({
-          title: uploaded.length === 1 ? "Allegato caricato" : `${uploaded.length} allegati caricati`,
+          title:
+            uploaded.length === 1
+              ? tr("Attachment uploaded", "Allegato caricato")
+              : tf("{{count}} attachments uploaded", "{{count}} allegati caricati", {
+                  count: uploaded.length,
+                }),
           type: "success",
         });
       }
     } catch (err) {
       addToast({
-        title: "Caricamento allegato non riuscito",
-        description: err instanceof Error ? err.message : "Verifica che il file sia un immagine valida",
+        title: tr("Attachment upload failed", "Caricamento allegato non riuscito"),
+        description:
+          err instanceof Error
+            ? err.message
+            : tr("Check that the file is a valid image", "Verifica che il file sia un'immagine valida"),
         type: "error",
       });
     } finally {
@@ -253,8 +248,11 @@ export const IssueDetailDrawer: React.FC = () => {
     const safeUrl = sanitizeSafeUrl(linkAttachmentUrl);
     if (!safeUrl) {
       addToast({
-        title: "URL non valido",
-        description: "Inserisci un collegamento completo che inizia con https:// o http://",
+        title: tr("Invalid URL", "URL non valido"),
+        description: tr(
+          "Enter a complete URL starting with https:// or http://",
+          "Inserisci un collegamento completo che inizia con https:// o http://"
+        ),
         type: "warning",
       });
       return;
@@ -273,7 +271,7 @@ export const IssueDetailDrawer: React.FC = () => {
     setLinkAttachmentName("");
     setLinkAttachmentUrl("");
     setShowLinkAttachmentInput(false);
-    addToast({ title: "Link allegato", type: "success" });
+    addToast({ title: tr("Link attached", "Link allegato"), type: "success" });
   };
 
   const handleRemoveAttachment = (attId: string) => {
@@ -293,8 +291,9 @@ export const IssueDetailDrawer: React.FC = () => {
       }
     } catch (err) {
       addToast({
-        title: "Allegato commento non riuscito",
-        description: err instanceof Error ? err.message : "Formato non supportato",
+        title: tr("Comment attachment failed", "Allegato commento non riuscito"),
+        description:
+          err instanceof Error ? err.message : tr("Unsupported file format", "Formato non supportato"),
         type: "error",
       });
     } finally {
@@ -324,8 +323,11 @@ export const IssueDetailDrawer: React.FC = () => {
     const safeUrl = sanitizeSafeUrl(trimmed);
     if (!safeUrl) {
       addToast({
-        title: "Link PR non valido",
-        description: "Usa un URL completo con prefisso https:// o http://",
+        title: tr("Invalid PR link", "Link PR non valido"),
+        description: tr(
+          "Use a complete URL starting with https:// or http://",
+          "Usa un URL completo con prefisso https:// o http://"
+        ),
         type: "warning",
       });
       setPrUrlDraft(issue.prUrl || "");
@@ -406,7 +408,10 @@ export const IssueDetailDrawer: React.FC = () => {
     navigator.clipboard.writeText(issue.identifier);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-    addToast({ title: "Identificatore copiato negli appunti", type: "info" });
+    addToast({
+      title: tr("Identifier copied to clipboard", "Identificatore copiato negli appunti"),
+      type: "info",
+    });
   };
 
   const handleAddLabel = () => {
@@ -434,17 +439,23 @@ export const IssueDetailDrawer: React.FC = () => {
     setNotifPermission(res);
     if (res === "granted") {
       playNotificationChime();
-      sendDesktopNotification("Notifiche attivate", {
-        body: "Riceverai avvisi desktop per scadenze e promemoria.",
+      sendDesktopNotification(tr("Notifications enabled", "Notifiche attivate"), {
+        body: tr(
+          "You will receive desktop alerts for deadlines and reminders.",
+          "Riceverai avvisi desktop per scadenze e promemoria."
+        ),
       });
       addToast({
-        title: "Notifiche desktop abilitate",
+        title: tr("Desktop notifications enabled", "Notifiche desktop abilitate"),
         type: "success",
       });
     } else if (res === "denied") {
       addToast({
-        title: "Permesso notifiche rifiutato",
-        description: "Abilita le notifiche dalle impostazioni del browser.",
+        title: tr("Notification permission denied", "Permesso notifiche rifiutato"),
+        description: tr(
+          "Enable notifications from your browser settings.",
+          "Abilita le notifiche dalle impostazioni del browser."
+        ),
         type: "warning",
       });
     }
@@ -452,11 +463,14 @@ export const IssueDetailDrawer: React.FC = () => {
 
   const handleTestNotification = () => {
     playNotificationChime();
-    sendDesktopNotification("Test notifica", {
-      body: "Avviso sonoro e notifica desktop attivi.",
+    sendDesktopNotification(tr("Notification test", "Test notifica"), {
+      body: tr(
+        "Audio chime and desktop alerts are active.",
+        "Avviso sonoro e notifica desktop attivi."
+      ),
     });
     addToast({
-      title: "Audio chime riprodotto",
+      title: tr("Audio chime played", "Audio chime riprodotto"),
       type: "info",
     });
   };
@@ -633,7 +647,7 @@ export const IssueDetailDrawer: React.FC = () => {
                   <div className="flex items-center justify-between text-xs font-semibold text-zinc-400 uppercase tracking-wider">
                     <div className="flex items-center gap-2">
                       <GitFork className="w-3.5 h-3.5 text-zinc-400" />
-                      <span>Sub-issue</span>
+                      <span>{tr("Sub-issues", "Sub-issue")}</span>
                       {subIssues.length > 0 && (
                         <span className="text-[10px] font-mono text-zinc-600">
                           {subIssues.length}
@@ -646,7 +660,7 @@ export const IssueDetailDrawer: React.FC = () => {
                       className="text-zinc-400 hover:text-white text-xs flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       <Plus className="w-3 h-3" />
-                      <span>Aggiungi</span>
+                      <span>{t.issueDrawer.addLabel}</span>
                     </button>
                   </div>
 
@@ -660,7 +674,7 @@ export const IssueDetailDrawer: React.FC = () => {
                           if (e.key === "Enter") { e.preventDefault(); handleCreateSubtask(); }
                           if (e.key === "Escape") { setShowSubtaskInput(false); setNewSubtaskTitle(""); }
                         }}
-                        placeholder="Titolo sub-issue..."
+                        placeholder={tr("Sub-issue title...", "Titolo sub-issue...")}
                         autoFocus
                         className="flex-1 px-2.5 py-1 rounded-[6px] bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-white/30"
                       />
@@ -670,7 +684,7 @@ export const IssueDetailDrawer: React.FC = () => {
                         disabled={!newSubtaskTitle.trim()}
                         className="px-2.5 py-1 rounded-[6px] bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 text-xs font-semibold cursor-pointer transition-colors"
                       >
-                        Crea
+                        {t.common.create}
                       </button>
                     </div>
                   )}
@@ -697,13 +711,19 @@ export const IssueDetailDrawer: React.FC = () => {
                               sub.status === "done" ? "text-emerald-500" : "text-zinc-600"
                             )}
                           >
-                            {sub.status === "done" ? "Fatto" : sub.status === "in_progress" ? "In corso" : ""}
+                            {sub.status === "done"
+                              ? t.issueDrawer.statusDone
+                              : sub.status === "in_progress"
+                                ? t.issueDrawer.statusInProgress
+                                : ""}
                           </span>
                         </button>
                       ))}
                     </div>
                   ) : !showSubtaskInput && (
-                    <p className="text-xs text-zinc-600 italic">Nessuna sub-issue collegata.</p>
+                    <p className="text-xs text-zinc-600 italic">
+                      {tr("No linked sub-issues.", "Nessuna sub-issue collegata.")}
+                    </p>
                   )}
                 </div>
               );
@@ -714,7 +734,7 @@ export const IssueDetailDrawer: React.FC = () => {
               <div className="flex items-center justify-between gap-2 text-xs font-semibold text-zinc-400 uppercase tracking-wider">
                 <div className="flex items-center gap-2">
                   <Paperclip className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Allegati</span>
+                  <span>{tr("Attachments", "Allegati")}</span>
                   {(issue.attachments || []).length > 0 && (
                     <span className="text-[10px] font-mono text-zinc-500">
                       {(issue.attachments || []).length}
@@ -742,7 +762,11 @@ export const IssueDetailDrawer: React.FC = () => {
                     ) : (
                       <ImageIcon className="w-3 h-3" />
                     )}
-                    <span>{uploadingAttachment ? "Caricamento..." : "Carica immagine"}</span>
+                    <span>
+                      {uploadingAttachment
+                        ? tr("Uploading...", "Caricamento...")
+                        : tr("Upload image", "Carica immagine")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -750,7 +774,7 @@ export const IssueDetailDrawer: React.FC = () => {
                     className="text-zinc-400 hover:text-white text-xs flex items-center gap-1 cursor-pointer transition-colors"
                   >
                     <Link2 className="w-3 h-3" />
-                    <span>Aggiungi link</span>
+                    <span>{tr("Add link", "Aggiungi link")}</span>
                   </button>
                 </div>
               </div>
@@ -761,7 +785,7 @@ export const IssueDetailDrawer: React.FC = () => {
                     type="text"
                     value={linkAttachmentName}
                     onChange={(e) => setLinkAttachmentName(e.target.value)}
-                    placeholder="Nome documento o risorsa (opzionale)"
+                    placeholder={tr("Document or resource name (optional)", "Nome documento o risorsa (opzionale)")}
                     className="w-full px-2.5 py-1.5 rounded-[6px] bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-white/30"
                   />
                   <div className="flex items-center gap-2">
@@ -783,7 +807,7 @@ export const IssueDetailDrawer: React.FC = () => {
                       onClick={handleAddLinkAttachment}
                       className="px-3 py-1.5 rounded-[6px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold cursor-pointer transition-colors"
                     >
-                      Allega
+                      {tr("Attach", "Allega")}
                     </button>
                   </div>
                 </div>
@@ -791,7 +815,10 @@ export const IssueDetailDrawer: React.FC = () => {
 
               {(issue.attachments || []).length === 0 ? (
                 <p className="text-xs text-zinc-600">
-                  Nessun allegato presente. Carica uno screenshot o collega un documento esterno.
+                  {tr(
+                    "No attachments yet. Upload a screenshot or link an external document.",
+                    "Nessun allegato presente. Carica uno screenshot o collega un documento esterno."
+                  )}
                 </p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -838,7 +865,7 @@ export const IssueDetailDrawer: React.FC = () => {
                             <span className="text-xs font-medium text-zinc-200 truncate">{att.name}</span>
                           )}
                           <span className="text-[10px] font-mono text-zinc-500 truncate">
-                            {sizeLabel || "Link esterno"}
+                            {sizeLabel || tr("External link", "Link esterno")}
                           </span>
                         </div>
 
@@ -846,8 +873,8 @@ export const IssueDetailDrawer: React.FC = () => {
                           type="button"
                           onClick={() => handleRemoveAttachment(att.id)}
                           className="p-1.5 rounded-[6px] text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
-                          title="Rimuovi allegato"
-                          aria-label={`Rimuovi ${att.name}`}
+                          title={tr("Remove attachment", "Rimuovi allegato")}
+                          aria-label={tf("Remove {{name}}", "Rimuovi {{name}}", { name: att.name })}
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -863,10 +890,13 @@ export const IssueDetailDrawer: React.FC = () => {
               <div className="flex items-center justify-between text-xs font-semibold text-zinc-400 uppercase tracking-wider">
                 <div className="flex items-center gap-2">
                   <MessageSquare className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Commenti</span>
+                  <span>{tr("Comments", "Commenti")}</span>
                 </div>
                 <span className="text-[10px] font-mono text-zinc-500">
-                  {commentsForIssue.length} {commentsForIssue.length === 1 ? "commento" : "commenti"}
+                  {commentsForIssue.length}{" "}
+                  {commentsForIssue.length === 1
+                    ? tr("comment", "commento")
+                    : tr("comments", "commenti")}
                 </span>
               </div>
 
@@ -874,7 +904,8 @@ export const IssueDetailDrawer: React.FC = () => {
                 <div className="space-y-2.5">
                   {commentsForIssue.map((comment) => {
                     const authorAcc = accounts.find((a) => a.id === comment.authorId);
-                    const authorDisplay = comment.authorName || authorAcc?.name || "Utente";
+                    const authorDisplay =
+                      comment.authorName || authorAcc?.name || tr("User", "Utente");
                     return (
                       <div
                         key={comment.id}
@@ -901,9 +932,9 @@ export const IssueDetailDrawer: React.FC = () => {
                           <div className="flex items-center gap-2 shrink-0">
                             <span
                               className="text-[10px] font-mono text-zinc-500"
-                              title={new Date(comment.createdAt).toLocaleString("it-IT")}
+                              title={`${formatDate(comment.createdAt)} ${formatTime(comment.createdAt)}`}
                             >
-                              {new Date(comment.createdAt).toLocaleString("it-IT", {
+                              {formatDate(comment.createdAt, {
                                 day: "2-digit",
                                 month: "short",
                                 hour: "2-digit",
@@ -914,8 +945,8 @@ export const IssueDetailDrawer: React.FC = () => {
                               type="button"
                               onClick={() => deleteIssueComment(comment.id)}
                               className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
-                              title="Elimina commento"
-                              aria-label="Elimina commento"
+                              title={tr("Delete comment", "Elimina commento")}
+                              aria-label={tr("Delete comment", "Elimina commento")}
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -982,7 +1013,7 @@ export const IssueDetailDrawer: React.FC = () => {
                       handleSubmitComment();
                     }
                   }}
-                  placeholder="Scrivi un commento in Markdown..."
+                  placeholder={tr("Write a comment in Markdown...", "Scrivi un commento in Markdown...")}
                   rows={3}
                   className="w-full bg-transparent text-xs text-white placeholder:text-zinc-600 leading-relaxed resize-y focus:outline-none select-text"
                 />
@@ -1010,7 +1041,7 @@ export const IssueDetailDrawer: React.FC = () => {
                               setCommentAttachments((prev) => prev.filter((item) => item.id !== att.id))
                             }
                             className="text-zinc-500 hover:text-white cursor-pointer"
-                            aria-label={`Rimuovi ${att.name}`}
+                            aria-label={tf("Remove {{name}}", "Rimuovi {{name}}", { name: att.name })}
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -1041,10 +1072,14 @@ export const IssueDetailDrawer: React.FC = () => {
                       ) : (
                         <Paperclip className="w-3.5 h-3.5" />
                       )}
-                      <span>{uploadingCommentAttachment ? "Caricamento..." : "Allega immagine"}</span>
+                      <span>
+                        {uploadingCommentAttachment
+                          ? tr("Uploading...", "Caricamento...")
+                          : tr("Attach image", "Allega immagine")}
+                      </span>
                     </button>
                     <span className="hidden sm:inline text-[10px] text-zinc-600">
-                      Ctrl+Invio per inviare
+                      {tr("Ctrl+Enter to send", "Ctrl+Invio per inviare")}
                     </span>
                   </div>
 
@@ -1054,7 +1089,7 @@ export const IssueDetailDrawer: React.FC = () => {
                     onClick={handleSubmitComment}
                     className="px-3 py-1.5 rounded-[6px] bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    Invia commento
+                    {tr("Post comment", "Invia commento")}
                   </button>
                 </div>
               </div>
@@ -1092,9 +1127,9 @@ export const IssueDetailDrawer: React.FC = () => {
                         </div>
                         <span
                           className="text-[10px] font-mono text-zinc-500"
-                          title={new Date(evt.timestamp).toLocaleString("it-IT")}
+                          title={`${formatDate(evt.timestamp)} ${formatTime(evt.timestamp)}`}
                         >
-                          {new Date(evt.timestamp).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}
+                          {formatTime(evt.timestamp, { hour: "2-digit", minute: "2-digit" })}
                         </span>
                       </div>
 
@@ -1164,7 +1199,7 @@ export const IssueDetailDrawer: React.FC = () => {
                       <Link
                         href={`/u/@${accounts.find((a) => a.id === issue.assigneeId)?.username || issue.assigneeId}`}
                         className="text-zinc-500 hover:text-white transition-colors"
-                        title="Vedi profilo membro"
+                        title={tr("View member profile", "Vedi profilo membro")}
                       >
                         <ExternalLink className="w-3 h-3" />
                       </Link>
@@ -1244,7 +1279,9 @@ export const IssueDetailDrawer: React.FC = () => {
               if (!parent) return null;
               return (
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-zinc-400 w-24 shrink-0 font-medium">Parent</span>
+                  <span className="text-xs text-zinc-400 w-24 shrink-0 font-medium">
+                    {tr("Parent", "Parent")}
+                  </span>
                   <div className="flex-1 min-w-0 flex items-center gap-1.5">
                     <button
                       type="button"
@@ -1259,7 +1296,7 @@ export const IssueDetailDrawer: React.FC = () => {
                       type="button"
                       onClick={() => updateIssue(issue.id, { parentIssueId: null })}
                       className="p-1 text-zinc-600 hover:text-zinc-300 transition-colors cursor-pointer shrink-0"
-                      title="Scollega dal parent"
+                      title={tr("Unlink from parent", "Scollega dal parent")}
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -1273,7 +1310,7 @@ export const IssueDetailDrawer: React.FC = () => {
               <div className="flex items-center justify-between text-xs text-zinc-400 font-medium">
                 <span className="flex items-center gap-1.5">
                   <GitPullRequest className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Link PR / Commit</span>
+                  <span>{tr("PR / Commit Link", "Link PR / Commit")}</span>
                 </span>
                 {sanitizeSafeUrl(issue.prUrl) && (
                   <a
@@ -1282,7 +1319,7 @@ export const IssueDetailDrawer: React.FC = () => {
                     rel="noopener noreferrer"
                     className="text-[11px] text-zinc-300 hover:text-white inline-flex items-center gap-1"
                   >
-                    <span>Apri</span>
+                    <span>{t.common.open}</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
@@ -1306,12 +1343,12 @@ export const IssueDetailDrawer: React.FC = () => {
             {/* Separator */}
             <div className="h-px bg-white/5" />
 
-            {/* Dependencies: Bloccata da / Blocca */}
+            {/* Dependencies: Blocked by / Blocks */}
             <div className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between text-[10px] uppercase font-semibold text-zinc-400 tracking-wider">
                 <div className="flex items-center gap-1.5">
                   <Ban className="w-3 h-3 text-zinc-400" />
-                  <span>Dipendenze</span>
+                  <span>{tr("Dependencies", "Dipendenze")}</span>
                 </div>
                 {(issue.blockedByIds || []).length > 0 && (
                   <span className="font-mono text-zinc-500">{(issue.blockedByIds || []).length}</span>
@@ -1320,7 +1357,7 @@ export const IssueDetailDrawer: React.FC = () => {
 
               {(issue.blockedByIds || []).length > 0 && (
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-[11px] text-zinc-400">Bloccata da</span>
+                  <span className="text-[11px] text-zinc-400">{tr("Blocked by", "Bloccata da")}</span>
                   {(issue.blockedByIds || []).map((blockerId) => {
                     const blocker = issues.find((i) => i.id === blockerId);
                     if (!blocker) return null;
@@ -1347,8 +1384,8 @@ export const IssueDetailDrawer: React.FC = () => {
                           type="button"
                           onClick={() => toggleIssueBlockedBy(issue.id, blocker.id)}
                           className="p-0.5 text-zinc-500 hover:text-white cursor-pointer shrink-0"
-                          title="Rimuovi dipendenza"
-                          aria-label={`Rimuovi ${blocker.identifier}`}
+                          title={tr("Remove dependency", "Rimuovi dipendenza")}
+                          aria-label={tf("Remove {{id}}", "Rimuovi {{id}}", { id: blocker.identifier })}
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -1372,7 +1409,7 @@ export const IssueDetailDrawer: React.FC = () => {
 
               {blockingIssues.length > 0 && (
                 <div className="flex flex-col gap-1.5 pt-1">
-                  <span className="text-[11px] text-zinc-400">Blocca</span>
+                  <span className="text-[11px] text-zinc-400">{tr("Blocks", "Blocca")}</span>
                   {blockingIssues.map((blocked) => (
                     <button
                       key={blocked.id}
@@ -1423,7 +1460,7 @@ export const IssueDetailDrawer: React.FC = () => {
                     <button
                       onClick={() => handleRemoveLabel(lbl)}
                       className="text-zinc-500 hover:text-white ml-0.5 cursor-pointer"
-                      title="Rimuovi etichetta"
+                      title={tr("Remove label", "Rimuovi etichetta")}
                     >
                       ×
                     </button>
@@ -1442,7 +1479,7 @@ export const IssueDetailDrawer: React.FC = () => {
                           handleAddLabel();
                         }
                       }}
-                      placeholder="Nuovo tag..."
+                      placeholder={t.issueDrawer.newTag}
                       autoFocus
                       className="flex-1 px-2.5 py-1 rounded-[6px] bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-white/30"
                     />
@@ -1450,7 +1487,7 @@ export const IssueDetailDrawer: React.FC = () => {
                       onClick={handleAddLabel}
                       className="px-2.5 py-1 rounded-[6px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold cursor-pointer transition-colors"
                     >
-                      Salva
+                      {t.common.save}
                     </button>
                   </div>
                 )}
@@ -1465,7 +1502,7 @@ export const IssueDetailDrawer: React.FC = () => {
               <div className="flex items-center justify-between text-[10px] uppercase font-semibold text-zinc-400 tracking-wider">
                 <div className="flex items-center gap-1.5">
                   <Calendar className="w-3 h-3 text-zinc-400" />
-                  <span>Pianificazione</span>
+                  <span>{t.issueDrawer.planning}</span>
                 </div>
 
                 {notifPermission === "granted" ? (
@@ -1473,7 +1510,7 @@ export const IssueDetailDrawer: React.FC = () => {
                     type="button"
                     onClick={handleTestNotification}
                     className="text-zinc-500 hover:text-white transition-colors cursor-pointer p-0.5"
-                    title="Test audio notifica"
+                    title={tr("Test notification sound", "Test audio notifica")}
                   >
                     <Volume2 className="w-3.5 h-3.5" />
                   </button>
@@ -1482,7 +1519,7 @@ export const IssueDetailDrawer: React.FC = () => {
                     type="button"
                     onClick={handleRequestPermission}
                     className="text-zinc-400 hover:text-white text-[10px] flex items-center gap-1 cursor-pointer transition-colors"
-                    title="Abilita notifiche desktop"
+                    title={tr("Enable desktop notifications", "Abilita notifiche desktop")}
                   >
                     <Bell className="w-3 h-3" />
                     <span>{t.issueDrawer.enableAlerts}</span>

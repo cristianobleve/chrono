@@ -1,3 +1,4 @@
+import { trStatic } from "@/i18n/translator";
 import { supabase } from "./supabase";
 import { apiFetch, hasRemoteApiBackend, isOfflineModeActive } from "./cloudConfig";
 import { describeCron } from "./cronUtils";
@@ -183,7 +184,11 @@ export const supabaseSync = {
    */
   async checkConnection(): Promise<SupabaseHealth> {
     if (isOfflineModeActive()) {
-      return { connected: false, latencyMs: 0, error: "Modalita locale offline attiva." };
+      return {
+        connected: false,
+        latencyMs: 0,
+        error: trStatic("Local offline mode is active.", "Modalità locale offline attiva."),
+      };
     }
     const startTime = performance.now();
     try {
@@ -851,7 +856,15 @@ export const supabaseSync = {
     const apiRes = await this.callApiSync("upsert_workspace", row);
     if (apiRes && apiRes.success) return { success: true };
     if (apiRes && !apiRes.success) {
-      return { success: false, error: apiRes.error || "Impossibile salvare il workspace su Supabase" };
+      return {
+        success: false,
+        error:
+          apiRes.error ||
+          trStatic(
+            "Unable to save the workspace on Supabase",
+            "Impossibile salvare il workspace su Supabase"
+          ),
+      };
     }
 
     try {
@@ -994,7 +1007,7 @@ export const supabaseSync = {
       workspace_id: comment.workspaceId || workspaceId || null,
       issue_id: comment.issueId,
       author_id: comment.authorId || null,
-      author_name: comment.authorName || "Collaboratore",
+      author_name: comment.authorName || trStatic("Collaborator", "Collaboratore"),
       body: comment.body,
       attachments: normalizedAttachments,
       source: comment.source || "user",
@@ -1092,7 +1105,7 @@ export const supabaseSync = {
         issueId: c.issue_id,
         workspaceId: c.workspace_id,
         authorId: c.author_id || "",
-        authorName: c.author_name || "Collaboratore",
+        authorName: c.author_name || trStatic("Collaborator", "Collaboratore"),
         body: c.body || "",
         attachments: Array.isArray(c.attachments)
           ? c.attachments.map((att: any) => ({
@@ -1348,7 +1361,7 @@ export const supabaseSync = {
         issueId: c.issue_id,
         workspaceId: c.workspace_id,
         authorId: c.author_id || "",
-        authorName: c.author_name || "Collaboratore",
+        authorName: c.author_name || trStatic("Collaborator", "Collaboratore"),
         body: c.body || "",
         attachments: Array.isArray(c.attachments)
           ? c.attachments.map((att: any) => ({
@@ -1504,7 +1517,10 @@ export const supabaseSync = {
   }) {
     try {
       if (isOfflineModeActive()) {
-        return { success: false, error: "Modalita locale offline attiva." };
+        return {
+          success: false,
+          error: trStatic("Local offline mode is active.", "Modalità locale offline attiva."),
+        };
       }
       const wsRows = data.workspaces.map((w) => this.formatWorkspaceRow(w));
       const projRows = data.projects.map((p) => this.formatProjectRow(p, data.workspaceId));
@@ -1672,7 +1688,7 @@ export const supabaseSync = {
       )
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
-          console.log("[Supabase Realtime] Streaming attivo per tutte le tabelle.");
+          console.log("[Supabase Realtime] Streaming active across all tables.");
         }
       });
 

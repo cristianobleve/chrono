@@ -85,8 +85,7 @@ export interface DownloadPortalProps {
 }
 
 export const DownloadPortal: React.FC<DownloadPortalProps> = ({ compact = false }) => {
-  const { lang } = useTranslation();
-  const isIt = lang === "it";
+  const { isIt } = useTranslation();
   const [platform, setPlatform] = useState<PlatformTab>("windows");
   const [bundleMode, setBundleMode] = useState<BundleInstallMode>("complete");
 
@@ -214,7 +213,7 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = ({ compact = false 
                   {/* Modular Selector */}
                   <div
                     role="group"
-                    aria-label={isIt ? "Modalita di installazione" : "Installation mode"}
+                    aria-label={isIt ? "Modalità di installazione" : "Installation mode"}
                     className="grid grid-cols-1 sm:grid-cols-2 gap-3"
                   >
                     <button
@@ -380,7 +379,7 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = ({ compact = false 
                 <section id="sha256" className="scroll-mt-24 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="text-[16px] font-medium text-[#0a0a0a]">
-                      {isIt ? "Verifica integrita SHA256 (PowerShell)" : "SHA256 integrity check (PowerShell)"}
+                      {isIt ? "Verifica integrità SHA256 (PowerShell)" : "SHA256 integrity check (PowerShell)"}
                     </h2>
                     <a
                       href={`${RELEASE_BASE_URL}/SHA256SUMS.txt`}
@@ -433,7 +432,7 @@ export const DownloadPortal: React.FC<DownloadPortalProps> = ({ compact = false 
 
                 <p className="text-[14.5px] text-neutral-600 leading-[1.6]">
                   {isIt
-                    ? `Il Bundle Unico precompilato della release ${RELEASE_TAG} e destinato a Windows x64. Su ${platform === "macos" ? "macOS" : "Linux"} puoi compilare il client desktop Tauri 2 e il connettore Rust dal sorgente:`
+                    ? `Il Bundle Unico precompilato della release ${RELEASE_TAG} è destinato a Windows x64. Su ${platform === "macos" ? "macOS" : "Linux"} puoi compilare il client desktop Tauri 2 e il connettore Rust dal sorgente:`
                     : `The prebuilt Unified Bundle for ${RELEASE_TAG} targets Windows x64. On ${platform === "macos" ? "macOS" : "Linux"}, build the Tauri 2 client and Rust connector from source:`}
                 </p>
 

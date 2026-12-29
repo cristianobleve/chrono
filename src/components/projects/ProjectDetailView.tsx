@@ -34,18 +34,18 @@ import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { CompletionRing } from "@/components/rework/SaaSPrimitives";
-import { cn, formatDate, formatFriendlyDate, sortMilestones } from "@/lib/utils";
+import { cn, sortMilestones } from "@/lib/utils";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTranslation } from "@/i18n";
+import { getLocalizedIssueStatusMeta, useTranslation } from "@/i18n";
 
 interface ProjectDetailViewProps {
   slug: string;
 }
 
 export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) => {
-  const { t } = useTranslation();
+  const { t, lang, isIt, tr, tf, translateTerm, formatDate } = useTranslation();
   const {
     projects,
     updateProject,
@@ -92,12 +92,26 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
   const statusOptions: SelectOption[] = [
-    { value: "Planned", label: "Pianificato", icon: <StatusIcon status="todo" />, toneClassName: "text-zinc-200" },
+    { value: "Planned", label: t.projects.planned, icon: <StatusIcon status="todo" />, toneClassName: "text-zinc-200" },
     { value: "In Progress", label: t.projects.inProgress, icon: <StatusIcon status="in_progress" />, toneClassName: "text-amber-300" },
-    { value: "Completed", label: "Completato", icon: <StatusIcon status="done" />, toneClassName: "text-emerald-300" },
+    { value: "Completed", label: t.projects.completed, icon: <StatusIcon status="done" />, toneClassName: "text-emerald-300" },
     { value: "Backlog", label: t.projects.backlog, icon: <StatusIcon status="backlog" />, toneClassName: "text-sky-300" },
-    { value: "Canceled", label: "Annullato", icon: <StatusIcon status="canceled" />, toneClassName: "text-red-300" },
+    { value: "Canceled", label: t.projects.canceled, icon: <StatusIcon status="canceled" />, toneClassName: "text-red-300" },
   ];
+
+  const formatShortDate = (raw?: string | Date | null, twoDigitDay = false): string => {
+    if (!raw) return "";
+    const parsed = raw instanceof Date ? raw : new Date(raw);
+    if (Number.isNaN(parsed.getTime())) return typeof raw === "string" ? raw : "";
+    const isThisYear = parsed.getFullYear() === new Date().getFullYear();
+    return formatDate(parsed, {
+      day: twoDigitDay ? "2-digit" : "numeric",
+      month: "short",
+      ...(isThisYear ? {} : { year: "numeric" }),
+    });
+  };
+
+  const issueStatusMeta = useMemo(() => getLocalizedIssueStatusMeta(lang), [lang]);
 
   const parentProject = projects.find((p) => p.id === project?.parentProjectId);
   const relatedProjects = projects.filter((p) => project?.relatedProjectIds?.includes(p.id));
@@ -137,7 +151,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
     return (
       <div className="flex-1 w-full h-full min-h-[70vh] flex items-center justify-center bg-[#09090b] select-none">
         <div className="inline-flex items-center gap-3 px-3.5 py-2 rounded-lg bg-zinc-900/60 border border-white/[0.08] text-xs text-zinc-400 font-sans shadow-sm">
-          <span className="font-medium text-zinc-300">Loading project details</span>
+          <span className="font-medium text-zinc-300">
+            {tr("Loading project details", "Caricamento dettagli progetto")}
+          </span>
           <div className="w-3.5 h-3.5 rounded-full border-[1.5px] border-zinc-700 border-t-zinc-200 animate-spin shrink-0" />
         </div>
       </div>
@@ -226,19 +242,19 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
     {
       ...projectLead,
       isOwner: true,
-      roleLabel: "Owner",
+      roleLabel: t.membersSettings.roleOwner,
     },
     ...explicitMembers
       .filter((m) => m.id !== projectLead.id)
       .map((m) => ({
         ...m,
         isOwner: false,
-        roleLabel: "Associato",
+        roleLabel: tr("Member", "Associato"),
       })),
     ...assignedAccountsAsMembers.map((m) => ({
       ...m,
       isOwner: false,
-      roleLabel: "Associato",
+      roleLabel: tr("Member", "Associato"),
     })),
   ];
 
@@ -263,7 +279,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
       updateProject(project.id, {
         members: [...currentMembers, newMember],
       });
-      addToast({ title: `${account.name} associato al progetto`, type: "success" });
+      addToast({
+        title: `${account.name} ${t.projectDetail.collaboratorAdded}`,
+        type: "success",
+      });
     }
     setShowAddMember(false);
   };
@@ -273,7 +292,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
     updateProject(project.id, {
       members: currentMembers.filter((m) => m.id !== memberId),
     });
-    addToast({ title: "Collaboratore rimosso dal progetto", type: "info" });
+    addToast({ title: t.projectDetail.removedFromProject, type: "info" });
   };
 
   const handleTitleBlur = () => {
@@ -298,14 +317,16 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
     setNewMilestoneTitle("");
     setNewMilestoneDate("");
     setShowAddMilestone(false);
-    addToast({ title: "Milestone aggiunta", type: "success" });
+    addToast({ title: t.projectDetail.milestoneAdded, type: "success" });
   };
 
   const handleAddQuickIssue = () => {
     if (!quickIssueTitle.trim()) return;
     createIssue({
       title: quickIssueTitle.trim(),
-      description: `Task creata per la fase: ${activeMilestone?.name || "Generale"}`,
+      description: tf("Task created for phase: {{phase}}", "Task creata per la fase: {{phase}}", {
+        phase: activeMilestone?.name || tr("General", "Generale"),
+      }),
       status: "todo",
       priority: "high",
       projectId: project.id,
@@ -319,7 +340,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
     addProjectUpdate(project.id, updateBody.trim(), updateStatus);
     setUpdateBody("");
     setShowUpdateModal(false);
-    addToast({ title: "Aggiornamento pubblicato", type: "success" });
+    addToast({ title: tr("Update published", "Aggiornamento pubblicato"), type: "success" });
   };
 
   const handleSaveCustomIcon = (customization: { icon: string; iconBg: string; iconColor: string }) => {
@@ -328,7 +349,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
       iconBg: customization.iconBg,
       iconColor: customization.iconColor,
     });
-    addToast({ title: "Icona progetto aggiornata con successo", type: "success" });
+    addToast({ title: t.projectDetail.iconUpdated, type: "success" });
   };
 
   const handleSaveCover = (cover: { coverUrl: string | null; coverGradient: string | null }) => {
@@ -336,7 +357,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
       coverUrl: cover.coverUrl,
       coverGradient: cover.coverGradient,
     });
-    addToast({ title: "Copertina progetto aggiornata con successo", type: "success" });
+    addToast({ title: t.projectDetail.coverUpdated, type: "success" });
   };
 
   return (
@@ -346,7 +367,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
         {hasCoverImage ? (
           <img
             src={resolveClientMediaUrl(project.coverUrl) || project.coverUrl!}
-            alt="Project Cover"
+            alt={tr("Project cover", "Copertina progetto")}
             className="w-full h-full object-cover"
           />
         ) : hasCoverGradient ? (
@@ -425,7 +446,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                         updateProject(project.id, { status: val as ProjectStatus });
                         addToast({
                           title: t.projectDetail.projectUpdated,
-                          description: `${t.common.status}: ${val}`,
+                          description: `${t.common.status}: ${translateTerm(val)}`,
                           type: "success",
                         });
                       }}
@@ -440,7 +461,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                 </span>
                 {project.lead && (
                   <div className="flex items-center gap-1.5 text-[11px] text-zinc-300">
-                    <span className="text-zinc-500">Lead:</span>
+                    <span className="text-zinc-500">{t.projects.lead}:</span>
                     <UserAvatar
                       name={project.lead.name}
                       avatarUrl={project.lead.avatarUrl}
@@ -453,7 +474,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                 {project.targetDate && (
                   <span className="text-[11px] text-zinc-300 flex items-center gap-1.5 shrink-0 font-sans">
                     <Calendar className="w-3.5 h-3.5 text-zinc-400" />
-                    <span>{formatFriendlyDate(project.targetDate)}</span>
+                    <span>{formatShortDate(project.targetDate)}</span>
                   </span>
                 )}
               </div>
@@ -465,10 +486,12 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                   <Link
                     href={`/project/${parentProject.slug}`}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-white/[0.08] hover:bg-white/[0.12] border border-white/15 text-white text-[11px] font-medium transition-colors"
-                    title={`Parte del progetto principale: ${parentProject.name}`}
+                    title={tf("Part of parent project: {{name}}", "Parte del progetto principale: {{name}}", {
+                      name: parentProject.name,
+                    })}
                   >
                     <Layers className="w-3 h-3 text-zinc-300" />
-                    <span>Parte di: {parentProject.name}</span>
+                    <span>{t.projectDetail.partOf} {parentProject.name}</span>
                   </Link>
                 )}
 
@@ -478,7 +501,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                     key={rp.id}
                     href={`/project/${rp.slug}`}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-zinc-300 hover:text-white text-[11px] font-medium transition-colors"
-                    title={`Progetto correlato: ${rp.name}`}
+                    title={tf("Related project: {{name}}", "Progetto correlato: {{name}}", {
+                      name: rp.name,
+                    })}
                   >
                     <Box className="w-3 h-3 text-zinc-400" />
                     <span>{rp.name}</span>
@@ -508,23 +533,23 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                   type="button"
                   onClick={() => setShowSettingsModal(true)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] bg-white/[0.02] hover:bg-white/[0.06] border border-dashed border-white/15 hover:border-white/30 text-zinc-400 hover:text-white text-[11px] font-medium transition-colors cursor-pointer"
-                  title="Aggiungi link (GitHub, Figma, Docs, ecc.)"
+                  title={tr("Add link (GitHub, Figma, Docs, etc.)", "Aggiungi link (GitHub, Figma, Docs, ecc.)")}
                 >
                   <Add size={12} className="text-zinc-400" />
-                  <span>Aggiungi link</span>
+                  <span>{t.projectDetail.addLink}</span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Quick Actions Right: Roadmap, Cronoprogramma & Settings */}
+          {/* Quick Actions Right: Roadmap, Schedule & Settings */}
           <div className="flex items-center gap-2 self-start md:self-center shrink-0">
             <Link
               href={`/timeline?view=roadmap&project=${project.id}`}
               className="h-8 px-3 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-zinc-200 hover:text-white text-xs font-medium transition-colors flex items-center gap-1.5"
             >
               <Calendar className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Roadmap</span>
+              <span>{t.timeline.viewRoadmap}</span>
             </Link>
 
             <button
@@ -615,7 +640,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                     <span className="truncate max-w-[320px]">{ms.name}</span>
                     {ms.targetDate && (
                       <span className="text-[10px] text-zinc-400 font-mono tabular-nums shrink-0 ml-1">
-                        {formatFriendlyDate(ms.targetDate, { twoDigitDay: true })}
+                        {formatShortDate(ms.targetDate, true)}
                       </span>
                     )}
                   </button>
@@ -658,7 +683,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
               <p className="text-xs text-zinc-400 leading-relaxed">
                 {activeMilestone?.description ||
                   project.summary ||
-                  "Questa fase definisce le tappe e i requisiti di rilascio del progetto. Monitora lo stato di avanzamento associando task e issue dedicate."}
+                  tr(
+                    "This phase defines project milestones and release requirements. Track progress by linking dedicated tasks and issues.",
+                    "Questa fase definisce le tappe e i requisiti di rilascio del progetto. Monitora lo stato di avanzamento associando task e issue dedicate."
+                  )}
               </p>
 
               {activeMilestone?.targetDate && (
@@ -666,7 +694,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                   <Calendar className="w-3.5 h-3.5 text-zinc-400" />
                   <span>{t.projectDetail.deadline}</span>
                   <span className="text-zinc-200 font-medium">
-                    {formatFriendlyDate(activeMilestone.targetDate)}
+                    {formatShortDate(activeMilestone.targetDate)}
                   </span>
                 </div>
               )}
@@ -701,9 +729,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
               </div>
 
               <div className="flex flex-col gap-2.5">
-                <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                    <span>Milestone</span>
+                    <span>{t.projects.milestones}</span>
                     <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-zinc-300">
                       <CompletionRing percent={milestonesPct} size={13} strokeWidth={2} />
                       <span>
@@ -721,7 +749,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
 
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                    <span>Issue</span>
+                    <span>{t.nav.issues}</span>
                     <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-zinc-300">
                       <CompletionRing percent={issuesPct} size={13} strokeWidth={2} />
                       <span>
@@ -837,7 +865,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                               {member.name}
                             </span>
                             {currentUser && member.id === currentUser.id && (
-                              <span className="text-[10px] text-zinc-500 font-mono">(tu)</span>
+                              <span className="text-[10px] text-zinc-500 font-mono">
+                                {tr("(you)", "(tu)")}
+                              </span>
                             )}
                           </div>
                           <div className="flex items-center gap-2 text-[11px] text-zinc-500">
@@ -846,7 +876,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                             </span>
                             {memberTasksCount > 0 && (
                               <span className="text-zinc-400 font-mono text-[10px] bg-white/[0.04] px-1.5 py-0.5 rounded border border-white/5 shrink-0">
-                                {memberTasksCount} {memberTasksCount === 1 ? "task" : "task"}
+                                {memberTasksCount} {memberTasksCount === 1 ? tr("task", "task") : tr("tasks", "task")}
                               </span>
                             )}
                           </div>
@@ -870,7 +900,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                             type="button"
                             onClick={() => handleRemoveCollaborator(member.id)}
                             className="p-1 rounded text-zinc-600 hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer"
-                            title="Rimuovi collaboratore"
+                            title={tr("Remove collaborator", "Rimuovi collaboratore")}
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -972,7 +1002,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                               ? "border-emerald-500 bg-emerald-500 text-zinc-950"
                               : "border-zinc-700 bg-zinc-950 text-transparent hover:border-zinc-400"
                           )}
-                          title={ms.completed ? "Segna come incompleta" : "Segna come completata"}
+                          title={
+                            ms.completed
+                              ? tr("Mark as incomplete", "Segna come incompleta")
+                              : tr("Mark as complete", "Segna come completata")
+                          }
                         >
                           {ms.completed ? (
                             <Check className="w-3 h-3 stroke-[3]" />
@@ -1003,7 +1037,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
 
                             <div className="flex items-center gap-2 text-[11px]">
                               <span className={ms.completed ? "text-emerald-400 font-medium" : "text-zinc-500"}>
-                                {ms.completed ? "Completata" : "In programma"}
+                                {ms.completed ? t.projectDetail.milestoneCompleted : t.projectDetail.milestoneScheduled}
                               </span>
                               {ms.description && (
                                 <span className="text-zinc-400 line-clamp-1">{ms.description}</span>
@@ -1016,10 +1050,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                             {ms.targetDate && (
                               <div
                                 className="text-xs font-mono text-zinc-400 group-hover:text-zinc-200 flex items-center gap-1.5 shrink-0 select-none tabular-nums"
-                                title={`Scadenza: ${formatFriendlyDate(ms.targetDate)}`}
+                                title={`${t.projectDetail.deadline} ${formatShortDate(ms.targetDate)}`}
                               >
                                 <Calendar className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                                <span>{formatFriendlyDate(ms.targetDate, { twoDigitDay: true })}</span>
+                                <span>{formatShortDate(ms.targetDate, true)}</span>
                               </div>
                             )}
 
@@ -1030,7 +1064,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                                 deleteMilestone(project.id, ms.id);
                               }}
                               className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-red-400 transition-opacity cursor-pointer shrink-0"
-                              title="Elimina milestone"
+                              title={tr("Delete milestone", "Elimina milestone")}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1202,7 +1236,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
 
                   <div className="flex items-center gap-3 shrink-0">
                     <span className="px-2 py-0.5 rounded-[4px] text-[10px] bg-white/[0.04] text-zinc-300 border border-white/5 uppercase font-mono font-medium tracking-tight">
-                      {issue.status}
+                      {issueStatusMeta[issue.status]?.label || issue.status}
                     </span>
                     <UserAvatar
                       name={issue.assignee?.name || currentUser.name}
@@ -1220,7 +1254,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
         <div className="flex flex-col gap-3 pt-4 border-t border-white/5">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-zinc-400 tracking-tight uppercase">
-              Aggiornamenti di Progetto ({project.updates?.length || 0})
+              {tf("Project Updates ({{count}})", "Aggiornamenti di Progetto ({{count}})", {
+                count: project.updates?.length || 0,
+              })}
             </h3>
             <button
               type="button"
@@ -1228,7 +1264,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
               className="h-7 px-2.5 rounded-[6px] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/10 text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors"
             >
               <Add className="w-3.5 h-3.5" />
-              <span>Nuovo aggiornamento</span>
+              <span>{tr("New update", "Nuovo aggiornamento")}</span>
             </button>
           </div>
 
@@ -1247,7 +1283,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                         : "bg-white/[0.04] text-zinc-400 border-white/10 hover:text-white"
                     )}
                   >
-                    {health === "on_track" ? "On track" : health === "at_risk" ? "At risk" : "Off track"}
+                    {health === "on_track"
+                      ? tr("On track", "In linea")
+                      : health === "at_risk"
+                        ? tr("At risk", "A rischio")
+                        : tr("Off track", "Fuori rotta")}
                   </button>
                 ))}
               </div>
@@ -1255,7 +1295,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                 rows={3}
                 value={updateBody}
                 onChange={(e) => setUpdateBody(e.target.value)}
-                placeholder="Descrivi i progressi o le modifiche effettuate..."
+                placeholder={tr("Describe progress or changes made...", "Descrivi i progressi o le modifiche effettuate...")}
                 className="w-full px-3 py-2 rounded-[6px] bg-white/[0.04] border border-white/10 text-white text-xs focus:outline-none focus:border-white/30"
               />
               <div className="flex items-center justify-end gap-2">
@@ -1281,7 +1321,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
           <div className="rounded-[8px] bg-zinc-900/50 border border-white/10 overflow-hidden divide-y divide-white/5">
             {!project.updates || project.updates.length === 0 ? (
               <div className="p-6 text-center text-xs text-zinc-500">
-                Nessun aggiornamento registrato per questo progetto.
+                {tr("No updates recorded for this project.", "Nessun aggiornamento registrato per questo progetto.")}
               </div>
             ) : (
               project.updates.map((upd) => (
@@ -1298,7 +1338,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                             : "bg-rose-500/10 border-rose-500/25 text-rose-300"
                         )}
                       >
-                        {upd.status.replace("_", " ")}
+                        {upd.status === "on_track"
+                          ? tr("On track", "In linea")
+                          : upd.status === "at_risk"
+                            ? tr("At risk", "A rischio")
+                            : tr("Off track", "Fuori rotta")}
                       </span>
                       {upd.source && upd.source !== "user" && (
                         <span className="px-1.5 py-0.5 rounded-[4px] bg-white/[0.06] border border-white/10 text-zinc-300 font-mono text-[10px] uppercase">
@@ -1307,7 +1351,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                       )}
                     </div>
                     <span className="text-zinc-500 font-mono tabular-nums">
-                      {formatFriendlyDate(upd.createdAt)}
+                      {formatShortDate(upd.createdAt)}
                     </span>
                   </div>
                   <div className="text-xs text-zinc-200 leading-relaxed">

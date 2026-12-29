@@ -18,7 +18,7 @@ ReleaseDate: 2026-12-28
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/cristianobleve/chrono/releases/download/v3.0.0/Chrono_3.0.0_x64-setup.exe
-  InstallerSha256: E8630DA655BADA2A9EFAC7DA247EABB2EB0BEA449F5D1AECA6414D7AC7376AA6
+  InstallerSha256: B2CEEE15A8F4255A402A6B192128050B7A6465388A79B49CA12F9374BCF73F82
   ProductCode: com.cristianobleve.chrono
 AppsAndFeaturesEntries:
 - DisplayName: Chrono

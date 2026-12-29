@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Play, Pause, Palette, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 interface AsciiVideoPlayerProps {
   videoSrc: string;
@@ -20,6 +21,7 @@ export const AsciiVideoPlayer: React.FC<AsciiVideoPlayerProps> = ({
   isPlaying: externalIsPlaying,
   onTogglePlay,
 }) => {
+  const { tr } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -196,10 +198,11 @@ export const AsciiVideoPlayer: React.FC<AsciiVideoPlayerProps> = ({
           type="button"
           onClick={toggleColorMode}
           className="px-2.5 py-1 rounded-[8px] text-[10px] font-mono font-semibold uppercase tracking-wider text-ink-subtle hover:text-white hover:bg-zinc-800 transition-colors flex items-center gap-1.5 cursor-pointer"
-          title="Toggle Color / Monochrome Matrix Mode"
+          title={tr("Toggle Color / Monochrome ASCII Mode", "Alterna modalita ASCII Colori / Monocromatica")}
+          aria-label={tr("Toggle Color / Monochrome ASCII Mode", "Alterna modalita ASCII Colori / Monocromatica")}
         >
           <Palette className="w-3 h-3 text-zinc-400" />
-          <span>{colorMode === "color" ? "Color ASCII" : "Mono ASCII"}</span>
+          <span>{colorMode === "color" ? tr("Color ASCII", "ASCII Colori") : tr("Mono ASCII", "ASCII Mono")}</span>
         </button>
 
         <div className="w-px h-3.5 bg-white/10" />
@@ -208,7 +211,8 @@ export const AsciiVideoPlayer: React.FC<AsciiVideoPlayerProps> = ({
           type="button"
           onClick={togglePlay}
           className="p-1 rounded-[8px] text-ink-subtle hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
-          title={isPlaying ? "Pausa Video" : "Avvia Video"}
+          title={isPlaying ? tr("Pause video", "Pausa video") : tr("Play video", "Avvia video")}
+          aria-label={isPlaying ? tr("Pause video", "Pausa video") : tr("Play video", "Avvia video")}
         >
           {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
         </button>
@@ -217,7 +221,7 @@ export const AsciiVideoPlayer: React.FC<AsciiVideoPlayerProps> = ({
       {/* Top Stream Watermark */}
       <div className="absolute top-4 left-6 z-20 pointer-events-none flex items-center gap-2 text-[10px] font-mono text-ink-tertiary">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-        <span>CHRONO // LIVE_ASCII_STREAM · 60FPS</span>
+        <span>CHRONO // LIVE_ASCII_STREAM 60FPS</span>
       </div>
     </div>
   );

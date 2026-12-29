@@ -3,8 +3,8 @@ use crate::assets::{
     PAYLOAD_DESKTOP_GZ,
 };
 use crate::win_ops::{
-    app_local_data_dir, app_roaming_data_dir, chrono_start_menu_dir, create_shortcut,
-    default_install_dir, desktop_dir, detect_os_label, free_disk_space_bytes, gemini_config_dir,
+    app_local_data_dir, app_roaming_data_dir, chrono_start_menu_dir, connector_data_dir,
+    create_shortcut, default_install_dir, desktop_dir, detect_os_label, free_disk_space_bytes,
     launch_detached, read_existing_install, remove_chrono_registry, remove_dir_contents_except,
     schedule_self_cleanup, stop_chrono_processes, sync_autostart_registry,
     write_uninstall_registry, ExistingInstall,
@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 pub enum InstallMode {
     Full,
     DashboardOnly,
+    ConnectorOnly,
 }
 
 impl InstallMode {
@@ -28,15 +29,25 @@ impl InstallMode {
         match self {
             InstallMode::Full => "full",
             InstallMode::DashboardOnly => "dashboard_only",
+            InstallMode::ConnectorOnly => "connector_only",
         }
+    }
+
+    pub fn includes_desktop(self) -> bool {
+        self != InstallMode::ConnectorOnly
+    }
+
+    pub fn includes_connector(self) -> bool {
+        self != InstallMode::DashboardOnly
     }
 
     pub fn from_str(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "full" | "complete" | "completa" => Some(InstallMode::Full),
-            "dashboard" | "dashboard_only" | "partial" | "parziale" => {
+            "full" | "complete" => Some(InstallMode::Full),
+            "dashboard" | "dashboard_only" | "desktop" | "desktop_only" => {
                 Some(InstallMode::DashboardOnly)
             }
+            "connector" | "connector_only" => Some(InstallMode::ConnectorOnly),
             _ => None,
         }
     }
@@ -73,7 +84,7 @@ impl Default for InstallConfig {
             start_menu_shortcut: true,
             autostart_dashboard: false,
             autostart_connector: true,
-            offline_default: true,
+            offline_default: false,
             launch_dashboard: true,
             launch_connector: true,
         }
@@ -265,14 +276,18 @@ impl CliOptions {
         if let Some(v) = self.offline_default {
             cfg.offline_default = v;
         }
-        if cfg.mode == InstallMode::DashboardOnly {
+        if !cfg.mode.includes_connector() {
             cfg.autostart_connector = false;
             cfg.launch_connector = false;
         }
+        if !cfg.mode.includes_desktop() {
+            cfg.autostart_dashboard = false;
+            cfg.launch_dashboard = false;
+        }
         let default_launch = !self.silent;
         let launch = self.launch_after.unwrap_or(default_launch);
-        cfg.launch_dashboard = launch;
-        cfg.launch_connector = launch && cfg.mode == InstallMode::Full;
+        cfg.launch_dashboard = launch && cfg.mode.includes_desktop();
+        cfg.launch_connector = launch && cfg.mode.includes_connector();
         cfg
     }
 }
@@ -333,7 +348,7 @@ fn hex_lower(bytes: &[u8]) -> String {
 
 pub fn sha256_file_hex(path: &Path) -> Result<(u64, String), String> {
     let file = File::open(path)
-        .map_err(|e| format!("Impossibile leggere {} per verifica hash: {}", path.display(), e))?;
+        .map_err(|e| format!("Failed reading {} for SHA-256 verification: {}", path.display(), e))?;
     let mut reader = BufReader::new(file);
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 65536];
@@ -341,7 +356,7 @@ pub fn sha256_file_hex(path: &Path) -> Result<(u64, String), String> {
     loop {
         let n = reader
             .read(&mut buf)
-            .map_err(|e| format!("Errore lettura {}: {}", path.display(), e))?;
+            .map_err(|e| format!("Read error in {}: {}", path.display(), e))?;
         if n == 0 {
             break;
         }
@@ -355,13 +370,13 @@ pub fn sha256_file_hex(path: &Path) -> Result<(u64, String), String> {
 pub fn decompress_gzip_to_file(gz_bytes: &[u8], dest: &Path) -> Result<(u64, String), String> {
     if gz_bytes.is_empty() {
         return Err(format!(
-            "Payload compresso mancante per {}",
+            "Missing compressed payload for {}",
             dest.display()
         ));
     }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)
-            .map_err(|e| format!("Impossibile creare {}: {}", parent.display(), e))?;
+            .map_err(|e| format!("Failed creating {}: {}", parent.display(), e))?;
     }
 
     let tmp_name = format!(
@@ -375,30 +390,30 @@ pub fn decompress_gzip_to_file(gz_bytes: &[u8], dest: &Path) -> Result<(u64, Str
     {
         let mut decoder = GzDecoder::new(gz_bytes);
         let out_file = File::create(&tmp_path)
-            .map_err(|e| format!("Impossibile scrivere {}: {}", tmp_path.display(), e))?;
+            .map_err(|e| format!("Failed writing {}: {}", tmp_path.display(), e))?;
         let mut writer = BufWriter::new(out_file);
         let mut buf = [0u8; 65536];
         loop {
             let n = decoder
                 .read(&mut buf)
-                .map_err(|e| format!("Errore decompressione {}: {}", dest.display(), e))?;
+                .map_err(|e| format!("Decompression failed for {}: {}", dest.display(), e))?;
             if n == 0 {
                 break;
             }
             writer
                 .write_all(&buf[..n])
-                .map_err(|e| format!("Errore scrittura {}: {}", dest.display(), e))?;
+                .map_err(|e| format!("Write failed for {}: {}", dest.display(), e))?;
         }
         writer
             .flush()
-            .map_err(|e| format!("Errore flush {}: {}", dest.display(), e))?;
+            .map_err(|e| format!("Flush failed for {}: {}", dest.display(), e))?;
     }
 
     if dest.exists() {
         let _ = fs::remove_file(dest);
     }
     fs::rename(&tmp_path, dest)
-        .map_err(|e| format!("Impossibile finalizzare {}: {}", dest.display(), e))?;
+        .map_err(|e| format!("Failed finalizing {}: {}", dest.display(), e))?;
 
     sha256_file_hex(dest)
 }
@@ -416,14 +431,14 @@ fn verify_extracted_asset(
     if let Some(meta) = expected {
         if meta.raw_bytes > 0 && actual_size != meta.raw_bytes {
             return Err(format!(
-                "Dimensione non valida per {}: attesi {} byte, trovati {}",
+                "Size mismatch for {}: expected {} bytes, got {}",
                 file_name, meta.raw_bytes, actual_size
             ));
         }
         if !meta.sha256.trim().is_empty() && !actual_hash.eq_ignore_ascii_case(meta.sha256.trim())
         {
             return Err(format!(
-                "Checksum SHA256 non valido per {}: atteso {}, calcolato {}",
+                "SHA-256 verification failed for {}: expected {}, computed {}",
                 file_name, meta.sha256, actual_hash
             ));
         }
@@ -435,57 +450,6 @@ fn verify_extracted_asset(
     })
 }
 
-fn initialize_connector_config(
-    autostart_connector: bool,
-    offline_default: bool,
-) -> Result<(), String> {
-    let cfg_dir = gemini_config_dir();
-    fs::create_dir_all(&cfg_dir)
-        .map_err(|e| format!("Impossibile creare {}: {}", cfg_dir.display(), e))?;
-    let cfg_path = cfg_dir.join("chrono-connector.json");
-
-    if cfg_path.is_file() {
-        let raw = fs::read_to_string(&cfg_path)
-            .map_err(|e| format!("Errore lettura {}: {}", cfg_path.display(), e))?;
-        if let Ok(mut obj) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&raw)
-        {
-            obj.insert(
-                "autostart".to_string(),
-                serde_json::Value::Bool(autostart_connector),
-            );
-            if !obj.contains_key("localOfflineMode") {
-                let has_secret = obj
-                    .get("supabaseSecretKey")
-                    .and_then(|v| v.as_str())
-                    .map(|s| !s.trim().is_empty())
-                    .unwrap_or(false);
-                let offline_val = if has_secret { false } else { offline_default };
-                obj.insert(
-                    "localOfflineMode".to_string(),
-                    serde_json::Value::Bool(offline_val),
-                );
-            }
-            let out = serde_json::to_string_pretty(&obj)
-                .map_err(|e| format!("Errore serializzazione config connector: {}", e))?;
-            fs::write(&cfg_path, format!("{}\n", out))
-                .map_err(|e| format!("Errore aggiornamento {}: {}", cfg_path.display(), e))?;
-            return Ok(());
-        }
-        return Ok(());
-    }
-
-    let initial = serde_json::json!({
-        "listenAddr": "127.0.0.1:4789",
-        "autostart": autostart_connector,
-        "localOfflineMode": offline_default,
-        "offlineQueueEnabled": true
-    });
-    let out = serde_json::to_string_pretty(&initial)
-        .map_err(|e| format!("Errore serializzazione config connector: {}", e))?;
-    fs::write(&cfg_path, format!("{}\n", out))
-        .map_err(|e| format!("Errore scrittura {}: {}", cfg_path.display(), e))
-}
-
 fn write_desktop_bootstrap_config(
     install_dir: &Path,
     mode: InstallMode,
@@ -493,21 +457,21 @@ fn write_desktop_bootstrap_config(
 ) -> Result<(), String> {
     let roaming = app_roaming_data_dir();
     fs::create_dir_all(&roaming)
-        .map_err(|e| format!("Impossibile creare {}: {}", roaming.display(), e))?;
+        .map_err(|e| format!("Failed creating {}: {}", roaming.display(), e))?;
 
     let bootstrap_path = roaming.join("chrono-bootstrap.json");
     let payload = serde_json::json!({
         "version": INSTALLER_VERSION,
         "installMode": mode.as_str(),
         "defaultConnectionMode": if offline_default { "local" } else { "cloud" },
-        "connectorUrl": if mode == InstallMode::Full { serde_json::Value::String("http://127.0.0.1:4789".to_string()) } else { serde_json::Value::Null },
+        "connectorUrl": serde_json::Value::Null,
         "installLocation": install_dir.to_string_lossy().to_string()
     });
 
     let serialized = serde_json::to_string_pretty(&payload)
-        .map_err(|e| format!("Errore serializzazione bootstrap: {}", e))?;
+        .map_err(|e| format!("Failed serializing bootstrap config: {}", e))?;
     fs::write(&bootstrap_path, format!("{}\n", serialized))
-        .map_err(|e| format!("Errore scrittura {}: {}", bootstrap_path.display(), e))
+        .map_err(|e| format!("Failed writing {}: {}", bootstrap_path.display(), e))
 }
 
 fn write_install_manifest(
@@ -522,21 +486,20 @@ fn write_install_manifest(
         "installDir": install_dir.to_string_lossy().to_string(),
         "desktopShortcut": cfg.desktop_shortcut,
         "startMenuShortcut": cfg.start_menu_shortcut,
-        "autostartDashboard": cfg.autostart_dashboard,
-        "autostartConnector": cfg.mode == InstallMode::Full && cfg.autostart_connector,
-        "offlineDefault": cfg.offline_default,
+        "autostartDashboard": cfg.mode.includes_desktop() && cfg.autostart_dashboard,
+        "autostartConnector": cfg.mode.includes_connector() && cfg.autostart_connector,
         "files": files
     });
     let text = serde_json::to_string_pretty(&body)
-        .map_err(|e| format!("Errore serializzazione install-manifest: {}", e))?;
+        .map_err(|e| format!("Failed serializing install-manifest: {}", e))?;
     fs::write(&manifest_path, format!("{}\n", text))
-        .map_err(|e| format!("Errore scrittura {}: {}", manifest_path.display(), e))
+        .map_err(|e| format!("Failed writing {}: {}", manifest_path.display(), e))
 }
 
 fn copy_self_as_uninstaller(install_dir: &Path) -> Result<(), String> {
     let dest = install_dir.join("uninstall.exe");
     let current = std::env::current_exe()
-        .map_err(|e| format!("Impossibile individuare eseguibile installer: {}", e))?;
+        .map_err(|e| format!("Unable to locate installer executable: {}", e))?;
     if let (Ok(a), Ok(b)) = (fs::canonicalize(&current), fs::canonicalize(&dest)) {
         if a == b {
             return Ok(());
@@ -544,12 +507,12 @@ fn copy_self_as_uninstaller(install_dir: &Path) -> Result<(), String> {
     }
     let tmp = install_dir.join("uninstall.exe.tmp");
     fs::copy(&current, &tmp)
-        .map_err(|e| format!("Impossibile copiare {}: {}", dest.display(), e))?;
+        .map_err(|e| format!("Failed copying {}: {}", dest.display(), e))?;
     if dest.exists() {
         let _ = fs::remove_file(&dest);
     }
     fs::rename(&tmp, &dest)
-        .map_err(|e| format!("Impossibile finalizzare {}: {}", dest.display(), e))?;
+        .map_err(|e| format!("Failed finalizing {}: {}", dest.display(), e))?;
     Ok(())
 }
 
@@ -581,65 +544,71 @@ pub fn run_install<F: FnMut(ProgressEvent)>(
     mut emit: F,
 ) -> Result<Vec<InstalledFileSummary>, String> {
     let manifest = load_payload_manifest();
-    if !manifest.has_payload || PAYLOAD_DESKTOP_GZ.is_empty() {
+    if !manifest.has_payload {
         return Err(
-            "Questo eseguibile non contiene il payload compresso di Chrono. Compila il bundle completo con npm run build:bundle."
+            "This installer binary does not embed the compressed release payload. Build the complete bundle first."
                 .to_string(),
         );
     }
 
     let install_dir = PathBuf::from(cfg.install_dir.trim());
     if install_dir.as_os_str().is_empty() {
-        return Err("Specifica una cartella di installazione valida.".to_string());
+        return Err("Specify a valid installation directory.".to_string());
     }
 
-    let is_full = cfg.mode == InstallMode::Full;
-    if is_full && PAYLOAD_CONNECTOR_GZ.is_empty() {
-        return Err(
-            "Payload di chrono-connector.exe mancante per l'installazione completa.".to_string(),
-        );
+    let has_desktop = cfg.mode.includes_desktop();
+    let has_connector = cfg.mode.includes_connector();
+
+    if has_desktop && PAYLOAD_DESKTOP_GZ.is_empty() {
+        return Err("Missing compressed payload for chrono_desktop.exe.".to_string());
+    }
+    if has_connector && PAYLOAD_CONNECTOR_GZ.is_empty() {
+        return Err("Missing compressed payload for chrono-connector.exe.".to_string());
     }
 
-    let required_bytes = manifest
-        .desktop
-        .as_ref()
-        .map(|d| d.raw_bytes)
-        .unwrap_or(20_000_000)
-        + if is_full {
-            manifest
-                .connector
-                .as_ref()
-                .map(|c| c.raw_bytes)
-                .unwrap_or(4_000_000)
-        } else {
-            0
-        }
-        + 12_000_000;
+    let required_bytes = if has_desktop {
+        manifest
+            .desktop
+            .as_ref()
+            .map(|d| d.raw_bytes)
+            .unwrap_or(20_000_000)
+    } else {
+        0
+    } + if has_connector {
+        manifest
+            .connector
+            .as_ref()
+            .map(|c| c.raw_bytes)
+            .unwrap_or(4_000_000)
+    } else {
+        0
+    } + 12_000_000;
+
     let free_bytes = free_disk_space_bytes(&install_dir);
     if free_bytes > 0 && free_bytes < required_bytes {
         return Err(format!(
-            "Spazio su disco insufficiente in {}. Disponibili {} MB, richiesti {} MB.",
+            "Insufficient free disk space in {}. {} MB available, {} MB required.",
             install_dir.display(),
             free_bytes / (1024 * 1024),
             required_bytes / (1024 * 1024)
         ));
     }
 
-    // Step 1: Arresto controllato processi attivi
+    // Step 1: Stop active processes cleanly
     emit_progress(
         &mut emit,
         "install",
         1,
         5,
         10,
-        "Arresto processi attivi",
-        "Chiusura controllata di Chrono Dashboard e Chrono Connector...",
+        "Stopping active processes",
+        "Shutting down running Chrono Desktop and Chrono Connector instances...",
     );
     let stopped = stop_chrono_processes()?;
     let step1_msg = if stopped > 0 {
-        format!("Chiusi {} processi in esecuzione.", stopped)
+        format!("Closed {} running process(es).", stopped)
     } else {
-        "Nessun processo attivo rilevato.".to_string()
+        "No active processes running.".to_string()
     };
     emit_progress(
         &mut emit,
@@ -647,41 +616,45 @@ pub fn run_install<F: FnMut(ProgressEvent)>(
         1,
         5,
         18,
-        "Arresto processi attivi",
+        "Stopping active processes",
         &step1_msg,
     );
 
-    // Step 2: Estrazione binari selezionati
+    // Step 2: Extract selected binaries
     emit_progress(
         &mut emit,
         "install",
         2,
         5,
         28,
-        "Estrazione binari",
-        &format!("Estrazione di chrono_desktop.exe in {}...", install_dir.display()),
+        "Extracting components",
+        &format!("Extracting selected binaries into {}...", install_dir.display()),
     );
     fs::create_dir_all(&install_dir).map_err(|e| {
         format!(
-            "Impossibile creare la cartella {}: {}",
+            "Failed creating directory {}: {}",
             install_dir.display(),
             e
         )
     })?;
 
     let desktop_dest = install_dir.join("chrono_desktop.exe");
-    decompress_gzip_to_file(PAYLOAD_DESKTOP_GZ, &desktop_dest)?;
+    if has_desktop {
+        decompress_gzip_to_file(PAYLOAD_DESKTOP_GZ, &desktop_dest)?;
+    } else if desktop_dest.exists() {
+        let _ = fs::remove_file(&desktop_dest);
+    }
 
     let connector_dest = install_dir.join("chrono-connector.exe");
-    if is_full {
+    if has_connector {
         emit_progress(
             &mut emit,
             "install",
             2,
             5,
             45,
-            "Estrazione binari",
-            "Estrazione di chrono-connector.exe...",
+            "Extracting components",
+            "Extracting standalone chrono-connector.exe...",
         );
         decompress_gzip_to_file(PAYLOAD_CONNECTOR_GZ, &connector_dest)?;
     } else if connector_dest.exists() {
@@ -695,64 +668,64 @@ pub fn run_install<F: FnMut(ProgressEvent)>(
         2,
         5,
         56,
-        "Estrazione binari",
-        "Estrazione completata e uninstall.exe predisposto.",
+        "Extracting components",
+        "Extraction complete and uninstaller staged.",
     );
 
-    // Step 3: Verifica integrita SHA256
+    // Step 3: Verify SHA-256 integrity
     emit_progress(
         &mut emit,
         "install",
         3,
         5,
         64,
-        "Verifica integrita SHA256",
-        "Calcolo impronta SHA256 su chrono_desktop.exe...",
+        "Verifying integrity",
+        "Computing SHA-256 checksums for extracted binaries...",
     );
     let mut verified_files = Vec::new();
-    let desktop_summary = verify_extracted_asset(&desktop_dest, manifest.desktop.as_ref())?;
-    verified_files.push(desktop_summary);
-
-    if is_full {
+    if has_desktop {
+        let desktop_summary = verify_extracted_asset(&desktop_dest, manifest.desktop.as_ref())?;
+        verified_files.push(desktop_summary);
+    }
+    if has_connector {
         emit_progress(
             &mut emit,
             "install",
             3,
             5,
             72,
-            "Verifica integrita SHA256",
-            "Calcolo impronta SHA256 su chrono-connector.exe...",
+            "Verifying integrity",
+            "Computing SHA-256 checksum for chrono-connector.exe...",
         );
         let connector_summary =
             verify_extracted_asset(&connector_dest, manifest.connector.as_ref())?;
         verified_files.push(connector_summary);
     }
 
-    // Step 4: Configurazione locale sicura
+    // Step 4: Write install manifest without pre-seeding Connector setup
     emit_progress(
         &mut emit,
         "install",
         4,
         5,
         82,
-        "Inizializzazione configurazione",
-        "Scrittura parametri locali senza alterare eventuali chiavi esistenti...",
+        "Writing install manifest",
+        "Recording installation metadata while preserving component independence...",
     );
-    if is_full {
-        initialize_connector_config(cfg.autostart_connector, cfg.offline_default)?;
+    if has_desktop {
+        write_desktop_bootstrap_config(&install_dir, cfg.mode, cfg.offline_default)?;
     }
-    write_desktop_bootstrap_config(&install_dir, cfg.mode, cfg.offline_default)?;
     write_install_manifest(&install_dir, cfg, &verified_files)?;
 
-    // Step 5: Registrazione Windows e collegamenti
+    // Step 5: Windows registry and shortcuts
     emit_progress(
         &mut emit,
         "install",
         5,
         5,
         92,
-        "Registrazione sistema e collegamenti",
-        "Aggiornamento registro Windows e creazione collegamenti...",
+        "Registering Windows integration",
+        "Updating registry entries, startup items, and shortcuts...",
     );
 
     let total_bytes: u64 = verified_files.iter().map(|f| f.size_bytes).sum();
@@ -763,58 +736,91 @@ pub fn run_install<F: FnMut(ProgressEvent)>(
         &manifest.version,
         cfg.mode.as_str(),
         estimated_kb,
+        has_desktop,
         cfg.desktop_shortcut,
         cfg.start_menu_shortcut,
-        cfg.autostart_dashboard,
-        is_full && cfg.autostart_connector,
+        has_desktop && cfg.autostart_dashboard,
+        has_connector && cfg.autostart_connector,
         cfg.offline_default,
     )?;
 
     sync_autostart_registry(
         &install_dir,
-        is_full,
+        has_desktop,
+        has_connector,
         cfg.autostart_dashboard,
         cfg.autostart_connector,
     )?;
 
     if let Some(desktop) = desktop_dir() {
-        let lnk = desktop.join("Chrono.lnk");
+        let desktop_app_lnk = desktop.join("Chrono.lnk");
+        let desktop_conn_lnk = desktop.join("Chrono Connector.lnk");
         if cfg.desktop_shortcut {
-            create_shortcut(
-                &lnk,
-                &desktop_dest,
-                "",
-                &install_dir,
-                "Chrono Desktop",
-                &desktop_dest,
-            )?;
-        } else if lnk.exists() {
-            let _ = fs::remove_file(&lnk);
+            if has_desktop {
+                create_shortcut(
+                    &desktop_app_lnk,
+                    &desktop_dest,
+                    "",
+                    &install_dir,
+                    "Chrono Desktop",
+                    &desktop_dest,
+                )?;
+                if desktop_conn_lnk.exists() {
+                    let _ = fs::remove_file(&desktop_conn_lnk);
+                }
+            } else if has_connector {
+                create_shortcut(
+                    &desktop_conn_lnk,
+                    &connector_dest,
+                    "",
+                    &install_dir,
+                    "Chrono Connector",
+                    &connector_dest,
+                )?;
+                if desktop_app_lnk.exists() {
+                    let _ = fs::remove_file(&desktop_app_lnk);
+                }
+            }
+        } else {
+            if desktop_app_lnk.exists() {
+                let _ = fs::remove_file(&desktop_app_lnk);
+            }
+            if desktop_conn_lnk.exists() {
+                let _ = fs::remove_file(&desktop_conn_lnk);
+            }
         }
     }
 
     if let Some(sm_dir) = chrono_start_menu_dir() {
         let dash_lnk = sm_dir.join("Chrono.lnk");
         let conn_lnk = sm_dir.join("Chrono Connector.lnk");
-        let uninst_lnk = sm_dir.join("Disinstalla Chrono.lnk");
+        let uninst_lnk = sm_dir.join("Uninstall Chrono.lnk");
+        let old_uninst_lnk = sm_dir.join("Disinstalla Chrono.lnk");
+        if old_uninst_lnk.exists() {
+            let _ = fs::remove_file(&old_uninst_lnk);
+        }
         if cfg.start_menu_shortcut {
             fs::create_dir_all(&sm_dir)
-                .map_err(|e| format!("Errore creazione cartella Start Menu: {}", e))?;
-            create_shortcut(
-                &dash_lnk,
-                &desktop_dest,
-                "",
-                &install_dir,
-                "Chrono Desktop",
-                &desktop_dest,
-            )?;
-            if is_full {
+                .map_err(|e| format!("Failed creating Start Menu folder: {}", e))?;
+            if has_desktop {
+                create_shortcut(
+                    &dash_lnk,
+                    &desktop_dest,
+                    "",
+                    &install_dir,
+                    "Chrono Desktop",
+                    &desktop_dest,
+                )?;
+            } else if dash_lnk.exists() {
+                let _ = fs::remove_file(&dash_lnk);
+            }
+            if has_connector {
                 create_shortcut(
                     &conn_lnk,
                     &connector_dest,
                     "",
                     &install_dir,
-                    "Chrono Connector Locale",
+                    "Chrono Connector",
                     &connector_dest,
                 )?;
             } else if conn_lnk.exists() {
@@ -826,7 +832,7 @@ pub fn run_install<F: FnMut(ProgressEvent)>(
                 &uninstall_exe,
                 "--uninstall",
                 &install_dir,
-                "Disinstalla Chrono",
+                "Uninstall Chrono",
                 &uninstall_exe,
             )?;
         } else if sm_dir.exists() {
@@ -839,8 +845,8 @@ pub fn run_install<F: FnMut(ProgressEvent)>(
         step_index: 5,
         total_steps: 5,
         percent: 100,
-        title: "Installazione completata".to_string(),
-        detail: "Tutti i file sono stati estratti, verificati e registrati.".to_string(),
+        title: "Installation complete".to_string(),
+        detail: "Selected components extracted, SHA-256 verified, and registered.".to_string(),
         done: true,
         error: None,
         installed_files: verified_files.clone(),
@@ -851,13 +857,13 @@ pub fn run_install<F: FnMut(ProgressEvent)>(
 }
 
 pub fn launch_selected_components(install_dir: &Path, mode: InstallMode, dashboard: bool, connector: bool) -> Result<(), String> {
-    if mode == InstallMode::Full && connector {
+    if mode.includes_connector() && connector {
         let conn_exe = install_dir.join("chrono-connector.exe");
         if conn_exe.is_file() {
             launch_detached(&conn_exe, &[])?;
         }
     }
-    if dashboard {
+    if mode.includes_desktop() && dashboard {
         let dash_exe = install_dir.join("chrono_desktop.exe");
         if dash_exe.is_file() {
             launch_detached(&dash_exe, &[])?;
@@ -890,8 +896,8 @@ pub fn run_uninstall<F: FnMut(ProgressEvent)>(
         1,
         4,
         15,
-        "Arresto processi attivi",
-        "Chiusura controllata di Chrono Dashboard e Chrono Connector...",
+        "Stopping active processes",
+        "Closing Chrono Desktop and Chrono Connector...",
     );
     stop_chrono_processes()?;
 
@@ -901,13 +907,15 @@ pub fn run_uninstall<F: FnMut(ProgressEvent)>(
         2,
         4,
         40,
-        "Rimozione collegamenti",
-        "Eliminazione collegamenti su Desktop e Menu Start...",
+        "Removing shortcuts",
+        "Cleaning up Desktop and Start Menu shortcuts...",
     );
     if let Some(desktop) = desktop_dir() {
-        let lnk = desktop.join("Chrono.lnk");
-        if lnk.exists() {
-            let _ = fs::remove_file(&lnk);
+        for name in ["Chrono.lnk", "Chrono Connector.lnk"] {
+            let lnk = desktop.join(name);
+            if lnk.exists() {
+                let _ = fs::remove_file(&lnk);
+            }
         }
     }
     if let Some(sm_dir) = chrono_start_menu_dir() {
@@ -922,8 +930,8 @@ pub fn run_uninstall<F: FnMut(ProgressEvent)>(
         3,
         4,
         68,
-        "Pulizia registro Windows",
-        "Rimozione chiavi di avvio automatico e disinstallazione...",
+        "Cleaning Windows registry",
+        "Removing autostart and uninstall registry entries...",
     );
     remove_chrono_registry()?;
 
@@ -933,8 +941,8 @@ pub fn run_uninstall<F: FnMut(ProgressEvent)>(
         4,
         4,
         88,
-        "Rimozione file applicazione",
-        &format!("Pulizia binari in {}...", install_dir.display()),
+        "Removing application files",
+        &format!("Removing binaries from {}...", install_dir.display()),
     );
 
     let mut self_cleanup: Option<(PathBuf, PathBuf)> = None;
@@ -966,16 +974,9 @@ pub fn run_uninstall<F: FnMut(ProgressEvent)>(
         if local.exists() {
             let _ = fs::remove_dir_all(&local);
         }
-        let gem = gemini_config_dir();
-        for name in [
-            "chrono-connector.json",
-            "chrono-connector-queue.json",
-            "chrono-connector.log",
-        ] {
-            let p = gem.join(name);
-            if p.is_file() {
-                let _ = fs::remove_file(&p);
-            }
+        let conn_data = connector_data_dir();
+        if conn_data.exists() {
+            let _ = fs::remove_dir_all(&conn_data);
         }
     }
 
@@ -984,8 +985,8 @@ pub fn run_uninstall<F: FnMut(ProgressEvent)>(
         step_index: 4,
         total_steps: 4,
         percent: 100,
-        title: "Disinstallazione completata".to_string(),
-        detail: "Chrono e stato rimosso dal sistema.".to_string(),
+        title: "Uninstall complete".to_string(),
+        detail: "Chrono has been removed from this system.".to_string(),
         done: true,
         error: None,
         installed_files: Vec::new(),
@@ -1011,10 +1012,10 @@ pub fn run_silent_cli(opts: &CliOptions) -> i32 {
     if opts.help {
         safe_stdout_line(&format!(
             "Chrono Installer v{}\n\
-             Uso:\n  \
-             Chrono_3.0.0_x64-setup.exe [/S] [--mode=full|dashboard] [--dir=PATH]\n    \
+             Usage:\n  \
+             Chrono_3.0.0_x64-setup.exe [/S] [--mode=full|dashboard|connector] [--dir=PATH]\n    \
              [--desktop-shortcut=0|1] [--start-menu=0|1] [--autostart-dashboard=0|1]\n    \
-             [--autostart-connector=0|1] [--offline-default=0|1] [--launch=0|1]\n  \
+             [--autostart-connector=0|1] [--launch=0|1]\n  \
              uninstall.exe --uninstall [/S] [--purge-data=0|1]\n",
             INSTALLER_VERSION
         ));
@@ -1034,7 +1035,7 @@ pub fn run_silent_cli(opts: &CliOptions) -> i32 {
             }
             Ok(None) => 0,
             Err(err) => {
-                safe_stderr_line(&format!("Errore disinstallazione: {}", err));
+                safe_stderr_line(&format!("Uninstall error: {}", err));
                 1
             }
         }
@@ -1051,12 +1052,12 @@ pub fn run_silent_cli(opts: &CliOptions) -> i32 {
                     cfg.launch_dashboard,
                     cfg.launch_connector,
                 ) {
-                    safe_stderr_line(&format!("Avviso avvio post-installazione: {}", err));
+                    safe_stderr_line(&format!("Post-install launch warning: {}", err));
                 }
                 0
             }
             Err(err) => {
-                safe_stderr_line(&format!("Errore installazione: {}", err));
+                safe_stderr_line(&format!("Install error: {}", err));
                 1
             }
         }
@@ -1114,6 +1115,13 @@ mod tests {
         let quiet_opts = CliOptions::parse(&["/quiet".to_string(), "--mode=dashboard_only".to_string()]);
         assert!(quiet_opts.silent);
         assert_eq!(quiet_opts.mode, Some(InstallMode::DashboardOnly));
+
+        let conn_opts = CliOptions::parse(&["/S".to_string(), "--mode=connector_only".to_string()]);
+        assert_eq!(conn_opts.mode, Some(InstallMode::ConnectorOnly));
+        let conn_cfg = conn_opts.to_install_config(None);
+        assert!(!conn_cfg.mode.includes_desktop());
+        assert!(conn_cfg.mode.includes_connector());
+        assert!(!conn_cfg.autostart_dashboard);
     }
 
     #[test]

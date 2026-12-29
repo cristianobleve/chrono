@@ -15,6 +15,7 @@ import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import { useLinearStore } from "@/store/useLinearStore";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 import type { CostEntry, CostEntryType, Project } from "@/types";
 
 export interface ProjectCostsSectionProps {
@@ -30,16 +31,17 @@ interface CostSummaryState {
   currency: string;
 }
 
-const ENTRY_TYPE_LABELS: Record<CostEntryType, string> = {
-  cost: "Costo",
-  material: "Materiale",
-  labor: "Manodopera",
-  revenue: "Ricavo",
-};
-
 export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ project }) => {
+  const { tr, tf, formatCurrency, formatDate } = useTranslation();
   const { currentWorkspaceId, addToast } = useLinearStore();
   const remoteEnabled = hasRemoteApiBackend();
+
+  const entryTypeLabels: Record<CostEntryType, string> = {
+    cost: tr("Cost", "Costo"),
+    material: tr("Material", "Materiale"),
+    labor: tr("Labor", "Manodopera"),
+    revenue: tr("Revenue", "Ricavo"),
+  };
 
   const [entries, setEntries] = useState<CostEntry[]>([]);
   const [summary, setSummary] = useState<CostSummaryState>({
@@ -148,7 +150,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
     setQuantity("1");
     setUnitPrice("");
     setShowAddForm(false);
-    addToast({ title: "Voce di costo registrata", type: "success" });
+    addToast({ title: tr("Cost entry recorded", "Voce di costo registrata"), type: "success" });
 
     try {
       const headers = await buildClientAuthHeaders({
@@ -176,7 +178,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
       if (!res.ok) {
         setEntries(prevEntries);
         addToast({
-          title: "Salvataggio costo fallito",
+          title: tr("Failed to save cost", "Salvataggio costo fallito"),
           description: data.error,
           type: "error",
         });
@@ -197,7 +199,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
     } catch {
       pendingDeletedTempIdsRef.current.delete(tempId);
       setEntries(prevEntries);
-      addToast({ title: "Errore durante registrazione costo", type: "error" });
+      addToast({ title: tr("Error recording cost entry", "Errore durante registrazione costo"), type: "error" });
     } finally {
       savingCostRef.current = false;
       setSavingCost(false);
@@ -209,7 +211,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
     if (costId.startsWith("temp-cost-")) {
       pendingDeletedTempIdsRef.current.add(costId);
       setEntries((prev) => prev.filter((item) => item.id !== costId));
-      addToast({ title: "Voce rimossa", type: "info" });
+      addToast({ title: tr("Entry removed", "Voce rimossa"), type: "info" });
       return;
     }
 
@@ -217,7 +219,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
     setDeletingCostIds(new Set(deletingCostIdsRef.current));
     const prevEntries = entries;
     setEntries((prev) => prev.filter((item) => item.id !== costId));
-    addToast({ title: "Voce rimossa", type: "info" });
+    addToast({ title: tr("Entry removed", "Voce rimossa"), type: "info" });
 
     try {
       const headers = await buildClientAuthHeaders();
@@ -227,11 +229,11 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
       );
       if (!res.ok) {
         setEntries(prevEntries);
-        addToast({ title: "Eliminazione voce non riuscita", type: "error" });
+        addToast({ title: tr("Failed to remove entry", "Eliminazione voce non riuscita"), type: "error" });
       }
     } catch {
       setEntries(prevEntries);
-      addToast({ title: "Eliminazione voce non riuscita", type: "error" });
+      addToast({ title: tr("Failed to remove entry", "Eliminazione voce non riuscita"), type: "error" });
     } finally {
       deletingCostIdsRef.current.delete(costId);
       setDeletingCostIds(new Set(deletingCostIdsRef.current));
@@ -261,7 +263,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
       const data = await res.json();
       if (!res.ok) {
         addToast({
-          title: "Esportazione non riuscita",
+          title: tr("Export failed", "Esportazione non riuscita"),
           description: data.error,
           type: "error",
         });
@@ -277,13 +279,17 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
       setShowExportPanel(false);
       addToast({
         title: isFic
-          ? "Bozza inviata a Fatture in Cloud"
-          : `Documento ${data.ddt?.documentNumber || "DDT"} generato`,
-        description: isFic ? `ID documento: ${data.documentId}` : "Pronto per stampa o salvataggio PDF.",
+          ? tr("Draft sent to Fatture in Cloud", "Bozza inviata a Fatture in Cloud")
+          : tf("Document {{doc}} generated", "Documento {{doc}} generato", {
+              doc: data.ddt?.documentNumber || "DDT",
+            }),
+        description: isFic
+          ? tf("Document ID: {{id}}", "ID documento: {{id}}", { id: data.documentId })
+          : tr("Ready to print or save as PDF.", "Pronto per stampa o salvataggio PDF."),
         type: "success",
       });
     } catch {
-      addToast({ title: "Errore esportazione documento", type: "error" });
+      addToast({ title: tr("Document export error", "Errore esportazione documento"), type: "error" });
     } finally {
       setExportingMode(null);
     }
@@ -305,11 +311,14 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <h3 className="text-xs font-bold text-zinc-400 tracking-tight uppercase">
-            Costi, Materiali e DDT ({entries.length})
+            {tf("Costs, Materials & Delivery Notes ({{count}})", "Costi, Materiali e DDT ({{count}})", {
+              count: entries.length,
+            })}
           </h3>
           {entries.length > 0 && (
             <span className="px-2 py-0.5 rounded-[4px] bg-white/[0.06] border border-white/10 text-[11px] font-mono tabular-nums text-white">
-              {summary.netTotal.toFixed(2)} {summary.currency} netto / {summary.grossTotal.toFixed(2)} lordo
+              {formatCurrency(summary.netTotal, summary.currency)} {tr("net", "netto")} /{" "}
+              {formatCurrency(summary.grossTotal, summary.currency)} {tr("gross", "lordo")}
             </span>
           )}
         </div>
@@ -322,7 +331,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               className="h-7 px-2.5 rounded-[6px] bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-zinc-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>Esporta DDT / Fatture in Cloud</span>
+              <span>{tr("Export DDT / Fatture in Cloud", "Esporta DDT / Fatture in Cloud")}</span>
             </button>
           )}
           <button
@@ -331,7 +340,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
             className="h-7 px-2.5 rounded-[6px] bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Registra costo</span>
+            <span>{tr("Add cost entry", "Registra costo")}</span>
           </button>
         </div>
       </div>
@@ -340,7 +349,9 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
         <div className="p-3 rounded-[8px] bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>
-            Applica <code className="font-mono">supabase/migrations/20261226000000_nodes_and_costs.sql</code> per abilitare il registro costi e DDT.
+            {tr("Apply", "Applica")}{" "}
+            <code className="font-mono">supabase/migrations/20261226000000_nodes_and_costs.sql</code>{" "}
+            {tr("to enable cost and delivery note tracking.", "per abilitare il registro costi e DDT.")}
           </span>
         </div>
       )}
@@ -356,9 +367,9 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               onChange={(e) => setEntryType(e.target.value as CostEntryType)}
               className="h-8 px-2.5 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs text-white focus:outline-none"
             >
-              {(Object.keys(ENTRY_TYPE_LABELS) as CostEntryType[]).map((t) => (
-                <option key={t} value={t}>
-                  {ENTRY_TYPE_LABELS[t]}
+              {(Object.keys(entryTypeLabels) as CostEntryType[]).map((entryKey) => (
+                <option key={entryKey} value={entryKey}>
+                  {entryTypeLabels[entryKey]}
                 </option>
               ))}
             </select>
@@ -367,7 +378,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               required
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Descrizione bene o servizio"
+              placeholder={tr("Item or service description", "Descrizione bene o servizio")}
               className="sm:col-span-3 h-8 px-3 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs text-white focus:outline-none focus:border-white/30"
             />
           </div>
@@ -378,14 +389,14 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               step="0.01"
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
-              placeholder="Quantita"
+              placeholder={tr("Quantity", "Quantità")}
               className="h-8 px-3 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs font-mono text-white focus:outline-none"
             />
             <input
               type="text"
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
-              placeholder="Unita (pz, ore, m)"
+              placeholder={tr("Unit (pcs, hrs, m)", "Unità (pz, ore, m)")}
               className="h-8 px-3 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs text-white focus:outline-none"
             />
             <input
@@ -394,7 +405,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               required
               value={unitPrice}
               onChange={(e) => setUnitPrice(e.target.value)}
-              placeholder="Prezzo unit. netto"
+              placeholder={tr("Net unit price", "Prezzo unit. netto")}
               className="h-8 px-3 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs font-mono text-white focus:outline-none"
             />
             <input
@@ -402,7 +413,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               step="1"
               value={vatRate}
               onChange={(e) => setVatRate(e.target.value)}
-              placeholder="IVA %"
+              placeholder={tr("VAT %", "IVA %")}
               className="h-8 px-3 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs font-mono text-white focus:outline-none"
             />
           </div>
@@ -412,14 +423,14 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               type="text"
               value={counterpartyName}
               onChange={(e) => setCounterpartyName(e.target.value)}
-              placeholder="Fornitore o Cliente (opzionale)"
+              placeholder={tr("Vendor or Client (optional)", "Fornitore o Cliente (opzionale)")}
               className="h-8 px-3 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs text-white focus:outline-none"
             />
             <input
               type="text"
               value={counterpartyVat}
               onChange={(e) => setCounterpartyVat(e.target.value)}
-              placeholder="P.IVA / CF (opzionale)"
+              placeholder={tr("VAT / Tax ID (optional)", "P.IVA / CF (opzionale)")}
               className="h-8 px-3 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs font-mono text-white focus:outline-none"
             />
           </div>
@@ -430,7 +441,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               onClick={() => setShowAddForm(false)}
               className="px-3 py-1 rounded-[6px] text-xs text-zinc-400 hover:text-white cursor-pointer"
             >
-              Annulla
+              {tr("Cancel", "Annulla")}
             </button>
                   <button
                     type="submit"
@@ -438,7 +449,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
                     onClick={() => undefined}
                     className="px-3.5 py-1 rounded-[6px] bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 font-semibold text-xs cursor-pointer"
                   >
-                    {savingCost ? "Salvataggio..." : "Salva voce"}
+                    {savingCost ? tr("Saving...", "Salvataggio...") : tr("Save entry", "Salva voce")}
                   </button>
           </div>
         </form>
@@ -448,13 +459,13 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
         <div className="rounded-[8px] bg-[#0c0d0e] border border-white/10 p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-white">
-              Esportazione DDT o Bozza Fatture in Cloud
+              {tr("Export Delivery Note or Fatture in Cloud Draft", "Esportazione DDT o Bozza Fatture in Cloud")}
             </span>
             <Link
               href="/settings/nodes"
               className="text-[11px] text-zinc-400 hover:text-white underline"
             >
-              Configura connessione Fatture in Cloud
+              {tr("Configure Fatture in Cloud connection", "Configura connessione Fatture in Cloud")}
             </Link>
           </div>
 
@@ -463,14 +474,14 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               type="text"
               value={exportRecipient}
               onChange={(e) => setExportRecipient(e.target.value)}
-              placeholder="Destinatario (es. Azienda Cliente S.r.l.)"
+              placeholder={tr("Recipient (e.g. Client Company Ltd.)", "Destinatario (es. Azienda Cliente S.r.l.)")}
               className="h-8 px-3 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs text-white focus:outline-none"
             />
             <input
               type="text"
               value={exportVat}
               onChange={(e) => setExportVat(e.target.value)}
-              placeholder="Partita IVA destinatario"
+              placeholder={tr("Recipient VAT number", "Partita IVA destinatario")}
               className="h-8 px-3 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs font-mono text-white focus:outline-none"
             />
           </div>
@@ -479,7 +490,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
             type="text"
             value={exportNotes}
             onChange={(e) => setExportNotes(e.target.value)}
-            placeholder="Note trasporto o riferimento commessa"
+            placeholder={tr("Shipping notes or job reference", "Note trasporto o riferimento commessa")}
             className="h-8 px-3 rounded-[6px] bg-white/[0.04] border border-white/10 text-xs text-white focus:outline-none"
           />
 
@@ -490,7 +501,9 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               disabled={exportingMode !== null}
               className="h-8 px-3 rounded-[6px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs text-white cursor-pointer disabled:opacity-40"
             >
-              {exportingMode === "internal_pdf" ? "Generazione..." : "Genera DDT stampabile"}
+              {exportingMode === "internal_pdf"
+                ? tr("Generating...", "Generazione...")
+                : tr("Generate printable DDT", "Genera DDT stampabile")}
             </button>
             <button
               type="button"
@@ -498,7 +511,9 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               disabled={exportingMode !== null}
               className="h-8 px-3 rounded-[6px] bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs cursor-pointer disabled:opacity-40"
             >
-              {exportingMode === "fatture_in_cloud_ddt" ? "Invio..." : "Invia DDT a Fatture in Cloud"}
+              {exportingMode === "fatture_in_cloud_ddt"
+                ? tr("Sending...", "Invio...")
+                : tr("Send DDT to Fatture in Cloud", "Invia DDT a Fatture in Cloud")}
             </button>
             <button
               type="button"
@@ -506,7 +521,9 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
               disabled={exportingMode !== null}
               className="h-8 px-3 rounded-[6px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs text-white cursor-pointer disabled:opacity-40"
             >
-              {exportingMode === "fatture_in_cloud_invoice" ? "Invio..." : "Crea bozza Fattura"}
+              {exportingMode === "fatture_in_cloud_invoice"
+                ? tr("Sending...", "Invio...")
+                : tr("Create Invoice draft", "Crea bozza Fattura")}
             </button>
           </div>
         </div>
@@ -514,12 +531,15 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
 
       <div className="rounded-[8px] bg-zinc-900/50 border border-white/10 overflow-hidden divide-y divide-white/5">
         {loading ? (
-          <div className="p-5 text-xs text-zinc-500">Caricamento costi...</div>
+          <div className="p-5 text-xs text-zinc-500">{tr("Loading costs...", "Caricamento costi...")}</div>
         ) : entries.length === 0 ? (
           <div className="p-6 text-xs text-zinc-500 flex items-center gap-2">
             <Receipt className="w-4 h-4 text-zinc-600 shrink-0" />
             <span>
-              Nessun costo o materiale registrato per questo progetto. Aggiungi una riga per tracciare il budget o preparare un DDT.
+              {tr(
+                "No costs or materials recorded for this project. Add a row to track budget or prepare a delivery note.",
+                "Nessun costo o materiale registrato per questo progetto. Aggiungi una riga per tracciare il budget o preparare un DDT."
+              )}
             </span>
           </div>
         ) : (
@@ -533,7 +553,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/10 text-[10px] font-mono text-zinc-400">
-                      {ENTRY_TYPE_LABELS[item.entryType]}
+                      {entryTypeLabels[item.entryType]}
                     </span>
                     <span className="font-medium text-white truncate">{item.description}</span>
                     {item.externalDocId && (
@@ -545,7 +565,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
                             target="_blank"
                             rel="noreferrer"
                             className="hover:text-white"
-                            title="Apri su Fatture in Cloud"
+                            title={tr("Open in Fatture in Cloud", "Apri su Fatture in Cloud")}
                           >
                             <ExternalLink className="w-2.5 h-2.5" />
                           </a>
@@ -554,14 +574,14 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
                     )}
                   </div>
                   <span className="text-[11px] text-zinc-500">
-                    {item.entryDate}
+                    {formatDate(item.entryDate)}
                     {item.counterpartyName ? ` - ${item.counterpartyName}` : ""}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
                   <span className="text-[11px] font-mono tabular-nums text-zinc-400">
-                    {item.quantity} {item.unit} x {item.unitPrice.toFixed(2)} {item.currency} (IVA {item.vatRate}%)
+                    {item.quantity} {item.unit} x {formatCurrency(item.unitPrice, item.currency)} ({tr("VAT", "IVA")} {item.vatRate}%)
                   </span>
                   <span
                     className={cn(
@@ -569,13 +589,13 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
                       item.entryType === "revenue" ? "text-emerald-300" : "text-white"
                     )}
                   >
-                    {lineNet.toFixed(2)} {item.currency}
+                    {formatCurrency(lineNet, item.currency)}
                   </span>
                   <button
                     type="button"
                     disabled={deletingCostIds.has(item.id)}
                     onClick={() => handleDeleteCost(item.id)}
-                    aria-label="Elimina voce costo"
+                    aria-label={tr("Delete cost entry", "Elimina voce costo")}
                     className="p-1 text-zinc-600 hover:text-rose-400 disabled:opacity-40 cursor-pointer disabled:cursor-wait"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -607,11 +627,12 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
                   onClick={handleDownloadHtml}
                   className="h-7 px-3 rounded-[6px] bg-white text-zinc-950 text-xs font-semibold cursor-pointer"
                 >
-                  Scarica HTML stampabile
+                  {tr("Download printable HTML", "Scarica HTML stampabile")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewDdtHtml(null)}
+                  aria-label={tr("Close preview", "Chiudi anteprima")}
                   className="p-1.5 text-zinc-400 hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />

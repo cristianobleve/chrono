@@ -28,7 +28,7 @@ import { useTranslation } from "@/i18n";
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
-  const { t } = useTranslation();
+  const { t, tr, tf } = useTranslation();
   const {
     currentUser,
     trash,
@@ -50,21 +50,25 @@ export const Sidebar: React.FC = () => {
 
           <div className="flex items-center gap-1 shrink-0">
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setActiveModal("command_menu");
               }}
-              title="Cerca o salta a... (⌘K)"
+              title={tr("Search or jump to... (⌘K)", "Cerca o salta a... (⌘K)")}
+              aria-label={tr("Search or jump to...", "Cerca o salta a...")}
               className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-md transition-colors cursor-pointer"
             >
               <Search size={14} />
             </button>
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setActiveModal("new_issue");
               }}
-              title="Nuova Issue (+)"
+              title={tr("New Issue (+)", "Nuova Issue (+)")}
+              aria-label={t.issues.newIssue}
               className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-md transition-colors cursor-pointer"
             >
               <Edit2 size={14} />
@@ -77,7 +81,7 @@ export const Sidebar: React.FC = () => {
           {/* Workspace Group */}
           <div className="space-y-0.5">
             <span className="px-3 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 block">
-              Workspace & Flussi
+              {tr("Workspace & Flows", "Workspace e Flussi")}
             </span>
 
             <Link
@@ -116,7 +120,7 @@ export const Sidebar: React.FC = () => {
               )}
             >
               <Layers size={16} className="text-zinc-400" />
-              <span>Liste</span>
+              <span>{tr("Lists", "Liste")}</span>
             </Link>
 
             <Link
@@ -175,7 +179,7 @@ export const Sidebar: React.FC = () => {
           {/* Productivity Tools Group */}
           <div className="space-y-0.5">
             <span className="px-3 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 block">
-              Strumenti & Organizzazione
+              {tr("Tools & Organization", "Strumenti e Organizzazione")}
             </span>
 
             <Link
@@ -188,7 +192,7 @@ export const Sidebar: React.FC = () => {
               )}
             >
               <Calendar size={16} className="text-emerald-400" />
-              <span>Calendario</span>
+              <span>{tr("Calendar", "Calendario")}</span>
             </Link>
 
             <Link
@@ -201,7 +205,7 @@ export const Sidebar: React.FC = () => {
               )}
             >
               <Grid2 size={16} className="text-cyan-400" />
-              <span>Matrice Eisenhower</span>
+              <span>{tr("Eisenhower Matrix", "Matrice Eisenhower")}</span>
             </Link>
 
             <Link
@@ -266,7 +270,7 @@ export const Sidebar: React.FC = () => {
               "p-1.5 hover:text-white hover:bg-zinc-800 rounded-md transition-colors flex items-center gap-1.5 text-xs",
               isSettings && "text-white bg-zinc-800 font-semibold"
             )}
-            title="Impostazioni di sistema"
+            title={tr("System settings", "Impostazioni di sistema")}
           >
             <Settings size={14} className="text-zinc-400" />
             <span>{t.nav.settings}</span>
@@ -276,7 +280,7 @@ export const Sidebar: React.FC = () => {
           <Link
             href="/settings/database"
             className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-zinc-900 border border-white/5 hover:border-white/20 transition-colors text-[10px]"
-            title={`Supabase Database: ${supabaseStatus}`}
+            title={tf("Supabase Database: {status}", "Database Supabase: {status}", { status: supabaseStatus })}
           >
             <span
               className={cn(

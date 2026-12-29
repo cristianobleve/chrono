@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { getLocalAvatar } from "@/lib/storage";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
+import { useTranslation } from "@/i18n";
 
 export interface UserAvatarProps {
   name?: string | null;
@@ -29,6 +30,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   className,
   alt,
 }) => {
+  const { tr } = useTranslation();
   const [imgError, setImgError] = useState(false);
   const [resolvedAvatarUrl, setResolvedAvatarUrl] = useState<string | null>(null);
 
@@ -87,7 +89,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
       {hasImage ? (
         <img
           src={imageSource!}
-          alt={alt || name || "Avatar utente"}
+          alt={alt || name || tr("User avatar", "Avatar utente")}
           onError={() => setImgError(true)}
           className="w-full h-full object-cover object-center block"
         />

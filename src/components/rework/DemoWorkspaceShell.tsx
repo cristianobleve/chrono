@@ -98,49 +98,8 @@ const DemoIssueDrawer = dynamic(
 import { WorkspaceIcon } from "@/components/workspaces/WorkspaceIcon";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import { useLiveWorkspaceData, type LiveInboxItem } from "./useLiveWorkspaceData";
+import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
-
-const INITIAL_DEMO_INBOX: LiveInboxItem[] = [
-  {
-    id: "in-1",
-    actor: "Cristiano Bleve",
-    verb: "ha completato",
-    object: "CHR-28 e attivato il Node Discord #rilasci",
-    timeLabel: "14m",
-    read: false,
-    provider: "discord",
-    targetRoute: "issues",
-  },
-  {
-    id: "in-2",
-    actor: "Gmail Fornitore",
-    verb: "ha generato",
-    object: "2 righe costi su Impianto Sede Nord pronte per bozza DDT",
-    timeLabel: "3h",
-    read: false,
-    provider: "gmail",
-    targetRoute: "costs",
-  },
-  {
-    id: "in-3",
-    actor: "Chrono Core",
-    verb: "segnala",
-    object: "chiave dedicata NODES_ENCRYPTION_KEY v2 attiva",
-    timeLabel: "Oggi",
-    read: true,
-    provider: "chrono",
-    targetRoute: "nodes",
-  },
-];
-
-const APP_TOOL_LINKS: SidebarToolLink[] = [
-  { label: "Timeline", href: "/timeline", iconKey: "timeline" },
-  { label: "Calendario", href: "/calendar", iconKey: "calendar" },
-  { label: "Matrice Eisenhower", href: "/eisenhower", iconKey: "eisenhower" },
-  { label: "Habit Tracker", href: "/habits", iconKey: "habits" },
-  { label: "Pomodoro", href: "/pomodoro", iconKey: "pomodoro" },
-  { label: "Cestino", href: "/trash", iconKey: "trash" },
-];
 
 export interface DemoWorkspaceShellProps {
   mode?: "standalone" | "app";
@@ -169,6 +128,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   externalToolTitle,
   externalToolHref,
 }) => {
+  const { tr, tf } = useTranslation();
   const router = useRouter();
   const isAppMode = mode === "app";
   const addToast = useLinearStore((state) => state.addToast);
@@ -203,16 +163,16 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     const oauthEmail = params.get("oauth_email");
     if (oauthError) {
       addToast({
-        title: "Errore collegamento Google OAuth",
+        title: tr("Google OAuth connection error", "Errore collegamento Google OAuth"),
         description: oauthError,
         type: "error",
       });
     } else if (oauthStatus === "connected") {
       addToast({
-        title: "Account Google collegato",
+        title: tr("Google account connected", "Account Google collegato"),
         description: oauthEmail
-          ? `Connesso come ${oauthEmail}.`
-          : "Autorizzazione Google completata.",
+          ? tf("Connected as {email}.", "Connesso come {email}.", { email: oauthEmail })
+          : tr("Google authorization completed.", "Autorizzazione Google completata."),
         type: "success",
       });
       if (isAppMode || live.isAuthenticated) {
@@ -227,7 +187,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     const nextSearch = params.toString();
     const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
     window.history.replaceState(window.history.state, "", cleanUrl);
-  }, [addToast, isAppMode, live.isAuthenticated, live.reloadConnections]);
+  }, [addToast, isAppMode, live.isAuthenticated, live.reloadConnections, tr, tf]);
 
   // Offline demo fallback states (only active if user explicitly chooses offline preview when logged out)
   const [demoProjects, setDemoProjects] = useState<DemoProject[]>(INITIAL_DEMO_PROJECTS);
@@ -241,7 +201,63 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   const [demoPlugins] = useState(INITIAL_DEMO_PLUGINS);
   const [demoRuns, setDemoRuns] = useState(INITIAL_DEMO_RUNS);
   const [demoRunningNodeIds, setDemoRunningNodeIds] = useState<string[]>([]);
-  const [demoInbox, setDemoInbox] = useState<LiveInboxItem[]>(INITIAL_DEMO_INBOX);
+  const [demoInboxReadMap, setDemoInboxReadMap] = useState<Record<string, boolean>>({});
+  const demoInbox = useMemo<LiveInboxItem[]>(
+    () => [
+      {
+        id: "in-1",
+        actor: "Cristiano Bleve",
+        verb: tr("completed", "ha completato"),
+        object: tr(
+          "CHR-28 and enabled Discord Node #releases",
+          "CHR-28 e attivato il Node Discord #rilasci"
+        ),
+        timeLabel: "14m",
+        read: demoInboxReadMap["in-1"] ?? false,
+        provider: "discord",
+        targetRoute: "issues",
+      },
+      {
+        id: "in-2",
+        actor: tr("Supplier Gmail", "Gmail Fornitore"),
+        verb: tr("generated", "ha generato"),
+        object: tr(
+          "2 cost lines on Impianto Sede Nord ready for DDT draft",
+          "2 righe costi su Impianto Sede Nord pronte per bozza DDT"
+        ),
+        timeLabel: "3h",
+        read: demoInboxReadMap["in-2"] ?? false,
+        provider: "gmail",
+        targetRoute: "costs",
+      },
+      {
+        id: "in-3",
+        actor: "Chrono Core",
+        verb: tr("reports", "segnala"),
+        object: tr(
+          "dedicated key NODES_ENCRYPTION_KEY v2 active",
+          "chiave dedicata NODES_ENCRYPTION_KEY v2 attiva"
+        ),
+        timeLabel: tr("Today", "Oggi"),
+        read: demoInboxReadMap["in-3"] ?? true,
+        provider: "chrono",
+        targetRoute: "nodes",
+      },
+    ],
+    [demoInboxReadMap, tr]
+  );
+
+  const appToolLinks = useMemo<SidebarToolLink[]>(
+    () => [
+      { label: tr("Timeline", "Timeline"), href: "/timeline", iconKey: "timeline" },
+      { label: tr("Calendar", "Calendario"), href: "/calendar", iconKey: "calendar" },
+      { label: tr("Eisenhower Matrix", "Matrice Eisenhower"), href: "/eisenhower", iconKey: "eisenhower" },
+      { label: tr("Habit Tracker", "Habit Tracker"), href: "/habits", iconKey: "habits" },
+      { label: tr("Pomodoro", "Pomodoro"), href: "/pomodoro", iconKey: "pomodoro" },
+      { label: tr("Trash", "Cestino"), href: "/trash", iconKey: "trash" },
+    ],
+    [tr]
+  );
   const [demoUsers, setDemoUsers] = useState<DemoUser[]>(DEMO_USERS);
   const [profileHandle, setProfileHandle] = useState<string>(initialProfileHandle || "me");
 
@@ -283,32 +299,35 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   const connectionBanner = useMemo(() => {
     if (!usingLiveBackend) {
       return {
-        label: "Anteprima locale",
+        label: tr("Local preview", "Anteprima locale"),
         tone: "local" as const,
         connector: null as string | null,
       };
     }
     const desktop = isDesktopApp();
-    let label = "Cloud Connesso (Supabase)";
+    let label = tr("Cloud Connected (Supabase)", "Cloud Connesso (Supabase)");
     let tone: "cloud" | "local" | "offline" = "cloud";
     if (!live.connectionState.networkOnline && live.connectionState.mode === "cloud") {
-      label = "Offline (Rete assente - Fallback Locale)";
+      label = tr(
+        "Offline (No network - Local fallback)",
+        "Offline (Rete assente - Fallback Locale)"
+      );
       tone = "offline";
     } else if (live.isOfflineOrLocal) {
       label = desktop
-        ? "Modalita Locale (Offline - SQLite)"
-        : "Modalita Locale (Offline)";
+        ? tr("Local Mode (Offline - SQLite)", "Modalita Locale (Offline - SQLite)")
+        : tr("Local Mode (Offline)", "Modalita Locale (Offline)");
       tone = "local";
     }
 
     let connector: string | null = null;
     if (desktop) {
       if (!runtimeInfo?.connectorInstalled) {
-        connector = "Connector: Non installato";
+        connector = tr("Connector: Not installed", "Connector: Non installato");
       } else if (connectorHealth?.reachable) {
-        connector = "Connector: Attivo su 127.0.0.1:4789";
+        connector = tr("Connector: Active on 127.0.0.1:4789", "Connector: Attivo su 127.0.0.1:4789");
       } else {
-        connector = "Connector: Fermo";
+        connector = tr("Connector: Stopped", "Connector: Fermo");
       }
     }
     return { label, tone, connector };
@@ -319,6 +338,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     live.isOfflineOrLocal,
     runtimeInfo,
     connectorHealth,
+    tr,
   ]);
 
   useEffect(() => {
@@ -355,7 +375,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         connected: pl.native || Boolean(primary && primary.status === "active"),
         hint:
           instances.length > 1
-            ? `${instances.length} configurazioni`
+            ? tf("{count} configurations", "{count} configurazioni", { count: instances.length })
             : primary?.credentialHint || (primary ? primary.name : undefined),
         status: primary?.status,
         customLogoUrl:
@@ -367,7 +387,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         connectionsCount: instances.length,
       };
     });
-  }, [demoPlugins, demoConnections]);
+  }, [demoPlugins, demoConnections, tf]);
 
   const computedDemoNodes = useMemo(() => {
     const connMap = new Map(demoConnections.map((c) => [c.id, c]));
@@ -420,7 +440,11 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   ): Promise<boolean> => {
     if (usingLiveBackend) {
       await live.clientActions.saveClient(payload);
-      notify(payload.id ? `Scheda "${payload.name}" aggiornata.` : `Cliente "${payload.name}" creato.`);
+      notify(
+        payload.id
+          ? tf('Record "{name}" updated.', 'Scheda "{name}" aggiornata.', { name: payload.name })
+          : tf('Client "{name}" created.', 'Cliente "{name}" creato.', { name: payload.name })
+      );
       return true;
     }
     const now = new Date().toISOString();
@@ -449,7 +473,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
             : row
         )
       );
-      notify(`Scheda "${payload.name}" aggiornata.`);
+      notify(tf('Record "{name}" updated.', 'Scheda "{name}" aggiornata.', { name: payload.name }));
       return true;
     }
     const created: ClientRecord = {
@@ -460,18 +484,18 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       updatedAt: now,
     };
     setDemoClients((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
-    notify(`Cliente "${created.name}" creato.`);
+    notify(tf('Client "{name}" created.', 'Cliente "{name}" creato.', { name: created.name }));
     return true;
   };
 
   const handleDeleteClient = async (clientId: string) => {
     if (usingLiveBackend) {
-      notify("Cliente rimosso.");
+      notify(tr("Client removed.", "Cliente rimosso."));
       try {
         await live.clientActions.deleteClient(clientId);
       } catch (err: unknown) {
         notify(
-          err instanceof Error ? err.message : "Errore eliminazione cliente.",
+          err instanceof Error ? err.message : tr("Error deleting client.", "Errore eliminazione cliente."),
           "error"
         );
       }
@@ -497,23 +521,36 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     setDemoCosts((prev) =>
       prev.map((c) => (c.clientId === clientId ? { ...c, clientId: null } : c))
     );
-    notify("Cliente rimosso.");
+    notify(tr("Client removed.", "Cliente rimosso."));
   };
 
   const handleImportFicClients = async () => {
     if (usingLiveBackend) {
       try {
         const res = await live.clientActions.importFattureInCloud();
-        notify(`Importati ${res.importedCount} nuovi clienti e aggiornati ${res.updatedCount}.`);
+        notify(
+          tf(
+            "Imported {imported} new clients and updated {updated}.",
+            "Importati {imported} nuovi clienti e aggiornati {updated}.",
+            { imported: res.importedCount, updated: res.updatedCount }
+          )
+        );
       } catch (err: unknown) {
         notify(
-          err instanceof Error ? err.message : "Errore importazione Fatture in Cloud.",
+          err instanceof Error
+            ? err.message
+            : tr("Fatture in Cloud import error.", "Errore importazione Fatture in Cloud."),
           "error"
         );
       }
       return;
     }
-    notify("Importazione Fatture in Cloud disponibile con backend Supabase attivo.");
+    notify(
+      tr(
+        "Fatture in Cloud import is available when Supabase backend is active.",
+        "Importazione Fatture in Cloud disponibile con backend Supabase attivo."
+      )
+    );
   };
 
   useEffect(() => {
@@ -637,14 +674,14 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     if (!usingLiveBackend) return demoUsers[0];
     return {
       id: live.currentUser.id || "op",
-      name: live.currentUser.name || live.currentUser.email || "Operatore",
+      name: live.currentUser.name || live.currentUser.email || tr("Operator", "Operatore"),
       handle: live.currentUser.username || "operatore",
       initials: getInitials(live.currentUser.name || live.currentUser.email, "OP"),
       role: live.currentUser.role || "Member",
       avatarUrl: live.currentUser.avatarUrl || live.currentUser.avatar || null,
       email: live.currentUser.email,
     };
-  }, [usingLiveBackend, live.currentUser, demoUsers]);
+  }, [usingLiveBackend, live.currentUser, demoUsers, tr]);
 
   const viewerRoleInWorkspace: AccountRole = usingLiveBackend
     ? ((live.workspace?.role || live.currentUser.role || "member") as AccountRole)
@@ -790,12 +827,23 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     if (isDesktopApp()) {
       useLinearStore.getState().ensureLocalStandaloneWorkspace();
     }
-    notify("Modalita Locale (Offline) attivata. I dati vengono salvati in locale.");
+    notify(
+      tr(
+        "Local Mode (Offline) enabled. Data is saved locally.",
+        "Modalita Locale (Offline) attivata. I dati vengono salvati in locale."
+      )
+    );
   };
 
   const handleSwitchToCloudMode = async () => {
     if (!hasNetworkConnection()) {
-      notify("Connessione internet assente. Impossibile passare al Cloud ora.", "error");
+      notify(
+        tr(
+          "No internet connection. Cannot switch to Cloud now.",
+          "Connessione internet assente. Impossibile passare al Cloud ora."
+        ),
+        "error"
+      );
       return;
     }
     if (!isSupabaseConfigured()) {
@@ -815,7 +863,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       linkedEmail: session.user.email || null,
     });
     await live.reloadAll();
-    notify("Modalita Cloud connessa.");
+    notify(tr("Cloud mode connected.", "Modalita Cloud connessa."));
   };
 
   const handleDemoInlineLogin = async (e: React.FormEvent) => {
@@ -834,9 +882,9 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       }
       setOfflinePreview(false);
       await live.reloadAll();
-      notify("Accesso effettuato. Workspace reale collegato.");
+      notify(tr("Signed in. Real workspace connected.", "Accesso effettuato. Workspace reale collegato."));
     } catch {
-      setLoginError("Impossibile completare l'accesso.");
+      setLoginError(tr("Unable to complete sign-in.", "Impossibile completare l'accesso."));
     } finally {
       setLoginBusy(false);
     }
@@ -850,7 +898,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       nextPath: "/demo",
     });
     if (!result.ok) {
-      setLoginError(result.error || "Accesso OAuth non riuscito.");
+      setLoginError(result.error || tr("OAuth sign-in failed.", "Accesso OAuth non riuscito."));
       setLoginBusy(false);
       return;
     }
@@ -860,7 +908,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     setOfflinePreview(false);
     await live.reloadAll();
     setLoginBusy(false);
-    notify("Accesso effettuato. Workspace reale collegato.");
+    notify(tr("Signed in. Real workspace connected.", "Accesso effettuato. Workspace reale collegato."));
   };
 
   const connectPluginMeta = useMemo(() => {
@@ -872,20 +920,31 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       id: connectionModalState.provider,
       name: pl?.name || connectionModalState.provider,
       category: "automation",
-      description: pl?.detail || "Configura credenziali, identificativo e logo dello strumento.",
+      description:
+        pl?.detail ||
+        tr(
+          "Configure tool credentials, identifier, and logo.",
+          "Configura credenziali, identificativo e logo dello strumento."
+        ),
       authType: connectionModalState.provider === "custom_tool" ? "webhook" : "api_key",
       credentialFields:
         connectionModalState.provider === "custom_tool"
           ? [
               {
                 name: "apiKeyHeader",
-                label: "Valore Header Authorization / X-API-Key",
+                label: tr(
+                  "Authorization / X-API-Key Header Value",
+                  "Valore Header Authorization / X-API-Key"
+                ),
                 type: "password",
-                placeholder: "Bearer ... o secret",
+                placeholder: tr("Bearer ... or secret", "Bearer ... o secret"),
               },
               {
                 name: "hmacSecret",
-                label: "Secret Firma HMAC SHA-256 (opzionale)",
+                label: tr(
+                  "HMAC SHA-256 Signature Secret (optional)",
+                  "Secret Firma HMAC SHA-256 (opzionale)"
+                ),
                 type: "password",
                 placeholder: "whsec_...",
               },
@@ -895,22 +954,22 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                 name: "apiKey",
                 label: "API Key / Webhook Secret",
                 type: "password",
-                placeholder: "Inserisci chiave o URL",
+                placeholder: tr("Enter key or URL", "Inserisci chiave o URL"),
               },
             ],
       configFields:
         connectionModalState.provider === "custom_tool"
           ? [
-              { name: "customLogoUrl", label: "Logo tool personalizzato", type: "url" },
+              { name: "customLogoUrl", label: tr("Custom tool logo", "Logo tool personalizzato"), type: "url" },
               {
                 name: "baseUrl",
-                label: "Endpoint base REST API",
+                label: tr("REST API Base Endpoint", "Endpoint base REST API"),
                 type: "url",
-                placeholder: "https://api.tuosistema.it/v1",
+                placeholder: tr("https://api.yourdomain.com/v1", "https://api.tuosistema.it/v1"),
               },
               {
                 name: "authHeaderName",
-                label: "Nome header auth",
+                label: tr("Auth header name", "Nome header auth"),
                 type: "text",
                 defaultValue: "Authorization",
               },
@@ -919,7 +978,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       triggers: [],
       actions: [],
     } as import("@/lib/nodes/types").NodePluginCatalogEntry;
-  }, [connectionModalState, live.catalog, plugins]);
+  }, [connectionModalState, live.catalog, plugins, tr]);
 
   const connectProviderConnections = useMemo<NodeConnection[]>(
     () =>
@@ -953,8 +1012,8 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       if (run) {
         notify(
           run.status === "success"
-            ? "Sequenza completata."
-            : run.errorMessage || "Esecuzione completata con errori.",
+            ? tr("Sequence completed.", "Sequenza completata.")
+            : run.errorMessage || tr("Execution completed with errors.", "Esecuzione completata con errori."),
           run.status === "success" ? "success" : "error"
         );
       }
@@ -979,7 +1038,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         startMs: 0,
         durationMs: 18,
         status: "success" as const,
-        detail: "Trigger avviato manualmente",
+        detail: tr("Trigger started manually", "Trigger avviato manualmente"),
         logs: [`[+0ms] Trigger ${target.triggerProvider}.${target.triggerEvent}`],
       },
       ...target.steps.map((s, idx) => ({
@@ -989,8 +1048,19 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         startMs: 18 + idx * stepDur,
         durationMs: 0,
         status: (idx === 0 ? "running" : "pending") as "running" | "pending",
-        detail: idx === 0 ? `Esecuzione ${s.label}...` : "In attesa nella sequenza",
-        logs: idx === 0 ? [`[+18ms] Avvio step ${idx + 1}: ${s.provider}.${s.action}`] : [],
+        detail:
+          idx === 0
+            ? tf("Running {label}...", "Esecuzione {label}...", { label: s.label })
+            : tr("Waiting in sequence", "In attesa nella sequenza"),
+        logs:
+          idx === 0
+            ? [
+                tf("[+18ms] Starting step {n}: {op}", "[+18ms] Avvio step {n}: {op}", {
+                  n: idx + 1,
+                  op: `${s.provider}.${s.action}`,
+                }),
+              ]
+            : [],
       })),
     ];
 
@@ -1003,8 +1073,8 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         trigger: `${target.triggerProvider}.${target.triggerEvent}`,
         status: "running",
         durationMs: 18,
-        executedAt: "In corso",
-        summary: "Sequenza in esecuzione...",
+        executedAt: tr("Running", "In corso"),
+        summary: tr("Sequence running...", "Sequenza in esecuzione..."),
         spans: initialSpans,
       },
       ...prev,
@@ -1030,10 +1100,15 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                   ...sp,
                   status: "success" as const,
                   durationMs: stepDur,
-                  detail: `${target.steps[idx].label} completato (HTTP 200)`,
+                  detail: tf("{label} completed (HTTP 200)", "{label} completato (HTTP 200)", {
+                    label: target.steps[idx].label,
+                  }),
                   logs: [
                     ...(sp.logs || []),
-                    `[+${elapsedMs}ms] Completato in ${stepDur}ms (HTTP 200)`,
+                    tf("[+{ms}ms] Completed in {dur}ms (HTTP 200)", "[+{ms}ms] Completato in {dur}ms (HTTP 200)", {
+                      ms: elapsedMs,
+                      dur: stepDur,
+                    }),
                   ],
                   output: { ok: true, step: idx + 1 },
                 };
@@ -1042,9 +1117,15 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                 return {
                   ...sp,
                   status: "running" as const,
-                  detail: `Esecuzione ${target.steps[idx + 1].label}...`,
+                  detail: tf("Running {label}...", "Esecuzione {label}...", {
+                    label: target.steps[idx + 1].label,
+                  }),
                   logs: [
-                    `[+${elapsedMs}ms] Avvio step ${idx + 2}: ${target.steps[idx + 1].provider}.${target.steps[idx + 1].action}`,
+                    tf("[+{ms}ms] Starting step {n}: {op}", "[+{ms}ms] Avvio step {n}: {op}", {
+                      ms: elapsedMs,
+                      n: idx + 2,
+                      op: `${target.steps[idx + 1].provider}.${target.steps[idx + 1].action}`,
+                    }),
                   ],
                 };
               }
@@ -1054,10 +1135,13 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
               ...run,
               status: isLast ? "success" : "running",
               durationMs: elapsedMs,
-              executedAt: isLast ? "Adesso" : "In corso",
+              executedAt: isLast ? tr("Now", "Adesso") : tr("Running", "In corso"),
               summary: isLast
-                ? "Test manuale completato."
-                : `Step ${idx + 2}/${totalSteps} in esecuzione...`,
+                ? tr("Manual test completed.", "Test manuale completato.")
+                : tf("Step {step}/{total} running...", "Step {step}/{total} in esecuzione...", {
+                    step: idx + 2,
+                    total: totalSteps,
+                  }),
               spans: nextSpans,
             };
           })
@@ -1066,11 +1150,16 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         if (isLast) {
           setDemoNodes((prev) =>
             prev.map((n) =>
-              n.id === nid ? { ...n, runCount: n.runCount + 1, lastRun: "Adesso" } : n
+              n.id === nid ? { ...n, runCount: n.runCount + 1, lastRun: tr("Now", "Adesso") } : n
             )
           );
           setDemoRunningNodeIds((prev) => prev.filter((id) => id !== nid));
-          notify(`Traccia registrata: ${target.name} (${elapsedMs}ms)`);
+          notify(
+            tf("Trace recorded: {name} ({ms}ms)", "Traccia registrata: {name} ({ms}ms)", {
+              name: target.name,
+              ms: elapsedMs,
+            })
+          );
         }
       }, (idx + 1) * 520);
     });
@@ -1083,21 +1172,25 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
 
   const breadcrumbText = (() => {
     if (externalToolTitle) return externalToolTitle;
-    if (route === "projects") return "Progetti";
-    if (route === "issues") return initialIssuesScope === "mine" ? "Le mie Issue" : "Issue";
-    if (route === "nodes") return "Nodes e Plugin";
+    if (route === "projects") return tr("Projects", "Progetti");
+    if (route === "issues") {
+      return initialIssuesScope === "mine"
+        ? tr("My Issues", "Le mie Issue")
+        : tr("Issues", "Issue");
+    }
+    if (route === "nodes") return tr("Nodes & Plugins", "Nodes e Plugin");
     if (route === "node_builder") {
       return editingBuilderNodeId && editingBuilderNodeId !== "new"
-        ? builderInitialNode?.name || "Modifica flusso"
-        : "Nuovo flusso";
+        ? builderInitialNode?.name || tr("Edit workflow", "Modifica flusso")
+        : tr("New workflow", "Nuovo flusso");
     }
-    if (route === "costs") return "Costi e DDT";
-    if (route === "clients") return "Clienti";
-    if (route === "inbox") return "Inbox";
-    if (route === "settings") return "Impostazioni";
-    if (route === "profile") return "Profilo";
+    if (route === "costs") return tr("Costs & DDT", "Costi e DDT");
+    if (route === "clients") return tr("Clients", "Clienti");
+    if (route === "inbox") return tr("Inbox", "Inbox");
+    if (route === "settings") return tr("Settings", "Impostazioni");
+    if (route === "profile") return tr("Profile", "Profilo");
     if (route === "project_detail" && currentProject) return currentProject.name;
-    return "Workspace";
+    return tr("Workspace", "Workspace");
   })();
 
   const showHeaderNewIssue =
@@ -1150,12 +1243,12 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
           inboxCount={unreadInboxCount}
           workspaceName={
             usingLiveBackend
-              ? live.workspace?.name || "Workspace"
-              : "Anteprima locale"
+              ? live.workspace?.name || tr("Workspace", "Workspace")
+              : tr("Local preview", "Anteprima locale")
           }
           activeWorkspace={usingLiveBackend ? live.workspace : null}
           activeOperator={activeOperator}
-          toolLinks={isAppMode ? APP_TOOL_LINKS : undefined}
+          toolLinks={isAppMode ? appToolLinks : undefined}
           activeToolHref={externalToolHref || null}
           onNavigateToolHref={isAppMode ? (href) => router.push(href) : undefined}
           onNavigate={handleNavigate}
@@ -1179,7 +1272,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         <main className="flex-1 min-w-0 h-full flex flex-col bg-[var(--rw-bg-canvas)] rw-workbench-sheet overflow-hidden">
           {awaitingStandaloneAuth ? (
             <div className="flex-1 flex items-center justify-center text-[12.5px] text-[#9ea4b0]">
-              Verifica sessione workspace...
+              {tr("Checking workspace session...", "Verifica sessione workspace...")}
             </div>
           ) : showAuthGate ? (
             <div className="flex-1 overflow-y-auto chrono-rework-scroll p-6 md:p-12 flex items-center justify-center">
@@ -1190,10 +1283,13 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                   </span>
                   <div className="flex flex-col">
                     <h1 className="rw-font-display text-[17px] font-semibold text-[#f1f3f5]">
-                      Collega il workspace reale
+                      {tr("Connect your live workspace", "Collega il workspace reale")}
                     </h1>
                     <span className="text-[12px] text-[#9ea4b0]">
-                      Accedi per caricare progetti, issue, costi e Nodes da Supabase.
+                      {tr(
+                        "Sign in to load projects, issues, costs, and Nodes from Supabase.",
+                        "Accedi per caricare progetti, issue, costi e Nodes da Supabase."
+                      )}
                     </span>
                   </div>
                 </div>
@@ -1212,7 +1308,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       required
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder="nome@azienda.it"
+                      placeholder={tr("name@company.com", "nome@azienda.it")}
                       className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                     />
                   </label>
@@ -1224,7 +1320,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       required
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="Password account Chrono"
+                      placeholder={tr("Chrono account password", "Password account Chrono")}
                       className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
                     />
                   </label>
@@ -1235,7 +1331,11 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer mt-1"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>{loginBusy ? "Accesso in corso..." : "Accedi ai dati reali"}</span>
+                    <span>
+                      {loginBusy
+                        ? tr("Signing in...", "Accesso in corso...")
+                        : tr("Sign in to live data", "Accedi ai dati reali")}
+                    </span>
                   </button>
                 </form>
 
@@ -1254,13 +1354,18 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                 </div>
 
                 <div className="pt-2 flex items-center justify-between gap-3 text-[11.5px] text-[#6c727f]">
-                  <span>Vuoi solo valutare il layout UI senza credenziali?</span>
+                  <span>
+                    {tr(
+                      "Want to evaluate the UI layout without credentials?",
+                      "Vuoi solo valutare il layout UI senza credenziali?"
+                    )}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setOfflinePreview(true)}
                     className="text-[#d4d8e0] hover:text-white underline underline-offset-4 cursor-pointer shrink-0"
                   >
-                    Anteprima offline
+                    {tr("Offline preview", "Anteprima offline")}
                   </button>
                 </div>
               </div>
@@ -1273,7 +1378,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(true)}
-                    aria-label="Apri navigazione"
+                    aria-label={tr("Open navigation", "Apri navigazione")}
                     className="lg:hidden w-8 h-8 rw-squircle-control border border-[#262932] flex items-center justify-center text-[#9ea4b0] hover:text-white cursor-pointer"
                   >
                     <Menu className="w-4 h-4" />
@@ -1302,7 +1407,9 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                           />
                         )}
                         <span>
-                          {usingLiveBackend ? live.workspace?.name || "Workspace" : "Anteprima locale"}
+                          {usingLiveBackend
+                            ? live.workspace?.name || tr("Workspace", "Workspace")
+                            : tr("Local preview", "Anteprima locale")}
                         </span>
                       </span>
                     )}
@@ -1328,7 +1435,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       className="h-[26px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[11px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <LogIn className="w-3 h-3" />
-                      <span>Accedi dati reali</span>
+                      <span>{tr("Sign in to live data", "Accedi dati reali")}</span>
                     </button>
                   )}
 
@@ -1359,10 +1466,10 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       />
                       <span>
                         {isOfflineLocal
-                          ? "Locale"
+                          ? tr("Local", "Locale")
                           : live.supabaseStatus === "connected"
-                            ? "Cloud"
-                            : "Offline"}
+                            ? tr("Cloud", "Cloud")
+                            : tr("Offline", "Offline")}
                       </span>
                       {!isOfflineLocal && (
                         <RefreshCw
@@ -1382,7 +1489,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#262932] text-[12px] text-[#d4d8e0] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <PenSquare className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Nuova issue</span>
+                      <span className="hidden sm:inline">{tr("New issue", "Nuova issue")}</span>
                       <KbdHint className="hidden sm:inline-flex">C</KbdHint>
                     </button>
                   )}
@@ -1426,12 +1533,12 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                           links: proj.links,
                         });
                         setActiveProjectId(created.id);
-                        notify(`Progetto "${proj.name}" salvato.`);
+                        notify(tf('Project "{name}" saved.', 'Progetto "{name}" salvato.', { name: proj.name }));
                         return;
                       }
                       setDemoProjects((prev) => [proj, ...prev]);
                       setActiveProjectId(proj.id);
-                      notify(`Creato progetto ${proj.identifier}`);
+                      notify(tf("Created project {id}", "Creato progetto {id}", { id: proj.identifier }));
                     }}
                   />
                 ) : route === "issues" ? (
@@ -1485,11 +1592,11 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                           assigneeId: iss.assigneeId,
                           labels: iss.label ? [iss.label] : [],
                         });
-                        notify(`Issue ${created.identifier} salvata.`);
+                        notify(tf("Issue {id} saved.", "Issue {id} salvata.", { id: created.identifier }));
                         return;
                       }
                       setDemoIssues((prev) => [iss, ...prev]);
-                      notify(`Issue ${iss.identifier} aggiunta.`);
+                      notify(tf("Issue {id} added.", "Issue {id} aggiunta.", { id: iss.identifier }));
                     }}
                     onOpenNewIssue={() => setNewIssueOpen(true)}
                   />
@@ -1558,7 +1665,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                                 }))
                             : undefined,
                         });
-                        notify("Progetto aggiornato.");
+                        notify(tr("Project updated.", "Progetto aggiornato."));
                         return;
                       }
                       setDemoProjects((prev) =>
@@ -1617,7 +1724,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                           targetDate,
                           completed: false,
                         });
-                        notify("Milestone aggiunta.");
+                        notify(tr("Milestone added.", "Milestone aggiunta."));
                         return;
                       }
                       setDemoProjects((prev) =>
@@ -1642,12 +1749,12 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     onOpenIssue={setSelectedIssueId}
                     onCreateCost={async (newCost) => {
                       if (usingLiveBackend) {
-                        notify("Voce registrata.");
+                        notify(tr("Entry recorded.", "Voce registrata."));
                         try {
                           await live.costActions.createCost(newCost);
                         } catch (err: unknown) {
                           notify(
-                            err instanceof Error ? err.message : "Errore registrazione costo.",
+                            err instanceof Error ? err.message : tr("Error recording cost.", "Errore registrazione costo."),
                             "error"
                           );
                         }
@@ -1662,16 +1769,16 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                         },
                         ...prev,
                       ]);
-                      notify("Voce registrata.");
+                      notify(tr("Entry recorded.", "Voce registrata."));
                     }}
                     onDeleteCost={async (costId) => {
                       if (usingLiveBackend) {
-                        notify("Voce eliminata.");
+                        notify(tr("Entry deleted.", "Voce eliminata."));
                         try {
                           await live.costActions.deleteCost(costId);
                         } catch (err: unknown) {
                           notify(
-                            err instanceof Error ? err.message : "Errore eliminazione voce.",
+                            err instanceof Error ? err.message : tr("Error deleting entry.", "Errore eliminazione voce."),
                             "error"
                           );
                         }
@@ -1696,11 +1803,15 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       setDemoCosts((prev) =>
                         prev.map((c) =>
                           ids.includes(c.id)
-                            ? { ...c, docStatus: "synced", docNumber: "FIC-BOZZA-412" }
+                            ? {
+                                ...c,
+                                docStatus: "synced",
+                                docNumber: tr("FIC-DRAFT-412", "FIC-BOZZA-412"),
+                              }
                             : c
                         )
                       );
-                      notify("Bozza DDT inviata a Fatture in Cloud.");
+                      notify(tr("DDT draft sent to Fatture in Cloud.", "Bozza DDT inviata a Fatture in Cloud."));
                     }}
                     onExportDdtPdf={async (ids) => {
                       if (usingLiveBackend) {
@@ -1716,7 +1827,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                         notify(res.message, res.ok ? "success" : "error");
                         return;
                       }
-                      notify("Bozza DDT generata.");
+                      notify(tr("DDT draft generated.", "Bozza DDT generata."));
                     }}
                     onNotify={notify}
                     onNavigateNodes={() => handleNavigate("nodes")}
@@ -1730,12 +1841,12 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     onRequestNewClient={() => setQuickClientModalOpen(true)}
                     onCreateCost={async (newCost) => {
                       if (usingLiveBackend) {
-                        notify("Voce registrata.");
+                        notify(tr("Entry recorded.", "Voce registrata."));
                         try {
                           await live.costActions.createCost(newCost);
                         } catch (err: unknown) {
                           notify(
-                            err instanceof Error ? err.message : "Errore registrazione.",
+                            err instanceof Error ? err.message : tr("Error recording entry.", "Errore registrazione."),
                             "error"
                           );
                         }
@@ -1750,16 +1861,16 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                         },
                         ...prev,
                       ]);
-                      notify("Voce registrata.");
+                      notify(tr("Entry recorded.", "Voce registrata."));
                     }}
                     onDeleteCost={async (costId) => {
                       if (usingLiveBackend) {
-                        notify("Voce eliminata.");
+                        notify(tr("Entry deleted.", "Voce eliminata."));
                         try {
                           await live.costActions.deleteCost(costId);
                         } catch (err: unknown) {
                           notify(
-                            err instanceof Error ? err.message : "Errore eliminazione voce.",
+                            err instanceof Error ? err.message : tr("Error deleting entry.", "Errore eliminazione voce."),
                             "error"
                           );
                         }
@@ -1787,11 +1898,15 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       setDemoCosts((prev) =>
                         prev.map((c) =>
                           ids.includes(c.id)
-                            ? { ...c, docStatus: "synced", docNumber: "FIC-BOZZA-412" }
+                            ? {
+                                ...c,
+                                docStatus: "synced",
+                                docNumber: tr("FIC-DRAFT-412", "FIC-BOZZA-412"),
+                              }
                             : c
                         )
                       );
-                      notify("Bozza DDT inviata.");
+                      notify(tr("DDT draft sent.", "Bozza DDT inviata."));
                     }}
                     onExportDdtPdf={async (projectId, ids) => {
                       if (usingLiveBackend) {
@@ -1810,7 +1925,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                         notify(res.message, res.ok ? "success" : "error");
                         return;
                       }
-                      notify("Bozza DDT generata.");
+                      notify(tr("DDT draft generated.", "Bozza DDT generata."));
                     }}
                   />
                 ) : route === "clients" ? (
@@ -1844,7 +1959,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     <div className="h-full overflow-y-auto chrono-rework-scroll px-5 md:px-7 pt-2 pb-10">
                       <div className="w-full max-w-[1260px] flex flex-col gap-5">
                         <span className="rw-font-display text-[17px] font-semibold text-[#f1f3f5]">
-                          Nodes e Plugin
+                          {tr("Nodes & Plugins", "Nodes e Plugin")}
                         </span>
                         <SkeletonCardGrid count={6} />
                       </div>
@@ -1875,17 +1990,17 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       }}
                       onDeleteNode={(nid) => {
                         if (usingLiveBackend) {
-                          notify("Node rimosso.");
+                          notify(tr("Node removed.", "Node rimosso."));
                           void live.nodeActions.deleteNode(nid).catch((err: unknown) => {
                             notify(
-                              err instanceof Error ? err.message : "Errore rimozione Node.",
+                              err instanceof Error ? err.message : tr("Error removing Node.", "Errore rimozione Node."),
                               "error"
                             );
                           });
                           return;
                         }
                         setDemoNodes((prev) => prev.filter((n) => n.id !== nid));
-                        notify("Node rimosso.");
+                        notify(tr("Node removed.", "Node rimosso."));
                       }}
                       onTestRunNode={(nid) => {
                         void handleTestRunNode(nid);
@@ -1907,16 +2022,30 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                           for (const workflow of importedWorkflows) {
                             const created = await live.nodeActions.createNode(workflow);
                             if (!created) {
-                              throw new Error(`Il workflow "${workflow.name}" non è stato salvato.`);
+                              throw new Error(
+                                tf('Workflow "{name}" could not be saved.', 'Il workflow "{name}" non è stato salvato.', {
+                                  name: workflow.name,
+                                })
+                              );
                             }
                             importedCount += 1;
                           }
                         } catch (error) {
                           const reason =
-                            error instanceof Error ? error.message : "Errore durante il salvataggio.";
+                            error instanceof Error
+                              ? error.message
+                              : tr("Error during save.", "Errore durante il salvataggio.");
                           throw new Error(
                             importedCount > 0
-                              ? `Importazione parziale: ${importedCount} di ${importedWorkflows.length} workflow salvati. ${reason}`
+                              ? tf(
+                                  "Partial import: {done} of {total} workflows saved. {reason}",
+                                  "Importazione parziale: {done} di {total} workflow salvati. {reason}",
+                                  {
+                                    done: importedCount,
+                                    total: importedWorkflows.length,
+                                    reason,
+                                  }
+                                )
                               : reason
                           );
                         }
@@ -1929,21 +2058,21 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       }}
                       onDeleteConnection={async (connId) => {
                         if (usingLiveBackend) {
-                          notify("Configurazione rimossa.");
+                          notify(tr("Configuration removed.", "Configurazione rimossa."));
                           try {
                             await live.nodeActions.deleteConnection(connId);
                           } catch (err: unknown) {
                             notify(
                               err instanceof Error
                                 ? err.message
-                                : "Errore rimozione configurazione.",
+                                : tr("Error removing configuration.", "Errore rimozione configurazione."),
                               "error"
                             );
                           }
                           return;
                         }
                         setDemoConnections((prev) => prev.filter((c) => c.id !== connId));
-                        notify("Configurazione rimossa.");
+                        notify(tr("Configuration removed.", "Configurazione rimossa."));
                       }}
                     />
                   )
@@ -1974,27 +2103,27 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                           if (isNew) {
                             const ok = await live.nodeActions.createNode(draft);
                             if (!ok) {
-                              throw new Error("Creazione Node non riuscita.");
+                              throw new Error(tr("Failed to create Node.", "Creazione Node non riuscita."));
                             }
-                            notify(`Node "${draft.name}" salvato.`);
+                            notify(tf('Node "{name}" saved.', 'Node "{name}" salvato.', { name: draft.name }));
                           } else {
                             const ok = await live.nodeActions.updateNode(draft);
                             if (!ok) {
-                              throw new Error("Aggiornamento Node non riuscito.");
+                              throw new Error(tr("Failed to update Node.", "Aggiornamento Node non riuscito."));
                             }
-                            notify(`Node "${draft.name}" aggiornato.`);
+                            notify(tf('Node "{name}" updated.', 'Node "{name}" aggiornato.', { name: draft.name }));
                           }
                           handleNavigate("nodes");
                           return;
                         }
                         if (isNew) {
                           setDemoNodes((prev) => [draft, ...prev]);
-                          notify(`Node "${draft.name}" attivato.`);
+                          notify(tf('Node "{name}" enabled.', 'Node "{name}" attivato.', { name: draft.name }));
                         } else {
                           setDemoNodes((prev) =>
                             prev.map((n) => (n.id === draft.id ? draft : n))
                           );
-                          notify(`Node "${draft.name}" aggiornato.`);
+                          notify(tf('Node "{name}" updated.', 'Node "{name}" aggiornato.', { name: draft.name }));
                         }
                         handleNavigate("nodes");
                       }}
@@ -2016,16 +2145,13 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     onMarkAllRead={
                       usingLiveBackend
                         ? () => void live.inboxActions.markNotificationsRead()
-                        : () =>
-                            setDemoInbox((prev) => prev.map((it) => ({ ...it, read: true })))
+                        : () => setDemoInboxReadMap({ "in-1": true, "in-2": true, "in-3": true })
                     }
                     onSelectItem={(item) => {
                       if (usingLiveBackend) {
                         void live.inboxActions.markNotificationsRead(item.id);
                       } else {
-                        setDemoInbox((prev) =>
-                          prev.map((it) => (it.id === item.id ? { ...it, read: true } : it))
-                        );
+                        setDemoInboxReadMap((prev) => ({ ...prev, [item.id]: true }));
                       }
                       if (isAppMode && item.href) {
                         router.push(item.href);
@@ -2041,7 +2167,9 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     activeOperator={activeOperator}
                     viewerRoleInWorkspace={viewerRoleInWorkspace}
                     workspaceName={
-                      usingLiveBackend ? live.workspace?.name || "Workspace" : "Anteprima locale"
+                      usingLiveBackend
+                        ? live.workspace?.name || tr("Workspace", "Workspace")
+                        : tr("Local preview", "Anteprima locale")
                     }
                     workspaceId={usingLiveBackend ? live.activeWorkspaceId : undefined}
                     isLiveBackend={usingLiveBackend}
@@ -2061,7 +2189,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       } else {
                         setDemoUsers((prev) => prev.filter((u) => u.id !== accountId));
                       }
-                      notify("Membro rimosso dal workspace.");
+                      notify(tr("Member removed from workspace.", "Membro rimosso dal workspace."));
                       openProfile(activeOperator.handle || "me");
                     }}
                     onNotify={notify}
@@ -2086,7 +2214,10 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                   />
                 ) : (
                   <div className="p-8 text-[13px] text-[#6c727f]">
-                    Seleziona un progetto dalla sidebar o crea il primo progetto per iniziare.
+                    {tr(
+                      "Select a project from the sidebar or create your first project to get started.",
+                      "Seleziona un progetto dalla sidebar o crea il primo progetto per iniziare."
+                    )}
                   </div>
                 )}
               </div>
@@ -2143,7 +2274,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                           id: `c-${Date.now()}`,
                           authorName: activeOperator.name,
                           body,
-                          createdAt: "Adesso",
+                          createdAt: tr("Now", "Adesso"),
                         },
                       ],
                     }
@@ -2170,11 +2301,11 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
               assigneeId: iss.assigneeId,
               labels: iss.label ? [iss.label] : [],
             });
-            notify(`Issue ${created.identifier} creata.`);
+            notify(tf("Issue {id} created.", "Issue {id} creata.", { id: created.identifier }));
             return;
           }
           setDemoIssues((prev) => [iss, ...prev]);
-          notify(`Issue ${iss.identifier} creata.`);
+          notify(tf("Issue {id} created.", "Issue {id} creata.", { id: iss.identifier }));
         }}
       />
 
@@ -2210,15 +2341,27 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
             ok: hasSecretInput || hasStored || payload.provider === "custom_tool",
             message:
               hasSecretInput || hasStored || payload.provider === "custom_tool"
-                ? "Configurazione verificata in anteprima locale."
-                : "Inserisci almeno una credenziale prima di testare.",
+                ? tr(
+                    "Configuration verified in local preview.",
+                    "Configurazione verificata in anteprima locale."
+                  )
+                : tr(
+                    "Enter at least one credential before testing.",
+                    "Inserisci almeno una credenziale prima di testare."
+                  ),
           };
         }}
         onSave={async (payload) => {
           try {
             if (usingLiveBackend) {
               const ok = await live.nodeActions.saveConnection(payload);
-              if (ok) notify(`Configurazione "${payload.name}" salvata.`);
+              if (ok) {
+                notify(
+                  tf('Configuration "{name}" saved.', 'Configurazione "{name}" salvata.', {
+                    name: payload.name,
+                  })
+                );
+              }
               return ok;
             }
             const now = new Date().toISOString();
@@ -2232,7 +2375,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
             const nextHint = firstCred
               ? firstCred.length > 6
                 ? `...${firstCred.slice(-4)}`
-                : "configurato"
+                : tr("configured", "configurato")
               : payload.config.identifier || cloneSource?.credentialHint || undefined;
 
             if (isUpdate && payload.existingConnectionId) {
@@ -2271,11 +2414,17 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
               };
               setDemoConnections((prev) => [created, ...prev]);
             }
-            notify(`Configurazione "${payload.name}" salvata.`);
+            notify(
+              tf('Configuration "{name}" saved.', 'Configurazione "{name}" salvata.', {
+                name: payload.name,
+              })
+            );
             return true;
           } catch (err: unknown) {
             notify(
-              err instanceof Error ? err.message : "Errore salvataggio configurazione.",
+              err instanceof Error
+                ? err.message
+                : tr("Error saving configuration.", "Errore salvataggio configurazione."),
               "error"
             );
             return false;
@@ -2287,7 +2436,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
           } else {
             setDemoConnections((prev) => prev.filter((c) => c.id !== connId));
           }
-          notify("Configurazione rimossa.");
+          notify(tr("Configuration removed.", "Configurazione rimossa."));
         }}
       />
 

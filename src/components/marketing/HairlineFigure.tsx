@@ -19,6 +19,7 @@ import {
   Vault,
 } from "@lucasmarkes/hairline/react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 export type HairlineFigureKind =
   | "exploded"
@@ -77,7 +78,10 @@ export const HairlineFigure: React.FC<HairlineFigureProps> = ({
   className,
 }) => {
   const Component = FIGURE_MAP[kind];
+  const { isIt, translateTerm } = useTranslation();
   const [readout, setReadout] = useState<string>("");
+  const displayReadout =
+    readout === "rest" ? (isIt ? "riposo" : "rest") : translateTerm(readout);
 
   return (
     <figure
@@ -114,7 +118,7 @@ export const HairlineFigure: React.FC<HairlineFigureProps> = ({
           <span className="min-w-0">{caption}</span>
           {showReadout && readout && (
             <span className="font-mono text-[11px] tabular-nums text-emerald-600 shrink-0">
-              {readout}
+              {displayReadout}
             </span>
           )}
         </figcaption>

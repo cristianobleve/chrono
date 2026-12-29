@@ -2,19 +2,19 @@ import type { Metadata } from "next";
 import { PrivacyContent } from "@/components/marketing/PrivacyContent";
 
 export const metadata: Metadata = {
-  title: "Privacy e Cookie",
+  title: "Privacy and Cookies",
   description:
-    "Informativa GDPR su consenso cookie, archiviazione locale SQLite, bundle desktop Chrono 3.0.0, Supabase RLS, OAuth su richiesta e chiavi API AI.",
+    "GDPR notice covering cookie consent, local SQLite storage, Chrono 3.0.0 desktop bundle, Supabase RLS, on-demand OAuth, and AI API keys.",
   openGraph: {
-    title: "Privacy e Cookie | Chrono",
+    title: "Privacy and Cookies | Chrono",
     description:
-      "Controllo granulare dei permessi GDPR, blocco preventivo degli script non essenziali e gestione locale SQLite in Chrono 3.0.0.",
+      "Granular GDPR permission controls, pre-consent blocking of non-essential scripts, and local SQLite management in Chrono 3.0.0.",
   },
   twitter: {
     card: "summary",
-    title: "Privacy e Cookie | Chrono",
+    title: "Privacy and Cookies | Chrono",
     description:
-      "Informativa privacy e controllo granulare dei cookie per Chrono Web e Desktop v3.0.0.",
+      "Privacy notice and granular cookie controls for Chrono Web and Desktop v3.0.0.",
   },
 };
 

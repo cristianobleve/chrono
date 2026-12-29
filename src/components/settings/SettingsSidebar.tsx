@@ -18,6 +18,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { useLinearStore } from "@/store/useLinearStore";
+import { useTranslation } from "@/i18n";
 
 interface NavItem {
   label: string;
@@ -28,29 +29,30 @@ interface NavItem {
 
 function useSettingsNavGroups() {
   const { workspace } = useLinearStore();
+  const { t, tr } = useTranslation();
   const isAssociato = workspace?.role === "member" || workspace?.role === "guest";
 
   const personalItems: NavItem[] = [
-    { label: "Profilo", href: "/settings/general", icon: <Settings2 className="w-4 h-4" /> },
-    { label: "Preferenze", href: "/settings/preferences", icon: <Sliders className="w-4 h-4" /> },
+    { label: tr("Profile", "Profilo"), href: "/settings/general", icon: <Settings2 className="w-4 h-4" /> },
+    { label: t.settingsSidebar.preferences, href: "/settings/preferences", icon: <Sliders className="w-4 h-4" /> },
   ];
 
   const systemItems: NavItem[] = [
-    { label: "Workspace", href: "/settings/workspace", icon: <Building2 className="w-4 h-4" /> },
-    { label: "Agenti e API", href: "/settings/ai", icon: <KeyRound className="w-4 h-4" /> },
-    { label: "Nodes e Plugin", href: "/settings/nodes", icon: <Workflow className="w-4 h-4" /> },
-    { label: "Dati e Backup", href: "/settings/database", icon: <Database className="w-4 h-4" /> },
-    { label: "Template Email", href: "/email-preview", icon: <Mail className="w-4 h-4" /> },
+    { label: tr("Workspace", "Workspace"), href: "/settings/workspace", icon: <Building2 className="w-4 h-4" /> },
+    { label: tr("Agents and API", "Agenti e API"), href: "/settings/ai", icon: <KeyRound className="w-4 h-4" /> },
+    { label: tr("Nodes and Plugins", "Nodes e Plugin"), href: "/settings/nodes", icon: <Workflow className="w-4 h-4" /> },
+    { label: tr("Data and Backup", "Dati e Backup"), href: "/settings/database", icon: <Database className="w-4 h-4" /> },
+    { label: tr("Email Templates", "Template Email"), href: "/email-preview", icon: <Mail className="w-4 h-4" /> },
   ];
 
   const secondaryItems: NavItem[] = [
     {
-      label: "Collaboratori",
+      label: tr("Members", "Collaboratori"),
       href: "/settings/members",
       icon: <Users className="w-4 h-4" />,
       locked: isAssociato,
     },
-    { label: "Cestino", href: "/trash", icon: <Trash2 className="w-4 h-4 text-red-400" /> },
+    { label: t.settingsSidebar.trash, href: "/trash", icon: <Trash2 className="w-4 h-4 text-red-400" /> },
   ];
 
   return { personalItems, systemItems, secondaryItems };
@@ -58,6 +60,7 @@ function useSettingsNavGroups() {
 
 export const SettingsSidebar: React.FC = () => {
   const pathname = usePathname();
+  const { t, tr } = useTranslation();
   const { personalItems, systemItems, secondaryItems } = useSettingsNavGroups();
 
   const renderGroup = (title: string, items: NavItem[]) => (
@@ -88,7 +91,7 @@ export const SettingsSidebar: React.FC = () => {
               {item.locked && (
                 <span className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-500 font-medium">
                   <Lock className="w-2.5 h-2.5" />
-                  <span>Admin</span>
+                  <span>{t.settingsSidebar.adminBadge}</span>
                 </span>
               )}
             </Link>
@@ -105,14 +108,14 @@ export const SettingsSidebar: React.FC = () => {
         className="min-h-[36px] px-3 py-2 rounded-[8px] bg-[#131317] border border-white/10 text-zinc-300 hover:text-white hover:border-white/20 transition-colors flex items-center gap-2 text-xs font-medium cursor-pointer"
       >
         <ArrowLeft className="w-3.5 h-3.5" />
-        <span>Torna ai progetti</span>
+        <span>{tr("Back to projects", "Torna ai progetti")}</span>
       </Link>
 
-      {renderGroup("Account", personalItems)}
-      {renderGroup("Workspace e Sistema", systemItems)}
+      {renderGroup(tr("Account", "Account"), personalItems)}
+      {renderGroup(tr("Workspace and System", "Workspace e Sistema"), systemItems)}
 
       <div className="pt-3 border-t border-white/10">
-        {renderGroup("Altro", secondaryItems)}
+        {renderGroup(tr("More", "Altro"), secondaryItems)}
       </div>
     </div>
   );
@@ -120,13 +123,14 @@ export const SettingsSidebar: React.FC = () => {
 
 export const SettingsMobileNav: React.FC = () => {
   const pathname = usePathname();
+  const { tr } = useTranslation();
   const { personalItems, systemItems, secondaryItems } = useSettingsNavGroups();
   const allItems = [...personalItems, ...systemItems, ...secondaryItems];
 
   return (
     <div className="md:hidden w-full border-b border-white/10 bg-[#09090b] px-4 py-2.5 shrink-0">
       <nav
-        aria-label="Menu Impostazioni"
+        aria-label={tr("Settings menu", "Menu Impostazioni")}
         className="flex items-center gap-1.5 overflow-x-auto scrollbar-fine"
       >
         {allItems.map((item) => {

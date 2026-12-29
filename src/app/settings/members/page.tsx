@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useLinearStore } from "@/store/useLinearStore";
+import { useTranslation } from "@/i18n";
 import {
   UserPlus,
   Mail,
@@ -63,22 +64,29 @@ const ROLE_RANKS: Record<string, number> = {
   guest: 4,
 };
 
-const ROLE_LABELS: Record<string, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  member: "Associato",
-  guest: "Ospite",
-};
-
-const INVITE_STATUS_LABELS: Record<WorkspaceInvitation["status"], string> = {
-  pending: "In attesa",
-  accepted: "Accettato",
-  revoked: "Revocato",
-  expired: "Scaduto",
-};
-
 export default function SettingsMembersPage() {
+  const { tr, tf, formatDate } = useTranslation();
   const { workspace, currentUser, addToast } = useLinearStore();
+
+  const roleLabels = useMemo<Record<string, string>>(
+    () => ({
+      owner: "Owner",
+      admin: "Admin",
+      member: tr("Member", "Associato"),
+      guest: tr("Guest", "Ospite"),
+    }),
+    [tr]
+  );
+
+  const inviteStatusLabels = useMemo<Record<WorkspaceInvitation["status"], string>>(
+    () => ({
+      pending: tr("Pending", "In attesa"),
+      accepted: tr("Accepted", "Accettato"),
+      revoked: tr("Revoked", "Revocato"),
+      expired: tr("Expired", "Scaduto"),
+    }),
+    [tr]
+  );
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "member" | "guest">("member");
@@ -208,8 +216,8 @@ export default function SettingsMembersPage() {
     } = await supabase.auth.getSession();
     if (!session?.access_token) {
       addToast({
-        title: "Autenticazione richiesta",
-        description: "Accedi per invitare collaboratori nel workspace.",
+        title: tr("Authentication required", "Autenticazione richiesta"),
+        description: tr("Sign in to invite collaborators to the workspace.", "Accedi per invitare collaboratori nel workspace."),
         type: "error",
       });
       return;
@@ -232,8 +240,8 @@ export default function SettingsMembersPage() {
       const result = await response.json();
       if (!response.ok) {
         addToast({
-          title: "Invito non creato",
-          description: result.error || "Impossibile creare l'invito.",
+          title: tr("Invitation not created", "Invito non creato"),
+          description: result.error || tr("Unable to create invitation.", "Impossibile creare l'invito."),
           type: "error",
         });
         return;
@@ -244,16 +252,16 @@ export default function SettingsMembersPage() {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
       addToast({
-        title: "Invito creato",
-        description: "Link copiato negli appunti.",
+        title: tr("Invitation created", "Invito creato"),
+        description: tr("Link copied to clipboard.", "Link copiato negli appunti."),
         type: "success",
       });
       setInviteEmail("");
       await loadData();
     } catch (err) {
       addToast({
-        title: "Errore di rete",
-        description: err instanceof Error ? err.message : "Impossibile creare l'invito.",
+        title: tr("Network error", "Errore di rete"),
+        description: err instanceof Error ? err.message : tr("Unable to create invitation.", "Impossibile creare l'invito."),
         type: "error",
       });
     } finally {
@@ -279,15 +287,15 @@ export default function SettingsMembersPage() {
         items.map((item) => (item.id === id ? { ...item, status: "revoked" } : item))
       );
       addToast({
-        title: "Invito revocato",
-        description: "Il collegamento di accesso non è più attivo.",
+        title: tr("Invitation revoked", "Invito revocato"),
+        description: tr("The invitation link is no longer active.", "Il collegamento di accesso non è più attivo."),
         type: "success",
       });
     } else {
       const data = await response.json().catch(() => ({}));
       addToast({
-        title: "Operazione non riuscita",
-        description: data.error || "Impossibile revocare l'invito.",
+        title: tr("Operation failed", "Operazione non riuscita"),
+        description: data.error || tr("Unable to revoke invitation.", "Impossibile revocare l'invito."),
         type: "error",
       });
     }
@@ -314,8 +322,8 @@ export default function SettingsMembersPage() {
     const result = await response.json();
     if (!response.ok) {
       addToast({
-        title: "Ruolo non aggiornato",
-        description: result.error || "Operazione non consentita.",
+        title: tr("Role not updated", "Ruolo non aggiornato"),
+        description: result.error || tr("Operation not allowed.", "Operazione non consentita."),
         type: "error",
       });
       return;
@@ -326,8 +334,10 @@ export default function SettingsMembersPage() {
         .sort((a, b) => (ROLE_RANKS[a.role] || 99) - (ROLE_RANKS[b.role] || 99))
     );
     addToast({
-      title: "Ruolo aggiornato",
-      description: `Nuovo ruolo applicato: ${ROLE_LABELS[role] || role}.`,
+      title: tr("Role updated", "Ruolo aggiornato"),
+      description: tf("New role applied: {role}.", "Nuovo ruolo applicato: {role}.", {
+        role: roleLabels[role] || role,
+      }),
       type: "success",
     });
   };
@@ -340,8 +350,8 @@ export default function SettingsMembersPage() {
     } = await supabase.auth.getSession();
     if (!session?.access_token) {
       addToast({
-        title: "Autenticazione richiesta",
-        description: "Accedi per completare l'operazione.",
+        title: tr("Authentication required", "Autenticazione richiesta"),
+        description: tr("Sign in to complete this operation.", "Accedi per completare l'operazione."),
         type: "error",
       });
       return;
@@ -363,23 +373,23 @@ export default function SettingsMembersPage() {
       const result = await response.json();
       if (!response.ok) {
         addToast({
-          title: "Collaboratore non rimosso",
-          description: result.error || "Operazione non consentita.",
+          title: tr("Member not removed", "Collaboratore non rimosso"),
+          description: result.error || tr("Operation not allowed.", "Operazione non consentita."),
           type: "error",
         });
         return;
       }
       setMembers((items) => items.filter((item) => item.id !== memberToRemove.id));
       addToast({
-        title: "Collaboratore rimosso",
-        description: "Accesso al workspace revocato.",
+        title: tr("Member removed", "Collaboratore rimosso"),
+        description: tr("Workspace access revoked.", "Accesso al workspace revocato."),
         type: "success",
       });
       setMemberToRemove(null);
     } catch (err) {
       addToast({
-        title: "Errore di connessione",
-        description: err instanceof Error ? err.message : "Impossibile rimuovere il collaboratore.",
+        title: tr("Connection error", "Errore di connessione"),
+        description: err instanceof Error ? err.message : tr("Unable to remove member.", "Impossibile rimuovere il collaboratore."),
         type: "error",
       });
     } finally {
@@ -424,22 +434,25 @@ export default function SettingsMembersPage() {
       <div className="flex-1 p-6 md:p-10 w-full max-w-4xl flex flex-col gap-8 text-ink select-none pb-24">
         <header className="flex flex-col gap-1 border-b border-white/10 pb-5">
           <h1 className="text-xl md:text-2xl font-semibold text-white tracking-tight">
-            Collaboratori
+            {tr("Members", "Collaboratori")}
           </h1>
           <p className="text-xs text-zinc-400 max-w-[65ch]">
-            Gestisci accessi, permessi e inviti attivi del workspace.
+            {tr("Manage workspace access, permissions, and active invitations.", "Gestisci accessi, permessi e inviti attivi del workspace.")}
           </p>
         </header>
 
         <div className="p-6 rounded-[12px] bg-[#101014] border border-white/10 flex flex-col gap-4 max-w-xl">
           <div className="flex flex-col gap-1.5">
             <h2 className="text-sm font-semibold text-white">
-              Accesso riservato ad Owner e Admin
+              {tr("Restricted to Owners and Admins", "Accesso riservato ad Owner e Admin")}
             </h2>
             <p className="text-xs text-zinc-400 leading-relaxed">
-              Solo i proprietari e gli amministratori del workspace possono invitare collaboratori o modificare i ruoli. Il tuo ruolo attuale in questo workspace è{" "}
+              {tr(
+                "Only workspace owners and admins can invite members or change roles. Your current role in this workspace is ",
+                "Solo i proprietari e gli amministratori del workspace possono invitare collaboratori o modificare i ruoli. Il tuo ruolo attuale in questo workspace è "
+              )}
               <span className="text-zinc-200 font-medium">
-                {ROLE_LABELS[currentRole] || "Associato"}
+                {roleLabels[currentRole] || tr("Member", "Associato")}
               </span>
               .
             </p>
@@ -450,7 +463,7 @@ export default function SettingsMembersPage() {
               href="/projects"
               className="inline-flex items-center px-3.5 py-2 rounded-[8px] bg-white hover:bg-zinc-200 text-[#08080a] text-xs font-semibold transition-colors"
             >
-              Torna ai progetti
+              {tr("Back to projects", "Torna ai progetti")}
             </Link>
           </div>
         </div>
@@ -467,28 +480,28 @@ export default function SettingsMembersPage() {
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-5">
         <div className="flex flex-col gap-1">
           <h1 className="text-xl md:text-2xl font-semibold text-white tracking-tight">
-            Collaboratori
+            {tr("Members", "Collaboratori")}
           </h1>
           <p className="text-xs text-zinc-400 max-w-[65ch]">
-            Gestisci accessi, permessi e inviti attivi del workspace.
+            {tr("Manage workspace access, permissions, and active invitations.", "Gestisci accessi, permessi e inviti attivi del workspace.")}
           </p>
         </div>
 
         <span className="text-xs text-zinc-400 shrink-0">
-          Ruolo corrente:{" "}
-          <span className="text-white font-medium">{ROLE_LABELS[currentRole]}</span>
+          {tr("Current role:", "Ruolo corrente:")}{" "}
+          <span className="text-white font-medium">{roleLabels[currentRole]}</span>
         </span>
       </header>
 
       {/* Invite Form Section */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-sm font-semibold text-white">Invita un collaboratore</h2>
+          <h2 className="text-sm font-semibold text-white">{tr("Invite a member", "Invita un collaboratore")}</h2>
           <Link
             href="/email-preview"
             className="text-xs text-zinc-400 hover:text-white transition-colors"
           >
-            Anteprima email invito
+            {tr("Preview invite email", "Anteprima email invito")}
           </Link>
         </div>
 
@@ -499,13 +512,13 @@ export default function SettingsMembersPage() {
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div className="relative flex-1 min-w-0">
               <label htmlFor="invite-email" className="sr-only">
-                Indirizzo email collaboratore
+                {tr("Collaborator email address", "Indirizzo email collaboratore")}
               </label>
               <Mail className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 id="invite-email"
                 type="email"
-                placeholder="nome@azienda.com"
+                placeholder={tr("name@company.com", "nome@azienda.com")}
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 required
@@ -520,11 +533,11 @@ export default function SettingsMembersPage() {
                 value={inviteRole}
                 onChange={(val) => setInviteRole(val as "admin" | "member" | "guest")}
                 options={[
-                  { value: "member", label: "Associato (Progetti e issue)" },
+                  { value: "member", label: tr("Member (Projects and issues)", "Associato (Progetti e issue)") },
                   ...(isCurrentOwner
-                    ? [{ value: "admin", label: "Admin (Gestione accessi)" }]
+                    ? [{ value: "admin", label: tr("Admin (Access management)", "Admin (Gestione accessi)") }]
                     : []),
-                  { value: "guest", label: "Ospite (Sola lettura)" },
+                  { value: "guest", label: tr("Guest (Read only)", "Ospite (Sola lettura)") },
                 ]}
               />
             </div>
@@ -539,13 +552,16 @@ export default function SettingsMembersPage() {
               ) : (
                 <UserPlus className="w-3.5 h-3.5" />
               )}
-              <span>Invia invito</span>
+              <span>{tr("Send invite", "Invia invito")}</span>
             </button>
           </div>
 
           {isCurrentAdmin && (
             <p className="text-[11px] text-zinc-400">
-              Come Admin puoi invitare Associati e Ospiti. Solo l&apos;Owner può assegnare il ruolo Admin.
+              {tr(
+                "As an Admin you can invite Members and Guests. Only the Owner can assign the Admin role.",
+                "Come Admin puoi invitare Associati e Ospiti. Solo l'Owner può assegnare il ruolo Admin."
+              )}
             </p>
           )}
         </form>
@@ -553,7 +569,7 @@ export default function SettingsMembersPage() {
         {createdInvitationLink && (
           <div className="flex items-center gap-2 rounded-[10px] border border-white/15 bg-[#101014] px-3.5 py-2.5">
             <label htmlFor="created-invite-link" className="sr-only">
-              Link di invito generato
+              {tr("Generated invitation link", "Link di invito generato")}
             </label>
             <input
               id="created-invite-link"
@@ -568,21 +584,21 @@ export default function SettingsMembersPage() {
                 setCopiedLink(true);
                 setTimeout(() => setCopiedLink(false), 2000);
                 addToast({
-                  title: "Link copiato",
-                  description: "Collegamento di invito pronto negli appunti.",
+                  title: tr("Link copied", "Link copiato"),
+                  description: tr("Invitation link ready on clipboard.", "Collegamento di invito pronto negli appunti."),
                   type: "info",
                 });
               }}
               className="h-7 px-2.5 rounded-[6px] bg-[#18191e] hover:bg-[#22242b] border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
             >
               {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedLink ? "Copiato" : "Copia"}</span>
+              <span>{copiedLink ? tr("Copied", "Copiato") : tr("Copy", "Copia")}</span>
             </button>
             <button
               type="button"
               onClick={() => setCreatedInvitationLink("")}
               className="p-1 text-zinc-500 hover:text-white transition-colors cursor-pointer shrink-0"
-              aria-label="Chiudi link invito"
+              aria-label={tr("Close invitation link", "Chiudi link invito")}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -594,7 +610,7 @@ export default function SettingsMembersPage() {
       <section className="flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-baseline gap-2">
-            <h2 className="text-sm font-semibold text-white">Membri attivi</h2>
+            <h2 className="text-sm font-semibold text-white">{tr("Active members", "Membri attivi")}</h2>
             <span className="text-xs font-mono tabular-nums text-zinc-500">
               {members.length}
             </span>
@@ -607,8 +623,8 @@ export default function SettingsMembersPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cerca membro..."
-                aria-label="Filtra collaboratori"
+                placeholder={tr("Search member...", "Cerca membro...")}
+                aria-label={tr("Filter members", "Filtra collaboratori")}
                 className="w-full h-8 pl-8 pr-3 rounded-[8px] bg-[#101014] border border-white/10 focus:border-white/25 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
               />
             </div>
@@ -618,7 +634,7 @@ export default function SettingsMembersPage() {
         <div className="rounded-[12px] bg-[#101014] border border-white/10 divide-y divide-white/[0.08]">
           {sortedMembers.length === 0 ? (
             <div className="px-5 py-6 text-xs text-zinc-400">
-              Nessun membro corrispondente al filtro inserito.
+              {tr("No members match the current filter.", "Nessun membro corrispondente al filtro inserito.")}
             </div>
           ) : (
             sortedMembers.map((member) => {
@@ -660,7 +676,7 @@ export default function SettingsMembersPage() {
                           {acc.name}
                         </span>
                         {isSelf && (
-                          <span className="text-[11px] text-zinc-400 shrink-0">(Tu)</span>
+                          <span className="text-[11px] text-zinc-400 shrink-0">{tr("(You)", "(Tu)")}</span>
                         )}
                         {acc.username && (
                           <span className="hidden sm:inline text-xs text-zinc-500 font-mono truncate">
@@ -684,13 +700,13 @@ export default function SettingsMembersPage() {
                         options={[
                           ...(isCurrentOwner ? [{ value: "owner", label: "Owner" }] : []),
                           ...(isCurrentOwner ? [{ value: "admin", label: "Admin" }] : []),
-                          { value: "member", label: "Associato" },
-                          { value: "guest", label: "Ospite" },
+                          { value: "member", label: tr("Member", "Associato") },
+                          { value: "guest", label: tr("Guest", "Ospite") },
                         ]}
                       />
                     ) : (
                       <span className="text-xs text-zinc-300 font-medium px-2 py-1 rounded-[6px] bg-white/[0.04] border border-white/[0.08]">
-                        {ROLE_LABELS[member.role] || member.role}
+                        {roleLabels[member.role] || member.role}
                       </span>
                     )}
 
@@ -699,10 +715,10 @@ export default function SettingsMembersPage() {
                         type="button"
                         onClick={() => setMemberToRemove(member)}
                         className="h-8 px-2.5 rounded-[7px] text-zinc-400 hover:text-rose-300 hover:bg-rose-950/40 border border-transparent hover:border-rose-500/30 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs"
-                        aria-label={`Rimuovi ${acc.name}`}
+                        aria-label={tf("Remove {name}", "Rimuovi {name}", { name: acc.name })}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Rimuovi</span>
+                        <span>{tr("Remove", "Rimuovi")}</span>
                       </button>
                     )}
                   </div>
@@ -716,7 +732,7 @@ export default function SettingsMembersPage() {
       {/* Invitations History */}
       <section className="flex flex-col gap-3">
         <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-semibold text-white">Inviti</h2>
+          <h2 className="text-sm font-semibold text-white">{tr("Invitations", "Inviti")}</h2>
           <span className="text-xs font-mono tabular-nums text-zinc-500">
             {invitations.length}
           </span>
@@ -725,7 +741,7 @@ export default function SettingsMembersPage() {
         <div className="rounded-[12px] bg-[#101014] border border-white/10 divide-y divide-white/[0.08]">
           {invitations.length === 0 ? (
             <div className="px-5 py-5 text-xs text-zinc-400">
-              Nessun invito attivo. Genera un collegamento dal modulo sopra per aggiungere collaboratori.
+              {tr("No active invitations. Generate a link from the form above to add members.", "Nessun invito attivo. Genera un collegamento dal modulo sopra per aggiungere collaboratori.")}
             </div>
           ) : (
             invitations.map((invitation) => {
@@ -743,11 +759,15 @@ export default function SettingsMembersPage() {
                       {invitation.email}
                     </span>
                     <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
-                      <span>Ruolo: {ROLE_LABELS[invitation.role] || invitation.role}</span>
+                      <span>{tf("Role: {role}", "Ruolo: {role}", { role: roleLabels[invitation.role] || invitation.role })}</span>
                       <span>
                         {invitation.status === "accepted" && invitation.accepted_at
-                          ? `Accettato il ${new Date(invitation.accepted_at).toLocaleDateString("it-IT")}`
-                          : `Scade il ${new Date(invitation.expires_at).toLocaleDateString("it-IT")}`}
+                          ? tf("Accepted on {date}", "Accettato il {date}", {
+                              date: formatDate(invitation.accepted_at),
+                            })
+                          : tf("Expires on {date}", "Scade il {date}", {
+                              date: formatDate(invitation.expires_at),
+                            })}
                       </span>
                     </div>
                   </div>
@@ -764,7 +784,7 @@ export default function SettingsMembersPage() {
                           "bg-white/[0.02] border-white/[0.08] text-zinc-500"
                       )}
                     >
-                      {INVITE_STATUS_LABELS[invitation.status] || invitation.status}
+                      {inviteStatusLabels[invitation.status] || invitation.status}
                     </span>
 
                     {canRevokeInvite && (
@@ -772,10 +792,10 @@ export default function SettingsMembersPage() {
                         type="button"
                         onClick={() => void revokeInvitation(invitation.id)}
                         className="h-8 px-2.5 rounded-[7px] text-zinc-400 hover:text-rose-300 hover:bg-rose-950/40 border border-transparent hover:border-rose-500/30 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs"
-                        title="Revoca invito"
+                        title={tr("Revoke invitation", "Revoca invito")}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Revoca</span>
+                        <span>{tr("Revoke", "Revoca")}</span>
                       </button>
                     )}
                   </div>
@@ -807,10 +827,10 @@ export default function SettingsMembersPage() {
               </div>
               <div className="flex flex-col gap-0.5">
                 <h3 id="remove-member-title" className="text-sm font-semibold text-white">
-                  Rimuovi collaboratore
+                  {tr("Remove member", "Rimuovi collaboratore")}
                 </h3>
                 <p className="text-xs text-zinc-400">
-                  L&apos;accesso al workspace verrà revocato immediatamente.
+                  {tr("Workspace access will be revoked immediately.", "L'accesso al workspace verrà revocato immediatamente.")}
                 </p>
               </div>
             </div>
@@ -833,12 +853,15 @@ export default function SettingsMembersPage() {
                 </div>
               </div>
               <span className="text-[11px] text-zinc-300 font-medium shrink-0">
-                {ROLE_LABELS[memberToRemove.role] || memberToRemove.role}
+                {roleLabels[memberToRemove.role] || memberToRemove.role}
               </span>
             </div>
 
             <p className="text-xs text-zinc-400 leading-relaxed">
-              I contenuti già creati come issue, commenti e milestone restano conservati nello storico del workspace.
+              {tr(
+                "Existing content such as issues, comments, and milestones stays preserved in the workspace history.",
+                "I contenuti già creati come issue, commenti e milestone restano conservati nello storico del workspace."
+              )}
             </p>
 
             <div className="flex items-center justify-end gap-2 pt-1">
@@ -848,7 +871,7 @@ export default function SettingsMembersPage() {
                 onClick={() => setMemberToRemove(null)}
                 className="h-9 px-3.5 rounded-[8px] bg-[#18191e] hover:bg-[#22242b] border border-white/10 text-zinc-300 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
               >
-                Annulla
+                {tr("Cancel", "Annulla")}
               </button>
               <button
                 type="button"
@@ -857,7 +880,7 @@ export default function SettingsMembersPage() {
                 className="h-9 px-3.5 rounded-[8px] bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {isRemoving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Rimuovi collaboratore</span>
+                <span>{tr("Remove member", "Rimuovi collaboratore")}</span>
               </button>
             </div>
           </div>

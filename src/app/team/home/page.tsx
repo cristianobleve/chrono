@@ -2,10 +2,12 @@
 
 import React from "react";
 import { useLinearStore } from "@/store/useLinearStore";
+import { useTranslation } from "@/i18n";
 import { Box, CheckSquare, Sparkles, Plus, ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 export default function TeamHomePage() {
+  const { tr, tf } = useTranslation();
   const { team, projects, issues, setActiveModal } = useLinearStore();
 
   return (
@@ -18,7 +20,7 @@ export default function TeamHomePage() {
           </div>
           <div className="flex flex-col">
             <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
-              Dashboard {team.name}
+              {tf("{team} Dashboard", "Dashboard {team}", { team: team.name })}
             </h1>
             <span
               className="text-xs text-ink-subtle font-mono mt-0.5"
@@ -35,7 +37,7 @@ export default function TeamHomePage() {
             className="px-4 py-2 rounded-[12px] bg-white hover:bg-neutral-200 text-black font-semibold text-xs transition-all flex items-center gap-1.5 shadow-md cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Nuova issue</span>
+            <span>{tr("New issue", "Nuova issue")}</span>
           </button>
         </div>
       </div>
@@ -47,7 +49,9 @@ export default function TeamHomePage() {
           className="superquadrato-card p-6 flex flex-col justify-between gap-4 group cursor-pointer shadow-md border border-white/5 hover:border-white/15 transition-colors"
         >
           <div className="flex items-center justify-between text-ink-tertiary">
-            <span className="text-xs font-semibold uppercase tracking-wider text-ink-tertiary">Progetti</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-ink-tertiary">
+              {tr("Projects", "Progetti")}
+            </span>
             <div className="w-9 h-9 rounded-[12px] bg-zinc-800 border border-white/10 flex items-center justify-center text-zinc-300">
               <Box className="w-4 h-4" />
             </div>
@@ -56,7 +60,7 @@ export default function TeamHomePage() {
             {projects.length}
           </span>
           <div className="flex items-center gap-1 text-[11px] text-zinc-400 group-hover:text-white font-medium group-hover:translate-x-1 transition-transform">
-            <span>Visualizza tutti i progetti</span>
+            <span>{tr("View all projects", "Visualizza tutti i progetti")}</span>
             <ArrowRight className="w-3 h-3" />
           </div>
         </Link>
@@ -66,7 +70,9 @@ export default function TeamHomePage() {
           className="superquadrato-card p-6 flex flex-col justify-between gap-4 group cursor-pointer shadow-md border border-white/5 hover:border-white/15 transition-colors"
         >
           <div className="flex items-center justify-between text-ink-tertiary">
-            <span className="text-xs font-semibold uppercase tracking-wider text-ink-tertiary">Issue Aperte</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-ink-tertiary">
+              {tr("Open Issues", "Issue Aperte")}
+            </span>
             <div className="w-9 h-9 rounded-[12px] bg-zinc-800 border border-white/10 flex items-center justify-center text-zinc-300">
               <CheckSquare className="w-4 h-4" />
             </div>
@@ -75,7 +81,7 @@ export default function TeamHomePage() {
             {issues.filter(i => i.status !== "done" && i.status !== "canceled").length}
           </span>
           <div className="flex items-center gap-1 text-[11px] text-zinc-400 group-hover:text-white font-medium group-hover:translate-x-1 transition-transform">
-            <span>Visualizza backlog</span>
+            <span>{tr("View backlog", "Visualizza backlog")}</span>
             <ArrowRight className="w-3 h-3" />
           </div>
         </Link>
@@ -91,10 +97,10 @@ export default function TeamHomePage() {
             </div>
           </div>
           <span className="text-sm font-semibold text-white">
-            Chrono Agent pronto
+            {tr("Chrono Agent ready", "Chrono Agent pronto")}
           </span>
           <div className="flex items-center gap-1 text-[11px] text-zinc-400 group-hover:text-white font-medium group-hover:translate-x-1 transition-transform">
-            <span>Apri sessione chat</span>
+            <span>{tr("Open chat session", "Apri sessione chat")}</span>
             <ArrowRight className="w-3 h-3" />
           </div>
         </Link>
