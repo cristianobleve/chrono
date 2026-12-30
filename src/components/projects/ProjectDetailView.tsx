@@ -33,7 +33,7 @@ import { InternalIdBadge } from "@/components/ui/InternalIdBadge";
 import { LinearSelect, SelectOption } from "@/components/ui/LinearSelect";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { UserAvatar } from "@/components/ui/UserAvatar";
-import { CompletionRing } from "@/components/rework/SaaSPrimitives";
+import { CompletionRing, ConfirmDestructiveDialog } from "@/components/rework/SaaSPrimitives";
 import { cn, sortMilestones } from "@/lib/utils";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import Link from "next/link";
@@ -90,6 +90,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [confirmDeleteMilestone, setConfirmDeleteMilestone] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   const statusOptions: SelectOption[] = [
     { value: "Planned", label: t.projects.planned, icon: <StatusIcon status="todo" />, toneClassName: "text-zinc-200" },
@@ -1061,7 +1065,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                deleteMilestone(project.id, ms.id);
+                                setConfirmDeleteMilestone({ id: ms.id, name: ms.name });
                               }}
                               className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-red-400 transition-opacity cursor-pointer shrink-0"
                               title={tr("Delete milestone", "Elimina milestone")}
@@ -1394,6 +1398,23 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({ slug }) =>
         project={project}
         onOpenCoverPicker={() => setShowCoverPicker(true)}
         onOpenIconPicker={() => setShowIconPicker(true)}
+      />
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmDeleteMilestone)}
+        title={tr("Delete this milestone?", "Eliminare questa milestone?")}
+        itemName={confirmDeleteMilestone?.name}
+        description={tr(
+          "The milestone will be removed from this project roadmap.",
+          "La milestone verrà rimossa dalla roadmap del progetto."
+        )}
+        confirmLabel={tr("Delete milestone", "Elimina milestone")}
+        onCancel={() => setConfirmDeleteMilestone(null)}
+        onConfirm={() => {
+          if (!confirmDeleteMilestone) return;
+          deleteMilestone(project.id, confirmDeleteMilestone.id);
+          setConfirmDeleteMilestone(null);
+        }}
       />
     </div>
   );

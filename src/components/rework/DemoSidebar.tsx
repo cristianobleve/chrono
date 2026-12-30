@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   FolderKanban,
+  FolderOpen,
   Home,
   Inbox,
   LayoutGrid,
@@ -35,11 +36,12 @@ export type DemoRouteId =
   | "project_detail"
   | "clients"
   | "costs"
+  | "files"
   | "nodes"
   | "settings"
   | "profile"
   | "node_builder";
-export type ProjectDetailTab = "overview" | "issues" | "milestones" | "costs" | "nodes";
+export type ProjectDetailTab = "overview" | "issues" | "milestones" | "costs" | "files" | "nodes";
 
 export interface SidebarToolLink {
   label: string;
@@ -59,6 +61,7 @@ interface DemoSidebarProps {
   activeDetailTab: ProjectDetailTab;
   projects: DemoProject[];
   clientCount?: number;
+  fileCount?: number;
   openIssueCount: number;
   nodeCount: number;
   inboxCount?: number;
@@ -107,6 +110,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
   activeDetailTab,
   projects,
   clientCount,
+  fileCount,
   openIssueCount,
   nodeCount,
   inboxCount = 3,
@@ -158,10 +162,11 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
       { id: "projects", label: tr("Projects", "Progetti"), badge: projects.length, icon: FolderKanban },
       { id: "clients", label: tr("Clients", "Clienti"), badge: clientCount, icon: Users },
       { id: "costs", label: tr("Costs & DDT", "Costi e DDT"), icon: Receipt },
+      { id: "files", label: tr("Files", "Files"), badge: fileCount, icon: FolderOpen },
       { id: "nodes", label: tr("Nodes & Plugins", "Nodes e Plugin"), badge: nodeCount, icon: Workflow },
       { id: "settings", label: tr("Settings", "Impostazioni"), icon: Settings },
     ],
-    [tr, inboxCount, openIssueCount, projects.length, clientCount, nodeCount]
+    [tr, inboxCount, openIssueCount, projects.length, clientCount, fileCount, nodeCount]
   );
 
   const subProjectTabs = useMemo<
@@ -176,6 +181,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
       { id: "issues", label: tr("Issues", "Issue"), icon: CheckSquare },
       { id: "milestones", label: tr("Milestones", "Milestone"), icon: Milestone },
       { id: "costs", label: tr("Costs & DDT", "Costi e DDT"), icon: Receipt },
+      { id: "files", label: tr("Files", "Files"), icon: FolderOpen },
       { id: "nodes", label: tr("Nodes", "Nodes"), icon: Workflow },
     ],
     [tr]

@@ -45,6 +45,7 @@ import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import {
   CompactDropdown,
   CompletionRing,
+  ConfirmDestructiveDialog,
   IssueStatusGlyph,
   PlaneSectionHeadingTabs,
   type PlaneTabItem,
@@ -385,6 +386,8 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
   const [editOpen, setEditOpen] = useState(false);
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
+  const [pendingMediaRemove, setPendingMediaRemove] = useState<"cover" | "avatar" | null>(null);
+  const [removingMedia, setRemovingMedia] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Edit modal fields
@@ -834,7 +837,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => void persistProfilePatch({ coverUrl: null, coverGradient: null })}
+                onClick={() => setPendingMediaRemove("cover")}
                 aria-label={t.profilePage.removeCover}
                 className="w-7 h-7 rw-squircle-control bg-black/75 hover:bg-black text-[#9ea4b0] hover:text-rose-300 border border-white/15 inline-flex items-center justify-center cursor-pointer"
               >
@@ -1647,7 +1650,7 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
                 {resolvedProfile.avatarUrl && (
                   <button
                     type="button"
-                    onClick={() => void persistProfilePatch({ avatarUrl: null })}
+                    onClick={() => setPendingMediaRemove("avatar")}
                     className="h-[28px] px-2.5 rw-squircle-control text-[12px] text-rose-300 hover:bg-rose-500/15 cursor-pointer"
                   >
                     {tr("Remove", "Rimuovi")}
@@ -1911,6 +1914,45 @@ export const DemoProfileView: React.FC<DemoProfileViewProps> = ({
           </button>
         </div>
       </RwNativeDialog>
+
+      <ConfirmDestructiveDialog
+        open={Boolean(pendingMediaRemove)}
+        title={
+          pendingMediaRemove === "cover"
+            ? tr("Remove profile cover?", "Rimuovere la copertina del profilo?")
+            : tr("Remove profile photo?", "Rimuovere la foto profilo?")
+        }
+        description={
+          pendingMediaRemove === "cover"
+            ? tr(
+                "Your profile banner image will be cleared.",
+                "L'immagine di copertina del profilo verrà rimossa."
+              )
+            : tr(
+                "Your profile avatar will revert to your initials.",
+                "La foto profilo verrà rimossa e sostituita dalle iniziali."
+              )
+        }
+        confirmLabel={tr("Remove", "Rimuovi")}
+        busy={removingMedia}
+        onCancel={() => {
+          if (!removingMedia) setPendingMediaRemove(null);
+        }}
+        onConfirm={async () => {
+          if (!pendingMediaRemove || removingMedia) return;
+          setRemovingMedia(true);
+          try {
+            if (pendingMediaRemove === "cover") {
+              await persistProfilePatch({ coverUrl: null, coverGradient: null });
+            } else {
+              await persistProfilePatch({ avatarUrl: null });
+            }
+            setPendingMediaRemove(null);
+          } finally {
+            setRemovingMedia(false);
+          }
+        }}
+      />
     </div>
   );
 };

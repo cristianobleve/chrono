@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLinearStore } from "@/store/useLinearStore";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { ConfirmDestructiveDialog } from "@/components/rework/SaaSPrimitives";
 import { LinearSelect } from "@/components/ui/LinearSelect";
 import { ProjectCoverPicker } from "@/components/projects/ProjectCoverPicker";
 import { ProjectIconBadge } from "@/components/ui/ProjectIconBadge";
@@ -100,6 +101,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
   // Modals state
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<"member" | "avatar" | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const avatarFileInputRef = useRef<HTMLInputElement>(null);
@@ -1533,29 +1535,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
 
                   <button
                     type="button"
-                    onClick={() => {
-                      if (
-                        confirm(
-                          tf(
-                            "Are you sure you want to remove {{name}} from this workspace?",
-                            "Sei sicuro di voler rimuovere {{name}} da questo workspace?",
-                            { name: targetAccount.name }
-                          )
-                        )
-                      ) {
-                        deleteAccount(targetAccount.id);
-                        addToast({
-                          title: tr("Member removed", "Membro rimosso"),
-                          description: tf(
-                            "{{name}} has been removed from the workspace.",
-                            "{{name}} è stato rimosso dal workspace.",
-                            { name: targetAccount.name }
-                          ),
-                          type: "info",
-                        });
-                        router.push("/settings/members");
-                      }
-                    }}
+                    onClick={() => setPendingConfirm("member")}
                     className="h-8 px-3 rounded-lg bg-red-950/40 hover:bg-red-900/60 border border-red-500/20 text-red-300 text-xs font-medium transition-colors cursor-pointer shrink-0"
                   >
                     {t.profilePage.removeFromWorkspace}
@@ -1623,7 +1603,7 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
                     {targetAccount.avatarUrl && (
                       <button
                         type="button"
-                        onClick={handleRemoveAvatar}
+                        onClick={() => setPendingConfirm("avatar")}
                         className="px-2.5 py-1.5 rounded-md bg-transparent hover:bg-rose-500/10 text-rose-400 hover:text-rose-300 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -1763,6 +1743,53 @@ export const ProfileDetailView: React.FC<ProfileDetailViewProps> = ({ userId }) 
           </div>
         </div>
       )}
+
+      <ConfirmDestructiveDialog
+        open={Boolean(pendingConfirm)}
+        title={
+          pendingConfirm === "member"
+            ? tr("Remove member from workspace?", "Rimuovere il membro dal workspace?")
+            : tr("Remove profile photo?", "Rimuovere la foto profilo?")
+        }
+        itemName={pendingConfirm === "member" ? targetAccount.name : undefined}
+        description={
+          pendingConfirm === "member"
+            ? tf(
+                "{{name}} will lose access to this workspace.",
+                "{{name}} perderà l'accesso a questo workspace.",
+                { name: targetAccount.name }
+              )
+            : tr(
+                "Your profile avatar will revert to your initials.",
+                "L'immagine del profilo verrà rimossa."
+              )
+        }
+        confirmLabel={
+          pendingConfirm === "member"
+            ? t.profilePage.removeFromWorkspace
+            : t.generalSettings.removePhoto
+        }
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          if (pendingConfirm === "member") {
+            deleteAccount(targetAccount.id);
+            addToast({
+              title: tr("Member removed", "Membro rimosso"),
+              description: tf(
+                "{{name}} has been removed from the workspace.",
+                "{{name}} è stato rimosso dal workspace.",
+                { name: targetAccount.name }
+              ),
+              type: "info",
+            });
+            setPendingConfirm(null);
+            router.push("/settings/members");
+          } else if (pendingConfirm === "avatar") {
+            handleRemoveAvatar();
+            setPendingConfirm(null);
+          }
+        }}
+      />
     </div>
   );
 };

@@ -10,6 +10,10 @@ import type {
   IssueStatus,
   NodeConnection,
   NodeProviderId,
+  ProjectAsset,
+  ProjectAssetCategory,
+  ProjectAssetSourceKind,
+  ProjectAssetVisibility,
   ToastMessage,
 } from "@/types";
 import { supabase } from "@/lib/supabase";
@@ -53,6 +57,7 @@ import { DemoIssuesView } from "./DemoIssuesView";
 import { DemoProjectDetailView } from "./DemoProjectDetailView";
 import { DemoNodesView } from "./DemoNodesView";
 import { DemoCostsView } from "./DemoCostsView";
+import { DemoFilesHubView } from "./DemoFilesHubView";
 import { DemoClientsView } from "./DemoClientsView";
 import { DemoClientDetailView } from "./DemoClientDetailView";
 import { DemoInboxView } from "./DemoInboxView";
@@ -194,6 +199,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   const [demoClients, setDemoClients] = useState<ClientRecord[]>(INITIAL_DEMO_CLIENTS);
   const [demoIssues, setDemoIssues] = useState<DemoIssue[]>(INITIAL_DEMO_ISSUES);
   const [demoCosts, setDemoCosts] = useState<DemoCostRow[]>(INITIAL_DEMO_COSTS);
+  const [demoAssets, setDemoAssets] = useState<ProjectAsset[]>([]);
   const [quickClientModalOpen, setQuickClientModalOpen] = useState(false);
   const [demoNodes, setDemoNodes] = useState<DemoNodeItem[]>(INITIAL_DEMO_NODES);
   const [demoConnections, setDemoConnections] =
@@ -427,6 +433,186 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   const effectiveClients = usingLiveBackend ? live.clients : demoClients;
   const issues = usingLiveBackend ? live.issues : demoIssues;
   const costs = usingLiveBackend ? live.costs : demoCosts;
+  const effectiveAssets = useMemo<ProjectAsset[]>(() => {
+    if (usingLiveBackend) return live.assets;
+    const linkedDemoAssetIds = new Set(demoAssets.map((d) => d.id));
+    const issueAtts: ProjectAsset[] = [];
+    for (const iss of demoIssues) {
+      if (!iss.projectId || !iss.attachments?.length) continue;
+      const proj = demoProjects.find((p) => p.id === iss.projectId);
+      for (const att of iss.attachments) {
+        if (att.assetId && linkedDemoAssetIds.has(att.assetId)) continue;
+        issueAtts.push({
+          id: `demo-iss:${iss.id}:${att.id}`,
+          workspaceId: "ws-demo",
+          projectId: iss.projectId,
+          projectName: proj?.name || null,
+          projectIdentifier: proj?.identifier || null,
+          issueId: iss.id,
+          issueIdentifier: iss.identifier,
+          issueTitle: iss.title,
+          title: att.name,
+          originalFilename: att.name,
+          category: "general",
+          visibility: "project",
+          sourceKind: "upload",
+          storageProvider: "local",
+          externalUrl: att.url,
+          mimeType: att.mimeType || "application/octet-stream",
+          sizeBytes: att.size || 0,
+          version: 1,
+          versionGroupId: `demo-iss:${iss.id}:${att.id}`,
+          isLatestVersion: true,
+          tags: [],
+          metadata: {},
+          status: "ready",
+          origin: "issue_attachment",
+          createdAt: att.createdAt || new Date().toISOString(),
+          updatedAt: att.createdAt || new Date().toISOString(),
+        });
+      }
+    }
+    return [...demoAssets, ...issueAtts];
+  }, [usingLiveBackend, live.assets, demoAssets, demoIssues, demoProjects]);
+
+  const storageProviderLabel = usingLiveBackend
+    ? live.assetsStorageStatus?.r2Configured
+      ? live.assetsStorageStatus.jurisdiction === "eu"
+        ? `Cloudflare R2 EU (${live.assetsStorageStatus.bucket})`
+        : `Cloudflare R2 (${live.assetsStorageStatus.bucket})`
+      : `Supabase (${live.assetsStorageStatus?.bucket || "chrono-assets"})`
+    : tr("Local preview", "Anteprima locale");
+
+  const handleUploadProjectAsset = async (input: {
+    projectId: string;
+    file: File | Blob;
+    filename: string;
+    mimeType?: string;
+    title?: string;
+    category?: ProjectAssetCategory;
+    visibility?: ProjectAssetVisibility;
+    sourceKind?: ProjectAssetSourceKind;
+    issueId?: string | null;
+    costEntryId?: string | null;
+    clientId?: string | null;
+    versionGroupId?: string | null;
+  }): Promise<ProjectAsset> => {
+    if (usingLiveBackend) {
+      return live.assetActions.uploadAsset(input);
+    }
+    const now = new Date().toISOString();
+    const proj = demoProjects.find((p) => p.id === input.projectId);
+    const id = `demo-ast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const prevVersion = input.versionGroupId
+      ? demoAssets.reduce(
+          (max, item) =>
+            item.versionGroupId === input.versionGroupId ? Math.max(max, item.version) : max,
+          0
+        )
+      : 0;
+    const created: ProjectAsset = {
+      id,
+      workspaceId: "ws-demo",
+      projectId: input.projectId,
+      projectName: proj?.name || null,
+      projectIdentifier: proj?.identifier || null,
+      issueId: input.issueId || null,
+      costEntryId: input.costEntryId || null,
+      clientId: input.clientId || null,
+      title: input.title?.trim() || input.filename,
+      originalFilename: input.filename,
+      category: input.category || "general",
+      visibility: input.visibility || "project",
+      sourceKind: input.sourceKind || "upload",
+      storageProvider: "local",
+      externalUrl: URL.createObjectURL(input.file),
+      mimeType: input.mimeType || "application/octet-stream",
+      sizeBytes: input.file.size,
+      version: prevVersion + 1,
+      versionGroupId: input.versionGroupId || id,
+      isLatestVersion: true,
+      tags: [],
+      metadata: {},
+      status: "ready",
+      origin: "project_asset",
+      createdAt: now,
+      updatedAt: now,
+    };
+    setDemoAssets((prev) => [
+      created,
+      ...prev.filter((item) => item.versionGroupId !== created.versionGroupId),
+    ]);
+    return created;
+  };
+
+  const handleGetProjectAssetUrl = async (
+    asset: ProjectAsset,
+    download = false
+  ): Promise<string> => {
+    if (usingLiveBackend) {
+      return live.assetActions.getAssetUrl(asset, download);
+    }
+    if (!asset.externalUrl) {
+      throw new Error(tr("Preview not available in demo mode.", "Anteprima non disponibile in modalità demo."));
+    }
+    return asset.externalUrl;
+  };
+
+  const handleUpdateProjectAsset = async (
+    asset: ProjectAsset,
+    patch: {
+      title?: string;
+      category?: ProjectAssetCategory;
+      visibility?: ProjectAssetVisibility;
+      issueId?: string | null;
+      clientId?: string | null;
+    }
+  ): Promise<ProjectAsset> => {
+    if (usingLiveBackend) {
+      return live.assetActions.updateAsset(asset, patch);
+    }
+    const updated: ProjectAsset = {
+      ...asset,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    };
+    setDemoAssets((prev) => prev.map((item) => (item.id === asset.id ? updated : item)));
+    return updated;
+  };
+
+  const handleDeleteProjectAsset = async (
+    asset: ProjectAsset,
+    permanent = true
+  ): Promise<void> => {
+    if (usingLiveBackend) {
+      await live.assetActions.deleteAsset(asset, permanent);
+      return;
+    }
+    setDemoAssets((prev) => prev.filter((item) => item.id !== asset.id));
+    setDemoIssues((prev) =>
+      prev.map((iss) => {
+        if (!iss.attachments?.length) return iss;
+        const syntheticPrefix = asset.id.startsWith("demo-iss:")
+          ? asset.id.slice("demo-iss:".length)
+          : asset.id.startsWith("iss-att:")
+            ? asset.id.slice("iss-att:".length)
+            : null;
+        const splitIdx = syntheticPrefix ? syntheticPrefix.indexOf(":") : -1;
+        const targetIssueId = splitIdx > 0 ? syntheticPrefix!.slice(0, splitIdx) : asset.issueId;
+        const targetAttId = splitIdx > 0 ? syntheticPrefix!.slice(splitIdx + 1) : null;
+        if (targetIssueId && iss.id !== targetIssueId) return iss;
+        const nextAtts = iss.attachments.filter(
+          (att) =>
+            att.assetId !== asset.id &&
+            att.url !== `asset:${asset.id}` &&
+            (!targetAttId || att.id !== targetAttId)
+        );
+        return nextAtts.length === iss.attachments.length
+          ? iss
+          : { ...iss, attachments: nextAtts };
+      })
+    );
+  };
   const nodes = usingLiveBackend ? live.nodes : computedDemoNodes;
   const plugins = usingLiveBackend ? live.plugins : computedDemoPlugins;
   const runs = usingLiveBackend ? live.runs : demoRuns;
@@ -577,6 +763,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       tabParam === "issues" ||
       tabParam === "milestones" ||
       tabParam === "costs" ||
+      tabParam === "files" ||
       tabParam === "nodes"
     ) {
       setActiveDetailTab(tabParam);
@@ -771,6 +958,10 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       }
       if (nextRoute === "costs") {
         router.push("/costs");
+        return;
+      }
+      if (nextRoute === "files") {
+        router.push("/files");
         return;
       }
       if (nextRoute === "clients") {
@@ -1185,6 +1376,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         : tr("New workflow", "Nuovo flusso");
     }
     if (route === "costs") return tr("Costs & DDT", "Costi e DDT");
+    if (route === "files") return tr("Files", "Files");
     if (route === "clients") return tr("Clients", "Clienti");
     if (route === "inbox") return tr("Inbox", "Inbox");
     if (route === "settings") return tr("Settings", "Impostazioni");
@@ -1240,6 +1432,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
           openIssueCount={openIssuesCount}
           nodeCount={nodes.length}
           clientCount={effectiveClients.length}
+          fileCount={effectiveAssets.length}
           inboxCount={unreadInboxCount}
           workspaceName={
             usingLiveBackend
@@ -1610,8 +1803,15 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     onChangeTab={setActiveDetailTab}
                     issues={issues}
                     costs={costs}
+                    assets={effectiveAssets}
+                    storageProviderLabel={storageProviderLabel}
+                    assetsMissingTable={usingLiveBackend ? live.assetsMissingTable : false}
                     nodes={nodes}
                     users={users}
+                    onUploadAsset={handleUploadProjectAsset}
+                    onGetAssetUrl={handleGetProjectAssetUrl}
+                    onUpdateAsset={handleUpdateProjectAsset}
+                    onDeleteAsset={handleDeleteProjectAsset}
                     onOpenProject={(pid) => handleNavigate("project_detail", pid, activeDetailTab)}
                     onRequestNewClient={() => setQuickClientModalOpen(true)}
                     onUpdateProject={(patch) => {
@@ -1928,6 +2128,26 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                       notify(tr("DDT draft generated.", "Bozza DDT generata."));
                     }}
                   />
+                ) : route === "files" ? (
+                  <DemoFilesHubView
+                    projects={projects}
+                    assets={effectiveAssets}
+                    issues={issues}
+                    clients={effectiveClients}
+                    storageStatus={usingLiveBackend ? live.assetsStorageStatus : null}
+                    missingTable={usingLiveBackend ? live.assetsMissingTable : false}
+                    canMigrateToR2={
+                      usingLiveBackend &&
+                      (viewerRoleInWorkspace === "owner" || viewerRoleInWorkspace === "admin")
+                    }
+                    onUploadAsset={handleUploadProjectAsset}
+                    onGetAssetUrl={handleGetProjectAssetUrl}
+                    onDeleteAsset={handleDeleteProjectAsset}
+                    onMigrateToR2={usingLiveBackend ? live.assetActions.migrateToR2 : undefined}
+                    onOpenProject={(pid) => handleNavigate("project_detail", pid, "files")}
+                    onOpenIssue={(issId) => setSelectedIssueId(issId)}
+                    onNotify={notify}
+                  />
                 ) : route === "clients" ? (
                   <DemoClientsView
                     clients={effectiveClients}
@@ -2231,6 +2451,118 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
           issue={selectedIssue}
           projects={projects}
           users={users}
+          onUploadProjectAttachment={async (iss, file) => {
+            if (!iss.projectId) {
+              throw new Error(tr("Issue has no project assigned.", "Issue senza progetto associato."));
+            }
+            const created = await handleUploadProjectAsset({
+              projectId: iss.projectId,
+              file,
+              filename: file.name,
+              mimeType: file.type || "application/octet-stream",
+              title: file.name,
+              issueId: iss.id,
+            });
+            notify(tr("Attachment saved to Project Files.", "Allegato salvato nei File di progetto."));
+            return {
+              id: `att-${Date.now()}`,
+              name: created.originalFilename,
+              url: created.externalUrl || `asset:${created.id}`,
+              mimeType: created.mimeType,
+              size: created.sizeBytes,
+              assetId: created.id,
+              storageProvider: created.storageProvider,
+              createdAt: created.createdAt,
+            };
+          }}
+          onDeleteProjectAttachment={async (iss, att) => {
+            try {
+              const resolvedAssetId =
+                att.assetId ||
+                (att.url?.startsWith("asset:") ? att.url.slice("asset:".length) : null);
+
+              if (resolvedAssetId && iss.projectId) {
+                const matchedAsset =
+                  effectiveAssets.find((a) => a.id === resolvedAssetId) ||
+                  ({
+                    id: resolvedAssetId,
+                    workspaceId: live.activeWorkspaceId || "ws-demo",
+                    projectId: iss.projectId,
+                    issueId: iss.id,
+                    title: att.name,
+                    originalFilename: att.name,
+                    category: "general",
+                    visibility: "project",
+                    sourceKind: "upload",
+                    storageProvider: att.storageProvider || "r2",
+                    mimeType: att.mimeType || "application/octet-stream",
+                    sizeBytes: att.size || 0,
+                    version: 1,
+                    versionGroupId: resolvedAssetId,
+                    isLatestVersion: true,
+                    tags: [],
+                    metadata: {},
+                    status: "ready",
+                    origin: "project_asset",
+                    createdAt: att.createdAt || new Date().toISOString(),
+                    updatedAt: att.createdAt || new Date().toISOString(),
+                  } as ProjectAsset);
+                await handleDeleteProjectAsset(matchedAsset, true);
+              } else if (iss.projectId && usingLiveBackend) {
+                await handleDeleteProjectAsset(
+                  {
+                    id: `iss-att:${iss.id}:${att.id}`,
+                    workspaceId: live.activeWorkspaceId || "",
+                    projectId: iss.projectId,
+                    issueId: iss.id,
+                    title: att.name,
+                    originalFilename: att.name,
+                    category: "general",
+                    visibility: "project",
+                    sourceKind: "upload",
+                    storageProvider: att.storageProvider || "supabase",
+                    externalUrl: att.url,
+                    mimeType: att.mimeType || "application/octet-stream",
+                    sizeBytes: att.size || 0,
+                    version: 1,
+                    versionGroupId: `iss-att:${iss.id}:${att.id}`,
+                    isLatestVersion: true,
+                    tags: [],
+                    metadata: {},
+                    status: "ready",
+                    origin: "issue_attachment",
+                    createdAt: att.createdAt || new Date().toISOString(),
+                    updatedAt: att.createdAt || new Date().toISOString(),
+                  },
+                  true
+                );
+              } else if (usingLiveBackend) {
+                live.storeActions.updateIssue(iss.id, {
+                  attachments: (iss.attachments || []).filter((a) => a.id !== att.id),
+                });
+              } else {
+                setDemoIssues((prev) =>
+                  prev.map((i) =>
+                    i.id === iss.id
+                      ? {
+                          ...i,
+                          attachments: (i.attachments || []).filter((a) => a.id !== att.id),
+                        }
+                      : i
+                  )
+                );
+              }
+              notify(tr("Attachment deleted permanently.", "Allegato eliminato definitivamente."));
+            } catch (err) {
+              notify(
+                err instanceof Error
+                  ? err.message
+                  : tr("Delete failed.", "Eliminazione non riuscita."),
+                "error"
+              );
+              throw err;
+            }
+          }}
           onClose={() => setSelectedIssueId(null)}
           onUpdate={(id, patch) => {
             if (usingLiveBackend) {
@@ -2451,6 +2783,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
             act === "issues" ||
             act === "nodes" ||
             act === "costs" ||
+            act === "files" ||
             act === "clients" ||
             act === "settings"
           ) {

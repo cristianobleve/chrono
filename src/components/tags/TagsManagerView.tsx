@@ -17,6 +17,7 @@ import {
 import { InternalIdBadge } from "@/components/ui/InternalIdBadge";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { ConfirmDestructiveDialog } from "@/components/rework/SaaSPrimitives";
 import { useTranslation } from "@/i18n";
 
 const PRESET_COLORS = [
@@ -33,7 +34,7 @@ const PRESET_COLORS = [
 ];
 
 export const TagsManagerView: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
   const { tags, addTag, updateTag, deleteTag, issues, addToast } = useLinearStore();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -41,6 +42,7 @@ export const TagsManagerView: React.FC = () => {
   const [newTagColor, setNewTagColor] = useState("#60a5fa");
   const [newTagDesc, setNewTagDesc] = useState("");
   const [editingTagId, setEditingTagId] = useState<string | null>(null);
+  const [confirmDeleteTag, setConfirmDeleteTag] = useState<Tag | null>(null);
 
   const filteredTags = tags.filter((t) =>
     t.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -179,7 +181,7 @@ export const TagsManagerView: React.FC = () => {
                   </div>
 
                   <button
-                    onClick={() => deleteTag(tag.id)}
+                    onClick={() => setConfirmDeleteTag(tag)}
                     className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-red-400 rounded transition-opacity cursor-pointer"
                     title={t.tags.delete}
                   >
@@ -207,6 +209,23 @@ export const TagsManagerView: React.FC = () => {
           })}
         </div>
       </div>
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmDeleteTag)}
+        title={t.tags.delete}
+        itemName={confirmDeleteTag ? `#${confirmDeleteTag.name}` : undefined}
+        description={tr(
+          "The tag will be removed from the workspace and unlinked from issues.",
+          "Il tag verrà rimosso dal workspace e dalle issue associate."
+        )}
+        confirmLabel={t.common.delete}
+        onCancel={() => setConfirmDeleteTag(null)}
+        onConfirm={() => {
+          if (!confirmDeleteTag) return;
+          deleteTag(confirmDeleteTag.id);
+          setConfirmDeleteTag(null);
+        }}
+      />
     </div>
   );
 };

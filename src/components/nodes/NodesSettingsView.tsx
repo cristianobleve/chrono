@@ -21,6 +21,7 @@ import { CreateNodeModal } from "@/components/nodes/CreateNodeModal";
 import { NodeConnectionModal } from "@/components/nodes/NodeConnectionModal";
 import { useLinearStore } from "@/store/useLinearStore";
 import { cn } from "@/lib/utils";
+import { ConfirmDestructiveDialog } from "@/components/rework/SaaSPrimitives";
 import { useTranslation } from "@/i18n";
 import type {
   GoogleOAuthIdentitySummary,
@@ -64,6 +65,12 @@ export const NodesSettingsView: React.FC = () => {
   const [showCreateNode, setShowCreateNode] = useState(false);
   const [runningNodeId, setRunningNodeId] = useState<string | null>(null);
   const [testingConnId, setTestingConnId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: "node"; node: NodeWorkflow }
+    | { kind: "connection"; conn: NodeConnection }
+    | null
+  >(null);
+  const [deletingTarget, setDeletingTarget] = useState(false);
 
   const [createdInboundInfo, setCreatedInboundInfo] = useState<{
     nodeId: string;
@@ -603,7 +610,7 @@ export const NodesSettingsView: React.FC = () => {
 
                       <button
                         type="button"
-                        onClick={() => handleDeleteNode(node.id)}
+                        onClick={() => setPendingDelete({ kind: "node", node })}
                         title={tr("Delete Node", "Elimina Node")}
                         className="min-h-[36px] px-2.5 rounded-[8px] text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
                       >
@@ -678,7 +685,7 @@ export const NodesSettingsView: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDeleteConnection(conn.id)}
+                        onClick={() => setPendingDelete({ kind: "connection", conn })}
                         aria-label={tf("Remove connection {{name}}", "Rimuovi connessione {{name}}", {
                           name: conn.name,
                         })}
@@ -875,6 +882,57 @@ export const NodesSettingsView: React.FC = () => {
             title: tf("Node created: {{name}}", "Node creato: {{name}}", { name: created.name }),
             type: "success",
           });
+        }}
+      />
+
+      <ConfirmDestructiveDialog
+        open={Boolean(pendingDelete)}
+        title={
+          pendingDelete?.kind === "node"
+            ? tr("Delete this Node?", "Eliminare questo Node?")
+            : tr("Remove this connection?", "Rimuovere questa connessione?")
+        }
+        itemName={
+          pendingDelete?.kind === "node"
+            ? pendingDelete.node.name
+            : pendingDelete?.conn.name
+        }
+        itemMeta={
+          pendingDelete?.kind === "connection" ? pendingDelete.conn.provider : undefined
+        }
+        description={
+          pendingDelete?.kind === "node"
+            ? tr(
+                "The Node workflow and its trigger configuration will be deleted.",
+                "Il flusso Node e la configurazione trigger verranno eliminati."
+              )
+            : tr(
+                "Saved credentials will be removed and workflows using this connection will stop until reconnected.",
+                "Le credenziali salvate verranno rimosse e i flussi collegati si fermeranno finché non verrà ricollegata."
+              )
+        }
+        confirmLabel={
+          pendingDelete?.kind === "node"
+            ? tr("Delete Node", "Elimina Node")
+            : tr("Remove connection", "Rimuovi connessione")
+        }
+        busy={deletingTarget}
+        onCancel={() => {
+          if (!deletingTarget) setPendingDelete(null);
+        }}
+        onConfirm={async () => {
+          if (!pendingDelete || deletingTarget) return;
+          setDeletingTarget(true);
+          try {
+            if (pendingDelete.kind === "node") {
+              await handleDeleteNode(pendingDelete.node.id);
+            } else {
+              await handleDeleteConnection(pendingDelete.conn.id);
+            }
+            setPendingDelete(null);
+          } finally {
+            setDeletingTarget(false);
+          }
         }}
       />
     </div>

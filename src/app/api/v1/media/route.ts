@@ -67,17 +67,14 @@ export async function GET(req: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
-    const allObjects = await listBucketMediaRecursive(supabase, "");
-    const assets = allObjects
+    const workspaceObjects = await listBucketMediaRecursive(supabase, auth.workspaceId);
+    const assets = workspaceObjects
       .map((item) => ({
         ...item,
-        workspaceScoped: item.path.startsWith(`${auth.workspaceId}/`),
+        workspaceScoped: true,
       }))
       .filter((item) => !kindFilter || item.kind === kindFilter)
-      .sort((a, b) => {
-        if (a.workspaceScoped !== b.workspaceScoped) return a.workspaceScoped ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      });
+      .sort((a, b) => a.name.localeCompare(b.name));
 
     return NextResponse.json({
       success: true,

@@ -22,7 +22,15 @@ import {
 } from "@/lib/desktopStorage";
 import { supabaseSync } from "@/lib/supabaseSync";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
-import { resolveClientMediaUrl, type StoredMediaAssetItem } from "@/lib/mediaUrl";
+import {
+  extractChronoMediaPath,
+  resolveClientMediaUrl,
+  type StoredMediaAssetItem,
+} from "@/lib/mediaUrl";
+import {
+  resolveProjectAssetReadUrl,
+  uploadProjectAssetDirect,
+} from "@/lib/projectAssetsClient";
 import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
 import { sanitizeStepSafetyConfig, sanitizeTriggerFilter } from "@/lib/nodes/safety";
 import { OFFLINE_FALLBACK_CATALOG } from "./DemoModals";
@@ -34,6 +42,10 @@ import type {
   NodeProviderId,
   NodeRun,
   NodeWorkflow,
+  ProjectAsset,
+  ProjectAssetCategory,
+  ProjectAssetSourceKind,
+  ProjectAssetVisibility,
 } from "@/types";
 import type {
   DemoCostRow,
@@ -127,10 +139,20 @@ export type LiveNotificationRow = {
   metadata?: Record<string, unknown>;
 };
 
+export interface AssetsStorageStatus {
+  r2Configured: boolean;
+  provider: "r2" | "s3" | "supabase";
+  bucket: string;
+  jurisdiction: string | null;
+}
+
 export interface WorkspaceExtrasSnapshot {
   rawClients: ClientRecord[];
   clientsMissingTable: boolean;
   rawCosts: CostEntry[];
+  rawAssets: ProjectAsset[];
+  assetsMissingTable: boolean;
+  assetsStorageStatus: AssetsStorageStatus | null;
   rawConnections: NodeConnection[];
   googleIdentities: GoogleOAuthIdentitySummary[];
   oauthIdentities: GoogleOAuthIdentitySummary[];
@@ -159,6 +181,9 @@ function createEmptyExtrasSnapshot(): WorkspaceExtrasSnapshot {
     rawClients: [],
     clientsMissingTable: false,
     rawCosts: [],
+    rawAssets: [],
+    assetsMissingTable: false,
+    assetsStorageStatus: null,
     rawConnections: [],
     googleIdentities: [],
     oauthIdentities: [],
@@ -258,6 +283,13 @@ export function useLiveWorkspaceData(enabled: boolean) {
     () => initialCached?.clientsMissingTable || false
   );
   const [rawCosts, setRawCosts] = useState<CostEntry[]>(() => initialCached?.rawCosts || []);
+  const [rawAssets, setRawAssets] = useState<ProjectAsset[]>(() => initialCached?.rawAssets || []);
+  const [assetsMissingTable, setAssetsMissingTable] = useState(
+    () => initialCached?.assetsMissingTable || false
+  );
+  const [assetsStorageStatus, setAssetsStorageStatus] = useState<AssetsStorageStatus | null>(
+    () => initialCached?.assetsStorageStatus || null
+  );
   const [rawConnections, setRawConnections] = useState<NodeConnection[]>(
     () => initialCached?.rawConnections || []
   );
@@ -397,6 +429,9 @@ export function useLiveWorkspaceData(enabled: boolean) {
     setRawClients(snap.rawClients);
     setClientsMissingTable(snap.clientsMissingTable);
     setRawCosts(snap.rawCosts);
+    setRawAssets(snap.rawAssets || []);
+    setAssetsMissingTable(Boolean(snap.assetsMissingTable));
+    setAssetsStorageStatus(snap.assetsStorageStatus || null);
     setRawConnections(snap.rawConnections);
     setGoogleIdentities(snap.googleIdentities || []);
     setOAuthIdentities(snap.oauthIdentities || snap.googleIdentities || []);
@@ -418,6 +453,9 @@ export function useLiveWorkspaceData(enabled: boolean) {
     setRawClients([]);
     setClientsMissingTable(false);
     setRawCosts([]);
+    setRawAssets([]);
+    setAssetsMissingTable(false);
+    setAssetsStorageStatus(null);
     setRawConnections([]);
     setGoogleIdentities([]);
     setOAuthIdentities([]);
@@ -438,6 +476,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
     if (!enabled || !activeWorkspaceId) return;
     const allClients = readLocalCollection<ClientRecord>(LOCAL_STORAGE_KEYS.clients, []);
     const allCosts = readLocalCollection<CostEntry>(LOCAL_STORAGE_KEYS.costs, []);
+    const allAssets = readLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, []);
     const allConnections = readLocalCollection<NodeConnection>(
       LOCAL_STORAGE_KEYS.nodeConnections,
       []
@@ -452,6 +491,14 @@ export function useLiveWorkspaceData(enabled: boolean) {
     setRawClients(matchWs(allClients));
     setClientsMissingTable(false);
     setRawCosts(matchWs(allCosts));
+    setRawAssets(matchWs(allAssets));
+    setAssetsMissingTable(false);
+    setAssetsStorageStatus({
+      r2Configured: false,
+      provider: "supabase",
+      bucket: "local-cache",
+      jurisdiction: null,
+    });
     setRawConnections(matchWs(allConnections));
     setRawNodes(matchWs(allNodes));
     setRawRuns(matchWs(allRuns));
@@ -527,6 +574,26 @@ export function useLiveWorkspaceData(enabled: boolean) {
             const data = await res.json().catch(() => ({}));
             if (res.ok && Array.isArray(data.entries)) {
               commitSlice({ rawCosts: data.entries }, () => setRawCosts(data.entries));
+            }
+          })(),
+          (async () => {
+            const res = await apiFetch(`/api/assets?${wsParam}`, { headers });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && Array.isArray(data.assets)) {
+              const missing = Boolean(data.missingTable);
+              const storage = (data.storageStatus || null) as AssetsStorageStatus | null;
+              commitSlice(
+                {
+                  rawAssets: data.assets,
+                  assetsMissingTable: missing,
+                  assetsStorageStatus: storage,
+                },
+                () => {
+                  setRawAssets(data.assets);
+                  setAssetsMissingTable(missing);
+                  setAssetsStorageStatus(storage);
+                }
+              );
             }
           })(),
           ...(needsCatalog
@@ -1276,6 +1343,24 @@ export function useLiveWorkspaceData(enabled: boolean) {
               : entry
           )
         );
+      }
+      if (extractChronoMediaPath(saved.logoUrl)) {
+        void (async () => {
+          try {
+            const mediaHeaders = await buildClientAuthHeaders();
+            const mediaRes = await apiFetch(
+              `/api/v1/media?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+              { headers: mediaHeaders }
+            );
+            const mediaData = await mediaRes.json().catch(() => ({}));
+            if (mediaRes.ok && Array.isArray(mediaData.assets)) {
+              setSupabaseMedia(mediaData.assets);
+              patchWorkspaceCache(activeWorkspaceId, () => ({ supabaseMedia: mediaData.assets }));
+            }
+          } catch {
+            // Non-fatal background catalog refresh
+          }
+        })();
       }
     }
     return true;
@@ -2418,6 +2503,279 @@ export function useLiveWorkspaceData(enabled: boolean) {
     }
   };
 
+  const refreshAssets = useCallback(async () => {
+    if (!activeWorkspaceId) return;
+    if (isOfflineOrLocal) {
+      const localAssets = readLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, []).filter(
+        (a) => !a.workspaceId || a.workspaceId === activeWorkspaceId
+      );
+      setRawAssets(localAssets);
+      return;
+    }
+    const headers = await buildClientAuthHeaders();
+    const res = await apiFetch(`/api/assets?workspaceId=${encodeURIComponent(activeWorkspaceId)}`, {
+      headers,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && Array.isArray(data.assets)) {
+      const missing = Boolean(data.missingTable);
+      const storage = (data.storageStatus || null) as AssetsStorageStatus | null;
+      setRawAssets(data.assets);
+      setAssetsMissingTable(missing);
+      setAssetsStorageStatus(storage);
+      patchWorkspaceCache(activeWorkspaceId, () => ({
+        rawAssets: data.assets,
+        assetsMissingTable: missing,
+        assetsStorageStatus: storage,
+      }));
+    }
+  }, [activeWorkspaceId, isOfflineOrLocal]);
+
+  const uploadAsset = async (input: {
+    projectId: string;
+    file: File | Blob;
+    filename: string;
+    mimeType?: string;
+    title?: string;
+    category?: ProjectAssetCategory;
+    visibility?: ProjectAssetVisibility;
+    sourceKind?: ProjectAssetSourceKind;
+    issueId?: string | null;
+    costEntryId?: string | null;
+    clientId?: string | null;
+    versionGroupId?: string | null;
+    tags?: string[];
+  }): Promise<ProjectAsset> => {
+    if (!activeWorkspaceId) {
+      throw new Error(tr("No workspace selected.", "Nessun workspace selezionato."));
+    }
+
+    if (isOfflineOrLocal) {
+      const now = new Date().toISOString();
+      const assetId = `l-ast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const proj = projects.find((p) => p.id === input.projectId);
+      const localUrl =
+        typeof URL !== "undefined" && input.file instanceof Blob
+          ? URL.createObjectURL(input.file)
+          : "";
+      const created: ProjectAsset = {
+        id: assetId,
+        workspaceId: activeWorkspaceId,
+        projectId: input.projectId,
+        projectName: proj?.name || null,
+        projectIdentifier: proj?.identifier || null,
+        issueId: input.issueId || null,
+        costEntryId: input.costEntryId || null,
+        clientId: input.clientId || null,
+        uploadedBy: store.currentUser?.id || null,
+        uploaderName: store.currentUser?.name || null,
+        title: input.title?.trim() || input.filename,
+        originalFilename: input.filename,
+        category: input.category || "general",
+        visibility: input.visibility || "project",
+        sourceKind: input.sourceKind || "upload",
+        storageProvider: "local",
+        bucketId: "local-cache",
+        storagePath: null,
+        externalUrl: localUrl || null,
+        mimeType: input.mimeType || "application/octet-stream",
+        sizeBytes: input.file.size,
+        version: 1,
+        versionGroupId: input.versionGroupId || assetId,
+        isLatestVersion: true,
+        tags: input.tags || [],
+        metadata: {},
+        status: "ready",
+        origin: "project_asset",
+        createdAt: now,
+        updatedAt: now,
+      };
+      const next = mutateLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, (prev) => [
+        created,
+        ...prev,
+      ]);
+      setRawAssets(next);
+      return created;
+    }
+
+    const created = await uploadProjectAssetDirect({
+      workspaceId: activeWorkspaceId,
+      ...input,
+    });
+    setRawAssets((prev) => [
+      created,
+      ...prev.filter((item) => item.id !== created.id && item.versionGroupId !== created.versionGroupId),
+    ]);
+    patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+      rawAssets: [
+        created,
+        ...prev.rawAssets.filter(
+          (item) => item.id !== created.id && item.versionGroupId !== created.versionGroupId
+        ),
+      ],
+    }));
+    return created;
+  };
+
+  const getAssetUrl = async (asset: ProjectAsset, download = false): Promise<string> => {
+    if (!activeWorkspaceId) {
+      throw new Error(tr("No workspace selected.", "Nessun workspace selezionato."));
+    }
+    return resolveProjectAssetReadUrl({
+      workspaceId: activeWorkspaceId,
+      asset,
+      download,
+    });
+  };
+
+  const updateAsset = async (
+    asset: ProjectAsset,
+    patch: {
+      title?: string;
+      category?: ProjectAssetCategory;
+      visibility?: ProjectAssetVisibility;
+      issueId?: string | null;
+      costEntryId?: string | null;
+      clientId?: string | null;
+      tags?: string[];
+    }
+  ): Promise<ProjectAsset> => {
+    if (!activeWorkspaceId) {
+      throw new Error(tr("No workspace selected.", "Nessun workspace selezionato."));
+    }
+    if (isOfflineOrLocal) {
+      const now = new Date().toISOString();
+      let updatedItem: ProjectAsset = { ...asset, ...patch, updatedAt: now };
+      const next = mutateLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, (prev) =>
+        prev.map((item) => {
+          if (item.id === asset.id) {
+            updatedItem = { ...item, ...patch, updatedAt: now };
+            return updatedItem;
+          }
+          return item;
+        })
+      );
+      setRawAssets(next);
+      return updatedItem;
+    }
+
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch(
+      `/api/projects/${encodeURIComponent(asset.projectId)}/assets/${encodeURIComponent(asset.id)}`,
+      {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({
+          workspaceId: activeWorkspaceId,
+          ...patch,
+        }),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.asset) {
+      throw new Error(data.error || tr("Failed to update file.", "Aggiornamento file non riuscito."));
+    }
+    const nextAsset = data.asset as ProjectAsset;
+    setRawAssets((prev) => prev.map((item) => (item.id === nextAsset.id ? nextAsset : item)));
+    patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+      rawAssets: prev.rawAssets.map((item) => (item.id === nextAsset.id ? nextAsset : item)),
+    }));
+    return nextAsset;
+  };
+
+  const deleteAsset = async (asset: ProjectAsset, permanent = true): Promise<void> => {
+    if (!activeWorkspaceId) return;
+    const syncIssueAttachmentCleanup = () => {
+      if (!asset.issueId && !asset.id.startsWith("iss-att:")) return;
+      const syntheticPrefix = asset.id.startsWith("iss-att:")
+        ? asset.id.slice("iss-att:".length)
+        : null;
+      const splitIdx = syntheticPrefix ? syntheticPrefix.indexOf(":") : -1;
+      const targetIssueId =
+        splitIdx > 0 ? syntheticPrefix!.slice(0, splitIdx) : asset.issueId;
+      const syntheticAttId =
+        splitIdx > 0 ? syntheticPrefix!.slice(splitIdx + 1) : null;
+      if (!targetIssueId) return;
+
+      useLinearStore.setState((prev) => ({
+        issues: prev.issues.map((iss) => {
+          if (iss.id !== targetIssueId || !Array.isArray(iss.attachments)) return iss;
+          const nextAtts = iss.attachments.filter(
+            (att) =>
+              att.assetId !== asset.id &&
+              att.url !== `asset:${asset.id}` &&
+              (!syntheticAttId || att.id !== syntheticAttId)
+          );
+          return nextAtts.length === iss.attachments.length
+            ? iss
+            : { ...iss, attachments: nextAtts };
+        }),
+      }));
+    };
+
+    if (isOfflineOrLocal) {
+      const next = mutateLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, (prev) =>
+        prev.filter((item) => item.id !== asset.id)
+      );
+      setRawAssets(next);
+      syncIssueAttachmentCleanup();
+      return;
+    }
+
+    const headers = await buildClientAuthHeaders();
+    const qs = new URLSearchParams({
+      workspaceId: activeWorkspaceId,
+      permanent: permanent ? "1" : "0",
+    });
+    const res = await apiFetch(
+      `/api/projects/${encodeURIComponent(asset.projectId)}/assets/${encodeURIComponent(asset.id)}?${qs.toString()}`,
+      { method: "DELETE", headers }
+    );
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || tr("Failed to delete file.", "Eliminazione file non riuscita."));
+    }
+
+    setRawAssets((prev) => prev.filter((item) => item.id !== asset.id));
+    patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+      rawAssets: prev.rawAssets.filter((item) => item.id !== asset.id),
+    }));
+    syncIssueAttachmentCleanup();
+
+    if ((asset.version || 1) > 1) {
+      await refreshAssets();
+    }
+  };
+
+  const migrateToR2 = async (opts?: { dryRun?: boolean; includePublicMedia?: boolean }) => {
+    if (!activeWorkspaceId || isOfflineOrLocal) {
+      throw new Error(
+        tr(
+          "R2 migration requires an active Cloud session.",
+          "La migrazione verso R2 richiede una sessione Cloud attiva."
+        )
+      );
+    }
+    const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+    const res = await apiFetch("/api/assets/migrate", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        workspaceId: activeWorkspaceId,
+        dryRun: Boolean(opts?.dryRun),
+        includePublicMedia: Boolean(opts?.includePublicMedia),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || tr("Migration failed.", "Migrazione non riuscita."));
+    }
+    if (!opts?.dryRun) {
+      await refreshAssets();
+    }
+    return data.report;
+  };
+
   return {
     session,
     authChecked,
@@ -2434,6 +2792,9 @@ export function useLiveWorkspaceData(enabled: boolean) {
     supabaseStatus: store.supabaseStatus,
     catalog,
     supabaseMedia,
+    assets: rawAssets,
+    assetsMissingTable,
+    assetsStorageStatus,
     dedicatedKeyConfigured,
     preloadedSmtp,
     preloadedMembers,
@@ -2488,6 +2849,14 @@ export function useLiveWorkspaceData(enabled: boolean) {
       createCost,
       deleteCost,
       exportDdt,
+    },
+    assetActions: {
+      refreshAssets,
+      uploadAsset,
+      getAssetUrl,
+      updateAsset,
+      deleteAsset,
+      migrateToR2,
     },
     clientActions: {
       saveClient,

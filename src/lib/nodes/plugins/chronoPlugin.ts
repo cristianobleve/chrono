@@ -226,6 +226,48 @@ export const chronoPlugin: NodePluginDefinition = {
         project: { id: "proj-demo", identifier: "PRJ-321" },
       },
     },
+    {
+      id: "project_asset.uploaded",
+      get label() {
+        return trStatic("Project file uploaded", "File caricato nel progetto");
+      },
+      get description() {
+        return trStatic(
+          "Fires when a document, contract, DDT, or asset is uploaded to Project Files (R2/S3).",
+          "Scatta quando un documento, contratto, DDT o asset viene caricato nei File di progetto (R2/S3)."
+        );
+      },
+      samplePayload: {
+        assetId: "ast_demo123",
+        projectId: "proj-demo",
+        projectIdentifier: "PRJ-321",
+        title: "Contratto Servizi 2027.pdf",
+        mimeType: "application/pdf",
+        category: "contract",
+        version: 1,
+      },
+    },
+    {
+      id: "project_asset.signed",
+      get label() {
+        return trStatic("Project PDF compiled or signed", "PDF progetto compilato o firmato");
+      },
+      get description() {
+        return trStatic(
+          "Fires when a signed PDF version is saved back into Project Files.",
+          "Scatta quando una versione firmata di un PDF viene salvata nei File di progetto."
+        );
+      },
+      samplePayload: {
+        assetId: "ast_demo124",
+        projectId: "proj-demo",
+        projectIdentifier: "PRJ-321",
+        title: "Contratto Servizi 2027-signed.pdf",
+        mimeType: "application/pdf",
+        category: "contract",
+        version: 2,
+      },
+    },
   ],
   actions: [
     {

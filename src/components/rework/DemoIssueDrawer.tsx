@@ -22,7 +22,10 @@ import {
   useReworkMeta,
 } from "./SaaSPrimitives";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
+import { ConfirmDeleteAssetDialog } from "./ProjectFilesSection";
 import type { AdaptiveMediaMode } from "@/components/extpackets/AdaptiveMediaModal";
+import { apiFetch } from "@/lib/cloudConfig";
+import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import { useTranslation } from "@/i18n";
 
 const AdaptiveMediaModal = dynamic(
@@ -39,6 +42,8 @@ interface DemoIssueDrawerProps {
   issue: DemoIssue | null;
   projects: DemoProject[];
   users: DemoUser[];
+  onUploadProjectAttachment?: (issue: DemoIssue, file: File) => Promise<IssueAttachment>;
+  onDeleteProjectAttachment?: (issue: DemoIssue, attachment: IssueAttachment) => Promise<void>;
   onClose: () => void;
   onUpdate: (issueId: string, patch: Partial<DemoIssue>) => void;
   onAddComment: (issueId: string, body: string) => void;
@@ -48,6 +53,8 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
   issue,
   projects,
   users,
+  onUploadProjectAttachment,
+  onDeleteProjectAttachment,
   onClose,
   onUpdate,
   onAddComment,
@@ -56,6 +63,9 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
   const { issueStatusMeta, priorityMeta } = useReworkMeta();
   const [commentText, setCommentText] = useState("");
   const [showUploader, setShowUploader] = useState(false);
+  const [uploadingDirect, setUploadingDirect] = useState(false);
+  const [pendingDeleteAtt, setPendingDeleteAtt] = useState<IssueAttachment | null>(null);
+  const [deletingAtt, setDeletingAtt] = useState(false);
   const [viewerState, setViewerState] = useState<{
     open: boolean;
     mode: AdaptiveMediaMode;
@@ -126,19 +136,45 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
     return "image";
   };
 
+  const resolveAttachmentUrl = async (att: IssueAttachment): Promise<string> => {
+    if (att.assetId && issue.projectId) {
+      try {
+        const headers = await buildClientAuthHeaders();
+        const res = await apiFetch(
+          `/api/projects/${encodeURIComponent(issue.projectId)}/assets/${encodeURIComponent(att.assetId)}/url`,
+          { headers }
+        );
+        const data = (await res.json().catch(() => ({}))) as { url?: string };
+        if (res.ok && data.url) return data.url;
+      } catch {
+        // Fallback to stored attachment url
+      }
+    }
+    return att.url;
+  };
+
   const openAttachmentAdaptive = async (att: IssueAttachment) => {
     const kind = inferMediaKind(att);
+    const resolvedSrc = await resolveAttachmentUrl(att);
     if (kind === "image") {
-      const images = attachments
-        .filter((a) => inferMediaKind(a) === "image")
-        .map((a) => ({ src: a.url, caption: a.name, alt: a.name, type: "image" as const }));
+      const imageAtts = attachments.filter((a) => inferMediaKind(a) === "image");
+      const resolvedImages = await Promise.all(
+        imageAtts.map(async (a) => ({
+          src: a.id === att.id ? resolvedSrc : await resolveAttachmentUrl(a),
+          caption: a.name,
+          alt: a.name,
+          type: "image" as const,
+        }))
+      );
       const idx = Math.max(
         0,
-        images.findIndex((item) => item.src === att.url)
+        imageAtts.findIndex((item) => item.id === att.id)
       );
       const { openExtLightboxGallery } = await import("@/components/extpackets/ExtPacketsViewers");
       await openExtLightboxGallery(
-        images.length > 0 ? images : [{ src: att.url, caption: att.name, type: "image" }],
+        resolvedImages.length > 0
+          ? resolvedImages
+          : [{ src: resolvedSrc, caption: att.name, type: "image" }],
         idx
       );
       return;
@@ -147,7 +183,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
     setViewerState({
       open: true,
       mode: kind === "pdf" ? "pdf_visualizer" : kind === "video" ? "video" : "audio",
-      src: att.url,
+      src: resolvedSrc,
       title: att.name,
     });
   };
@@ -269,22 +305,60 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
 
             {showUploader && (
               <div className="p-2 rw-squircle-tray bg-[#17191f] border border-[#262932]">
-                <ExtUploaderSurface
-                  onUploaded={(res) => {
-                    const nextItem: IssueAttachment = {
-                      id: `att-${Date.now()}`,
-                      name: res.filename,
-                      url: res.url,
-                      mimeType: res.mimeType,
-                      size: res.size,
-                      createdAt: new Date().toISOString(),
-                    };
-                    onUpdate(issue.id, {
-                      attachments: [...attachments, nextItem],
-                    });
-                    setShowUploader(false);
-                  }}
-                />
+                {issue.projectId && onUploadProjectAttachment ? (
+                  <label className="p-4 rw-squircle-control border border-dashed border-[#323642] hover:border-[#4b5163] flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer">
+                    <span className="text-[12px] font-medium text-[#f1f3f5]">
+                      {uploadingDirect
+                        ? tr("Uploading file...", "Caricamento file in corso...")
+                        : tr("Select files to upload to Project Storage", "Seleziona file da caricare nello storage progetto")}
+                    </span>
+                    <span className="text-[11px] text-[#6c727f]">
+                      {tr("PDF, images, docs, or archives up to 100 MB", "PDF, immagini, documenti o archivi fino a 100 MB")}
+                    </span>
+                    <input
+                      type="file"
+                      multiple
+                      disabled={uploadingDirect}
+                      className="hidden"
+                      onChange={async (e) => {
+                        const files = Array.from(e.target.files || []);
+                        e.target.value = "";
+                        if (files.length === 0) return;
+                        setUploadingDirect(true);
+                        try {
+                          const added: IssueAttachment[] = [];
+                          for (const f of files) {
+                            const item = await onUploadProjectAttachment(issue, f);
+                            added.push(item);
+                          }
+                          onUpdate(issue.id, {
+                            attachments: [...attachments, ...added],
+                          });
+                          setShowUploader(false);
+                        } finally {
+                          setUploadingDirect(false);
+                        }
+                      }}
+                    />
+                  </label>
+                ) : (
+                  <ExtUploaderSurface
+                    onUploaded={(res) => {
+                      const nextItem: IssueAttachment = {
+                        id: `att-${Date.now()}`,
+                        name: res.filename,
+                        url: res.url,
+                        mimeType: res.mimeType,
+                        size: res.size,
+                        createdAt: new Date().toISOString(),
+                      };
+                      onUpdate(issue.id, {
+                        attachments: [...attachments, nextItem],
+                      });
+                      setShowUploader(false);
+                    }}
+                  />
+                )}
               </div>
             )}
 
@@ -317,11 +391,7 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
                       <button
                         type="button"
                         aria-label={tf("Remove {name}", "Rimuovi {name}", { name: att.name })}
-                        onClick={() =>
-                          onUpdate(issue.id, {
-                            attachments: attachments.filter((a) => a.id !== att.id),
-                          })
-                        }
+                        onClick={() => setPendingDeleteAtt(att)}
                         className="w-6 h-6 rw-squircle-control text-[#6c727f] hover:text-rose-400 flex items-center justify-center shrink-0 cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -369,6 +439,43 @@ export const DemoIssueDrawer: React.FC<DemoIssueDrawerProps> = ({
           </div>
         </div>
       </aside>
+
+      <ConfirmDeleteAssetDialog
+        asset={
+          pendingDeleteAtt
+            ? {
+                id: pendingDeleteAtt.assetId || pendingDeleteAtt.id,
+                title: pendingDeleteAtt.name,
+                originalFilename: pendingDeleteAtt.name,
+                sizeBytes: pendingDeleteAtt.size,
+                storageProvider:
+                  pendingDeleteAtt.storageProvider ||
+                  (pendingDeleteAtt.assetId ? "r2" : "external"),
+                issueIdentifier: issue.identifier,
+              }
+            : null
+        }
+        deleting={deletingAtt}
+        onCancel={() => {
+          if (!deletingAtt) setPendingDeleteAtt(null);
+        }}
+        onConfirm={async () => {
+          if (!pendingDeleteAtt || deletingAtt) return;
+          setDeletingAtt(true);
+          try {
+            if (onDeleteProjectAttachment) {
+              await onDeleteProjectAttachment(issue, pendingDeleteAtt);
+            } else {
+              onUpdate(issue.id, {
+                attachments: attachments.filter((a) => a.id !== pendingDeleteAtt.id),
+              });
+            }
+            setPendingDeleteAtt(null);
+          } finally {
+            setDeletingAtt(false);
+          }
+        }}
+      />
 
       {viewerState.open && (
         <AdaptiveMediaModal

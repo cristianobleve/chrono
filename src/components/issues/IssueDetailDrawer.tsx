@@ -42,6 +42,7 @@ import {
 import { CronJobBuilder } from "@/components/issues/CronJobBuilder";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { uploadMediaFile } from "@/lib/storage";
+import { ConfirmDestructiveDialog } from "@/components/rework/SaaSPrimitives";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import { cn } from "@/lib/utils";
 import {
@@ -160,6 +161,12 @@ export const IssueDetailDrawer: React.FC = () => {
     setLinkAttachmentName("");
     setLinkAttachmentUrl("");
   }, [issue?.id]);
+
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: "issue" }
+    | { kind: "comment"; id: string; body: string }
+    | null
+  >(null);
 
   const commentsForIssue = useMemo(() => {
     if (!issue) return [];
@@ -543,7 +550,10 @@ export const IssueDetailDrawer: React.FC = () => {
             </button>
 
             <button
-              onClick={handleDelete}
+              type="button"
+              onClick={() => setPendingDelete({ kind: "issue" })}
+              aria-label={tr("Move to Trash", "Sposta nel Cestino")}
+              title={tr("Move to Trash", "Sposta nel Cestino")}
               className="p-1.5 rounded-[6px] text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
             >
               <Trash2 className="w-4 h-4" />
@@ -943,7 +953,13 @@ export const IssueDetailDrawer: React.FC = () => {
                             </span>
                             <button
                               type="button"
-                              onClick={() => deleteIssueComment(comment.id)}
+                              onClick={() =>
+                                setPendingDelete({
+                                  kind: "comment",
+                                  id: comment.id,
+                                  body: comment.body || "",
+                                })
+                              }
                               className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
                               title={tr("Delete comment", "Elimina commento")}
                               aria-label={tr("Delete comment", "Elimina commento")}
@@ -1685,6 +1701,48 @@ export const IssueDetailDrawer: React.FC = () => {
           </div>
         </div>
       </aside>
+
+      <ConfirmDestructiveDialog
+        open={Boolean(pendingDelete)}
+        title={
+          pendingDelete?.kind === "issue"
+            ? tr("Delete this issue?", "Eliminare questa issue?")
+            : tr("Delete this comment?", "Eliminare questo commento?")
+        }
+        itemName={
+          pendingDelete?.kind === "issue"
+            ? `${issue.identifier} - ${issue.title}`
+            : pendingDelete?.kind === "comment"
+              ? pendingDelete.body.slice(0, 80) || tr("Comment", "Commento")
+              : undefined
+        }
+        description={
+          pendingDelete?.kind === "issue"
+            ? tr(
+                "The issue will be moved to Trash.",
+                "L'issue verrà spostata nel Cestino."
+              )
+            : tr(
+                "This comment will be removed permanently.",
+                "Questo commento verrà eliminato definitivamente."
+              )
+        }
+        confirmLabel={
+          pendingDelete?.kind === "issue"
+            ? tr("Move to Trash", "Sposta nel Cestino")
+            : tr("Delete comment", "Elimina commento")
+        }
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === "issue") {
+            handleDelete();
+          } else {
+            deleteIssueComment(pendingDelete.id);
+          }
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 };

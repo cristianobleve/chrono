@@ -41,6 +41,7 @@ import { cn } from "@/lib/utils";
 import { sendAgentChatRequest } from "@/lib/aiClient";
 import { useTranslation } from "@/i18n";
 import { apiFetch } from "@/lib/cloudConfig";
+import { ConfirmDestructiveDialog } from "@/components/rework/SaaSPrimitives";
 
 export const LinearAgentView: React.FC = () => {
   const { t, tr, tf, translateTerm, formatTime } = useTranslation();
@@ -73,6 +74,10 @@ export const LinearAgentView: React.FC = () => {
   const [isThinking, setIsThinking] = useState(false);
   const [showSidebar, setShowSidebar] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmDeleteSession, setConfirmDeleteSession] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -389,7 +394,7 @@ export const LinearAgentView: React.FC = () => {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        deleteChatSession(session.id);
+                        setConfirmDeleteSession({ id: session.id, title: session.title });
                       }}
                       className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-red-400 rounded transition-opacity cursor-pointer shrink-0"
                       title={t.agentView.deleteSession}
@@ -733,6 +738,23 @@ export const LinearAgentView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmDeleteSession)}
+        title={t.agentView.deleteSession || tr("Delete chat session?", "Eliminare questa sessione chat?")}
+        itemName={confirmDeleteSession?.title}
+        description={tr(
+          "The conversation history for this session will be deleted permanently.",
+          "La cronologia della conversazione di questa sessione verrà eliminata definitivamente."
+        )}
+        confirmLabel={t.common.delete}
+        onCancel={() => setConfirmDeleteSession(null)}
+        onConfirm={() => {
+          if (!confirmDeleteSession) return;
+          deleteChatSession(confirmDeleteSession.id);
+          setConfirmDeleteSession(null);
+        }}
+      />
     </div>
   );
 };

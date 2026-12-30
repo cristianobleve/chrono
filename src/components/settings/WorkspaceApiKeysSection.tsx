@@ -6,6 +6,7 @@ import { useLinearStore } from "@/store/useLinearStore";
 import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { getSupabaseClient } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { ConfirmDestructiveDialog } from "@/components/rework/SaaSPrimitives";
 import { useTranslation } from "@/i18n";
 
 interface ApiKeyRow {
@@ -29,6 +30,8 @@ export const WorkspaceApiKeysSection: React.FC = () => {
   const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmRevokeKey, setConfirmRevokeKey] = useState<ApiKeyRow | null>(null);
+  const [revokingKey, setRevokingKey] = useState(false);
 
   const buildAuthHeaders = async (): Promise<Record<string, string>> => {
     const headers: Record<string, string> = {};
@@ -284,7 +287,7 @@ export const WorkspaceApiKeysSection: React.FC = () => {
                 {!isRevoked && (
                   <button
                     type="button"
-                    onClick={() => handleRevokeKey(item.id)}
+                    onClick={() => setConfirmRevokeKey(item)}
                     className="p-1.5 rounded-[8px] text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
                     title={tr("Revoke API key", "Revoca chiave API")}
                     aria-label={tr("Revoke API key", "Revoca chiave API")}
@@ -297,6 +300,32 @@ export const WorkspaceApiKeysSection: React.FC = () => {
           })
         )}
       </div>
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmRevokeKey)}
+        title={tr("Revoke API key?", "Revocare questa chiave API?")}
+        itemName={confirmRevokeKey?.name}
+        itemMeta={confirmRevokeKey ? `${confirmRevokeKey.key_prefix}...` : undefined}
+        description={tr(
+          "Any agent, script, or connector authenticating with this token will immediately lose access.",
+          "Qualsiasi agente, script o connettore autenticato con questo token perderà subito l'accesso."
+        )}
+        confirmLabel={tr("Revoke key", "Revoca chiave")}
+        busy={revokingKey}
+        onCancel={() => {
+          if (!revokingKey) setConfirmRevokeKey(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmRevokeKey || revokingKey) return;
+          setRevokingKey(true);
+          try {
+            await handleRevokeKey(confirmRevokeKey.id);
+            setConfirmRevokeKey(null);
+          } finally {
+            setRevokingKey(false);
+          }
+        }}
+      />
     </div>
   );
 };

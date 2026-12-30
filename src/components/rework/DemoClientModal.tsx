@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/cloudConfig";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import type { SupabaseCoverAsset } from "@/components/projects/ProjectCoverPicker";
 import type {
@@ -29,7 +30,7 @@ import type { EnrichmentCandidate } from "@/lib/clientEnrichment";
 import type { DemoCostRow, DemoProject } from "./demoData";
 import { ClientLogoBadge, ClientSelectDropdown } from "./ClientSelector";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
-import { CompactDropdown, RwNativeDialog } from "./SaaSPrimitives";
+import { CompactDropdown, ConfirmDestructiveDialog, RwNativeDialog } from "./SaaSPrimitives";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -152,10 +153,16 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
   const savingRef = useRef(false);
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
+  const [confirmDeleteClientOpen, setConfirmDeleteClientOpen] = useState(false);
+  const [confirmRemoveContact, setConfirmRemoveContact] = useState<ClientContactPerson | null>(
+    null
+  );
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setConfirmDeleteClientOpen(false);
+    setConfirmRemoveContact(null);
     setTab("details");
     setLookupResults([]);
     setLookupNotice(null);
@@ -452,6 +459,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
 
   const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setUploadingLogo(true);
     try {
@@ -1318,28 +1326,32 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                     type="file"
                     accept="image/*"
                     className="hidden"
+                    onClick={(e) => e.stopPropagation()}
                     onChange={(e) => void handleUploadLogo(e)}
                   />
                 </label>
               </div>
               {supabaseMedia.length > 0 && (
                 <div className="flex items-center gap-1.5 overflow-x-auto chrono-rework-scroll pt-0.5">
-                  {supabaseMedia.slice(0, 8).map((asset) => (
-                    <button
-                      key={asset.path}
-                      type="button"
-                      title={asset.name}
-                      onClick={() => setLogoUrl(asset.url)}
-                      className={cn(
-                        "w-7 h-7 rw-squircle-badge-sm border overflow-hidden shrink-0 cursor-pointer",
-                        logoUrl === asset.url
-                          ? "border-white ring-1 ring-white/40"
-                          : "border-[#2a2d38] hover:border-[#4b5163]"
-                      )}
-                    >
-                      <img src={asset.url} alt={asset.name} className="w-full h-full object-cover" />
-                    </button>
-                  ))}
+                  {supabaseMedia.slice(0, 8).map((asset) => {
+                    const resolvedThumbUrl = resolveClientMediaUrl(asset.url) || asset.url;
+                    return (
+                      <button
+                        key={asset.path}
+                        type="button"
+                        title={asset.name}
+                        onClick={() => setLogoUrl(asset.url)}
+                        className={cn(
+                          "w-7 h-7 rw-squircle-badge-sm border overflow-hidden shrink-0 cursor-pointer",
+                          logoUrl === asset.url
+                            ? "border-white ring-1 ring-white/40"
+                            : "border-[#2a2d38] hover:border-[#4b5163]"
+                        )}
+                      >
+                        <img src={resolvedThumbUrl} alt={asset.name} className="w-full h-full object-cover" />
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1426,9 +1438,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                           <button
                             type="button"
                             aria-label={tr("Remove contact", "Rimuovi referente")}
-                            onClick={() =>
-                              setContacts((prev) => prev.filter((item) => item.id !== cnt.id))
-                            }
+                            onClick={() => setConfirmRemoveContact(cnt)}
                             className="w-7 h-7 rw-squircle-control text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1478,14 +1488,7 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
                   disabled={saving || deleting}
                   onClick={() => {
                     if (deletingRef.current || savingRef.current) return;
-                    deletingRef.current = true;
-                    setDeleting(true);
-                    const targetId = client.id;
-                    onClose();
-                    void Promise.resolve(onDelete(targetId)).finally(() => {
-                      deletingRef.current = false;
-                      setDeleting(false);
-                    });
+                    setConfirmDeleteClientOpen(true);
                   }}
                   className="h-[32px] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 disabled:opacity-45 cursor-pointer disabled:cursor-wait"
                 >
@@ -1520,6 +1523,70 @@ export const DemoClientModal: React.FC<DemoClientModalProps> = ({
           </div>
         </form>
       )}
+
+      <ConfirmDestructiveDialog
+        open={confirmDeleteClientOpen}
+        title={
+          clientType === "company"
+            ? tr("Delete this company?", "Eliminare questa azienda?")
+            : tr("Delete this client?", "Eliminare questo cliente?")
+        }
+        itemName={client?.name || name}
+        itemMeta={[client?.vatNumber || vatNumber, client?.addressCity || addressCity]
+          .filter(Boolean)
+          .join(" - ") || undefined}
+        description={tr(
+          "The client record will be removed from Chrono. Linked projects and costs will stay intact without a client link.",
+          "La scheda cliente verrà rimossa da Chrono. Progetti e costi collegati resteranno intatti senza collegamento al cliente."
+        )}
+        confirmLabel={
+          clientType === "company"
+            ? tr("Delete company", "Elimina azienda")
+            : tr("Delete client", "Elimina cliente")
+        }
+        busy={deleting}
+        onCancel={() => {
+          if (!deleting) setConfirmDeleteClientOpen(false);
+        }}
+        onConfirm={async () => {
+          if (!client || !onDelete || deletingRef.current) return;
+          deletingRef.current = true;
+          setDeleting(true);
+          try {
+            await onDelete(client.id);
+            setConfirmDeleteClientOpen(false);
+            onClose();
+          } finally {
+            deletingRef.current = false;
+            setDeleting(false);
+          }
+        }}
+      />
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmRemoveContact)}
+        title={tr("Remove this contact?", "Rimuovere questo referente?")}
+        itemName={
+          confirmRemoveContact?.name ||
+          [confirmRemoveContact?.firstName, confirmRemoveContact?.lastName]
+            .filter(Boolean)
+            .join(" ") ||
+          confirmRemoveContact?.email ||
+          tr("Contact person", "Referente aziendale")
+        }
+        itemMeta={confirmRemoveContact?.role || confirmRemoveContact?.email || undefined}
+        description={tr(
+          "The contact person will be removed from this company record.",
+          "Il referente verrà rimosso da questa scheda aziendale."
+        )}
+        confirmLabel={tr("Remove contact", "Rimuovi referente")}
+        onCancel={() => setConfirmRemoveContact(null)}
+        onConfirm={() => {
+          if (!confirmRemoveContact) return;
+          setContacts((prev) => prev.filter((item) => item.id !== confirmRemoveContact.id));
+          setConfirmRemoveContact(null);
+        }}
+      />
     </RwNativeDialog>
   );
 };

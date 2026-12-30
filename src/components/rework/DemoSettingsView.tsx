@@ -83,6 +83,7 @@ import type {
 } from "./useLiveWorkspaceData";
 import {
   CompactDropdown,
+  ConfirmDestructiveDialog,
   PlaneSectionHeadingTabs,
   RwUserAvatar,
   TabPanelTransition,
@@ -263,7 +264,14 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
   const [wsLogoUrl, setWsLogoUrl] = useState<string | null>(workspace?.logoUrl || null);
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const [newWsName, setNewWsName] = useState("");
-  const [confirmDeleteWs, setConfirmDeleteWs] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: "workspace"; workspaceId: string; name: string }
+    | { kind: "smtp" }
+    | { kind: "invite"; id: string; email: string }
+    | { kind: "api_key"; id: string; name: string }
+    | null
+  >(null);
+  const [confirmActionBusy, setConfirmActionBusy] = useState(false);
   const [uploadingWsLogo, setUploadingWsLogo] = useState(false);
   const wsLogoInputRef = useRef<HTMLInputElement>(null);
 
@@ -347,7 +355,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
     setWsSlug(workspace?.slug || "");
     setWsIconColor(workspace?.iconColor || "#5e6ad2");
     setWsLogoUrl(workspace?.logoUrl || null);
-    setConfirmDeleteWs(false);
+    setConfirmAction(null);
   }, [workspace]);
 
   useEffect(() => {
@@ -1654,22 +1662,17 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                   {workspaces.length > 1 && workspace?.id && (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!confirmDeleteWs) {
-                          setConfirmDeleteWs(true);
-                          return;
-                        }
-                        deleteWorkspace(workspace.id);
-                        setConfirmDeleteWs(false);
-                      }}
+                      onClick={() =>
+                        setConfirmAction({
+                          kind: "workspace",
+                          workspaceId: workspace.id,
+                          name: workspace.name,
+                        })
+                      }
                       className="h-[30px] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>
-                        {confirmDeleteWs
-                          ? tr("Confirm deletion", "Conferma eliminazione")
-                          : t.common.delete}
-                      </span>
+                      <span>{t.common.delete}</span>
                     </button>
                   )}
 
@@ -2035,7 +2038,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                       {smtpConfigured && (
                         <button
                           type="button"
-                          onClick={() => void handleDeleteWorkspaceSmtp()}
+                          onClick={() => setConfirmAction({ kind: "smtp" })}
                           className="min-h-[1.875rem] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 cursor-pointer"
                         >
                           {tr("Remove SMTP", "Rimuovi SMTP")}
@@ -2275,7 +2278,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                       {inv.status === "pending" && (
                         <button
                           type="button"
-                          onClick={() => void handleRevokeInvite(inv.id)}
+                          onClick={() =>
+                            setConfirmAction({ kind: "invite", id: inv.id, email: inv.email })
+                          }
                           className="text-[11.5px] text-[#9ea4b0] hover:text-rose-300 cursor-pointer"
                         >
                           {tr("Revoke", "Revoca")}
@@ -2401,7 +2406,9 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                     {!k.revoked_at ? (
                       <button
                         type="button"
-                        onClick={() => void handleRevokeKey(k.id)}
+                        onClick={() =>
+                          setConfirmAction({ kind: "api_key", id: k.id, name: k.name })
+                        }
                         className="text-[11.5px] text-[#9ea4b0] hover:text-rose-300 cursor-pointer"
                       >
                         {tr("Revoke", "Revoca")}
@@ -2735,6 +2742,78 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
         )}
         </TabPanelTransition>
       </div>
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmAction)}
+        title={
+          confirmAction?.kind === "workspace"
+            ? tr("Delete this workspace?", "Eliminare questo workspace?")
+            : confirmAction?.kind === "smtp"
+              ? tr("Remove custom SMTP server?", "Rimuovere il server SMTP personalizzato?")
+              : confirmAction?.kind === "invite"
+                ? tr("Revoke workspace invitation?", "Revocare l'invito al workspace?")
+                : tr("Revoke workspace API key?", "Revocare questa chiave API?")
+        }
+        itemName={
+          confirmAction?.kind === "workspace"
+            ? confirmAction.name
+            : confirmAction?.kind === "invite"
+              ? confirmAction.email
+              : confirmAction?.kind === "api_key"
+                ? confirmAction.name
+                : smtpHost || undefined
+        }
+        description={
+          confirmAction?.kind === "workspace"
+            ? tr(
+                "All workspace projects, issues, and local settings will be deleted. This action cannot be undone.",
+                "Tutti i progetti, le issue e le impostazioni del workspace verranno eliminati. L'operazione non può essere annullata."
+              )
+            : confirmAction?.kind === "smtp"
+              ? tr(
+                  "Encrypted SMTP credentials will be deleted and workspace emails will fall back to default settings.",
+                  "Le credenziali SMTP cifrate verranno rimosse e il workspace tornerà alle impostazioni predefinite."
+                )
+              : confirmAction?.kind === "invite"
+                ? tr(
+                    "The pending invite link will stop working immediately.",
+                    "Il link di invito in sospeso smetterà immediatamente di funzionare."
+                  )
+                : tr(
+                    "Any agent, script, or connector using this API key will immediately lose access.",
+                    "Qualsiasi agente, script o connettore che usa questa chiave API perderà subito l'accesso."
+                  )
+        }
+        confirmLabel={
+          confirmAction?.kind === "workspace"
+            ? tr("Delete workspace", "Elimina workspace")
+            : confirmAction?.kind === "smtp"
+              ? tr("Remove SMTP", "Rimuovi SMTP")
+              : tr("Revoke", "Revoca")
+        }
+        busy={confirmActionBusy}
+        onCancel={() => {
+          if (!confirmActionBusy) setConfirmAction(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmAction || confirmActionBusy) return;
+          setConfirmActionBusy(true);
+          try {
+            if (confirmAction.kind === "workspace") {
+              deleteWorkspace(confirmAction.workspaceId);
+            } else if (confirmAction.kind === "smtp") {
+              await handleDeleteWorkspaceSmtp();
+            } else if (confirmAction.kind === "invite") {
+              await handleRevokeInvite(confirmAction.id);
+            } else if (confirmAction.kind === "api_key") {
+              await handleRevokeKey(confirmAction.id);
+            }
+            setConfirmAction(null);
+          } finally {
+            setConfirmActionBusy(false);
+          }
+        }}
+      />
     </div>
   );
 };

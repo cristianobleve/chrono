@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { useHydrated } from "@/lib/userUtils";
 import { ProjectCardSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { useTranslation } from "@/i18n";
+import { ConfirmDestructiveDialog } from "@/components/rework/SaaSPrimitives";
 import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 
 export const ProjectsListView: React.FC = () => {
@@ -58,6 +59,11 @@ export const ProjectsListView: React.FC = () => {
   const [selectedFolderId, setSelectedFolderId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [confirmDeleteProj, setConfirmDeleteProj] = useState<{
+    id: string;
+    name: string;
+    identifier?: string;
+  } | null>(null);
   const [showOverviewBento, setShowOverviewBento] = useState<boolean>(true);
   const [newFolderName, setNewFolderName] = useState("");
   const [showFolderModal, setShowFolderModal] = useState(false);
@@ -548,7 +554,11 @@ export const ProjectsListView: React.FC = () => {
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
-                              deleteProject(proj.id);
+                              setConfirmDeleteProj({
+                                id: proj.id,
+                                name: proj.name,
+                                identifier: proj.identifier,
+                              });
                             }}
                             className="p-1.5 squircle-badge bg-[#121216] border border-white/15 text-zinc-400 hover:text-red-400 hover:bg-[#1e1113] opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                             title={t.projectsList.moveToTrash}
@@ -702,7 +712,11 @@ export const ProjectsListView: React.FC = () => {
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
-                              deleteProject(proj.id);
+                              setConfirmDeleteProj({
+                                id: proj.id,
+                                name: proj.name,
+                                identifier: proj.identifier,
+                              });
                             }}
                             className="p-1.5 rounded-[6px] text-zinc-500 hover:text-red-400 hover:bg-red-950/40 opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
                             title={t.projectsList.moveToTrash}
@@ -768,6 +782,21 @@ export const ProjectsListView: React.FC = () => {
           )}
         </div>
       )}
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmDeleteProj)}
+        title={t.projectsList.moveToTrash || "Spostare il progetto nel Cestino?"}
+        itemName={confirmDeleteProj?.name}
+        itemMeta={confirmDeleteProj?.identifier}
+        description="Il progetto verrà spostato nel Cestino e rimosso dalla vista attiva."
+        confirmLabel={t.projectsList.moveToTrash || "Sposta nel Cestino"}
+        onCancel={() => setConfirmDeleteProj(null)}
+        onConfirm={() => {
+          if (!confirmDeleteProj) return;
+          deleteProject(confirmDeleteProj.id);
+          setConfirmDeleteProj(null);
+        }}
+      />
     </div>
   );
 };

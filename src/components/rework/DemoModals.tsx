@@ -65,6 +65,7 @@ import {
 } from "./demoData";
 import {
   CompactDropdown,
+  ConfirmDestructiveDialog,
   IssueStatusGlyph,
   KbdHint,
   PriorityGlyph,
@@ -1173,6 +1174,10 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [builderTab, setBuilderTab] = useState<"visual" | "code">("visual");
   const [builderError, setBuilderError] = useState<string | null>(null);
+  const [confirmRemoveStep, setConfirmRemoveStep] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
 
   const triggerProviders = useMemo(
     () => effectiveCatalog.filter((p) => p.triggers.length > 0),
@@ -1805,7 +1810,10 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
                           <button
                             type="button"
                             onClick={() =>
-                              setSteps((prev) => prev.filter((s) => s.id !== step.id))
+                              setConfirmRemoveStep({
+                                id: step.id,
+                                label: `Step ${index + 1} - ${stepAct?.label || step.actionId}`,
+                              })
                             }
                             aria-label={tr("Remove step", "Rimuovi step")}
                             className="w-7 h-7 rw-squircle-control hover:bg-rose-500/15 text-[#9ea4b0] hover:text-rose-300 flex items-center justify-center cursor-pointer"
@@ -2182,6 +2190,23 @@ export const DemoCreateNodeModal: React.FC<DemoCreateNodeModalProps> = ({
           </div>
         </div>
       </form>
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmRemoveStep)}
+        title={tr("Remove this workflow step?", "Rimuovere questo step del flusso?")}
+        itemName={confirmRemoveStep?.label}
+        description={tr(
+          "The step and its field configuration will be removed from the workflow.",
+          "Lo step e la relativa configurazione verranno rimossi dal workflow."
+        )}
+        confirmLabel={tr("Remove step", "Rimuovi step")}
+        onCancel={() => setConfirmRemoveStep(null)}
+        onConfirm={() => {
+          if (!confirmRemoveStep) return;
+          setSteps((prev) => prev.filter((s) => s.id !== confirmRemoveStep.id));
+          setConfirmRemoveStep(null);
+        }}
+      />
     </RwNativeDialog>
   );
 };
@@ -2213,6 +2238,7 @@ export const DemoCommandMenu: React.FC<DemoCommandMenuProps> = ({
     { id: "go-issues", label: tr("Go to Issues", "Vai a Issue"), shortcut: "G I", run: () => onAction("issues") },
     { id: "go-nodes", label: tr("Go to Nodes & Plugins", "Vai a Nodes e Plugin"), shortcut: "G N", run: () => onAction("nodes") },
     { id: "go-costs", label: tr("Go to Costs & Delivery Notes", "Vai a Costi e DDT"), shortcut: "G C", run: () => onAction("costs") },
+    { id: "go-files", label: tr("Go to Files", "Vai a Files"), shortcut: "G F", run: () => onAction("files") },
     { id: "go-clients", label: tr("Go to Clients", "Vai a Clienti"), shortcut: "G L", run: () => onAction("clients") },
     { id: "go-settings", label: tr("Go to Settings", "Vai a Impostazioni"), shortcut: "G S", run: () => onAction("settings") },
     { id: "new-issue", label: tr("New issue", "Nuova issue"), shortcut: "C", run: () => onAction("new_issue") },
@@ -2367,10 +2393,13 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [confirmDeleteSetupOpen, setConfirmDeleteSetupOpen] = useState(false);
+  const [deletingSetup, setDeletingSetup] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
     if (!open || !pluginMeta) return;
+    setConfirmDeleteSetupOpen(false);
     const sourceConn = existingConnection || cloneFromConnection;
 
     if (existingConnection) {
@@ -3050,10 +3079,7 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
             {existingConnection && onDisconnect && (
               <button
                 type="button"
-                onClick={async () => {
-                  await onDisconnect(existingConnection.id);
-                  onClose();
-                }}
+                onClick={() => setConfirmDeleteSetupOpen(true)}
                 className="min-h-[1.875rem] px-3 rw-squircle-control border border-rose-500/35 text-[12px] text-rose-300 hover:bg-rose-500/10 cursor-pointer"
               >
                 {tr("Delete setup", "Elimina setup")}
@@ -3076,6 +3102,33 @@ export const DemoPluginConnectionModal: React.FC<DemoPluginConnectionModalProps>
           </button>
         </div>
       </form>
+
+      <ConfirmDestructiveDialog
+        open={confirmDeleteSetupOpen}
+        title={tr("Delete this connection setup?", "Eliminare questa configurazione?")}
+        itemName={existingConnection?.name || name}
+        itemMeta={pluginMeta.name}
+        description={tr(
+          "Saved credentials will be removed and workflows linked to this setup will stop working until reconnected.",
+          "Le credenziali salvate verranno rimosse e i flussi collegati si fermeranno finché non verrà riconfigurata."
+        )}
+        confirmLabel={tr("Delete setup", "Elimina setup")}
+        busy={deletingSetup}
+        onCancel={() => {
+          if (!deletingSetup) setConfirmDeleteSetupOpen(false);
+        }}
+        onConfirm={async () => {
+          if (!existingConnection || !onDisconnect || deletingSetup) return;
+          setDeletingSetup(true);
+          try {
+            await onDisconnect(existingConnection.id);
+            setConfirmDeleteSetupOpen(false);
+            onClose();
+          } finally {
+            setDeletingSetup(false);
+          }
+        }}
+      />
     </RwNativeDialog>
   );
 };
@@ -3464,6 +3517,8 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
   const { tr, tf, translateTerm } = useTranslation();
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedRunId, setCopiedRunId] = useState<string | null>(null);
+  const [confirmDeleteNodeOpen, setConfirmDeleteNodeOpen] = useState(false);
+  const [deletingNode, setDeletingNode] = useState(false);
   const deletingRef = React.useRef(false);
 
   if (!node) return null;
@@ -3744,12 +3799,7 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (deletingRef.current) return;
-                deletingRef.current = true;
-                onClose();
-                void Promise.resolve(onDelete(node.id)).finally(() => {
-                  deletingRef.current = false;
-                });
+                if (!deletingRef.current) setConfirmDeleteNodeOpen(true);
               }}
               className="min-h-[36px] px-3.5 rw-squircle-control border border-rose-500/30 text-[12.5px] text-rose-300 hover:bg-rose-500/10 inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -3793,6 +3843,35 @@ export const DemoNodeDetailModal: React.FC<DemoNodeDetailModalProps> = ({
           )}
         </div>
       </div>
+
+      <ConfirmDestructiveDialog
+        open={confirmDeleteNodeOpen}
+        title={tr("Delete this Node?", "Eliminare questo Node?")}
+        itemName={node.name}
+        itemMeta={project ? `${project.identifier} ${project.name}` : undefined}
+        description={tr(
+          "The automation workflow and its trigger configuration will be deleted permanently.",
+          "Il flusso di automazione e la configurazione trigger verranno eliminati definitivamente."
+        )}
+        confirmLabel={tr("Delete Node", "Elimina Node")}
+        busy={deletingNode}
+        onCancel={() => {
+          if (!deletingNode) setConfirmDeleteNodeOpen(false);
+        }}
+        onConfirm={async () => {
+          if (!onDelete || deletingRef.current) return;
+          deletingRef.current = true;
+          setDeletingNode(true);
+          try {
+            await onDelete(node.id);
+            setConfirmDeleteNodeOpen(false);
+            onClose();
+          } finally {
+            deletingRef.current = false;
+            setDeletingNode(false);
+          }
+        }}
+      />
     </RwNativeDialog>
   );
 };

@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { FileEdit, FileSearch, FileText, Plus, Receipt, Trash2, X } from "lucide-react";
 import type { ClientRecord } from "@/types";
 import type { DemoCostRow, DemoProject } from "./demoData";
-import { CompactDropdown } from "./SaaSPrimitives";
+import { CompactDropdown, ConfirmDestructiveDialog } from "./SaaSPrimitives";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import { NodeProviderBadge } from "./NodeProviderIcon";
 import { ClientLogoBadge, ClientSelectDropdown } from "./ClientSelector";
@@ -60,6 +60,7 @@ export const DemoCostsView: React.FC<DemoCostsViewProps> = ({
   const submittingCostRef = useRef(false);
   const [deletingCostIds, setDeletingCostIds] = useState<Set<string>>(() => new Set());
   const deletingCostIdsRef = useRef<Set<string>>(new Set());
+  const [confirmDeleteCost, setConfirmDeleteCost] = useState<DemoCostRow | null>(null);
   const [extMediaState, setExtMediaState] = useState<{
     open: boolean;
     mode: AdaptiveMediaMode;
@@ -541,7 +542,7 @@ export const DemoCostsView: React.FC<DemoCostsViewProps> = ({
                               aria-label={tf("Delete {name}", "Elimina {name}", { name: row.description })}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                void handleDeleteCostClick(row.id);
+                                setConfirmDeleteCost(row);
                               }}
                               className="w-6 h-6 rw-squircle-control text-[#6c727f] hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 inline-flex items-center justify-center cursor-pointer disabled:cursor-wait"
                             >
@@ -722,6 +723,36 @@ export const DemoCostsView: React.FC<DemoCostsViewProps> = ({
           onClose={() => setExtMediaState((prev) => ({ ...prev, open: false }))}
         />
       )}
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmDeleteCost)}
+        title={tr("Delete this cost entry?", "Eliminare questa voce di costo?")}
+        itemName={confirmDeleteCost?.description}
+        itemMeta={
+          confirmDeleteCost
+            ? `${confirmDeleteCost.quantity} ${confirmDeleteCost.unit} - ${formatCurrency(
+                confirmDeleteCost.quantity * confirmDeleteCost.unitPrice * (1 + confirmDeleteCost.vatRate / 100)
+              )}`
+            : undefined
+        }
+        description={tr(
+          "The entry will be removed from project costs and DDT drafts.",
+          "La voce verrà rimossa dai costi del progetto e dalle bozze DDT."
+        )}
+        confirmLabel={tr("Delete entry", "Elimina voce")}
+        busy={Boolean(confirmDeleteCost && deletingCostIds.has(confirmDeleteCost.id))}
+        onCancel={() => {
+          if (confirmDeleteCost && !deletingCostIds.has(confirmDeleteCost.id)) {
+            setConfirmDeleteCost(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!confirmDeleteCost) return;
+          const targetId = confirmDeleteCost.id;
+          await handleDeleteCostClick(targetId);
+          setConfirmDeleteCost(null);
+        }}
+      />
     </div>
   );
 };

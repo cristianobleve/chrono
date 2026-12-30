@@ -20,7 +20,7 @@ import { ClientLogoBadge } from "./ClientSelector";
 import { DemoClientDetailView } from "./DemoClientDetailView";
 import { DemoClientModal } from "./DemoClientModal";
 import { NodeProviderBadge } from "./NodeProviderIcon";
-import { CompactDropdown } from "./SaaSPrimitives";
+import { CompactDropdown, ConfirmDestructiveDialog } from "./SaaSPrimitives";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +68,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
   const [importingFic, setImportingFic] = useState(false);
   const [deletingClientIds, setDeletingClientIds] = useState<Set<string>>(() => new Set());
   const deletingClientIdsRef = useRef<Set<string>>(new Set());
+  const [confirmDeleteClient, setConfirmDeleteClient] = useState<ClientRecord | null>(null);
 
   const handleDeleteClientClick = async (clientId: string) => {
     if (deletingClientIdsRef.current.has(clientId)) return;
@@ -146,6 +147,16 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
     ? clients.find((c) => c.id === editingClientId) || null
     : null;
 
+  const statusFilterOptions = useMemo(
+    () => [
+      { value: "all", label: tr("Status: All", "Stato: Tutti") },
+      { value: "active", label: tr("Status: Active", "Stato: Attivi") },
+      { value: "prospect", label: tr("Status: Prospect", "Stato: Prospect") },
+      { value: "archived", label: tr("Status: Archived", "Stato: Archiviati") },
+    ],
+    [tr]
+  );
+
   const companyCount = clients.filter((c) => c.clientType === "company").length;
   const individualCount = clients.filter((c) => c.clientType === "individual").length;
   const selectedClient = selectedClientId
@@ -182,16 +193,6 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
       </div>
     );
   }
-
-  const statusFilterOptions = useMemo(
-    () => [
-      { value: "all", label: tr("Status: All", "Stato: Tutti") },
-      { value: "active", label: tr("Status: Active", "Stato: Attivi") },
-      { value: "prospect", label: tr("Status: Prospect", "Stato: Prospect") },
-      { value: "archived", label: tr("Status: Archived", "Stato: Archiviati") },
-    ],
-    [tr]
-  );
 
   if (selectedClientId) {
     return (
@@ -406,7 +407,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                           type="button"
                           disabled={deletingClientIds.has(client.id)}
                           aria-label={tf("Delete {name}", "Elimina {name}", { name: client.name })}
-                          onClick={() => void handleDeleteClientClick(client.id)}
+                          onClick={() => setConfirmDeleteClient(client)}
                           className="w-8 h-8 rw-squircle-control hover:bg-rose-500/15 disabled:opacity-40 text-[#7c8290] hover:text-rose-400 inline-flex items-center justify-center cursor-pointer disabled:cursor-wait"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -603,7 +604,7 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
                             type="button"
                             disabled={deletingClientIds.has(client.id)}
                             aria-label={tf("Delete {name}", "Elimina {name}", { name: client.name })}
-                            onClick={() => void handleDeleteClientClick(client.id)}
+                            onClick={() => setConfirmDeleteClient(client)}
                             className="w-7 h-7 rw-squircle-control hover:bg-rose-500/15 disabled:opacity-40 text-[#7c8290] hover:text-rose-400 inline-flex items-center justify-center cursor-pointer disabled:cursor-wait"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -639,6 +640,44 @@ export const DemoClientsView: React.FC<DemoClientsViewProps> = ({
         onSelectClient={(cid) => {
           setCreateOpen(false);
           setEditingClientId(cid);
+        }}
+      />
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmDeleteClient)}
+        title={
+          confirmDeleteClient?.clientType === "company"
+            ? tr("Delete this company?", "Eliminare questa azienda?")
+            : tr("Delete this client?", "Eliminare questo cliente?")
+        }
+        itemName={confirmDeleteClient?.name}
+        itemMeta={
+          confirmDeleteClient
+            ? [confirmDeleteClient.vatNumber || confirmDeleteClient.taxCode, confirmDeleteClient.addressCity]
+                .filter(Boolean)
+                .join(" - ") || undefined
+            : undefined
+        }
+        description={tr(
+          "The client record will be removed from Chrono. Linked projects and costs will stay intact without a client link.",
+          "La scheda cliente verrà rimossa da Chrono. Progetti e costi collegati resteranno intatti senza collegamento al cliente."
+        )}
+        confirmLabel={
+          confirmDeleteClient?.clientType === "company"
+            ? tr("Delete company", "Elimina azienda")
+            : tr("Delete client", "Elimina cliente")
+        }
+        busy={Boolean(confirmDeleteClient && deletingClientIds.has(confirmDeleteClient.id))}
+        onCancel={() => {
+          if (confirmDeleteClient && !deletingClientIds.has(confirmDeleteClient.id)) {
+            setConfirmDeleteClient(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!confirmDeleteClient) return;
+          const targetId = confirmDeleteClient.id;
+          await handleDeleteClientClick(targetId);
+          setConfirmDeleteClient(null);
         }}
       />
     </div>

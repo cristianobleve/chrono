@@ -15,6 +15,7 @@ import { apiFetch, hasRemoteApiBackend } from "@/lib/cloudConfig";
 import { buildClientAuthHeaders } from "@/lib/nodes/clientAuth";
 import { useLinearStore } from "@/store/useLinearStore";
 import { cn } from "@/lib/utils";
+import { ConfirmDestructiveDialog } from "@/components/rework/SaaSPrimitives";
 import { useTranslation } from "@/i18n";
 import type { CostEntry, CostEntryType, Project } from "@/types";
 
@@ -69,6 +70,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
   const [deletingCostIds, setDeletingCostIds] = useState<Set<string>>(() => new Set());
   const deletingCostIdsRef = useRef<Set<string>>(new Set());
   const pendingDeletedTempIdsRef = useRef<Set<string>>(new Set());
+  const [confirmDeleteCost, setConfirmDeleteCost] = useState<CostEntry | null>(null);
 
   const [showExportPanel, setShowExportPanel] = useState(false);
   const [exportRecipient, setExportRecipient] = useState("");
@@ -594,7 +596,7 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
                   <button
                     type="button"
                     disabled={deletingCostIds.has(item.id)}
-                    onClick={() => handleDeleteCost(item.id)}
+                    onClick={() => setConfirmDeleteCost(item)}
                     aria-label={tr("Delete cost entry", "Elimina voce costo")}
                     className="p-1 text-zinc-600 hover:text-rose-400 disabled:opacity-40 cursor-pointer disabled:cursor-wait"
                   >
@@ -647,6 +649,37 @@ export const ProjectCostsSection: React.FC<ProjectCostsSectionProps> = ({ projec
           </div>
         </div>
       )}
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmDeleteCost)}
+        title={tr("Delete this cost entry?", "Eliminare questa voce di costo?")}
+        itemName={confirmDeleteCost?.description}
+        itemMeta={
+          confirmDeleteCost
+            ? formatCurrency(
+                Number(confirmDeleteCost.quantity) * Number(confirmDeleteCost.unitPrice),
+                confirmDeleteCost.currency
+              )
+            : undefined
+        }
+        description={tr(
+          "The entry will be removed from project costs.",
+          "La voce verrà rimossa dai costi del progetto."
+        )}
+        confirmLabel={tr("Delete entry", "Elimina voce")}
+        busy={Boolean(confirmDeleteCost && deletingCostIds.has(confirmDeleteCost.id))}
+        onCancel={() => {
+          if (confirmDeleteCost && !deletingCostIds.has(confirmDeleteCost.id)) {
+            setConfirmDeleteCost(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!confirmDeleteCost) return;
+          const targetId = confirmDeleteCost.id;
+          await handleDeleteCost(targetId);
+          setConfirmDeleteCost(null);
+        }}
+      />
     </div>
   );
 };

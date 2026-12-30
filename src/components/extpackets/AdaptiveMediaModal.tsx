@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { FileEdit, FileSearch, Film, FolderOpen, Music, X } from "lucide-react";
+import { Check, FileEdit, FileSearch, Film, FolderOpen, Loader2, Music, Save, X } from "lucide-react";
 import { RwNativeDialog } from "@/components/rework/SaaSPrimitives";
 import {
   ExtAudioPlayerSurface,
@@ -19,6 +19,7 @@ export interface AdaptiveMediaModalProps {
   mode: AdaptiveMediaMode;
   src: string | File | Blob | ArrayBuffer | Uint8Array | null;
   title: string;
+  onSaveCompiledPdf?: (bytes: Uint8Array, filename: string) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -27,18 +28,28 @@ export const AdaptiveMediaModal: React.FC<AdaptiveMediaModalProps> = ({
   mode,
   src,
   title,
+  onSaveCompiledPdf,
   onClose,
 }) => {
   const { tr } = useTranslation();
   const [activeMode, setActiveMode] = useState<AdaptiveMediaMode>(mode);
   const [overrideSrc, setOverrideSrc] = useState<File | null>(null);
   const [overrideTitle, setOverrideTitle] = useState<string | null>(null);
+  const [compiledResult, setCompiledResult] = useState<{
+    bytes: Uint8Array;
+    filename: string;
+  } | null>(null);
+  const [savingCompiled, setSavingCompiled] = useState(false);
+  const [savedCompiled, setSavedCompiled] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setActiveMode(mode);
     setOverrideSrc(null);
     setOverrideTitle(null);
+    setCompiledResult(null);
+    setSavingCompiled(false);
+    setSavedCompiled(false);
   }, [open, mode, src]);
 
   const effectiveSrc = overrideSrc || src;
@@ -122,10 +133,44 @@ export const AdaptiveMediaModal: React.FC<AdaptiveMediaModalProps> = ({
                     if (f) {
                       setOverrideSrc(f);
                       setOverrideTitle(f.name);
+                      setCompiledResult(null);
+                      setSavedCompiled(false);
                     }
                   }}
                 />
               </label>
+
+              {onSaveCompiledPdf && compiledResult && (
+                <button
+                  type="button"
+                  disabled={savingCompiled}
+                  onClick={async () => {
+                    setSavingCompiled(true);
+                    try {
+                      await onSaveCompiledPdf(compiledResult.bytes, compiledResult.filename);
+                      setSavedCompiled(true);
+                    } finally {
+                      setSavingCompiled(false);
+                    }
+                  }}
+                  className="h-[28px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-50 text-[#0c0d10] text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {savingCompiled ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : savedCompiled ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {savingCompiled
+                      ? tr("Saving...", "Salvataggio...")
+                      : savedCompiled
+                        ? tr("Saved to Files", "Salvato in Files")
+                        : tr("Save to Project Files", "Salva in File progetto")}
+                  </span>
+                </button>
+              )}
             </>
           )}
 
@@ -154,6 +199,10 @@ export const AdaptiveMediaModal: React.FC<AdaptiveMediaModalProps> = ({
           <ExtPdfCompilerSurface
             src={effectiveSrc}
             title={effectiveTitle}
+            onCompiled={(bytes, filename) => {
+              setCompiledResult({ bytes, filename });
+              setSavedCompiled(false);
+            }}
             className="w-full h-full rounded-[12px] overflow-hidden border border-[#23262f] bg-[#0c0d10]"
           />
         )}

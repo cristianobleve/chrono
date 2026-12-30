@@ -257,6 +257,8 @@ export interface IssueAttachment {
   url: string;
   mimeType?: string;
   size?: number;
+  assetId?: string;
+  storageProvider?: ProjectAssetStorageProvider;
   createdAt?: string;
 }
 
@@ -710,6 +712,70 @@ export interface ClientRecord {
   externalId?: string | null;
   enrichmentMeta?: Record<string, unknown>;
   createdBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ProjectAssetCategory =
+  | "contract"
+  | "invoice_ddt"
+  | "deliverable"
+  | "design"
+  | "media"
+  | "general";
+
+export type ProjectAssetVisibility = "workspace" | "project" | "restricted";
+
+export type ProjectAssetSourceKind =
+  | "upload"
+  | "ddt_generated"
+  | "pdf_signed"
+  | "agent"
+  | "external_link";
+
+export type ProjectAssetStorageProvider =
+  | "r2"
+  | "s3"
+  | "supabase"
+  | "local"
+  | "external";
+
+export interface ProjectAsset {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  projectName?: string | null;
+  projectIdentifier?: string | null;
+  issueId?: string | null;
+  issueIdentifier?: string | null;
+  issueTitle?: string | null;
+  costEntryId?: string | null;
+  costDescription?: string | null;
+  clientId?: string | null;
+  clientName?: string | null;
+  uploadedBy?: string | null;
+  uploaderName?: string | null;
+  uploaderAvatarUrl?: string | null;
+  title: string;
+  originalFilename: string;
+  category: ProjectAssetCategory;
+  visibility: ProjectAssetVisibility;
+  sourceKind: ProjectAssetSourceKind;
+  storageProvider: ProjectAssetStorageProvider;
+  bucketId?: string | null;
+  storagePath?: string | null;
+  externalUrl?: string | null;
+  mimeType: string;
+  sizeBytes: number;
+  sha256Checksum?: string | null;
+  version: number;
+  versionGroupId: string;
+  isLatestVersion: boolean;
+  tags: string[];
+  metadata: Record<string, unknown>;
+  status: "pending" | "ready" | "archived";
+  origin?: "project_asset" | "issue_attachment" | "cost_attachment";
+  deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

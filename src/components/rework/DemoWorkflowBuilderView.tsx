@@ -65,6 +65,7 @@ import { NodeProviderBadge, getProviderDisplayName } from "./NodeProviderIcon";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import {
   CompactDropdown,
+  ConfirmDestructiveDialog,
   PlaneSectionHeadingTabs,
   TabPanelTransition,
   type CompactOption,
@@ -1542,6 +1543,11 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
     }
   };
 
+  const [confirmRemoveStep, setConfirmRemoveStep] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+
   const handleTestRun = async () => {
     if (mode !== "edit" || !initialNode || !onTestRun) return;
     setTesting(true);
@@ -2181,9 +2187,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setSteps((prev) =>
-                                    prev.filter((s) => s.id !== step.id)
-                                  )
+                                  setConfirmRemoveStep({
+                                    id: step.id,
+                                    label: tf("Step {index}", "Step {index}", { index: index + 1 }),
+                                  })
                                 }
                                 aria-label={tf("Remove Step {index}", "Rimuovi Step {index}", { index: index + 1 })}
                                 title={tr("Remove block", "Rimuovi blocco")}
@@ -3488,6 +3495,23 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
           </TabPanelTransition>
         </div>
       </div>
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmRemoveStep)}
+        title={tr("Remove this workflow block?", "Rimuovere questo blocco del flusso?")}
+        itemName={confirmRemoveStep?.label}
+        description={tr(
+          "The block and its action configuration will be removed from the builder.",
+          "Il blocco e la configurazione dell'azione verranno rimossi dall'editor."
+        )}
+        confirmLabel={tr("Remove block", "Rimuovi blocco")}
+        onCancel={() => setConfirmRemoveStep(null)}
+        onConfirm={() => {
+          if (!confirmRemoveStep) return;
+          setSteps((prev) => prev.filter((s) => s.id !== confirmRemoveStep.id));
+          setConfirmRemoveStep(null);
+        }}
+      />
     </div>
   );
 };

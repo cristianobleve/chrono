@@ -194,6 +194,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     }
   } else if (pathname === "/costs") {
     initialRoute = "costs";
+  } else if (pathname === "/files") {
+    initialRoute = "files";
   } else if (pathname === "/nodes/new") {
     initialRoute = "node_builder";
     initialNodeBuilderId = "new";

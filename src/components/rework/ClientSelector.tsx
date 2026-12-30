@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Building2, Check, ChevronDown, Plus, Search, User } from "lucide-react";
+import { resolveClientMediaUrl } from "@/lib/mediaUrl";
 import type { ClientRecord } from "@/types";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -36,7 +37,10 @@ export const ClientLogoBadge: React.FC<ClientLogoBadgeProps> = ({
   }, [logoUrl]);
 
   const dim = SIZE_MAP[size];
-  const cleanLogo = typeof logoUrl === "string" && logoUrl.trim() ? logoUrl.trim() : null;
+  const cleanLogo =
+    typeof logoUrl === "string" && logoUrl.trim()
+      ? resolveClientMediaUrl(logoUrl.trim()) || logoUrl.trim()
+      : null;
 
   if (cleanLogo && !imgFailed) {
     return (
@@ -73,6 +77,34 @@ export const ClientLogoBadge: React.FC<ClientLogoBadgeProps> = ({
     </span>
   );
 };
+
+function applyClientPopoverFallbackPosition(params: {
+  el: HTMLDivElement;
+  trigger: HTMLButtonElement;
+  align: "left" | "right";
+  estimatedRows: number;
+}): void {
+  if (typeof CSS !== "undefined" && CSS.supports?.("position-area", "block-end")) {
+    return;
+  }
+  const rect = params.trigger.getBoundingClientRect();
+  const maxAllowed = Math.max(220, window.innerWidth - 24);
+  const width = Math.min(Math.max(rect.width, 264), maxAllowed);
+  const estHeight = Math.min(310, params.estimatedRows * 40 + 70);
+  const left =
+    params.align === "right"
+      ? Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12))
+      : Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+  const fitsBelow = rect.bottom + 6 + estHeight <= window.innerHeight - 12;
+  const top = fitsBelow
+    ? rect.bottom + 6
+    : Math.max(12, rect.top - 6 - estHeight);
+
+  params.el.style.setProperty("--rw-pop-top", `${Math.round(top)}px`);
+  params.el.style.setProperty("--rw-pop-left", `${Math.round(left)}px`);
+  params.el.style.setProperty("--rw-pop-minw", `${Math.round(width)}px`);
+  params.el.style.setProperty("--rw-pop-maxw", `${Math.round(width)}px`);
+}
 
 export interface ClientSelectDropdownProps {
   clients: ClientRecord[];
@@ -154,27 +186,13 @@ export const ClientSelectDropdown: React.FC<ClientSelectDropdownProps> = ({
       setOpen(isOpen);
       if (!isOpen) setQuery("");
 
-      if (
-        isOpen &&
-        triggerRef.current &&
-        typeof CSS !== "undefined" &&
-        !CSS.supports?.("position-area", "block-end")
-      ) {
-        const rect = triggerRef.current.getBoundingClientRect();
-        const width = Math.max(rect.width, 264);
-        const estHeight = Math.min(310, availableClients.length * 40 + 70);
-        const left =
-          align === "right"
-            ? Math.max(12, rect.right - width)
-            : Math.min(rect.left, window.innerWidth - width - 12);
-        const fitsBelow = rect.bottom + 6 + estHeight <= window.innerHeight - 12;
-        const top = fitsBelow
-          ? rect.bottom + 6
-          : Math.max(12, rect.top - 6 - estHeight);
-
-        el.style.setProperty("--rw-pop-top", `${Math.round(top)}px`);
-        el.style.setProperty("--rw-pop-left", `${Math.round(left)}px`);
-        el.style.setProperty("--rw-pop-minw", `${Math.round(width)}px`);
+      if (isOpen && triggerRef.current) {
+        applyClientPopoverFallbackPosition({
+          el,
+          trigger: triggerRef.current,
+          align,
+          estimatedRows: availableClients.length,
+        });
       }
     };
 
@@ -243,9 +261,10 @@ export const ClientSelectDropdown: React.FC<ClientSelectDropdownProps> = ({
         id={popoverId}
         popover="auto"
         data-align={align}
+        data-match-width={fullWidth ? "true" : undefined}
         style={popoverStyle}
         onClick={(e) => e.stopPropagation()}
-        className="rw-portal-surface rw-anchor-popover rw-squircle-tray p-1.5 gap-1 min-w-[264px] max-w-[340px]"
+        className="rw-portal-surface rw-anchor-popover rw-squircle-tray p-1.5 gap-1 min-w-[min(264px,calc(100vw-1.5rem))] max-w-[min(340px,calc(100vw-1.5rem))]"
       >
         {availableClients.length >= 4 && (
           <div className="relative flex items-center px-1 pb-1">
@@ -359,6 +378,7 @@ interface ClientMultiSelectDropdownProps {
   onChange: (clientIds: string[]) => void;
   placeholder?: string;
   fullWidth?: boolean;
+  align?: "left" | "right";
   triggerClassName?: string;
   onRequestNewClient?: () => void;
 }
@@ -369,21 +389,66 @@ export const ClientMultiSelectDropdown: React.FC<ClientMultiSelectDropdownProps>
   onChange,
   placeholder,
   fullWidth = false,
+  align = "left",
   triggerClassName,
   onRequestNewClient,
 }) => {
   const { tr } = useTranslation();
-  const resolvedPlaceholder = placeholder ?? tr("Link clients", "Associa clienti");
+  const resolvedPlaceholder = placeholder ?? tr("Select clients", "Seleziona clienti");
+  const reactId = useId();
+  const safeToken = reactId.replace(/[^a-zA-Z0-9_-]/g, "");
+  const popoverId = `rw-client-multi-pop-${safeToken}`;
+  const anchorName = `--rw-client-multi-anchor-${safeToken}`;
+
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const selectedIds = new Set(value);
-  const availableClients = clients.filter(
-    (client) => client.status !== "archived" || selectedIds.has(client.id)
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const selectedIds = useMemo(() => new Set(value), [value]);
+  const availableClients = useMemo(
+    () =>
+      clients.filter(
+        (client) => client.status !== "archived" || selectedIds.has(client.id)
+      ),
+    [clients, selectedIds]
   );
-  const queryLower = query.trim().toLowerCase();
-  const filteredClients = availableClients.filter(
-    (client) => !queryLower || client.name.toLowerCase().includes(queryLower)
+
+  const filteredClients = useMemo(() => {
+    const queryLower = query.trim().toLowerCase();
+    if (!queryLower) return availableClients;
+    return availableClients.filter(
+      (client) =>
+        client.name.toLowerCase().includes(queryLower) ||
+        (client.vatNumber || "").toLowerCase().includes(queryLower)
+    );
+  }, [availableClients, query]);
+
+  const selectedClients = useMemo(
+    () => clients.filter((client) => selectedIds.has(client.id)),
+    [clients, selectedIds]
   );
-  const selectedClients = clients.filter((client) => selectedIds.has(client.id));
+
+  useEffect(() => {
+    const el = menuRef.current;
+    if (!el) return;
+    const handleToggle = (event: Event) => {
+      const toggleEvent = event as ToggleEvent;
+      const isOpen = toggleEvent.newState === "open";
+      setOpen(isOpen);
+      if (!isOpen) setQuery("");
+      if (isOpen && triggerRef.current) {
+        applyClientPopoverFallbackPosition({
+          el,
+          trigger: triggerRef.current,
+          align,
+          estimatedRows: availableClients.length,
+        });
+      }
+    };
+    el.addEventListener("toggle", handleToggle);
+    return () => el.removeEventListener("toggle", handleToggle);
+  }, [align, availableClients.length]);
 
   const toggleClient = (clientId: string) => {
     onChange(
@@ -393,11 +458,25 @@ export const ClientMultiSelectDropdown: React.FC<ClientMultiSelectDropdownProps>
     );
   };
 
+  const anchorStyle = { anchorName } as React.CSSProperties;
+  const popoverStyle = { positionAnchor: anchorName } as React.CSSProperties;
+
   return (
-    <details className={cn("group relative min-w-0", fullWidth && "w-full")}>
-      <summary
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        popoverTarget={popoverId}
+        popoverTargetAction="toggle"
+        aria-expanded={open}
+        aria-controls={popoverId}
+        style={anchorStyle}
+        onClick={(e) => e.stopPropagation()}
         className={cn(
-          "min-h-[1.875rem] px-2.5 py-1 rw-squircle-control border border-[#262932] bg-[#1c1e25] hover:bg-[#242730] text-[0.75rem] text-[var(--rw-text-primary)] inline-flex items-center justify-between gap-2 transition-colors cursor-pointer select-none list-none",
+          "min-h-[1.875rem] px-2.5 py-1 rw-squircle-control border text-[0.75rem] text-[var(--rw-text-primary)] inline-flex items-center justify-between gap-2 transition-colors cursor-pointer select-none min-w-0",
+          open
+            ? "bg-[#242730] border-[#3a3e4d]"
+            : "bg-[#1c1e25] border-[#262932] hover:bg-[#242730] hover:border-[#323642]",
           fullWidth && "w-full",
           triggerClassName
         )}
@@ -420,23 +499,39 @@ export const ClientMultiSelectDropdown: React.FC<ClientMultiSelectDropdownProps>
             <span className="truncate text-[#8d94a3]">{resolvedPlaceholder}</span>
           )}
         </span>
-        <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[#6c727f] transition-transform group-open:rotate-180" />
-      </summary>
+        <ChevronDown
+          className={cn(
+            "w-3.5 h-3.5 shrink-0 text-[#6c727f] transition-transform duration-150",
+            open && "rotate-180 text-[#f1f3f5]"
+          )}
+        />
+      </button>
 
-      <div className="absolute left-auto right-0 top-[calc(100%+6px)] z-[80] w-[min(20rem,calc(100vw-2rem))] max-w-full rw-squircle-tray p-1.5 shadow-2xl">
-        {availableClients.length >= 5 && (
-          <div className="relative mb-1 px-1">
-            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6c727f]" />
+      <div
+        ref={menuRef}
+        id={popoverId}
+        popover="auto"
+        data-align={align}
+        style={popoverStyle}
+        onClick={(e) => e.stopPropagation()}
+        className="rw-portal-surface rw-anchor-popover rw-squircle-tray p-1.5 gap-1 min-w-[min(264px,calc(100vw-1.5rem))] max-w-[min(340px,calc(100vw-1.5rem))]"
+      >
+        {availableClients.length >= 4 && (
+          <div className="relative flex items-center px-1 pb-1">
+            <Search className="w-3.5 h-3.5 text-[#6c727f] absolute left-3 pointer-events-none" />
             <input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={tr("Search client...", "Cerca cliente...")}
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               className="h-[28px] w-full rw-squircle-control border border-[#262932] bg-[#111216] pl-7 pr-2.5 text-[12px] text-[#f1f3f5] outline-none placeholder:text-[#5c6270]"
             />
           </div>
         )}
-        <div className="max-h-56 overflow-y-auto chrono-rework-scroll">
+        <div className="max-h-56 overflow-y-auto chrono-rework-scroll flex flex-col gap-0.5">
           {filteredClients.length === 0 ? (
             <p className="px-2.5 py-3 text-center text-[11.5px] text-[#6c727f]">
               {tr("No clients found", "Nessun cliente trovato")}
@@ -451,10 +546,10 @@ export const ClientMultiSelectDropdown: React.FC<ClientMultiSelectDropdownProps>
                   onClick={() => toggleClient(client.id)}
                   aria-pressed={selected}
                   className={cn(
-                    "flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[12px] transition-colors",
+                    "flex min-h-9 w-full items-center gap-2.5 rw-squircle-control px-2.5 py-1.5 text-left text-[12px] transition-colors cursor-pointer",
                     selected
-                      ? "bg-[#242732] text-white"
-                      : "text-[#d4d8e0] hover:bg-white/[0.06]"
+                      ? "bg-[#242732] text-white font-medium"
+                      : "text-[#d4d8e0] hover:bg-white/[0.06] hover:text-white"
                   )}
                 >
                   <span
@@ -482,17 +577,21 @@ export const ClientMultiSelectDropdown: React.FC<ClientMultiSelectDropdownProps>
         {onRequestNewClient && (
           <button
             type="button"
-            onClick={(event) => {
-              event.currentTarget.closest("details")?.removeAttribute("open");
+            onClick={() => {
+              try {
+                menuRef.current?.hidePopover?.();
+              } catch {
+                // Ignore if already closed
+              }
               onRequestNewClient();
             }}
-            className="mt-1 flex h-[30px] w-full items-center gap-1.5 rw-squircle-control border border-[#2b2e3a] bg-[#17191f] px-2.5 text-[11.5px] text-[#f1f3f5] hover:bg-[#232630]"
+            className="mt-1 flex h-[30px] w-full items-center gap-1.5 rw-squircle-control border border-[#2b2e3a] bg-[#17191f] px-2.5 text-[11.5px] text-[#f1f3f5] hover:bg-[#232630] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
-            {tr("New client", "Nuovo cliente")}
+            <span>{tr("New client", "Nuovo cliente")}</span>
           </button>
         )}
       </div>
-    </details>
+    </>
   );
 };

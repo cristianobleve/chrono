@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Loader2, X } from "lucide-react";
 import type {
   IssuePriority,
   IssueStatus,
@@ -192,12 +192,13 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
         !CSS.supports?.("position-area", "block-end")
       ) {
         const rect = triggerRef.current.getBoundingClientRect();
-        const width = Math.max(rect.width, 208);
+        const maxAllowed = Math.max(200, window.innerWidth - 24);
+        const width = Math.min(Math.max(rect.width, 200), maxAllowed);
         const estHeight = Math.min(272, options.length * 36 + 16);
         const left =
           align === "right"
-            ? Math.max(12, rect.right - width)
-            : Math.min(rect.left, window.innerWidth - width - 12);
+            ? Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12))
+            : Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
         const fitsBelow = rect.bottom + 6 + estHeight <= window.innerHeight - 12;
         const top = fitsBelow
           ? rect.bottom + 6
@@ -206,6 +207,7 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
         el.style.setProperty("--rw-pop-top", `${Math.round(top)}px`);
         el.style.setProperty("--rw-pop-left", `${Math.round(left)}px`);
         el.style.setProperty("--rw-pop-minw", `${Math.round(width)}px`);
+        el.style.setProperty("--rw-pop-maxw", `${Math.round(width)}px`);
       }
     };
 
@@ -297,10 +299,11 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
         id={popoverId}
         popover="auto"
         data-align={align}
+        data-match-width={fullWidth ? "true" : undefined}
         style={popoverStyle}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleMenuKeyDown}
-        className="rw-portal-surface rw-anchor-popover rw-squircle-tray p-1.5 gap-0.5 overflow-y-auto chrono-rework-scroll"
+        className="rw-portal-surface rw-anchor-popover rw-squircle-tray p-1.5 gap-0.5 overflow-y-auto overflow-x-hidden chrono-rework-scroll"
       >
         {options.map((opt) => {
           const selected = opt.value === value;
@@ -309,19 +312,20 @@ export const CompactDropdown: React.FC<CompactDropdownProps> = ({
               key={opt.value}
               type="button"
               data-rw-opt="true"
+              title={opt.label}
               onClick={() => {
                 onChange(opt.value);
                 (menuRef.current as (HTMLDivElement & { hidePopover?: () => void }) | null)?.hidePopover?.();
               }}
               className={cn(
-                "w-full rw-squircle-control text-left flex items-center justify-between gap-2 cursor-pointer transition-colors",
+                "w-full min-w-0 max-w-full rw-squircle-control text-left flex items-center justify-between gap-2 cursor-pointer transition-colors",
                 sizeOptionCls,
                 selected
                   ? "bg-[#2a2d38] text-[#f1f3f5] font-medium"
                   : "text-[#9ea4b0] hover:bg-[#242730] hover:text-[#f1f3f5]"
               )}
             >
-              <span className="inline-flex items-center gap-2 min-w-0 truncate">
+              <span className="inline-flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
                 {opt.icon}
                 <span className="truncate">{opt.label}</span>
               </span>
@@ -437,10 +441,15 @@ export const RwNativeDialog: React.FC<RwNativeDialogProps> = ({
       aria-labelledby={ariaLabelledBy}
       aria-label={!ariaLabelledBy ? ariaLabel : undefined}
       onCancel={(e) => {
+        // Native file inputs dispatch bubbling `cancel` events when dismissed; only close when this <dialog> is cancelled.
+        if (e.target !== dialogRef.current) return;
         e.preventDefault();
         onClose();
       }}
-      onClose={onClose}
+      onClose={(e) => {
+        if (e.target !== dialogRef.current) return;
+        onClose();
+      }}
       className={cn(
         "rw-native-dialog w-full rw-squircle-shell border border-[#2b2f3c] bg-[#14161c] text-[#f1f3f5] shadow-[0_32px_88px_-16px_rgba(0,0,0,0.92)] rw-modal-surface",
         className
@@ -448,6 +457,103 @@ export const RwNativeDialog: React.FC<RwNativeDialogProps> = ({
     >
       {children}
     </dialog>
+  );
+};
+
+export interface ConfirmDestructiveDialogProps {
+  open: boolean;
+  title: string;
+  description: React.ReactNode;
+  itemName?: string;
+  itemMeta?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  busy?: boolean;
+  onCancel: () => void;
+  onConfirm: () => Promise<void> | void;
+}
+
+export const ConfirmDestructiveDialog: React.FC<ConfirmDestructiveDialogProps> = ({
+  open,
+  title,
+  description,
+  itemName,
+  itemMeta,
+  confirmLabel,
+  cancelLabel,
+  busy = false,
+  onCancel,
+  onConfirm,
+}) => {
+  const { tr } = useTranslation();
+  const headingId = useId();
+  const resolvedConfirm = confirmLabel ?? tr("Delete permanently", "Elimina definitivamente");
+  const resolvedCancel = cancelLabel ?? tr("Cancel", "Annulla");
+
+  return (
+    <RwNativeDialog
+      open={open}
+      onClose={() => {
+        if (!busy) onCancel();
+      }}
+      ariaLabelledBy={headingId}
+      maxWidth="28rem"
+      className="p-5 flex flex-col gap-4"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <h3
+          id={headingId}
+          className="rw-font-display text-[15px] font-semibold text-[#f1f3f5]"
+        >
+          {title}
+        </h3>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onCancel}
+          aria-label={tr("Close", "Chiudi")}
+          className="w-7 h-7 rw-squircle-control hover:bg-white/[0.06] disabled:opacity-40 text-[#9ea4b0] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {itemName && (
+        <div className="px-3 py-2.5 rw-squircle-control bg-[#101217] border border-[#232630] flex flex-col gap-0.5 min-w-0">
+          <span className="text-[13px] font-medium text-[#f1f3f5] truncate">
+            {itemName}
+          </span>
+          {itemMeta && (
+            <span className="text-[11px] font-mono text-[#7c8290] truncate">
+              {itemMeta}
+            </span>
+          )}
+        </div>
+      )}
+
+      <div className="text-[12.5px] text-[#9ea4b0] leading-relaxed">{description}</div>
+
+      <div className="flex items-center justify-end gap-2 pt-1">
+        <button
+          type="button"
+          data-autofocus
+          disabled={busy}
+          onClick={onCancel}
+          className="h-[34px] px-3.5 rw-squircle-control border border-[#262932] bg-[#17191f] hover:border-[#3a3e4d] disabled:opacity-45 text-[12px] font-medium text-[#d4d8e0] hover:text-white cursor-pointer"
+        >
+          {resolvedCancel}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void onConfirm()}
+          className="h-[34px] px-4 rw-squircle-control bg-rose-600 hover:bg-rose-500 disabled:opacity-55 text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          <span>{busy ? tr("Deleting...", "Eliminazione...") : resolvedConfirm}</span>
+        </button>
+      </div>
+    </RwNativeDialog>
   );
 };
 
@@ -778,8 +884,41 @@ export const PlaneSectionHeadingTabs: React.FC<PlaneSectionHeadingTabsProps> = (
   const tablistRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const mountedRef = useRef(false);
+  const [scrollEdges, setScrollEdges] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
 
   tabRefs.current.length = tabs.length;
+
+  useEffect(() => {
+    const list = tablistRef.current;
+    if (!list) return;
+
+    const updateEdges = () => {
+      const maxScroll = Math.max(0, list.scrollWidth - list.clientWidth);
+      setScrollEdges({
+        left: list.scrollLeft > 4,
+        right: maxScroll > 4 && list.scrollLeft < maxScroll - 4,
+      });
+    };
+
+    updateEdges();
+    list.addEventListener("scroll", updateEdges, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(updateEdges);
+      observer.observe(list);
+    } else {
+      window.addEventListener("resize", updateEdges);
+    }
+
+    return () => {
+      list.removeEventListener("scroll", updateEdges);
+      observer?.disconnect();
+      window.removeEventListener("resize", updateEdges);
+    };
+  }, [tabs]);
 
   useEffect(() => {
     if (!mountedRef.current) {
@@ -879,70 +1018,86 @@ export const PlaneSectionHeadingTabs: React.FC<PlaneSectionHeadingTabsProps> = (
         {tabs.length > 0 && (
           <>
             <span aria-hidden="true" className="w-px h-4 bg-[#262932] shrink-0" />
-            <div
-              ref={tablistRef}
-              role="tablist"
-              aria-labelledby={headingId}
-              style={
-                {
-                  "--rw-tab-anchor": anchorName,
-                  positionAnchor: anchorName,
-                } as React.CSSProperties
-              }
-              className="rw-plane-tablist flex items-center gap-5 min-w-0 flex-1 overflow-x-auto chrono-rework-scroll"
-            >
-              {tabs.map((tab, idx) => {
-                const isSelected = tab.id === activeTab;
-                const hasCount =
-                  tab.count !== undefined &&
-                  tab.count !== null &&
-                  tab.count !== "";
+            <div className="relative min-w-0 flex-1">
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-[var(--rw-bg-canvas,#121317)] via-[var(--rw-bg-canvas,#121317)]/85 to-transparent transition-opacity duration-150 motion-reduce:transition-none",
+                  scrollEdges.left ? "opacity-100" : "opacity-0"
+                )}
+              />
+              <div
+                ref={tablistRef}
+                role="tablist"
+                aria-labelledby={headingId}
+                style={
+                  {
+                    "--rw-tab-anchor": anchorName,
+                    positionAnchor: anchorName,
+                  } as React.CSSProperties
+                }
+                className="rw-plane-tablist flex items-center gap-5 min-w-0 w-full overflow-x-auto chrono-rework-scroll pr-4"
+              >
+                {tabs.map((tab, idx) => {
+                  const isSelected = tab.id === activeTab;
+                  const hasCount =
+                    tab.count !== undefined &&
+                    tab.count !== null &&
+                    tab.count !== "";
 
-                return (
-                  <button
-                    key={tab.id}
-                    ref={(el) => {
-                      tabRefs.current[idx] = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    tabIndex={idx === focusAnchorIdx ? 0 : -1}
-                    style={
-                      isSelected
-                        ? ({ anchorName } as React.CSSProperties)
-                        : undefined
-                    }
-                    onClick={() => {
-                      if (tab.id !== activeTab) {
-                        onChangeTab(tab.id);
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={(el) => {
+                        tabRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      tabIndex={idx === focusAnchorIdx ? 0 : -1}
+                      style={
+                        isSelected
+                          ? ({ anchorName } as React.CSSProperties)
+                          : undefined
                       }
-                    }}
-                    onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 pt-1.5 pb-2 text-[13px] font-medium whitespace-nowrap shrink-0 cursor-pointer select-none transition-colors duration-150",
-                      isSelected
-                        ? "text-[#f1f3f5]"
-                        : "text-[#8b919e] hover:text-[#d4d8e0]"
-                    )}
-                  >
-                    {tab.indicator && (
-                      <span
-                        className="inline-flex items-center shrink-0"
-                        aria-hidden="true"
-                      >
-                        {tab.indicator}
-                      </span>
-                    )}
-                    <span>{tab.label}</span>
-                    {hasCount && (
-                      <span className="font-mono text-[11px] text-[#7c8290] tabular-nums">
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                      onClick={() => {
+                        if (tab.id !== activeTab) {
+                          onChangeTab(tab.id);
+                        }
+                      }}
+                      onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 pt-1.5 pb-2 text-[13px] font-medium whitespace-nowrap shrink-0 cursor-pointer select-none transition-colors duration-150",
+                        isSelected
+                          ? "text-[#f1f3f5]"
+                          : "text-[#8b919e] hover:text-[#d4d8e0]"
+                      )}
+                    >
+                      {tab.indicator && (
+                        <span
+                          className="inline-flex items-center shrink-0"
+                          aria-hidden="true"
+                        >
+                          {tab.indicator}
+                        </span>
+                      )}
+                      <span>{tab.label}</span>
+                      {hasCount && (
+                        <span className="font-mono text-[11px] text-[#7c8290] tabular-nums">
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-[var(--rw-bg-canvas,#121317)] via-[var(--rw-bg-canvas,#121317)]/85 to-transparent transition-opacity duration-150 motion-reduce:transition-none",
+                  scrollEdges.right ? "opacity-100" : "opacity-0"
+                )}
+              />
             </div>
           </>
         )}

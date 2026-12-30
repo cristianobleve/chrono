@@ -2,8 +2,19 @@ import { randomBytes } from "crypto";
 import { trStatic } from "@/i18n/translator";
 import type { AuthenticatedApiContext } from "@/lib/apiAuth";
 import { isMissingRelationError } from "@/lib/costService";
-import { buildCredentialHint, decryptSecrets, encryptSecrets } from "@/lib/nodes/crypto";
-import { getSupabaseAdmin } from "@/lib/supabaseStorage";
+import { extractChronoMediaPath, normalizeStoredMediaUrl } from "@/lib/mediaUrl";
+import {
+  assertSafeOutboundUrl,
+  buildCredentialHint,
+  decryptSecrets,
+  encryptSecrets,
+} from "@/lib/nodes/crypto";
+import {
+  decodeDataUrlOrBase64,
+  fetchRemoteImageBuffer,
+  getSupabaseAdmin,
+  uploadOptimizedMedia,
+} from "@/lib/supabaseStorage";
 import type {
   ClientContactPerson,
   ClientRecord,
@@ -170,7 +181,7 @@ export function mapClientRow(row: Record<string, any>): ClientRecord {
     addressProvince: row.address_province ? String(row.address_province) : null,
     addressCountry: row.address_country ? String(row.address_country) : "IT",
     atecoCode: row.ateco_code ? String(row.ateco_code) : null,
-    logoUrl: row.logo_url ? String(row.logo_url) : null,
+    logoUrl: row.logo_url ? normalizeStoredMediaUrl(String(row.logo_url)) : null,
     notes: row.notes ? String(row.notes) : null,
     contacts: sanitizeContacts(row.contacts),
     externalProvider: row.external_provider ? String(row.external_provider) : null,
@@ -219,6 +230,120 @@ export async function getWorkspaceClientById(
   return mapClientRow(data);
 }
 
+function isBrandfetchCdnHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === "brandfetch.io" || lower.endsWith(".brandfetch.io");
+}
+
+function isAutoLookupLogoHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === "img.logo.dev" ||
+    lower === "www.google.com" ||
+    lower === "commons.wikimedia.org" ||
+    lower === "upload.wikimedia.org"
+  );
+}
+
+/**
+ * Downloads external client logos (Logo.dev, Wikimedia, website favicons) once on save,
+ * optimizes them to WebP inside the workspace media catalog, and reuses existing catalog
+ * assets by domain to avoid redundant third-party API calls.
+ * Brandfetch CDN URLs remain hotlinked to respect Brandfetch Terms of Service.
+ */
+async function persistClientLogoToCatalog(params: {
+  workspaceId: string;
+  rawLogoUrl?: string | null;
+  domain?: string | null;
+  clientName?: string | null;
+}): Promise<string | null> {
+  const trimmed = (params.rawLogoUrl || "").trim();
+  if (!trimmed) return null;
+
+  if (extractChronoMediaPath(trimmed)) {
+    return normalizeStoredMediaUrl(trimmed);
+  }
+
+  const labelStem = (params.domain || params.clientName || "client")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 36);
+  const filenameBase = `client-${labelStem || "logo"}`;
+
+  if (trimmed.startsWith("data:")) {
+    try {
+      const { buffer, mimeType } = decodeDataUrlOrBase64(trimmed);
+      if (buffer.length > 0 && buffer.length <= 10 * 1024 * 1024) {
+        const stored = await uploadOptimizedMedia({
+          buffer,
+          mimeType,
+          filename: filenameBase,
+          workspaceId: params.workspaceId,
+          kind: "icon",
+        });
+        return stored.url;
+      }
+    } catch {
+      return trimmed;
+    }
+    return trimmed;
+  }
+
+  let safeUrl: URL;
+  try {
+    safeUrl = assertSafeOutboundUrl(trimmed);
+  } catch {
+    return trimmed;
+  }
+
+  if (isBrandfetchCdnHost(safeUrl.hostname)) {
+    return trimmed;
+  }
+
+  if (params.domain && isAutoLookupLogoHost(safeUrl.hostname)) {
+    try {
+      const supabase = getSupabaseAdmin();
+      const { data: siblings } = await supabase
+        .from("clients")
+        .select("logo_url")
+        .eq("workspace_id", params.workspaceId)
+        .eq("domain", params.domain)
+        .not("logo_url", "is", null)
+        .limit(10);
+
+      if (Array.isArray(siblings)) {
+        for (const sibling of siblings) {
+          const candUrl = typeof sibling.logo_url === "string" ? sibling.logo_url.trim() : "";
+          if (candUrl && extractChronoMediaPath(candUrl)) {
+            return normalizeStoredMediaUrl(candUrl);
+          }
+        }
+      }
+    } catch {
+      // Non-fatal catalog dedup lookup
+    }
+  }
+
+  try {
+    const { buffer, mimeType } = await fetchRemoteImageBuffer(safeUrl.toString());
+    const stored = await uploadOptimizedMedia({
+      buffer,
+      mimeType,
+      filename: filenameBase,
+      workspaceId: params.workspaceId,
+      kind: "icon",
+    });
+    return stored.url;
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Unknown error";
+    console.warn(
+      `[Client Logo Cache] Skipped catalog import for ${safeUrl.origin}${safeUrl.pathname}: ${detail}`
+    );
+    return trimmed;
+  }
+}
+
 export async function createClientRecord(
   auth: AuthenticatedApiContext,
   input: UpsertClientInput
@@ -233,6 +358,13 @@ export async function createClientRecord(
     trStatic("New client", "Nuovo cliente");
 
   const domain = extractDomainFromInput(input.website, input.domain, input.email);
+  const persistedLogoUrl = await persistClientLogoToCatalog({
+    workspaceId: auth.workspaceId,
+    rawLogoUrl: input.logoUrl,
+    domain,
+    clientName: computedName,
+  });
+
   const row = {
     id,
     workspace_id: auth.workspaceId,
@@ -265,7 +397,7 @@ export async function createClientRecord(
     address_province: input.addressProvince?.trim().toUpperCase() || null,
     address_country: (input.addressCountry || "IT").trim().toUpperCase(),
     ateco_code: input.atecoCode?.trim() || null,
-    logo_url: input.logoUrl?.trim() || null,
+    logo_url: persistedLogoUrl,
     notes: input.notes?.trim() || null,
     contacts: sanitizeContacts(input.contacts),
     external_provider: input.externalProvider?.trim() || null,
@@ -368,7 +500,14 @@ export async function updateClientRecord(
     updates.address_country = (patch.addressCountry || "IT").trim().toUpperCase();
   }
   if (patch.atecoCode !== undefined) updates.ateco_code = patch.atecoCode?.trim() || null;
-  if (patch.logoUrl !== undefined) updates.logo_url = patch.logoUrl?.trim() || null;
+  if (patch.logoUrl !== undefined) {
+    updates.logo_url = await persistClientLogoToCatalog({
+      workspaceId,
+      rawLogoUrl: patch.logoUrl,
+      domain: resolvedDomain,
+      clientName: nextName || existing.name,
+    });
+  }
   if (patch.notes !== undefined) updates.notes = patch.notes?.trim() || null;
   if (patch.contacts !== undefined) updates.contacts = sanitizeContacts(patch.contacts);
   if (patch.enrichmentMeta !== undefined) updates.enrichment_meta = patch.enrichmentMeta || {};

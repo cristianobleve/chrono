@@ -10,6 +10,7 @@ export const LOCAL_USER_ID = "usr-local-owner";
 export const LOCAL_STORAGE_KEYS = {
   clients: "chrono_local_clients_v1",
   costs: "chrono_local_costs_v1",
+  assets: "chrono_local_assets_v1",
   nodes: "chrono_local_nodes_v1",
   nodeConnections: "chrono_local_node_connections_v1",
   nodeRuns: "chrono_local_node_runs_v1",
@@ -223,6 +224,7 @@ export async function syncDesktopStorageOnBoot(): Promise<{
     CLOUD_CONFIG_KEY,
     LOCAL_STORAGE_KEYS.clients,
     LOCAL_STORAGE_KEYS.costs,
+    LOCAL_STORAGE_KEYS.assets,
     LOCAL_STORAGE_KEYS.nodes,
     LOCAL_STORAGE_KEYS.nodeConnections,
     LOCAL_STORAGE_KEYS.nodeRuns,

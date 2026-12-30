@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import {
   Camera,
   Check,
+  ChevronDown,
   Edit3,
   ExternalLink,
   Figma,
@@ -20,6 +21,7 @@ import {
   PanelRight,
   Plus,
   Receipt,
+  Save,
   Trash2,
   UserPlus,
   X,
@@ -28,6 +30,10 @@ import type {
   ClientRecord,
   IssueStatus,
   Priority,
+  ProjectAsset,
+  ProjectAssetCategory,
+  ProjectAssetSourceKind,
+  ProjectAssetVisibility,
   ProjectLink,
   ProjectMemberRole,
 } from "@/types";
@@ -41,6 +47,7 @@ import {
 import {
   CompactDropdown,
   CompletionRing,
+  ConfirmDestructiveDialog,
   IssueStatusGlyph,
   PlaneSectionHeadingTabs,
   PriorityGlyph,
@@ -51,6 +58,7 @@ import {
 } from "./SaaSPrimitives";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import { NodeProviderBadge } from "./NodeProviderIcon";
+import { ProjectFilesSection } from "./ProjectFilesSection";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { ProjectCoverPicker, type SupabaseCoverAsset } from "@/components/projects/ProjectCoverPicker";
 import { ProjectIconPicker } from "@/components/projects/ProjectIconPicker";
@@ -73,6 +81,9 @@ interface DemoProjectDetailViewProps {
   onChangeTab: (tab: ProjectDetailTab) => void;
   issues: DemoIssue[];
   costs: DemoCostRow[];
+  assets?: ProjectAsset[];
+  storageProviderLabel?: string;
+  assetsMissingTable?: boolean;
   nodes: DemoNodeItem[];
   users: DemoUser[];
   onUpdateProject: (patch: Partial<DemoProject>) => void;
@@ -87,8 +98,34 @@ interface DemoProjectDetailViewProps {
   onDeleteCost?: (costId: string) => Promise<void> | void;
   onExportFattureInCloud: (costIds: string[]) => void;
   onExportDdtPdf?: (costIds: string[]) => Promise<void> | void;
+  onUploadAsset?: (input: {
+    projectId: string;
+    file: File | Blob;
+    filename: string;
+    mimeType?: string;
+    title?: string;
+    category?: ProjectAssetCategory;
+    visibility?: ProjectAssetVisibility;
+    sourceKind?: ProjectAssetSourceKind;
+    issueId?: string | null;
+    costEntryId?: string | null;
+    clientId?: string | null;
+    versionGroupId?: string | null;
+  }) => Promise<ProjectAsset>;
+  onGetAssetUrl?: (asset: ProjectAsset, download?: boolean) => Promise<string>;
+  onUpdateAsset?: (
+    asset: ProjectAsset,
+    patch: {
+      title?: string;
+      category?: ProjectAssetCategory;
+      visibility?: ProjectAssetVisibility;
+      issueId?: string | null;
+      clientId?: string | null;
+    }
+  ) => Promise<ProjectAsset>;
+  onDeleteAsset?: (asset: ProjectAsset, permanent?: boolean) => Promise<void>;
   onRequestNewClient?: () => void;
-  onNotify: (msg: string) => void;
+  onNotify: (msg: string, type?: "success" | "error" | "warning" | "info") => void;
   onNavigateNodes: () => void;
 }
 
@@ -115,6 +152,9 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
   onChangeTab,
   issues,
   costs,
+  assets = [],
+  storageProviderLabel = "R2",
+  assetsMissingTable = false,
   nodes,
   users,
   onUpdateProject,
@@ -127,6 +167,10 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
   onDeleteCost,
   onExportFattureInCloud,
   onExportDdtPdf,
+  onUploadAsset,
+  onGetAssetUrl,
+  onUpdateAsset,
+  onDeleteAsset,
   onRequestNewClient,
   onNotify,
   onNavigateNodes,
@@ -134,6 +178,14 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
   const { tr, tf, formatDate, formatCurrency } = useTranslation();
   const { issueStatusMeta, projectStatusMeta, priorityMeta } = useReworkMeta();
   const [panelOpen, setPanelOpen] = useState(true);
+  const [heroLinksOpen, setHeroLinksOpen] = useState(false);
+  const [descOpen, setDescOpen] = useState(true);
+  const [linksSectionOpen, setLinksSectionOpen] = useState(false);
+  const [relationsOpen, setRelationsOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [sideResourcesOpen, setSideResourcesOpen] = useState(false);
+  const [savingDdtToFiles, setSavingDdtToFiles] = useState(false);
   const [addingCost, setAddingCost] = useState(false);
   const [addingMilestone, setAddingMilestone] = useState(false);
   const [msName, setMsName] = useState("");
@@ -162,6 +214,13 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
   const submittingCostRef = useRef(false);
   const [deletingCostIds, setDeletingCostIds] = useState<Set<string>>(() => new Set());
   const deletingCostIdsRef = useRef<Set<string>>(new Set());
+  const [pendingDestructive, setPendingDestructive] = useState<
+    | { kind: "cost"; cost: DemoCostRow }
+    | { kind: "link"; link: ProjectLink }
+    | { kind: "member"; member: DemoUser }
+    | null
+  >(null);
+  const [confirmDeleteBusy, setConfirmDeleteBusy] = useState(false);
   const [extMediaModal, setExtMediaModal] = useState<{
     open: boolean;
     mode: AdaptiveMediaMode;
@@ -225,6 +284,77 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
     }
   };
 
+  const handleSaveDdtToFiles = async () => {
+    if (!onUploadAsset) return;
+    setSavingDdtToFiles(true);
+    try {
+      const { buildDdtPdfBytes } = await import("@/lib/extpackets/ddtPdfBuilder");
+      const items = projectCosts.map((c) => {
+        const net = c.quantity * c.unitPrice;
+        const vat = (net * c.vatRate) / 100;
+        return {
+          description: c.description,
+          quantity: c.quantity,
+          unit: c.unit,
+          unitPrice: c.unitPrice,
+          vatRate: c.vatRate,
+          netAmount: net,
+          grossAmount: net + vat,
+        };
+      });
+      const netTotal = items.reduce((s, i) => s + i.netAmount, 0);
+      const grossTotal = items.reduce((s, i) => s + i.grossAmount, 0);
+      const docNum =
+        projectCosts.find((r) => r.docNumber)?.docNumber ||
+        `DDT-${project.identifier}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`;
+      const pdfBytes = await buildDdtPdfBytes({
+        documentNumber: docNum,
+        issueDate: new Date().toISOString().slice(0, 10),
+        workspaceName: "Chrono Operations",
+        projectIdentifier: project.identifier,
+        projectName: project.name,
+        recipientName:
+          ddtRecipientClient?.name || activeCost?.counterparty || tr("Project Client", "Cliente Commessa"),
+        recipientVat:
+          ddtRecipientClient?.vatNumber ||
+          ddtRecipientClient?.taxCode ||
+          activeCost?.counterpartyVat ||
+          undefined,
+        recipientAddress: ddtRecipientAddress || undefined,
+        items,
+        totals: {
+          netTotal,
+          vatTotal: grossTotal - netTotal,
+          grossTotal,
+          currency: "EUR",
+        },
+      });
+      const copy = new Uint8Array(pdfBytes.byteLength);
+      copy.set(pdfBytes);
+      const blob = new Blob([copy.buffer], { type: "application/pdf" });
+      await onUploadAsset({
+        projectId: project.id,
+        file: blob,
+        filename: `${docNum}.pdf`,
+        mimeType: "application/pdf",
+        title: `${docNum} - ${project.name}`,
+        category: "invoice_ddt",
+        visibility: "restricted",
+        sourceKind: "ddt_generated",
+        costEntryId: activeCost?.id || null,
+        clientId: ddtRecipientClient?.id || projectClientIds[0] || null,
+      });
+      onNotify(tr("Delivery note archived in Project Files.", "DDT archiviato nei File del progetto."));
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : tr("Failed to save DDT to Files.", "Salvataggio DDT in Files non riuscito."),
+        "error"
+      );
+    } finally {
+      setSavingDdtToFiles(false);
+    }
+  };
+
   useEffect(() => {
     setTitleDraft(project.name);
     setSummaryDraft(project.summary);
@@ -247,6 +377,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
 
   const projectIssues = issues.filter((i) => i.projectId === project.id);
   const projectCosts = costs.filter((c) => c.projectId === project.id);
+  const projectAssets = assets.filter((a) => a.projectId === project.id);
   const activeCost =
     projectCosts.find((c) => c.id === selectedCostId) || projectCosts[0] || null;
   const projectNodes = nodes.filter((n) => n.projectId === project.id);
@@ -511,9 +642,9 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
 
       {/* Main Content Container */}
       <div className="w-full min-w-0 max-w-[1440px] mx-auto px-5 md:px-7 -mt-7 relative z-10 pb-12">
-        {/* Identity Header & Quick Links Ribbon */}
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-5">
-          <div className="flex items-start gap-3.5 min-w-0 flex-1">
+        {/* Identity Header & Quick Links Ribbon (Column on Mobile, Side-by-Side on Desktop) */}
+        <div className="flex flex-col gap-3.5 pb-5 md:flex-row md:items-start md:justify-between md:gap-4">
+          <div className="flex flex-col items-start gap-3 min-w-0 w-full md:flex-1 md:flex-row md:items-start md:gap-3.5">
             <button
               type="button"
               onClick={() => setShowIconPicker(true)}
@@ -534,7 +665,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
               </span>
             </button>
 
-            <div className="flex flex-col gap-1 min-w-0 flex-1">
+            <div className="flex flex-col gap-1.5 min-w-0 w-full md:flex-1">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 {editingTitle ? (
                   <input
@@ -544,7 +675,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                     onChange={(e) => setTitleDraft(e.target.value)}
                     onBlur={commitTitle}
                     onKeyDown={(e) => e.key === "Enter" && commitTitle()}
-                    className="rw-font-notch text-[22px] font-semibold tracking-tight text-[#f1f3f5] bg-transparent border border-[#323642] px-2 py-0.5 rw-squircle-control outline-none min-w-[220px]"
+                    className="rw-font-notch text-[22px] font-semibold tracking-tight text-[#f1f3f5] bg-transparent border border-[#323642] px-2 py-0.5 rw-squircle-control outline-none min-w-[220px] w-full sm:w-auto"
                   />
                 ) : (
                   <h1
@@ -569,137 +700,172 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   onBlur={commitSummary}
                   onKeyDown={(e) => e.key === "Enter" && commitSummary()}
                   placeholder={tr("Add a short summary...", "Aggiungi un sommario sintetico...")}
-                  className="text-[12.5px] text-[#d4d8e0] max-w-[66ch] bg-transparent border border-[#323642] px-2 py-1 rw-squircle-control outline-none"
+                  className="text-[12.5px] text-[#d4d8e0] w-full md:max-w-[66ch] bg-transparent border border-[#323642] px-2 py-1 rw-squircle-control outline-none"
                 />
               ) : (
                 <p
                   onClick={() => setEditingSummary(true)}
                   title={tr("Click to edit summary", "Clicca per modificare il sommario")}
-                  className="text-[12.5px] text-[#9ea4b0] hover:text-[#d4d8e0] max-w-[66ch] cursor-text"
+                  className="text-[12.5px] text-[#9ea4b0] hover:text-[#d4d8e0] w-full md:max-w-[66ch] cursor-text"
                 >
                   {project.summary || tr("Click to add an executive summary...", "Clicca per aggiungere un sommario esecutivo...")}
                 </p>
               )}
 
-              {/* Legacy Links, Parent & Related Projects Ribbon */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
-                {parentProject && (
+              {/* Collapsible Links, Parent & Related Projects Ribbon */}
+              <div
+                className="t-acc flex flex-col pt-1 w-full"
+                data-open={heroLinksOpen ? "true" : "false"}
+              >
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onOpenProject?.(parentProject.id)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:border-[#4b5163] text-[11.5px] text-[#f1f3f5] cursor-pointer"
+                    aria-expanded={heroLinksOpen}
+                    onClick={() => setHeroLinksOpen((v) => !v)}
+                    className="min-h-8 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
-                    <Layers className="w-3 h-3 text-[#9ea4b0]" />
-                    <span>{tf("Part of: {name}", "Parte di: {name}", { name: parentProject.name })}</span>
+                    <LinkIcon className="w-3 h-3 text-[#9ea4b0]" />
+                    <span>
+                      {tf("Links & resources ({count})", "Link e risorse ({count})", {
+                        count:
+                          projectLinks.length +
+                          (parentProject ? 1 : 0) +
+                          relatedProjects.length +
+                          (projectLinks.length === 0 && project.repoUrl ? 1 : 0),
+                      })}
+                    </span>
+                    <span className="t-acc-chevron text-[#6c727f]">
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </span>
                   </button>
-                )}
+                </div>
 
-                {relatedProjects.map((rp) => (
-                  <button
-                    key={rp.id}
-                    type="button"
-                    onClick={() => onOpenProject?.(rp.id)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#323642] text-[11.5px] text-[#d4d8e0] cursor-pointer"
-                  >
-                    <Layers className="w-3 h-3 text-[#6c727f]" />
-                    <span>{rp.name}</span>
-                  </button>
-                ))}
+                <div className="t-acc-panel" aria-hidden={!heroLinksOpen}>
+                  <div className="t-acc-panel-inner min-h-0">
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2">
+                      {parentProject && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenProject?.(parentProject.id)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#1c1e25] border border-[#323642] hover:border-[#4b5163] text-[11.5px] text-[#f1f3f5] cursor-pointer"
+                        >
+                          <Layers className="w-3 h-3 text-[#9ea4b0]" />
+                          <span>{tf("Part of: {name}", "Parte di: {name}", { name: parentProject.name })}</span>
+                        </button>
+                      )}
 
-                {projectLinks.map((lnk) => {
-                  const lowerUrl = lnk.url.toLowerCase();
-                  const isPdf = /\.pdf(\?|$)/.test(lowerUrl);
-                  const isVideo = /\.(mp4|webm|mov|m3u8)(\?|$)/.test(lowerUrl);
-                  const isAudio = /\.(mp3|wav|m4a|ogg)(\?|$)/.test(lowerUrl);
+                      {relatedProjects.map((rp) => (
+                        <button
+                          key={rp.id}
+                          type="button"
+                          onClick={() => onOpenProject?.(rp.id)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#323642] text-[11.5px] text-[#d4d8e0] cursor-pointer"
+                        >
+                          <Layers className="w-3 h-3 text-[#6c727f]" />
+                          <span>{rp.name}</span>
+                        </button>
+                      ))}
 
-                  if (isPdf || isVideo || isAudio) {
-                    return (
-                      <button
-                        key={lnk.id}
-                        type="button"
-                        onClick={() =>
-                          setExtMediaModal({
-                            open: true,
-                            mode: isPdf ? "pdf_visualizer" : isVideo ? "video" : "audio",
-                            src: lnk.url,
-                            title: lnk.title,
-                          })
+                      {projectLinks.map((lnk) => {
+                        const lowerUrl = lnk.url.toLowerCase();
+                        const isPdf = /\.pdf(\?|$)/.test(lowerUrl);
+                        const isVideo = /\.(mp4|webm|mov|m3u8)(\?|$)/.test(lowerUrl);
+                        const isAudio = /\.(mp3|wav|m4a|ogg)(\?|$)/.test(lowerUrl);
+
+                        if (isPdf || isVideo || isAudio) {
+                          return (
+                            <button
+                              key={lnk.id}
+                              type="button"
+                              onClick={() =>
+                                setExtMediaModal({
+                                  open: true,
+                                  mode: isPdf ? "pdf_visualizer" : isVideo ? "video" : "audio",
+                                  src: lnk.url,
+                                  title: lnk.title,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#f1f3f5] cursor-pointer transition-colors"
+                              title={lnk.url}
+                            >
+                              {isPdf ? (
+                                <FileSearch className="w-3 h-3 text-amber-300" />
+                              ) : (
+                                renderLinkBadgeIcon(lnk.category)
+                              )}
+                              <span>{lnk.title}</span>
+                            </button>
+                          );
                         }
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#f1f3f5] cursor-pointer transition-colors"
-                        title={lnk.url}
+
+                        return (
+                          <a
+                            key={lnk.id}
+                            href={lnk.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#d4d8e0] hover:text-white transition-colors"
+                            title={lnk.url}
+                          >
+                            {renderLinkBadgeIcon(lnk.category)}
+                            <span>{lnk.title}</span>
+                            <ExternalLink className="w-3 h-3 text-[#6c727f]" />
+                          </a>
+                        );
+                      })}
+
+                      <label
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#9ea4b0] hover:text-[#f1f3f5] cursor-pointer transition-colors"
+                        title={tr("Open local PDF", "Apri PDF locale")}
                       >
-                        {isPdf ? (
-                          <FileSearch className="w-3 h-3 text-amber-300" />
-                        ) : (
-                          renderLinkBadgeIcon(lnk.category)
-                        )}
-                        <span>{lnk.title}</span>
+                        <FileSearch className="w-3 h-3 text-amber-300" />
+                        <span>{tr("Open PDF", "Apri PDF")}</span>
+                        <input
+                          type="file"
+                          accept="application/pdf,.pdf"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) {
+                              setExtMediaModal({
+                                open: true,
+                                mode: "pdf_visualizer",
+                                src: f,
+                                title: f.name,
+                              });
+                            }
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+
+                      {projectLinks.length === 0 && project.repoUrl && (
+                        <a
+                          href={project.repoUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#d4d8e0] hover:text-white transition-colors"
+                        >
+                          <FolderGit2 className="w-3.5 h-3.5 text-[#f1f3f5]" />
+                          <span>{tr("Repository", "Repository")}</span>
+                          <ExternalLink className="w-3 h-3 text-[#6c727f]" />
+                        </a>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChangeTab("overview");
+                          setLinksSectionOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rw-squircle-control border border-dashed border-[#323642] hover:border-[#4b5163] text-[11.5px] text-[#9ea4b0] hover:text-[#f1f3f5] cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{tr("Manage details & links", "Gestisci dettagli e link")}</span>
                       </button>
-                    );
-                  }
-
-                  return (
-                    <a
-                      key={lnk.id}
-                      href={lnk.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#d4d8e0] hover:text-white transition-colors"
-                      title={lnk.url}
-                    >
-                      {renderLinkBadgeIcon(lnk.category)}
-                      <span>{lnk.title}</span>
-                      <ExternalLink className="w-3 h-3 text-[#6c727f]" />
-                    </a>
-                  );
-                })}
-
-                <label
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#9ea4b0] hover:text-[#f1f3f5] cursor-pointer transition-colors"
-                  title={tr("Open local PDF", "Apri PDF locale")}
-                >
-                  <FileSearch className="w-3 h-3 text-amber-300" />
-                  <span>{tr("Open PDF", "Apri PDF")}</span>
-                  <input
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) {
-                        setExtMediaModal({
-                          open: true,
-                          mode: "pdf_visualizer",
-                          src: f,
-                          title: f.name,
-                        });
-                      }
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-
-                {projectLinks.length === 0 && project.repoUrl && (
-                  <a
-                    href={project.repoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[11.5px] text-[#d4d8e0] hover:text-white transition-colors"
-                  >
-                    <FolderGit2 className="w-3.5 h-3.5 text-[#f1f3f5]" />
-                    <span>{tr("Repository", "Repository")}</span>
-                    <ExternalLink className="w-3 h-3 text-[#6c727f]" />
-                  </a>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => onChangeTab("overview")}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rw-squircle-control border border-dashed border-[#323642] hover:border-[#4b5163] text-[11.5px] text-[#9ea4b0] hover:text-[#f1f3f5] cursor-pointer"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>{tr("Manage details & links", "Gestisci dettagli e link")}</span>
-                </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -707,21 +873,21 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
           <button
             type="button"
             onClick={() => setPanelOpen((v) => !v)}
-            className="h-[28px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#262932] hover:border-[#323642] text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+            className="min-h-9 md:min-h-0 md:h-[28px] px-3 md:px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#262932] hover:border-[#323642] text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer transition-colors self-start md:self-auto shrink-0"
           >
             <PanelRight className="w-3.5 h-3.5" />
             <span>{panelOpen ? tr("Hide properties", "Nascondi proprietà") : tr("Properties", "Proprietà")}</span>
           </button>
         </div>
 
-        {/* Workspace Grid: Content Left, OpenStatus/Twenty Properties Right */}
+        {/* Workspace Grid: Properties First on Mobile, Right Column on Desktop */}
         <div
           className={cn(
-            "grid grid-cols-1 min-w-0 gap-7 items-start",
-            panelOpen ? "lg:grid-cols-[minmax(0,1fr)_272px] xl:grid-cols-[minmax(0,1fr)_292px]" : "grid-cols-1"
+            "grid grid-cols-1 min-w-0 gap-6 lg:gap-7 items-start",
+            panelOpen ? "lg:grid-cols-[minmax(0,1fr)_292px] xl:grid-cols-[minmax(0,1fr)_312px]" : "grid-cols-1"
           )}
         >
-          <div className="flex flex-col gap-5 min-w-0">
+          <div className="order-2 lg:order-1 flex flex-col gap-5 min-w-0">
             <PlaneSectionHeadingTabs
               icon={<Layers className="w-4 h-4" />}
               title={tr("Project", "Progetto")}
@@ -734,6 +900,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   count: `${doneMs}/${project.milestones.length}`,
                 },
                 { id: "costs", label: tr("Costs & DDT", "Costi e DDT"), count: projectCosts.length },
+                { id: "files", label: tr("Files", "Files"), count: projectAssets.length },
                 { id: "nodes", label: tr("Nodes", "Nodes"), count: projectNodes.length },
               ]}
               activeTab={activeTab}
@@ -742,434 +909,537 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
 
             <TabPanelTransition tabKey={activeTab}>
             {activeTab === "overview" && (
-              <div className="flex flex-col gap-6">
-                {/* Full Markdown Description & Brief */}
-                <section className="rw-squircle-card p-5 flex flex-col gap-3">
+              <div className="flex flex-col gap-4">
+                {/* Full Markdown Description & Brief (Open by default, collapsible) */}
+                <section
+                  className="t-acc rw-squircle-card p-5 flex flex-col"
+                  data-open={descOpen ? "true" : "false"}
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-                      {tr("Project Description & Brief", "Descrizione e Brief del Progetto")}
-                    </h2>
                     <button
                       type="button"
-                      onClick={() => setEditingDescription((v) => !v)}
-                      className="min-h-[1.75rem] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer"
+                      aria-expanded={descOpen}
+                      onClick={() => setDescOpen((v) => !v)}
+                      className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+                    >
+                      <span className="t-acc-chevron text-[#9ea4b0]">
+                        <ChevronDown className="w-4 h-4" />
+                      </span>
+                      <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5] truncate">
+                        {tr("Project Description & Brief", "Descrizione e Brief del Progetto")}
+                      </h2>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDescOpen(true);
+                        setEditingDescription((v) => !v);
+                      }}
+                      className="min-h-[1.75rem] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>{editingDescription ? tr("Cancel", "Annulla") : tr("Edit", "Modifica")}</span>
                     </button>
                   </div>
 
-                  {editingDescription ? (
-                    <div className="flex flex-col gap-3">
-                      <label htmlFor="rw-proj-description" className="text-[12px] text-[#9ea4b0]">
-                        {tr(
-                          "Technical specs, goals, and operational notes (Markdown supported)",
-                          "Specifiche tecniche, obiettivi e note operative (supporta Markdown)"
+                  <div className="t-acc-panel" aria-hidden={!descOpen}>
+                    <div className="t-acc-panel-inner min-h-0">
+                      <div className="pt-3 flex flex-col gap-3">
+                        {editingDescription ? (
+                          <div className="flex flex-col gap-3">
+                            <label htmlFor="rw-proj-description" className="text-[12px] text-[#9ea4b0]">
+                              {tr(
+                                "Technical specs, goals, and operational notes (Markdown supported)",
+                                "Specifiche tecniche, obiettivi e note operative (supporta Markdown)"
+                              )}
+                            </label>
+                            <textarea
+                              id="rw-proj-description"
+                              rows={8}
+                              value={descriptionDraft}
+                              onChange={(e) => setDescriptionDraft(e.target.value)}
+                              placeholder={tr(
+                                "Enter full project description...",
+                                "Inserisci la descrizione completa del progetto..."
+                              )}
+                              className="w-full p-3 rw-squircle-control bg-[#121317] border border-[#262932] focus:border-[#4b5163] text-[13px] leading-relaxed text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                            />
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={handleSaveDescription}
+                                className="min-h-[1.875rem] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
+                              >
+                                {tr("Save description", "Salva descrizione")}
+                              </button>
+                            </div>
+                          </div>
+                        ) : project.description ? (
+                          <MarkdownContent content={project.description} />
+                        ) : (
+                          <p className="text-[12.5px] text-[#6c727f]">
+                            {tr(
+                              "No detailed description saved yet. Click Edit to document architecture, deliverables, and project links.",
+                              "Nessuna descrizione dettagliata salvata. Clicca Modifica per documentare architettura, deliverable e link di progetto."
+                            )}
+                          </p>
                         )}
-                      </label>
-                      <textarea
-                        id="rw-proj-description"
-                        rows={8}
-                        value={descriptionDraft}
-                        onChange={(e) => setDescriptionDraft(e.target.value)}
-                        placeholder={tr(
-                          "Enter full project description...",
-                          "Inserisci la descrizione completa del progetto..."
-                        )}
-                        className="w-full p-3 rw-squircle-control bg-[#121317] border border-[#262932] focus:border-[#4b5163] text-[13px] leading-relaxed text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
-                      />
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={handleSaveDescription}
-                          className="min-h-[1.875rem] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold cursor-pointer"
-                        >
-                          {tr("Save description", "Salva descrizione")}
-                        </button>
                       </div>
                     </div>
-                  ) : project.description ? (
-                    <MarkdownContent content={project.description} />
-                  ) : (
-                    <p className="text-[12.5px] text-[#6c727f]">
-                      {tr(
-                        "No detailed description saved yet. Click Edit to document architecture, deliverables, and project links.",
-                        "Nessuna descrizione dettagliata salvata. Clicca Modifica per documentare architettura, deliverable e link di progetto."
-                      )}
-                    </p>
-                  )}
+                  </div>
                 </section>
 
-                {/* Project Links & External Resources Manager */}
-                <section className="rw-squircle-card p-5 flex flex-col gap-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <LinkIcon className="w-4 h-4 text-[#9ea4b0]" />
-                      <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
+                {/* Project Links & External Resources Manager (Collapsed by default) */}
+                <section
+                  className="t-acc rw-squircle-card p-5 flex flex-col"
+                  data-open={linksSectionOpen ? "true" : "false"}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={linksSectionOpen}
+                    onClick={() => setLinksSectionOpen((v) => !v)}
+                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="t-acc-chevron text-[#9ea4b0]">
+                        <ChevronDown className="w-4 h-4" />
+                      </span>
+                      <LinkIcon className="w-4 h-4 text-[#9ea4b0] shrink-0" />
+                      <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5] truncate">
                         {tf("Links & Resources ({count})", "Collegamenti e Risorse ({count})", {
                           count: projectLinks.length,
                         })}
                       </h2>
                     </div>
-                  </div>
+                  </button>
 
-                  <form
-                    onSubmit={handleAddLinkSubmit}
-                    className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_180px_auto] gap-2 items-center"
-                  >
-                    <input
-                      type="url"
-                      required
-                      value={newLinkUrl}
-                      onChange={(e) => setNewLinkUrl(e.target.value)}
-                      placeholder={tr("https://github.com/... or figma.com/...", "https://github.com/... oppure figma.com/...")}
-                      className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={newLinkTitle}
-                      onChange={(e) => setNewLinkTitle(e.target.value)}
-                      placeholder={tr("Label (optional)", "Etichetta (opzionale)")}
-                      className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>{tr("Add", "Aggiungi")}</span>
-                    </button>
-                  </form>
-
-                  {projectLinks.length === 0 ? (
-                    <div className="text-[12px] text-[#6c727f]">
-                      {tr(
-                        "No links added yet. Paste GitHub, Figma, documentation, or production URLs.",
-                        "Nessun collegamento aggiunto. Incolla URL GitHub, Figma, Documentazione o produzione."
-                      )}
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {projectLinks.map((lnk) => (
-                        <div
-                          key={lnk.id}
-                          className="p-3 rw-squircle-control bg-[#14151a] border border-[#262932] flex items-center justify-between gap-2"
+                  <div className="t-acc-panel" aria-hidden={!linksSectionOpen}>
+                    <div className="t-acc-panel-inner min-h-0">
+                      <div className="pt-4 flex flex-col gap-4">
+                        <form
+                          onSubmit={handleAddLinkSubmit}
+                          className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_180px_auto] gap-2 items-center"
                         >
-                          <a
-                            href={lnk.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="flex items-center gap-2.5 min-w-0 flex-1 group/ext"
-                          >
-                            {renderLinkBadgeIcon(lnk.category)}
-                            <div className="flex flex-col min-w-0">
-                              <span className="text-[12.5px] font-medium text-[#f1f3f5] group-hover/ext:underline truncate">
-                                {lnk.title}
-                              </span>
-                              <span className="text-[11px] font-mono text-[#6c727f] truncate">
-                                {lnk.url}
-                              </span>
-                            </div>
-                          </a>
+                          <input
+                            type="url"
+                            required
+                            value={newLinkUrl}
+                            onChange={(e) => setNewLinkUrl(e.target.value)}
+                            placeholder={tr("https://github.com/... or figma.com/...", "https://github.com/... oppure figma.com/...")}
+                            className="rw-validated-input h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={newLinkTitle}
+                            onChange={(e) => setNewLinkTitle(e.target.value)}
+                            placeholder={tr("Label (optional)", "Etichetta (opzionale)")}
+                            className="h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                          />
                           <button
-                            type="button"
-                            onClick={() => handleRemoveLink(lnk.id)}
-                            aria-label={tf("Remove {title}", "Rimuovi {title}", { title: lnk.title })}
-                            className="w-7 h-7 rw-squircle-control text-[#6c727f] hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center cursor-pointer shrink-0"
+                            type="submit"
+                            className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>{tr("Add", "Aggiungi")}</span>
                           </button>
-                        </div>
-                      ))}
+                        </form>
+
+                        {projectLinks.length === 0 ? (
+                          <div className="text-[12px] text-[#6c727f]">
+                            {tr(
+                              "No links added yet. Paste GitHub, Figma, documentation, or production URLs.",
+                              "Nessun collegamento aggiunto. Incolla URL GitHub, Figma, Documentazione o produzione."
+                            )}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {projectLinks.map((lnk) => (
+                              <div
+                                key={lnk.id}
+                                className="p-3 rw-squircle-control bg-[#14151a] border border-[#262932] flex items-center justify-between gap-2"
+                              >
+                                <a
+                                  href={lnk.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="flex items-center gap-2.5 min-w-0 flex-1 group/ext"
+                                >
+                                  {renderLinkBadgeIcon(lnk.category)}
+                                  <div className="flex flex-col min-w-0">
+                                    <span className="text-[12.5px] font-medium text-[#f1f3f5] group-hover/ext:underline truncate">
+                                      {lnk.title}
+                                    </span>
+                                    <span className="text-[11px] font-mono text-[#6c727f] truncate">
+                                      {lnk.url}
+                                    </span>
+                                  </div>
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => setPendingDestructive({ kind: "link", link: lnk })}
+                                  aria-label={tf("Remove {title}", "Rimuovi {title}", { title: lnk.title })}
+                                  className="w-7 h-7 rw-squircle-control text-[#6c727f] hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center cursor-pointer shrink-0"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </section>
 
-                {/* Relations & Team Collaborators */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <section className="rw-squircle-card p-5 flex flex-col gap-3.5">
-                    <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-                      {tr("Project relations", "Relazioni tra progetti")}
-                    </h2>
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-[12px] text-[#9ea4b0]">
-                        {tr("Parent project", "Progetto principale")}
-                      </span>
-                      <CompactDropdown
-                        options={[
-                          { value: "none", label: tr("None (Standalone)", "Nessuno (Standalone)") },
-                          ...otherProjects.map((op) => ({
-                            value: op.id,
-                            label: `${op.identifier} ${op.name}`,
-                          })),
-                        ]}
-                        value={project.parentProjectId || "none"}
-                        onChange={(val) =>
-                          onUpdateProject({ parentProjectId: val === "none" ? null : val })
-                        }
-                        fullWidth
-                      />
-                    </div>
-                    {otherProjects.length > 0 && (
-                      <div className="flex flex-col gap-1.5">
-                        <span className="text-[12px] text-[#9ea4b0]">
-                          {tr("Related projects", "Progetti correlati")}
+                {/* Relations & Team Collaborators (Collapsed by default) */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                  <section
+                    className="t-acc rw-squircle-card p-5 flex flex-col"
+                    data-open={relationsOpen ? "true" : "false"}
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={relationsOpen}
+                      onClick={() => setRelationsOpen((v) => !v)}
+                      className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="t-acc-chevron text-[#9ea4b0]">
+                          <ChevronDown className="w-4 h-4" />
                         </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {otherProjects.slice(0, 8).map((op) => {
-                            const selected = (project.relatedProjectIds || []).includes(op.id);
-                            return (
-                              <button
-                                key={op.id}
-                                type="button"
-                                onClick={() => {
-                                  const prev = project.relatedProjectIds || [];
-                                  const next = selected
-                                    ? prev.filter((id) => id !== op.id)
-                                    : [...prev, op.id];
-                                  onUpdateProject({ relatedProjectIds: next });
-                                }}
-                                className={cn(
-                                  "px-2.5 py-1 rw-squircle-control border text-[11.5px] cursor-pointer transition-colors",
-                                  selected
-                                    ? "bg-[#262933] border-[#424859] text-white"
-                                    : "bg-[#14151a] border-[#262932] text-[#9ea4b0] hover:text-white"
-                                )}
-                              >
-                                {op.identifier} {op.name}
-                              </button>
-                            );
-                          })}
+                        <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5] truncate">
+                          {tr("Project relations", "Relazioni tra progetti")}
+                        </h2>
+                      </div>
+                      {(parentProject || relatedProjects.length > 0) && (
+                        <span className="text-[11px] font-mono text-[#6c727f] shrink-0">
+                          {(parentProject ? 1 : 0) + relatedProjects.length}
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="t-acc-panel" aria-hidden={!relationsOpen}>
+                      <div className="t-acc-panel-inner min-h-0">
+                        <div className="pt-3.5 flex flex-col gap-3.5">
+                          <div className="flex flex-col gap-1.5">
+                            <span className="text-[12px] text-[#9ea4b0]">
+                              {tr("Parent project", "Progetto principale")}
+                            </span>
+                            <CompactDropdown
+                              options={[
+                                { value: "none", label: tr("None (Standalone)", "Nessuno (Standalone)") },
+                                ...otherProjects.map((op) => ({
+                                  value: op.id,
+                                  label: `${op.identifier} ${op.name}`,
+                                })),
+                              ]}
+                              value={project.parentProjectId || "none"}
+                              onChange={(val) =>
+                                onUpdateProject({ parentProjectId: val === "none" ? null : val })
+                              }
+                              fullWidth
+                            />
+                          </div>
+                          {otherProjects.length > 0 && (
+                            <div className="flex flex-col gap-1.5">
+                              <span className="text-[12px] text-[#9ea4b0]">
+                                {tr("Related projects", "Progetti correlati")}
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {otherProjects.slice(0, 8).map((op) => {
+                                  const selected = (project.relatedProjectIds || []).includes(op.id);
+                                  return (
+                                    <button
+                                      key={op.id}
+                                      type="button"
+                                      onClick={() => {
+                                        const prev = project.relatedProjectIds || [];
+                                        const next = selected
+                                          ? prev.filter((id) => id !== op.id)
+                                          : [...prev, op.id];
+                                        onUpdateProject({ relatedProjectIds: next });
+                                      }}
+                                      className={cn(
+                                        "px-2.5 py-1 rw-squircle-control border text-[11.5px] cursor-pointer transition-colors",
+                                        selected
+                                          ? "bg-[#262933] border-[#424859] text-white"
+                                          : "bg-[#14151a] border-[#262932] text-[#9ea4b0] hover:text-white"
+                                      )}
+                                    >
+                                      {op.identifier} {op.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
-                    )}
+                    </div>
                   </section>
 
-                  <section className="rw-squircle-card p-5 flex flex-col gap-3.5">
+                  <section
+                    className="t-acc rw-squircle-card p-5 flex flex-col"
+                    data-open={membersOpen ? "true" : "false"}
+                  >
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-                        {tf("Collaborators ({count})", "Collaboratori ({count})", {
-                          count: project.memberIds.length,
-                        })}
-                      </h2>
                       <button
                         type="button"
-                        onClick={() => setAddingMemberOpen((v) => !v)}
-                        className="min-h-[1.75rem] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1 cursor-pointer"
+                        aria-expanded={membersOpen}
+                        onClick={() => setMembersOpen((v) => !v)}
+                        className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+                      >
+                        <span className="t-acc-chevron text-[#9ea4b0]">
+                          <ChevronDown className="w-4 h-4" />
+                        </span>
+                        <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5] truncate">
+                          {tf("Collaborators ({count})", "Collaboratori ({count})", {
+                            count: project.memberIds.length,
+                          })}
+                        </h2>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMembersOpen(true);
+                          setAddingMemberOpen((v) => !v);
+                        }}
+                        className="min-h-[1.75rem] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1 cursor-pointer shrink-0"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>{tr("Assign", "Associa")}</span>
                       </button>
                     </div>
 
-                    {addingMemberOpen && (
-                      <div className="p-2.5 rw-squircle-tray flex flex-col gap-1 max-h-[160px] overflow-y-auto">
-                        {availableMembersToAdd.length === 0 ? (
-                          <span className="text-[12px] text-[#6c727f] px-1">
-                            {tr(
-                              "All workspace members are already linked.",
-                              "Tutti i membri del workspace sono già associati."
-                            )}
-                          </span>
-                        ) : (
-                          availableMembersToAdd.map((acc) => (
-                            <button
-                              key={acc.id}
-                              type="button"
-                              onClick={() => {
-                                const memberIds = [...project.memberIds, acc.id];
-                                onUpdateProject({
-                                  memberIds,
-                                  projectMembers: [
-                                    ...currentProjectMembers,
-                                    { accountId: acc.id, role: "member" },
-                                  ],
-                                });
-                                setAddingMemberOpen(false);
-                              }}
-                              className="px-2 py-1.5 rw-squircle-control hover:bg-white/[0.05] flex items-center justify-between gap-2 text-left cursor-pointer"
-                            >
-                              <span className="inline-flex items-center gap-2 text-[12px] text-[#f1f3f5]">
-                                <RwUserAvatar
-                                  name={acc.name}
-                                  avatarUrl={acc.avatarUrl}
-                                  initials={acc.initials}
-                                  size="xs"
-                                />
-                                <span>{acc.name}</span>
-                              </span>
-                              <Plus className="w-3.5 h-3.5 text-[#9ea4b0]" />
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    )}
-
-                    <div className="flex flex-col gap-1.5">
-                      {users
-                        .filter((u) => u.id === project.leadId || project.memberIds.includes(u.id))
-                        .map((member) => {
-                          const isOwner = member.id === project.leadId;
-                          const memberRole = isOwner
-                            ? "lead"
-                            : currentProjectMembers.find((item) => item.accountId === member.id)
-                                ?.role || "member";
-                          return (
-                            <div
-                              key={member.id}
-                              className="px-2.5 py-2 rw-squircle-control bg-[#14151a] flex items-center justify-between gap-2"
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <RwUserAvatar
-                                  name={member.name}
-                                  avatarUrl={member.avatarUrl}
-                                  initials={member.initials}
-                                  size="sm"
-                                />
-                                <div className="flex flex-col min-w-0">
-                                  <span className="text-[12.5px] text-[#f1f3f5] truncate">
-                                    {member.name}
-                                  </span>
-                                  <span className="text-[11px] font-mono text-[#6c727f] truncate">
-                                    {member.email || member.role}
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {isOwner ? (
-                                  <span className="text-[10.5px] font-mono text-[#9ea4b0]">Lead</span>
-                                ) : (
-                                  <CompactDropdown
-                                    value={memberRole}
-                                    options={[
-                                      { value: "member", label: tr("Member", "Collaboratore") },
-                                      { value: "viewer", label: tr("Viewer", "Visualizzatore") },
-                                    ]}
-                                    onChange={(role) => {
-                                      const nextRole = role as ProjectMemberRole;
-                                      onUpdateProject({
-                                        projectMembers: currentProjectMembers.map((item) =>
-                                          item.accountId === member.id
-                                            ? { ...item, role: nextRole }
-                                            : item
-                                        ),
-                                      });
-                                    }}
-                                    triggerClassName="h-6 min-h-0 px-1.5 text-[10.5px]"
-                                  />
-                                )}
-                                {!isOwner && (
+                    <div className="t-acc-panel" aria-hidden={!membersOpen}>
+                      <div className="t-acc-panel-inner min-h-0">
+                        <div className="pt-3.5 flex flex-col gap-3.5">
+                          {addingMemberOpen && (
+                            <div className="p-2.5 rw-squircle-tray flex flex-col gap-1 max-h-[160px] overflow-y-auto">
+                              {availableMembersToAdd.length === 0 ? (
+                                <span className="text-[12px] text-[#6c727f] px-1">
+                                  {tr(
+                                    "All workspace members are already linked.",
+                                    "Tutti i membri del workspace sono già associati."
+                                  )}
+                                </span>
+                              ) : (
+                                availableMembersToAdd.map((acc) => (
                                   <button
+                                    key={acc.id}
                                     type="button"
                                     onClick={() => {
-                                      const memberIds = project.memberIds.filter((id) => id !== member.id);
+                                      const memberIds = [...project.memberIds, acc.id];
                                       onUpdateProject({
                                         memberIds,
-                                        projectMembers: currentProjectMembers.filter(
-                                          (item) => item.accountId !== member.id
-                                        ),
+                                        projectMembers: [
+                                          ...currentProjectMembers,
+                                          { accountId: acc.id, role: "member" },
+                                        ],
                                       });
+                                      setAddingMemberOpen(false);
                                     }}
-                                    aria-label={tf("Remove {name}", "Rimuovi {name}", { name: member.name })}
-                                    className="w-6 h-6 rw-squircle-control text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer"
+                                    className="px-2 py-1.5 rw-squircle-control hover:bg-white/[0.05] flex items-center justify-between gap-2 text-left cursor-pointer"
                                   >
-                                    <X className="w-3.5 h-3.5" />
+                                    <span className="inline-flex items-center gap-2 text-[12px] text-[#f1f3f5]">
+                                      <RwUserAvatar
+                                        name={acc.name}
+                                        avatarUrl={acc.avatarUrl}
+                                        initials={acc.initials}
+                                        size="xs"
+                                      />
+                                      <span>{acc.name}</span>
+                                    </span>
+                                    <Plus className="w-3.5 h-3.5 text-[#9ea4b0]" />
                                   </button>
-                                )}
-                              </div>
+                                ))
+                              )}
                             </div>
-                          );
-                        })}
+                          )}
+
+                          <div className="flex flex-col gap-1.5">
+                            {users
+                              .filter((u) => u.id === project.leadId || project.memberIds.includes(u.id))
+                              .map((member) => {
+                                const isOwner = member.id === project.leadId;
+                                const memberRole = isOwner
+                                  ? "lead"
+                                  : currentProjectMembers.find((item) => item.accountId === member.id)
+                                      ?.role || "member";
+                                return (
+                                  <div
+                                    key={member.id}
+                                    className="px-2.5 py-2 rw-squircle-control bg-[#14151a] flex items-center justify-between gap-2"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <RwUserAvatar
+                                        name={member.name}
+                                        avatarUrl={member.avatarUrl}
+                                        initials={member.initials}
+                                        size="sm"
+                                      />
+                                      <div className="flex flex-col min-w-0">
+                                        <span className="text-[12.5px] text-[#f1f3f5] truncate">
+                                          {member.name}
+                                        </span>
+                                        <span className="text-[11px] font-mono text-[#6c727f] truncate">
+                                          {member.email || member.role}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      {isOwner ? (
+                                        <span className="text-[10.5px] font-mono text-[#9ea4b0]">Lead</span>
+                                      ) : (
+                                        <CompactDropdown
+                                          value={memberRole}
+                                          options={[
+                                            { value: "member", label: tr("Member", "Collaboratore") },
+                                            { value: "viewer", label: tr("Viewer", "Visualizzatore") },
+                                          ]}
+                                          onChange={(role) => {
+                                            const nextRole = role as ProjectMemberRole;
+                                            onUpdateProject({
+                                              projectMembers: currentProjectMembers.map((item) =>
+                                                item.accountId === member.id
+                                                  ? { ...item, role: nextRole }
+                                                  : item
+                                              ),
+                                            });
+                                          }}
+                                          triggerClassName="h-6 min-h-0 px-1.5 text-[10.5px]"
+                                        />
+                                      )}
+                                      {!isOwner && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setPendingDestructive({ kind: "member", member })
+                                          }
+                                          aria-label={tf("Remove {name}", "Rimuovi {name}", { name: member.name })}
+                                          className="w-6 h-6 rw-squircle-control text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </section>
                 </div>
 
-                {/* Project Status Updates Feed & Composer */}
-                <section className="rw-squircle-card p-5 flex flex-col gap-4">
-                  <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5]">
-                    {tf("Status updates ({count})", "Aggiornamenti di stato ({count})", {
-                      count: projectUpdates.length,
-                    })}
-                  </h2>
-
-                  {onAddProjectUpdate && (
-                    <form onSubmit={handlePublishUpdate} className="flex flex-col gap-2.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {(["on_track", "at_risk", "off_track"] as const).map((st) => (
-                          <button
-                            key={st}
-                            type="button"
-                            onClick={() => setUpdateStatus(st)}
-                            className={cn(
-                              "px-2.5 py-1 rw-squircle-control border text-[11px] font-mono uppercase cursor-pointer",
-                              updateStatus === st
-                                ? st === "on_track"
-                                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                                  : st === "at_risk"
-                                    ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                                    : "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                                : "border-[#262932] bg-[#14151a] text-[#6c727f] hover:text-[#f1f3f5]"
-                            )}
-                          >
-                            {updateStatusLabels[st]}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          type="text"
-                          value={updateBody}
-                          onChange={(e) => setUpdateBody(e.target.value)}
-                          placeholder={tr(
-                            "Publish a short update on project status...",
-                            "Pubblica un aggiornamento breve sullo stato del progetto..."
-                          )}
-                          className="flex-1 h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
-                        />
-                        <button
-                          type="submit"
-                          disabled={!updateBody.trim()}
-                          className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold cursor-pointer shrink-0"
-                        >
-                          {tr("Publish", "Pubblica")}
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  {projectUpdates.length === 0 ? (
-                    <div className="text-[12px] text-[#6c727f]">
-                      {tr("No updates published yet.", "Nessun aggiornamento pubblicato.")}
+                {/* Project Status Updates Feed & Composer (Collapsed by default) */}
+                <section
+                  className="t-acc rw-squircle-card p-5 flex flex-col"
+                  data-open={updatesOpen ? "true" : "false"}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={updatesOpen}
+                    onClick={() => setUpdatesOpen((v) => !v)}
+                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="t-acc-chevron text-[#9ea4b0]">
+                        <ChevronDown className="w-4 h-4" />
+                      </span>
+                      <h2 className="rw-font-display text-[14px] font-semibold text-[#f1f3f5] truncate">
+                        {tf("Status updates ({count})", "Aggiornamenti di stato ({count})", {
+                          count: projectUpdates.length,
+                        })}
+                      </h2>
                     </div>
-                  ) : (
-                    <div className="flex flex-col gap-2.5">
-                      {projectUpdates.map((upd) => (
-                        <div
-                          key={upd.id}
-                          className="p-3 rw-squircle-control bg-[#14151a] border border-[#23262f] flex flex-col gap-1.5"
-                        >
-                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                            <span
-                              className={cn(
-                                "px-2 py-0.5 rw-squircle-badge-sm uppercase border",
-                                upd.status === "on_track"
-                                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-                                  : upd.status === "at_risk"
-                                    ? "border-amber-500/35 bg-amber-500/10 text-amber-300"
-                                    : "border-rose-500/35 bg-rose-500/10 text-rose-300"
-                              )}
-                            >
-                              {updateStatusLabels[upd.status] || upd.status.replace("_", " ")}
-                            </span>
-                            <span className="text-[#6c727f]">
-                              {upd.createdAt?.slice(0, 10) || tr("Today", "Oggi")}
-                            </span>
+                  </button>
+
+                  <div className="t-acc-panel" aria-hidden={!updatesOpen}>
+                    <div className="t-acc-panel-inner min-h-0">
+                      <div className="pt-4 flex flex-col gap-4">
+                        {onAddProjectUpdate && (
+                          <form onSubmit={handlePublishUpdate} className="flex flex-col gap-2.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {(["on_track", "at_risk", "off_track"] as const).map((st) => (
+                                <button
+                                  key={st}
+                                  type="button"
+                                  onClick={() => setUpdateStatus(st)}
+                                  className={cn(
+                                    "px-2.5 py-1 rw-squircle-control border text-[11px] font-mono uppercase cursor-pointer",
+                                    updateStatus === st
+                                      ? st === "on_track"
+                                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                                        : st === "at_risk"
+                                          ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                                          : "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                                      : "border-[#262932] bg-[#14151a] text-[#6c727f] hover:text-[#f1f3f5]"
+                                  )}
+                                >
+                                  {updateStatusLabels[st]}
+                                </button>
+                              ))}
+                            </div>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="text"
+                                value={updateBody}
+                                onChange={(e) => setUpdateBody(e.target.value)}
+                                placeholder={tr(
+                                  "Publish a short update on project status...",
+                                  "Pubblica un aggiornamento breve sullo stato del progetto..."
+                                )}
+                                className="flex-1 h-[34px] px-3 rw-squircle-control bg-[#14151a] border border-[#262932] text-[12.5px] text-[#f1f3f5] placeholder:text-[#5c6270] outline-none"
+                              />
+                              <button
+                                type="submit"
+                                disabled={!updateBody.trim()}
+                                className="h-[34px] px-4 rw-squircle-control bg-[#f1f3f5] hover:bg-white disabled:opacity-45 text-[#0c0d10] text-[12px] font-semibold cursor-pointer shrink-0"
+                              >
+                                {tr("Publish", "Pubblica")}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+
+                        {projectUpdates.length === 0 ? (
+                          <div className="text-[12px] text-[#6c727f]">
+                            {tr("No updates published yet.", "Nessun aggiornamento pubblicato.")}
                           </div>
-                          <MarkdownContent content={upd.body} />
-                        </div>
-                      ))}
+                        ) : (
+                          <div className="flex flex-col gap-2.5">
+                            {projectUpdates.map((upd) => (
+                              <div
+                                key={upd.id}
+                                className="p-3 rw-squircle-control bg-[#14151a] border border-[#23262f] flex flex-col gap-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                                  <span
+                                    className={cn(
+                                      "px-2 py-0.5 rw-squircle-badge-sm uppercase border",
+                                      upd.status === "on_track"
+                                        ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                                        : upd.status === "at_risk"
+                                          ? "border-amber-500/35 bg-amber-500/10 text-amber-300"
+                                          : "border-rose-500/35 bg-rose-500/10 text-rose-300"
+                                    )}
+                                  >
+                                    {updateStatusLabels[upd.status] || upd.status.replace("_", " ")}
+                                  </span>
+                                  <span className="text-[#6c727f]">
+                                    {upd.createdAt?.slice(0, 10) || tr("Today", "Oggi")}
+                                  </span>
+                                </div>
+                                <MarkdownContent content={upd.body} />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </section>
               </div>
             )}
@@ -1508,7 +1778,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                                       aria-label={tf("Delete {name}", "Elimina {name}", { name: row.description })}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        void handleDeleteCostClick(row.id);
+                                        setPendingDestructive({ kind: "cost", cost: row });
                                       }}
                                       className="w-6 h-6 rw-squircle-control text-[#6c727f] hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 inline-flex items-center justify-center cursor-pointer disabled:cursor-wait"
                                     >
@@ -1525,6 +1795,29 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   )}
                 </div>
               </div>
+            )}
+
+            {activeTab === "files" && (
+              onUploadAsset && onGetAssetUrl && onUpdateAsset && onDeleteAsset ? (
+                <ProjectFilesSection
+                  project={project}
+                  assets={assets}
+                  issues={issues}
+                  clients={clients}
+                  storageProviderLabel={storageProviderLabel}
+                  missingTable={assetsMissingTable}
+                  onUploadAsset={onUploadAsset}
+                  onGetAssetUrl={onGetAssetUrl}
+                  onUpdateAsset={onUpdateAsset}
+                  onDeleteAsset={onDeleteAsset}
+                  onOpenIssue={onOpenIssue}
+                  onNotify={onNotify}
+                />
+              ) : (
+                <div className="py-6 text-[13px] text-[#6c727f]">
+                  {tr("Project Files module ready.", "Modulo File di progetto pronto.")}
+                </div>
+              )
             )}
 
             {activeTab === "nodes" && (
@@ -1581,13 +1874,13 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
             </TabPanelTransition>
           </div>
 
-          {/* OpenStatus / Twenty Key-Value Property Panel */}
+          {/* OpenStatus / Twenty Key-Value Property Panel (Above tabs on mobile, right col on desktop) */}
           {panelOpen && (
-            <aside className="pt-1 flex min-w-0 flex-col gap-4 shrink-0 lg:border-l lg:border-[#20222b] lg:pl-6">
+            <aside className="order-1 lg:order-2 flex min-w-0 flex-col gap-4 shrink-0 rounded-[12px] border border-[#232630] bg-[#14161c] p-4 lg:rounded-none lg:border-0 lg:border-l lg:border-[#20222b] lg:bg-transparent lg:p-0 lg:pt-1 lg:pl-6">
               <div className="text-[12px] font-medium text-[#9ea4b0]">{tr("Properties", "Proprietà")}</div>
 
-              <div className="grid grid-cols-[90px_minmax(0,1fr)] items-center gap-y-2.5 text-[12.5px]">
-                <span className="text-[#6c727f]">{tr("Status", "Stato")}</span>
+              <div className="grid grid-cols-[78px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-[12.5px]">
+                <span className="text-[#6c727f] whitespace-nowrap">{tr("Status", "Stato")}</span>
                 <CompactDropdown
                   size="md"
                   options={statusOptions}
@@ -1598,7 +1891,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   fullWidth
                 />
 
-                <span className="text-[#6c727f]">{tr("Priority", "Priorità")}</span>
+                <span className="text-[#6c727f] whitespace-nowrap">{tr("Priority", "Priorità")}</span>
                 <CompactDropdown
                   size="md"
                   options={priorityOptions}
@@ -1607,7 +1900,7 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   fullWidth
                 />
 
-                <span className="text-[#6c727f]">Lead</span>
+                <span className="text-[#6c727f] whitespace-nowrap">Lead</span>
                 <CompactDropdown
                   size="md"
                   options={leadOptions}
@@ -1616,19 +1909,20 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   fullWidth
                 />
 
-                <span className="text-[#6c727f]">{tr("Clients", "Clienti")}</span>
+                <span className="text-[#6c727f] whitespace-nowrap">{tr("Clients", "Clienti")}</span>
                 <ClientMultiSelectDropdown
                   clients={clients}
                   value={projectClientIds}
                   onChange={(clientIds) =>
                     onUpdateProject({ clientIds, clientId: clientIds[0] || null })
                   }
-                  placeholder={tr("Link one or more clients", "Associa uno o più clienti")}
+                  placeholder={tr("Select clients", "Seleziona clienti")}
+                  align="right"
                   fullWidth
                   onRequestNewClient={onRequestNewClient}
                 />
 
-                <label htmlFor="rw-proj-start" className="text-[#6c727f]">
+                <label htmlFor="rw-proj-start" className="text-[#6c727f] whitespace-nowrap">
                   {tr("Start", "Inizio")}
                 </label>
                 <input
@@ -1636,10 +1930,10 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   type="date"
                   value={project.startDate ? project.startDate.slice(0, 10) : ""}
                   onChange={(e) => onUpdateProject({ startDate: e.target.value || null })}
-                  className="h-[36px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] font-mono text-[12px] text-[#d4d8e0] outline-none"
+                  className="h-[30px] w-full min-w-0 px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#262932] hover:bg-[#242730] hover:border-[#323642] font-mono text-[12px] text-[#d4d8e0] outline-none [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 transition-colors"
                 />
 
-                <label htmlFor="rw-proj-target" className="text-[#6c727f]">
+                <label htmlFor="rw-proj-target" className="text-[#6c727f] whitespace-nowrap">
                   Target
                 </label>
                 <input
@@ -1647,19 +1941,19 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   type="date"
                   value={project.targetDate && project.targetDate !== "-" ? project.targetDate.slice(0, 10) : ""}
                   onChange={(e) => onUpdateProject({ targetDate: e.target.value || "-" })}
-                  className="h-[36px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] font-mono text-[12px] text-[#d4d8e0] outline-none"
+                  className="h-[30px] w-full min-w-0 px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#262932] hover:bg-[#242730] hover:border-[#323642] font-mono text-[12px] text-[#d4d8e0] outline-none [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 transition-colors"
                 />
 
-                <span className="text-[#6c727f]">{tr("Milestones", "Milestone")}</span>
-                <span className="inline-flex items-center gap-2 font-mono tabular-nums text-[#f1f3f5]">
+                <span className="text-[#6c727f] whitespace-nowrap">{tr("Milestones", "Milestone")}</span>
+                <span className="inline-flex items-center gap-2 font-mono tabular-nums text-[#f1f3f5] min-w-0">
                   <CompletionRing percent={msPct} size={15} strokeWidth={2.2} />
                   <span>
                     {msPct}% ({doneMs}/{project.milestones.length})
                   </span>
                 </span>
 
-                <span className="text-[#6c727f]">{tr("Issues", "Issue")}</span>
-                <span className="inline-flex items-center gap-2 font-mono tabular-nums text-[#f1f3f5]">
+                <span className="text-[#6c727f] whitespace-nowrap">{tr("Issues", "Issue")}</span>
+                <span className="inline-flex items-center gap-2 font-mono tabular-nums text-[#f1f3f5] min-w-0">
                   <CompletionRing percent={issuesPct} size={15} strokeWidth={2.2} />
                   <span>
                     {issuesPct}% ({doneIssues}/{projectIssues.length})
@@ -1668,50 +1962,71 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
               </div>
 
               {(projectLinks.length > 0 || project.repoUrl) && (
-                <div className="pt-1 flex flex-col gap-1.5">
-                  <span className="text-[11.5px] font-medium text-[#6c727f]">
-                    {tr("Active resources", "Risorse attive")}
-                  </span>
-                  {projectLinks.map((lnk) => (
-                    <a
-                      key={`side-${lnk.id}`}
-                      href={lnk.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors"
-                    >
-                      {renderLinkBadgeIcon(lnk.category)}
-                      <span className="truncate">{lnk.title}</span>
-                      <ExternalLink className="w-3 h-3 shrink-0 text-[#6c727f]" />
-                    </a>
-                  ))}
-                  {projectLinks.length === 0 && project.repoUrl && (
-                    <a
-                      href={project.repoUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors"
-                    >
-                      <NodeProviderBadge provider="github" size="xs" />
-                      <span className="truncate">{tr("GitHub Repository", "Repository GitHub")}</span>
-                      <ExternalLink className="w-3 h-3 shrink-0 text-[#6c727f]" />
-                    </a>
-                  )}
+                <div
+                  className="t-acc mt-1 flex flex-col"
+                  data-open={sideResourcesOpen ? "true" : "false"}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={sideResourcesOpen}
+                    onClick={() => setSideResourcesOpen((v) => !v)}
+                    className="w-full h-[32px] px-2.5 rw-squircle-control bg-[#17191f] border border-[#232630] hover:border-[#323642] flex items-center justify-between gap-2 text-[11.5px] font-medium text-[#9ea4b0] hover:text-[#f1f3f5] text-left cursor-pointer transition-colors"
+                  >
+                    <span className="truncate">
+                      {tf("Active resources ({count})", "Risorse attive ({count})", {
+                        count: projectLinks.length || (project.repoUrl ? 1 : 0),
+                      })}
+                    </span>
+                    <span className="t-acc-chevron shrink-0">
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </span>
+                  </button>
+                  <div className="t-acc-panel" aria-hidden={!sideResourcesOpen}>
+                    <div className="t-acc-panel-inner min-h-0">
+                      <div className="pt-2 px-1 flex flex-col gap-1.5">
+                        {projectLinks.map((lnk) => (
+                          <a
+                            key={`side-${lnk.id}`}
+                            href={lnk.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors"
+                          >
+                            {renderLinkBadgeIcon(lnk.category)}
+                            <span className="truncate">{lnk.title}</span>
+                            <ExternalLink className="w-3 h-3 shrink-0 text-[#6c727f]" />
+                          </a>
+                        ))}
+                        {projectLinks.length === 0 && project.repoUrl && (
+                          <a
+                            href={project.repoUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] transition-colors"
+                          >
+                            <NodeProviderBadge provider="github" size="xs" />
+                            <span className="truncate">{tr("GitHub Repository", "Repository GitHub")}</span>
+                            <ExternalLink className="w-3 h-3 shrink-0 text-[#6c727f]" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
 
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowIconPicker(true)}
-                  className="min-h-[1.75rem] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#323642] text-[11.5px] text-[#d4d8e0] cursor-pointer"
+                  className="h-[30px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#262932] hover:bg-[#242730] hover:border-[#323642] text-[11.5px] text-[#d4d8e0] flex items-center justify-center truncate cursor-pointer transition-colors"
                 >
                   {tr("Change icon", "Cambia icona")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowCoverPicker(true)}
-                  className="min-h-[1.75rem] px-2.5 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#323642] text-[11.5px] text-[#d4d8e0] cursor-pointer"
+                  className="h-[30px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#262932] hover:bg-[#242730] hover:border-[#323642] text-[11.5px] text-[#d4d8e0] flex items-center justify-center truncate cursor-pointer transition-colors"
                 >
                   {tr("Change cover", "Cambia copertina")}
                 </button>
@@ -1853,6 +2168,21 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
               >
                 {tr("Close", "Chiudi")}
               </button>
+              {onUploadAsset && (
+                <button
+                  type="button"
+                  disabled={savingDdtToFiles}
+                  onClick={() => void handleSaveDdtToFiles()}
+                  className="h-[32px] px-3.5 rw-squircle-control border border-[#323642] bg-[#1c1e25] hover:bg-[#242730] disabled:opacity-45 text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5 text-[#9ea4b0]" />
+                  <span>
+                    {savingDdtToFiles
+                      ? tr("Archiving...", "Archiviazione...")
+                      : tr("Save to Files", "Salva in Files")}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={buildingDdtPdf}
@@ -1926,6 +2256,90 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
             coverGradient: cover.coverGradient || null,
           });
           onNotify(tr("Project cover updated.", "Copertina progetto aggiornata."));
+        }}
+      />
+
+      <ConfirmDestructiveDialog
+        open={Boolean(pendingDestructive)}
+        title={
+          pendingDestructive?.kind === "cost"
+            ? tr("Delete this cost entry?", "Eliminare questa voce di costo?")
+            : pendingDestructive?.kind === "link"
+              ? tr("Remove this project link?", "Rimuovere questo collegamento?")
+              : tr("Remove collaborator from project?", "Rimuovere il collaboratore dal progetto?")
+        }
+        itemName={
+          pendingDestructive?.kind === "cost"
+            ? pendingDestructive.cost.description
+            : pendingDestructive?.kind === "link"
+              ? pendingDestructive.link.title
+              : pendingDestructive?.kind === "member"
+                ? pendingDestructive.member.name
+                : undefined
+        }
+        itemMeta={
+          pendingDestructive?.kind === "cost"
+            ? `${pendingDestructive.cost.quantity} ${pendingDestructive.cost.unit} - ${formatCurrency(
+                pendingDestructive.cost.quantity *
+                  pendingDestructive.cost.unitPrice *
+                  (1 + pendingDestructive.cost.vatRate / 100)
+              )}`
+            : pendingDestructive?.kind === "link"
+              ? pendingDestructive.link.url
+              : pendingDestructive?.kind === "member"
+                ? pendingDestructive.member.email || pendingDestructive.member.handle
+                : undefined
+        }
+        description={
+          pendingDestructive?.kind === "cost"
+            ? tr(
+                "The entry will be permanently deleted from project costs.",
+                "La voce verrà eliminata definitivamente dai costi del progetto."
+              )
+            : pendingDestructive?.kind === "link"
+              ? tr(
+                  "The link will be removed from the project resources.",
+                  "Il collegamento verrà rimosso dalle risorse del progetto."
+                )
+              : tr(
+                  "The member will be unlinked from this project.",
+                  "Il collaboratore verrà scollegato da questo progetto."
+                )
+        }
+        confirmLabel={
+          pendingDestructive?.kind === "cost"
+            ? tr("Delete entry", "Elimina voce")
+            : pendingDestructive?.kind === "link"
+              ? tr("Remove link", "Rimuovi link")
+              : tr("Remove member", "Rimuovi collaboratore")
+        }
+        busy={confirmDeleteBusy}
+        onCancel={() => {
+          if (!confirmDeleteBusy) setPendingDestructive(null);
+        }}
+        onConfirm={async () => {
+          if (!pendingDestructive || confirmDeleteBusy) return;
+          setConfirmDeleteBusy(true);
+          try {
+            if (pendingDestructive.kind === "cost") {
+              await handleDeleteCostClick(pendingDestructive.cost.id);
+            } else if (pendingDestructive.kind === "link") {
+              handleRemoveLink(pendingDestructive.link.id);
+            } else if (pendingDestructive.kind === "member") {
+              const member = pendingDestructive.member;
+              const memberIds = project.memberIds.filter((id) => id !== member.id);
+              onUpdateProject({
+                memberIds,
+                projectMembers: currentProjectMembers.filter(
+                  (item) => item.accountId !== member.id
+                ),
+              });
+              onNotify(tr("Collaborator removed.", "Collaboratore rimosso."));
+            }
+            setPendingDestructive(null);
+          } finally {
+            setConfirmDeleteBusy(false);
+          }
         }}
       />
     </div>

@@ -44,6 +44,7 @@ import { DemoNodeDetailModal, OFFLINE_FALLBACK_CATALOG } from "./DemoModals";
 import { NodeProviderBadge, getProviderDisplayName } from "./NodeProviderIcon";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import {
+  ConfirmDestructiveDialog,
   PlaneSectionHeadingTabs,
   RunProgressIndicator,
   TabPanelTransition,
@@ -441,6 +442,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
   const importInputRef = useRef<HTMLInputElement>(null);
   const [deletingConnectionIds, setDeletingConnectionIds] = useState<Set<string>>(() => new Set());
   const deletingConnectionIdsRef = useRef<Set<string>>(new Set());
+  const [confirmDeleteConn, setConfirmDeleteConn] = useState<NodeConnection | null>(null);
 
   const handleDeleteConnectionClick = async (connId: string) => {
     if (!onDeleteConnection || deletingConnectionIdsRef.current.has(connId)) return;
@@ -1342,7 +1344,7 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
                               type="button"
                               disabled={deletingConnectionIds.has(conn.id)}
                               aria-label={tf("Delete {name}", "Elimina {name}", { name: conn.name })}
-                              onClick={() => void handleDeleteConnectionClick(conn.id)}
+                              onClick={() => setConfirmDeleteConn(conn)}
                               className="w-[34px] h-[34px] rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-rose-500/40 disabled:opacity-40 text-[#6c727f] hover:text-rose-400 flex items-center justify-center cursor-pointer disabled:cursor-wait"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -2126,6 +2128,34 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
         onEdit={onEditNode}
         onToggle={onToggleNode}
         onDelete={onDeleteNode}
+      />
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmDeleteConn)}
+        title={tr("Delete this connection?", "Eliminare questa connessione?")}
+        itemName={confirmDeleteConn?.name}
+        itemMeta={
+          confirmDeleteConn
+            ? getProviderDisplayName(confirmDeleteConn.provider)
+            : undefined
+        }
+        description={tr(
+          "Saved credentials and setup will be deleted. Nodes using this connection will stop running until reconnected.",
+          "Le credenziali salvate e la configurazione verranno eliminate. I Node che usano questa connessione si fermeranno finché non verrà ricollegata."
+        )}
+        confirmLabel={tr("Delete connection", "Elimina connessione")}
+        busy={Boolean(confirmDeleteConn && deletingConnectionIds.has(confirmDeleteConn.id))}
+        onCancel={() => {
+          if (confirmDeleteConn && !deletingConnectionIds.has(confirmDeleteConn.id)) {
+            setConfirmDeleteConn(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!confirmDeleteConn) return;
+          const targetId = confirmDeleteConn.id;
+          await handleDeleteConnectionClick(targetId);
+          setConfirmDeleteConn(null);
+        }}
       />
     </div>
   );

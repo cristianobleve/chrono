@@ -66,11 +66,25 @@ function parseVatQuery(rawInput?: string | null, explicitCountry?: string | null
   vatDigits: string;
   fullVat: string;
 } | null {
-  const cleaned = normalizeVatNumber(rawInput);
+  if (!rawInput) return null;
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  // Domains and URLs (e.g. microsoft.com, https://stripe.com) must never be parsed as VAT codes
+  const domainCheck = trimmed.toLowerCase().replace(/^www\./, "");
+  if (
+    /^https?:\/\//i.test(trimmed) ||
+    trimmed.includes("/") ||
+    /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(domainCheck)
+  ) {
+    return null;
+  }
+
+  const cleaned = normalizeVatNumber(trimmed);
   if (!cleaned) return null;
 
   const withPrefix = cleaned.match(/^([A-Z]{2})([A-Z0-9]{6,14})$/);
-  if (withPrefix) {
+  if (withPrefix && /\d{2,}/.test(withPrefix[2])) {
     return {
       countryCode: withPrefix[1],
       vatDigits: withPrefix[2],
@@ -96,11 +110,18 @@ async function resolveLogoUrlForDomain(params: {
   logoDevPublicKey?: string;
 }): Promise<string> {
   const cleanDomain = params.domain.trim().toLowerCase().replace(/^www\./, "");
-  if (params.brandfetchClientId) {
-    return `https://cdn.brandfetch.io/${encodeURIComponent(cleanDomain)}?c=${encodeURIComponent(params.brandfetchClientId)}`;
-  }
+  // Prefer Logo.dev first because it returns crisp PNG directly by domain and permits local caching
   if (params.logoDevPublicKey) {
     return `https://img.logo.dev/${encodeURIComponent(cleanDomain)}?token=${encodeURIComponent(params.logoDevPublicKey)}&format=png`;
+  }
+  if (params.brandfetchClientId) {
+    const bfMatches = await queryBrandfetchSearch(cleanDomain, params.brandfetchClientId);
+    const exact = bfMatches.find(
+      (item) => item.domain === cleanDomain || item.domain?.endsWith(`.${cleanDomain}`)
+    );
+    if (exact?.logoUrl) {
+      return exact.logoUrl;
+    }
   }
 
   // Zero-key website icon probe with SSRF guard
@@ -383,7 +404,8 @@ async function queryWikidataCompanies(query: string): Promise<EnrichmentCandidat
 
 async function queryBrandfetchSearch(
   query: string,
-  clientId: string
+  clientId: string,
+  logoDevPublicKey?: string
 ): Promise<EnrichmentCandidate[]> {
   try {
     const res = await fetchJsonWithTimeout(
@@ -397,22 +419,29 @@ async function queryBrandfetchSearch(
     return res.data
       .slice(0, 4)
       .filter((b: any) => b?.domain)
-      .map((b: any) => ({
-        id: `bf-${b.brandId || b.domain}`,
-        source: "brandfetch" as const,
-        sourceLabel: "Brandfetch",
-        name: String(b.name || b.domain),
-        domain: String(b.domain).toLowerCase(),
-        website: `https://${b.domain}`,
-        logoUrl:
-          (typeof b.icon === "string" && b.icon) ||
-          `https://cdn.brandfetch.io/${encodeURIComponent(b.domain)}?c=${encodeURIComponent(
-            clientId
-          )}`,
-        summary: trStatic("Official domain: {{domain}}", "Dominio ufficiale: {{domain}}", {
-          domain: b.domain,
-        }),
-      }));
+      .map((b: any) => {
+        const cleanDom = String(b.domain).toLowerCase().replace(/^www\./, "");
+        // Prefer Logo.dev image URL when available so saving the client caches it locally in compliance with TOS
+        const logoUrl = logoDevPublicKey
+          ? `https://img.logo.dev/${encodeURIComponent(cleanDom)}?token=${encodeURIComponent(
+              logoDevPublicKey
+            )}&format=png`
+          : typeof b.icon === "string" && b.icon
+            ? b.icon
+            : null;
+        return {
+          id: `bf-${b.brandId || cleanDom}`,
+          source: "brandfetch" as const,
+          sourceLabel: "Brandfetch",
+          name: String(b.name || cleanDom),
+          domain: cleanDom,
+          website: `https://${cleanDom}`,
+          logoUrl,
+          summary: trStatic("Official domain: {{domain}}", "Dominio ufficiale: {{domain}}", {
+            domain: cleanDom,
+          }),
+        };
+      });
   } catch {
     return [];
   }
@@ -468,10 +497,10 @@ export async function lookupCompanyMetadata(params: {
 
   if (explicitDomain) {
     sourcesUsed.push(
-      secrets.brandfetchClientId
-        ? "Brandfetch"
-        : secrets.logoDevPublicKey
-          ? "Logo.dev"
+      secrets.logoDevPublicKey
+        ? "Logo.dev"
+        : secrets.brandfetchClientId
+          ? "Brandfetch"
           : trStatic("Web Domain", "Dominio Web")
     );
     jobs.push(
@@ -512,7 +541,11 @@ export async function lookupCompanyMetadata(params: {
     if (secrets.brandfetchClientId) {
       if (!sourcesUsed.includes("Brandfetch")) sourcesUsed.push("Brandfetch");
       jobs.push(
-        queryBrandfetchSearch(rawQuery, secrets.brandfetchClientId).then((list) => {
+        queryBrandfetchSearch(
+          rawQuery,
+          secrets.brandfetchClientId,
+          secrets.logoDevPublicKey
+        ).then((list) => {
           candidates.push(...list);
         })
       );
@@ -521,25 +554,15 @@ export async function lookupCompanyMetadata(params: {
 
   await Promise.all(jobs);
 
-  // If Brandfetch/LogoDev configured and Wikidata candidate has domain without custom CDN logo, upgrade logo
+  // If Logo.dev is configured and a Wikidata candidate has a domain without custom logo, upgrade logo safely
   const enrichedCandidates = candidates.map((c) => {
-    if (c.domain && !c.logoUrl) {
-      if (secrets.brandfetchClientId) {
-        return {
-          ...c,
-          logoUrl: `https://cdn.brandfetch.io/${encodeURIComponent(
-            c.domain
-          )}?c=${encodeURIComponent(secrets.brandfetchClientId)}`,
-        };
-      }
-      if (secrets.logoDevPublicKey) {
-        return {
-          ...c,
-          logoUrl: `https://img.logo.dev/${encodeURIComponent(c.domain)}?token=${encodeURIComponent(
-            secrets.logoDevPublicKey
-          )}&format=png`,
-        };
-      }
+    if (c.domain && !c.logoUrl && secrets.logoDevPublicKey) {
+      return {
+        ...c,
+        logoUrl: `https://img.logo.dev/${encodeURIComponent(c.domain)}?token=${encodeURIComponent(
+          secrets.logoDevPublicKey
+        )}&format=png`,
+      };
     }
     return c;
   });
