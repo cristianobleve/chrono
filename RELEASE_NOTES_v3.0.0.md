@@ -1,6 +1,6 @@
 # Chrono v3.0.0
 
-Web Platform major release for Chrono (`https://chrono.cristianobleve.com`). Standalone Windows desktop binaries remain on `v2.1.0` and will be updated to `v3.0.0` in a dedicated desktop release.
+Web Platform and Windows Desktop major release for Chrono (`https://chrono.cristianobleve.com`). Standalone `chrono-connector` runs independently for AI Agents CLI and local daemon sync.
 
 ## Highlights
 

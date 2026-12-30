@@ -195,3 +195,50 @@ export async function resolveProjectAssetReadUrl(params: {
   }
   return data.url;
 }
+
+export async function fetchProjectAssetVersions(params: {
+  workspaceId: string;
+  projectId: string;
+  assetId: string;
+}): Promise<{ current: ProjectAsset; versions: ProjectAsset[] }> {
+  const headers = await buildClientAuthHeaders();
+  const qs = new URLSearchParams({ workspaceId: params.workspaceId });
+  const res = await apiFetch(
+    `/api/projects/${encodeURIComponent(params.projectId)}/assets/${encodeURIComponent(params.assetId)}/versions?${qs.toString()}`,
+    { headers }
+  );
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    current?: ProjectAsset;
+    versions?: ProjectAsset[];
+  };
+  if (!res.ok || !data.current || !Array.isArray(data.versions)) {
+    throw new Error(data.error || "Unable to load asset version history");
+  }
+  return { current: data.current, versions: data.versions };
+}
+
+export async function restoreProjectAssetVersion(params: {
+  workspaceId: string;
+  projectId: string;
+  assetId: string;
+}): Promise<{ asset: ProjectAsset; versions: ProjectAsset[] }> {
+  const headers = await buildClientAuthHeaders({ "Content-Type": "application/json" });
+  const res = await apiFetch(
+    `/api/projects/${encodeURIComponent(params.projectId)}/assets/${encodeURIComponent(params.assetId)}/restore`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ workspaceId: params.workspaceId }),
+    }
+  );
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    asset?: ProjectAsset;
+    versions?: ProjectAsset[];
+  };
+  if (!res.ok || !data.asset || !Array.isArray(data.versions)) {
+    throw new Error(data.error || "Unable to restore asset version");
+  }
+  return { asset: data.asset, versions: data.versions };
+}

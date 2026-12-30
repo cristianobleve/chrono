@@ -70,7 +70,7 @@ export function getS3StorageConfig(): S3StorageConfig {
 
   const endpoint = explicitEndpoint || derivedEndpoint || null;
   const region = cleanEnv("R2_REGION") || cleanEnv("S3_REGION") || "auto";
-  const publicBucket = cleanEnv("R2_PUBLIC_BUCKET") || null;
+  const publicBucket = cleanEnv("R2_PUBLIC_BUCKET") || cleanEnv("R2_BUCKET_NAME") || null;
   const publicDomain = cleanEnv("R2_PUBLIC_DOMAIN").replace(/\/+$/, "") || null;
   const configured = Boolean(endpoint && accessKeyId && secretAccessKey && bucket);
   const provider = configured

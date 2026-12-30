@@ -130,7 +130,21 @@ pub struct ConnectorConfig {
     #[serde(default = "default_media_s3_region")]
     pub media_s3_region: String,
     #[serde(default)]
+    pub media_s3_bucket: String,
+    #[serde(default)]
+    pub media_s3_access_key_id: String,
+    #[serde(default)]
+    pub media_s3_secret_access_key: String,
+    #[serde(default)]
+    pub media_s3_public_url: String,
+    #[serde(default)]
     pub local_media_dir: String,
+    #[serde(default)]
+    pub forward_node_events: bool,
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+    #[serde(default = "default_update_manifest_url")]
+    pub update_manifest_url: String,
 
     #[serde(skip)]
     pub queue_file_path: PathBuf,
@@ -157,11 +171,20 @@ fn default_storage_path() -> String {
 }
 
 fn default_bucket() -> String {
-    "media".to_string()
+    "chrono-media".to_string()
 }
 
 fn default_true() -> bool {
     true
+}
+
+fn default_update_manifest_url() -> String {
+    "https://github.com/cristianobleve/chrono/releases/latest/download/connector-latest.json"
+        .to_string()
+}
+
+pub fn normalize_user_home_cli_dir() -> PathBuf {
+    user_home_dir().join(".gemini").join("tools").join("chrono")
 }
 
 fn default_priority() -> String {
@@ -314,16 +337,46 @@ pub fn connector_data_dir() -> PathBuf {
 
     #[cfg(target_os = "windows")]
     {
-        if let Ok(appdata) = env::var("APPDATA") {
+        let gemini_cfg_dir = user_home_dir().join(".gemini").join("config");
+        let gemini_cfg_file = gemini_cfg_dir.join("chrono-connector.json");
+        let appdata_dir = if let Ok(appdata) = env::var("APPDATA") {
             let clean = appdata.trim();
             if !clean.is_empty() {
-                return PathBuf::from(clean).join("ChronoConnector");
+                PathBuf::from(clean).join("ChronoConnector")
+            } else {
+                user_home_dir()
+                    .join("AppData")
+                    .join("Roaming")
+                    .join("ChronoConnector")
+            }
+        } else {
+            user_home_dir()
+                .join("AppData")
+                .join("Roaming")
+                .join("ChronoConnector")
+        };
+        let appdata_cfg_file = appdata_dir.join("chrono-connector.json");
+        if appdata_cfg_file.exists() {
+            return appdata_dir;
+        }
+        if let Ok(raw) = fs::read_to_string(&gemini_cfg_file) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let has_creds = val
+                    .get("supabaseUrl")
+                    .and_then(|v| v.as_str())
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false)
+                    || val
+                        .get("mediaS3Endpoint")
+                        .and_then(|v| v.as_str())
+                        .map(|s| !s.trim().is_empty())
+                        .unwrap_or(false);
+                if has_creds {
+                    return gemini_cfg_dir;
+                }
             }
         }
-        return user_home_dir()
-            .join("AppData")
-            .join("Roaming")
-            .join("ChronoConnector");
+        return appdata_dir;
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -449,7 +502,14 @@ impl Default for ConnectorConfig {
             media_provider: default_media_provider(),
             media_s3_endpoint: String::new(),
             media_s3_region: default_media_s3_region(),
+            media_s3_bucket: String::new(),
+            media_s3_access_key_id: String::new(),
+            media_s3_secret_access_key: String::new(),
+            media_s3_public_url: String::new(),
             local_media_dir: cfg_dir.join("media").to_string_lossy().to_string(),
+            forward_node_events: false,
+            auto_check_updates: true,
+            update_manifest_url: default_update_manifest_url(),
             queue_file_path: cfg_dir.join("chrono-connector-queue.json"),
             config_file_path: cfg_dir.join("chrono-connector.json"),
             log_file_path: cfg_dir.join("chrono-connector.log"),
@@ -499,6 +559,41 @@ impl ConnectorConfig {
         if let Ok(v) = env::var("CHRONO_API_KEY") {
             if !v.trim().is_empty() {
                 cfg.default_api_key = Some(v.trim().to_string());
+            }
+        }
+        if let Ok(v) = env::var("CHRONO_MEDIA_S3_ENDPOINT") {
+            if !v.trim().is_empty() {
+                cfg.media_s3_endpoint = v.trim().to_string();
+            }
+        }
+        if let Ok(v) = env::var("CHRONO_MEDIA_S3_REGION") {
+            if !v.trim().is_empty() {
+                cfg.media_s3_region = v.trim().to_string();
+            }
+        }
+        if let Ok(v) = env::var("CHRONO_MEDIA_S3_BUCKET") {
+            if !v.trim().is_empty() {
+                cfg.media_s3_bucket = v.trim().to_string();
+            }
+        }
+        if let Ok(v) = env::var("CHRONO_MEDIA_S3_ACCESS_KEY_ID") {
+            if !v.trim().is_empty() {
+                cfg.media_s3_access_key_id = v.trim().to_string();
+            }
+        }
+        if let Ok(v) = env::var("CHRONO_MEDIA_S3_SECRET_ACCESS_KEY") {
+            if !v.trim().is_empty() {
+                cfg.media_s3_secret_access_key = v.trim().to_string();
+            }
+        }
+        if let Ok(v) = env::var("CHRONO_MEDIA_S3_PUBLIC_URL") {
+            if !v.trim().is_empty() {
+                cfg.media_s3_public_url = v.trim().to_string();
+            }
+        }
+        if let Ok(v) = env::var("CHRONO_CONNECTOR_UPDATE_URL") {
+            if !v.trim().is_empty() {
+                cfg.update_manifest_url = v.trim().to_string();
             }
         }
 
@@ -586,6 +681,22 @@ impl ConnectorConfig {
                 r.to_string()
             }
         };
+        self.media_s3_bucket = {
+            let b = self.media_s3_bucket.trim();
+            if b.is_empty() {
+                self.supabase_bucket.clone()
+            } else {
+                b.to_string()
+            }
+        };
+        self.media_s3_access_key_id = self.media_s3_access_key_id.trim().to_string();
+        self.media_s3_secret_access_key = self.media_s3_secret_access_key.trim().to_string();
+        self.media_s3_public_url = self.media_s3_public_url.trim().trim_end_matches('/').to_string();
+        if self.update_manifest_url.trim().is_empty() {
+            self.update_manifest_url = default_update_manifest_url();
+        } else {
+            self.update_manifest_url = self.update_manifest_url.trim().to_string();
+        }
         self.local_media_dir = {
             let d = self.local_media_dir.trim();
             if d.is_empty() {
@@ -594,6 +705,28 @@ impl ConnectorConfig {
                 d.to_string()
             }
         };
+    }
+
+    pub fn s3_configured(&self) -> bool {
+        !self.media_s3_endpoint.trim().is_empty()
+            && !self.media_s3_bucket.trim().is_empty()
+            && !self.media_s3_access_key_id.trim().is_empty()
+            && !self.media_s3_secret_access_key.trim().is_empty()
+    }
+
+    pub fn build_s3_config(&self) -> Option<crate::s3::S3ClientConfig> {
+        if !self.s3_configured() {
+            return None;
+        }
+        Some(crate::s3::S3ClientConfig {
+            endpoint: self.media_s3_endpoint.clone(),
+            region: self.media_s3_region.clone(),
+            bucket: self.media_s3_bucket.clone(),
+            access_key_id: self.media_s3_access_key_id.clone(),
+            secret_access_key: self.media_s3_secret_access_key.clone(),
+            public_url: self.media_s3_public_url.clone(),
+            timeout_secs: self.http_timeout_secs,
+        })
     }
 
     pub fn is_setup_completed(&self) -> bool {

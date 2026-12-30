@@ -66,11 +66,7 @@ import {
   type NotificationPermissionState,
 } from "@/lib/notificationService";
 import { startChronoTour } from "@/lib/onboarding/chronoTour";
-import {
-  isDesktopApp,
-  type DesktopRuntimeInfo,
-  type LocalConnectorHealth,
-} from "@/lib/desktop";
+import { isDesktopApp } from "@/lib/desktop";
 import { DesktopSettingsSection } from "@/components/settings/DesktopSettingsSection";
 import { cn } from "@/lib/utils";
 import { WorkspaceIcon } from "@/components/workspaces/WorkspaceIcon";
@@ -111,9 +107,6 @@ export interface DemoSettingsViewProps {
   preloadedEnrichmentHints?: Record<string, string> | null;
   onSwitchToLocalMode?: () => void;
   onSwitchToCloudMode?: () => void;
-  runtimeInfo?: DesktopRuntimeInfo | null;
-  connectorHealth?: LocalConnectorHealth | null;
-  onRefreshConnector?: () => void;
 }
 
 interface WorkspaceInvitationRow {
@@ -183,9 +176,6 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
   preloadedEnrichmentHints = null,
   onSwitchToLocalMode,
   onSwitchToCloudMode,
-  runtimeInfo = null,
-  connectorHealth = null,
-  onRefreshConnector,
 }) => {
   const {
     workspace,
@@ -2323,6 +2313,26 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
               </button>
             </div>
 
+            <div className="rw-squircle-tray p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Plug className="w-4 h-4 text-[#9ea4b0] shrink-0" />
+                <div className="flex flex-col min-w-0 gap-0.5">
+                  <span className="text-[12.5px] font-medium text-[#f1f3f5]">
+                    {tr("Chrono Connector (AI Agents CLI & Daemon)", "Chrono Connector (Daemon e CLI per AI Agents)")}
+                  </span>
+                  <span className="text-[11.5px] text-[#9ea4b0]">
+                    {tr(
+                      "Standalone local Rust daemon on 127.0.0.1:4789 for AI agents, independent from Chrono Desktop.",
+                      "Demone locale Rust indipendente su 127.0.0.1:4789 dedicato agli AI Agent, separato da Chrono Desktop."
+                    )}
+                  </span>
+                </div>
+              </div>
+              <code className="text-[11px] font-mono text-[#d4d8e0] bg-[#14151a] border border-[#262932] px-2.5 py-1.5 rw-squircle-control shrink-0">
+                http://127.0.0.1:4789/ui
+              </code>
+            </div>
+
             <div className="rw-squircle-card p-5 flex flex-col gap-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[13px] font-semibold text-[#f1f3f5]">
@@ -2528,18 +2538,6 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
                           : tr("Local Mode (Offline)", "Modalità Locale (Offline)")
                         : tr("Cloud Connected (Supabase)", "Cloud Connesso (Supabase)")}
                   </span>
-                  {isDesktopApp() && (
-                    <span className="text-[11.5px] font-mono text-[#6c727f]">
-                      Connector 127.0.0.1:4789:{" "}
-                      {!runtimeInfo?.connectorInstalled
-                        ? tr("Not installed", "Non installato")
-                        : connectorHealth?.reachable
-                          ? tf("Active ({mode})", "Attivo ({mode})", {
-                              mode: connectorHealth.offlineMode ? "Offline" : "Cloud",
-                            })
-                          : tr("Stopped", "Fermo")}
-                    </span>
-                  )}
                 </div>
               </div>
 
@@ -2643,7 +2641,6 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
             {isDesktopApp() && (
               <DesktopSettingsSection
                 onNotify={onNotify}
-                onConnectorStateChange={onRefreshConnector}
               />
             )}
 

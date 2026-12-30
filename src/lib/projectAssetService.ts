@@ -453,6 +453,7 @@ export async function listWorkspaceOrProjectAssets(params: {
   includeAggregated?: boolean;
   includeAllVersions?: boolean;
   includeDeleted?: boolean;
+  versionGroupId?: string | null;
 }): Promise<{
   assets: ProjectAsset[];
   missingTable: boolean;
@@ -566,6 +567,9 @@ export async function listWorkspaceOrProjectAssets(params: {
   if (params.projectId) {
     assetsQuery = assetsQuery.eq("project_id", params.projectId);
   }
+  if (params.versionGroupId) {
+    assetsQuery = assetsQuery.eq("version_group_id", params.versionGroupId);
+  }
   if (!params.includeDeleted) {
     assetsQuery = assetsQuery.is("deleted_at", null);
   }
@@ -584,9 +588,36 @@ export async function listWorkspaceOrProjectAssets(params: {
   const representedAssetIds = new Set<string>();
   const representedCostIds = new Set<string>();
   const representedLegacyUrls = new Set<string>();
+  const versionCountByGroup = new Map<string, number>();
 
   if (!missingTable) {
-    for (const rawRow of (assetsRes.data || []) as ProjectAssetDbRow[]) {
+    const rawRows = (assetsRes.data || []) as ProjectAssetDbRow[];
+
+    if (params.includeAllVersions) {
+      for (const row of rawRows) {
+        const gid = row.version_group_id || row.id;
+        versionCountByGroup.set(gid, (versionCountByGroup.get(gid) || 0) + 1);
+      }
+    } else if (rawRows.length > 0) {
+      let countQuery = supabase
+        .from("project_assets")
+        .select("id, version_group_id")
+        .eq("workspace_id", params.auth.workspaceId)
+        .eq("status", "ready");
+      if (params.projectId) {
+        countQuery = countQuery.eq("project_id", params.projectId);
+      }
+      if (!params.includeDeleted) {
+        countQuery = countQuery.is("deleted_at", null);
+      }
+      const { data: countRows } = await countQuery;
+      for (const cr of countRows || []) {
+        const gid = String(cr.version_group_id || cr.id);
+        versionCountByGroup.set(gid, (versionCountByGroup.get(gid) || 0) + 1);
+      }
+    }
+
+    for (const rawRow of rawRows) {
       const visibility = normalizeAssetVisibility(rawRow.visibility);
       if (
         visibility === "restricted" &&
@@ -603,6 +634,7 @@ export async function listWorkspaceOrProjectAssets(params: {
         clientsById,
         accountsById,
       });
+      item.versionCount = versionCountByGroup.get(item.versionGroupId) ?? 1;
       mappedAssets.push(item);
       representedAssetIds.add(item.id);
       if (item.costEntryId) representedCostIds.add(item.costEntryId);
@@ -1042,18 +1074,14 @@ export async function confirmProjectAssetUpload(params: {
     throw new AssetServiceError(updErr.message, 500);
   }
 
-  if (typed.cost_entry_id) {
-    await supabase
-      .from("cost_entries")
-      .update({
-        attachment_url: `asset:${typed.id}`,
-        updated_at: now,
-      })
-      .eq("id", typed.cost_entry_id)
-      .eq("workspace_id", params.auth.workspaceId);
-  }
-
   const finalRow = updated as ProjectAssetDbRow;
+  await syncLinkedRecordsToActiveVersion({
+    workspaceId: params.auth.workspaceId,
+    projectId: project.id,
+    versionGroupId: finalRow.version_group_id || finalRow.id,
+    activeAsset: finalRow,
+    now,
+  });
   runPostResponseTask(async () => {
     await Promise.all([
       recordActivityLog(params.auth, {
@@ -1638,6 +1666,233 @@ export async function deleteProjectAsset(params: {
       entityId: project.id,
     });
   });
+}
+
+export async function listProjectAssetVersions(params: {
+  auth: AuthenticatedApiContext;
+  projectRef: string;
+  assetId: string;
+}): Promise<{ current: ProjectAsset; versions: ProjectAsset[] }> {
+  const project = await findProjectInWorkspace(params.auth.workspaceId, params.projectRef);
+  if (!project) {
+    throw new AssetServiceError("Project not found", 404);
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data: target, error } = await supabase
+    .from("project_assets")
+    .select("*")
+    .eq("id", params.assetId)
+    .eq("workspace_id", params.auth.workspaceId)
+    .eq("project_id", project.id)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (error || !target) {
+    throw new AssetServiceError("Asset not found", 404);
+  }
+
+  const typed = target as ProjectAssetDbRow;
+  const allowed = await canReadAsset(
+    params.auth,
+    normalizeAssetVisibility(typed.visibility),
+    project.id,
+    project.lead_id
+  );
+  if (!allowed) {
+    throw new AssetServiceError("Permission denied", 403);
+  }
+
+  const versionGroupId = typed.version_group_id || typed.id;
+  const { assets } = await listWorkspaceOrProjectAssets({
+    auth: params.auth,
+    projectId: project.id,
+    includeAggregated: false,
+    includeAllVersions: true,
+    includeDeleted: false,
+    versionGroupId,
+  });
+
+  const sorted = [...assets].sort((a, b) => {
+    const vDiff = (b.version || 1) - (a.version || 1);
+    if (vDiff !== 0) return vDiff;
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+
+  const current = sorted.find((item) => item.isLatestVersion) || sorted[0];
+  if (!current) {
+    throw new AssetServiceError("Asset version not found", 404);
+  }
+
+  return { current, versions: sorted };
+}
+
+export async function restoreProjectAssetVersion(params: {
+  auth: AuthenticatedApiContext;
+  projectRef: string;
+  assetId: string;
+}): Promise<{ asset: ProjectAsset; versions: ProjectAsset[] }> {
+  const project = await findProjectInWorkspace(params.auth.workspaceId, params.projectRef);
+  if (!project) {
+    throw new AssetServiceError("Project not found", 404);
+  }
+  await assertCanWriteProjectAssets(params.auth, project.id, project.lead_id);
+
+  const supabase = getSupabaseAdmin();
+  const { data: target, error } = await supabase
+    .from("project_assets")
+    .select("*")
+    .eq("id", params.assetId)
+    .eq("workspace_id", params.auth.workspaceId)
+    .eq("project_id", project.id)
+    .eq("status", "ready")
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (error || !target) {
+    throw new AssetServiceError("Asset version not found", 404);
+  }
+
+  const typed = target as ProjectAssetDbRow;
+  const groupId = typed.version_group_id || typed.id;
+  const now = new Date().toISOString();
+
+  const { error: demoteErr } = await supabase
+    .from("project_assets")
+    .update({ is_latest_version: false, updated_at: now })
+    .eq("workspace_id", params.auth.workspaceId)
+    .eq("project_id", project.id)
+    .eq("version_group_id", groupId)
+    .neq("id", typed.id);
+  if (demoteErr) {
+    throw new AssetServiceError(demoteErr.message, 500);
+  }
+
+  const { data: updatedRow, error: promoteErr } = await supabase
+    .from("project_assets")
+    .update({ is_latest_version: true, updated_at: now })
+    .eq("id", typed.id)
+    .eq("workspace_id", params.auth.workspaceId)
+    .select("*")
+    .single();
+  if (promoteErr || !updatedRow) {
+    throw new AssetServiceError(promoteErr?.message || "Failed restoring asset version", 500);
+  }
+
+  const finalRow = updatedRow as ProjectAssetDbRow;
+  await syncLinkedRecordsToActiveVersion({
+    workspaceId: params.auth.workspaceId,
+    projectId: project.id,
+    versionGroupId: groupId,
+    activeAsset: finalRow,
+    now,
+  });
+
+  runPostResponseTask(async () => {
+    await recordActivityLog(params.auth, {
+      action: "project.asset_version_restored",
+      details: `Restored ${finalRow.title} v${finalRow.version} as current version`,
+      projectId: project.id,
+      entityType: "project",
+      entityId: project.id,
+    });
+  });
+
+  const { current, versions } = await listProjectAssetVersions({
+    auth: params.auth,
+    projectRef: project.id,
+    assetId: finalRow.id,
+  });
+
+  return { asset: current, versions };
+}
+
+async function syncLinkedRecordsToActiveVersion(params: {
+  workspaceId: string;
+  projectId: string;
+  versionGroupId: string;
+  activeAsset: ProjectAssetDbRow;
+  now: string;
+}): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const activeUrl = `asset:${params.activeAsset.id}`;
+
+  const { data: groupRows } = await supabase
+    .from("project_assets")
+    .select("id")
+    .eq("workspace_id", params.workspaceId)
+    .eq("project_id", params.projectId)
+    .eq("version_group_id", params.versionGroupId);
+
+  const groupIds = new Set<string>(
+    (groupRows || []).map((r) => String(r.id)).filter(Boolean)
+  );
+  groupIds.add(params.activeAsset.id);
+
+  if (params.activeAsset.cost_entry_id) {
+    await supabase
+      .from("cost_entries")
+      .update({
+        attachment_url: activeUrl,
+        updated_at: params.now,
+      })
+      .eq("id", params.activeAsset.cost_entry_id)
+      .eq("workspace_id", params.workspaceId);
+  } else {
+    const oldUrls = Array.from(groupIds)
+      .filter((id) => id !== params.activeAsset.id)
+      .map((id) => `asset:${id}`);
+    if (oldUrls.length > 0) {
+      await supabase
+        .from("cost_entries")
+        .update({
+          attachment_url: activeUrl,
+          updated_at: params.now,
+        })
+        .eq("workspace_id", params.workspaceId)
+        .in("attachment_url", oldUrls);
+    }
+  }
+
+  const { data: projIssues } = await supabase
+    .from("issues")
+    .select("id, attachments")
+    .eq("workspace_id", params.workspaceId)
+    .eq("project_id", params.projectId);
+
+  for (const iss of projIssues || []) {
+    const atts = Array.isArray(iss.attachments) ? (iss.attachments as IssueAttachment[]) : [];
+    if (atts.length === 0) continue;
+    let changed = false;
+    const nextAtts = atts.map((att) => {
+      if (!att) return att;
+      const attAssetId =
+        typeof att.assetId === "string" && att.assetId.trim()
+          ? att.assetId.trim()
+          : typeof att.url === "string" && att.url.startsWith("asset:")
+            ? att.url.slice("asset:".length)
+            : null;
+      if (attAssetId && groupIds.has(attAssetId) && attAssetId !== params.activeAsset.id) {
+        changed = true;
+        return {
+          ...att,
+          assetId: params.activeAsset.id,
+          url: activeUrl,
+          name: params.activeAsset.original_filename || att.name,
+          mimeType: params.activeAsset.mime_type || att.mimeType,
+          size: Number(params.activeAsset.size_bytes ?? att.size ?? 0),
+        };
+      }
+      return att;
+    });
+    if (changed) {
+      await supabase
+        .from("issues")
+        .update({ attachments: nextAtts, updated_at: params.now })
+        .eq("id", iss.id)
+        .eq("workspace_id", params.workspaceId);
+    }
+  }
 }
 
 export function isR2StorageActive(): boolean {

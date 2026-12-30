@@ -83,7 +83,6 @@ interface DemoSidebarProps {
   onOpenProfile?: () => void;
   connectionModeLabel?: string;
   connectionTone?: "cloud" | "local" | "offline";
-  connectorStatusLabel?: string | null;
   onOpenConnectionSettings?: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -125,7 +124,6 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
   onOpenProfile,
   connectionModeLabel,
   connectionTone = "local",
-  connectorStatusLabel,
   onOpenConnectionSettings,
   mobileOpen,
   onCloseMobile,
@@ -511,11 +509,6 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
                 {connectionModeLabel}
               </span>
             </span>
-            {connectorStatusLabel && (
-              <span className="pl-4 text-[0.6875rem] font-mono text-[#6c727f] truncate">
-                {connectorStatusLabel}
-              </span>
-            )}
           </button>
         )}
 

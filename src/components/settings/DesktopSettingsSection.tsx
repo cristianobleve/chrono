@@ -6,38 +6,30 @@ import {
   isDesktopApp,
   isAutostartEnabled,
   setAutostartEnabled,
+  isDesktopAutoUpdateCheckEnabled,
+  setDesktopAutoUpdateCheckEnabled,
   sendDesktopNotification,
   checkDesktopUpdate,
   downloadAndInstallDesktopUpdate,
   getDesktopRuntimeInfo,
-  checkLocalConnector,
-  startLocalConnector,
-  stopLocalConnector,
-  openLocalConnectorUi,
   type DesktopRuntimeInfo,
   type DesktopUpdateInfo,
-  type LocalConnectorHealth,
 } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import {
   Bell,
   CheckCircle2,
-  ExternalLink,
   Monitor,
-  Play,
   RefreshCw,
-  Square,
 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 
 export interface DesktopSettingsSectionProps {
   onNotify?: (msg: string) => void;
-  onConnectorStateChange?: () => void;
 }
 
 export const DesktopSettingsSection: React.FC<DesktopSettingsSectionProps> = ({
   onNotify,
-  onConnectorStateChange,
 }) => {
   const { tr, tf } = useTranslation();
   const [isDesktop, setIsDesktop] = useState(false);
@@ -46,21 +38,19 @@ export const DesktopSettingsSection: React.FC<DesktopSettingsSectionProps> = ({
   const [updateInfo, setUpdateInfo] = useState<DesktopUpdateInfo | null>(null);
   const [updateStatusText, setUpdateStatusText] = useState<string | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [installProgress, setInstallProgress] = useState<number | null>(null);
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState(true);
   const [runtimeInfo, setRuntimeInfo] = useState<DesktopRuntimeInfo | null>(null);
-  const [connectorHealth, setConnectorHealth] = useState<LocalConnectorHealth | null>(null);
-  const [connectorBusy, setConnectorBusy] = useState(false);
-  const [connectorMsg, setConnectorMsg] = useState<string | null>(null);
 
   const refreshDesktopState = useCallback(async () => {
     if (!isDesktopApp()) return;
-    const [rt, health, auto] = await Promise.all([
+    const [rt, auto] = await Promise.all([
       getDesktopRuntimeInfo(),
-      checkLocalConnector(),
       isAutostartEnabled(),
     ]);
     setRuntimeInfo(rt);
-    setConnectorHealth(health);
     setAutostart(auto);
+    setAutoCheckUpdates(isDesktopAutoUpdateCheckEnabled());
   }, []);
 
   useEffect(() => {
@@ -68,6 +58,11 @@ export const DesktopSettingsSection: React.FC<DesktopSettingsSectionProps> = ({
     setIsDesktop(desktopDetected);
     if (desktopDetected) {
       void refreshDesktopState();
+      void checkDesktopUpdate().then((info) => {
+        if (info.available) {
+          setUpdateInfo(info);
+        }
+      });
     }
   }, [refreshDesktopState]);
 
@@ -82,38 +77,10 @@ export const DesktopSettingsSection: React.FC<DesktopSettingsSectionProps> = ({
     );
   };
 
-  const handleStartConnector = async () => {
-    setConnectorBusy(true);
-    setConnectorMsg(null);
-    try {
-      const res = await startLocalConnector();
-      if (!res.ok) {
-        setConnectorMsg(res.error || tr("Failed to start connector.", "Avvio connettore non riuscito."));
-        return;
-      }
-      setTimeout(() => {
-        void refreshDesktopState();
-        onConnectorStateChange?.();
-      }, 650);
-      onNotify?.(tr("Chrono Connector started in background.", "Chrono Connector avviato in background."));
-    } finally {
-      setConnectorBusy(false);
-    }
-  };
-
-  const handleStopConnector = async () => {
-    setConnectorBusy(true);
-    setConnectorMsg(null);
-    try {
-      await stopLocalConnector();
-      setTimeout(() => {
-        void refreshDesktopState();
-        onConnectorStateChange?.();
-      }, 400);
-      onNotify?.(tr("Chrono Connector stopped.", "Chrono Connector arrestato."));
-    } finally {
-      setConnectorBusy(false);
-    }
+  const handleToggleAutoCheckUpdates = () => {
+    const nextState = !autoCheckUpdates;
+    setDesktopAutoUpdateCheckEnabled(nextState);
+    setAutoCheckUpdates(nextState);
   };
 
   const handleCheckUpdate = async () => {
@@ -122,9 +89,11 @@ export const DesktopSettingsSection: React.FC<DesktopSettingsSectionProps> = ({
     try {
       const info = await checkDesktopUpdate();
       setUpdateInfo(info);
-      if (!info.available) {
+      if (info.error) {
+        setUpdateStatusText(info.error);
+      } else if (!info.available) {
         setUpdateStatusText(
-          tr("The application is up to date.", "L'applicazione e aggiornata all'ultima versione disponibile.")
+          tr("The application is up to date.", "L'applicazione è aggiornata all'ultima versione disponibile.")
         );
       }
     } catch {
@@ -138,13 +107,25 @@ export const DesktopSettingsSection: React.FC<DesktopSettingsSectionProps> = ({
 
   const handleInstallUpdate = async () => {
     setInstallingUpdate(true);
+    setInstallProgress(0);
+    setUpdateStatusText(null);
     try {
-      await downloadAndInstallDesktopUpdate();
+      const installed = await downloadAndInstallDesktopUpdate((pct) => {
+        setInstallProgress(pct);
+      });
+      if (!installed) {
+        setUpdateStatusText(
+          tr("No installable update package found.", "Nessun pacchetto di aggiornamento installabile trovato.")
+        );
+        setInstallingUpdate(false);
+        setInstallProgress(null);
+      }
     } catch {
       setUpdateStatusText(
         tr("Error while installing the update.", "Errore durante l'installazione dell'aggiornamento.")
       );
       setInstallingUpdate(false);
+      setInstallProgress(null);
     }
   };
 
@@ -168,88 +149,31 @@ export const DesktopSettingsSection: React.FC<DesktopSettingsSectionProps> = ({
       <div className="rw-squircle-card p-5 flex flex-col gap-4 text-[12.5px]">
         {isDesktop ? (
           <>
-            {/* Runtime & Bundle Info */}
+            {/* Runtime Info */}
             <div className="rw-squircle-tray p-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="font-semibold text-[#f1f3f5]">
-                  {tr("Bundle and Local Connector", "Pacchetto e Connettore Locale")}
+                  {tr("Desktop Runtime", "Runtime Desktop")}
                 </span>
                 <span className="text-[11.5px] font-mono text-[#9ea4b0] truncate">
-                  {tf("Version {version} - {mode} mode", "Versione {version} - Modalita {mode}", {
+                  {tf("Version {version} - Standalone Desktop", "Versione {version} - Desktop Standalone", {
                     version: runtimeInfo?.appVersion || "3.0.0",
-                    mode:
-                      runtimeInfo?.installMode === "full"
-                        ? tr("Full (App + Connector)", "Completa (App + Connector)")
-                        : tr("Dashboard Only", "Solo Dashboard"),
                   })}
                 </span>
                 <span className="text-[11.5px] text-[#6c727f]">
-                  {!runtimeInfo?.connectorInstalled
-                    ? tr(
-                        "Local connector is not installed in this setup.",
-                        "Connettore locale non installato in questa configurazione."
-                      )
-                    : connectorHealth?.reachable
-                      ? tf("Running on 127.0.0.1:4789 ({mode}{queue})", "Attivo su 127.0.0.1:4789 ({mode}{queue})", {
-                          mode: connectorHealth.offlineMode
-                            ? tr("Local offline mode", "Modalita locale offline")
-                            : tr("Cloud sync active", "Sync Cloud attivo"),
-                          queue:
-                            typeof connectorHealth.queuePending === "number"
-                              ? tf(", queue {count}", ", coda {count}", {
-                                  count: connectorHealth.queuePending,
-                                })
-                              : "",
-                        })
-                      : tr("Connector installed but stopped.", "Connettore installato ma fermo.")}
+                  {tr(
+                    "Runs independently with Cloud sync or local SQLite database.",
+                    "Opera in modo autonomo con sync Cloud o database SQLite locale."
+                  )}
                 </span>
-                {connectorMsg && (
-                  <span className="text-[11.5px] text-amber-300">{connectorMsg}</span>
-                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {runtimeInfo?.connectorInstalled &&
-                  (connectorHealth?.reachable ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openLocalConnectorUi(runtimeInfo?.connectorUrl || "http://127.0.0.1:4789")
-                        }
-                        className="min-h-10 md:min-h-[30px] px-3 rw-squircle-control bg-[#242730] hover:bg-[#2d313d] border border-[#323642] text-[12px] text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>{tr("Open panel (/ui)", "Apri pannello (/ui)")}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={connectorBusy}
-                        onClick={() => void handleStopConnector()}
-                        className="min-h-10 md:min-h-[30px] px-3 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#262932] text-[12px] text-[#d4d8e0] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
-                      >
-                        <Square className="w-3 h-3" />
-                        <span>{tr("Stop", "Ferma")}</span>
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={connectorBusy}
-                      onClick={() => void handleStartConnector()}
-                      className="min-h-10 md:min-h-[30px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      <span>
-                        {connectorBusy ? tr("Starting...", "Avvio...") : tr("Start Connector", "Avvia Connector")}
-                      </span>
-                    </button>
-                  ))}
                 <button
                   type="button"
                   onClick={() => void refreshDesktopState()}
                   className="min-h-10 md:min-h-[30px] px-2.5 rw-squircle-control bg-[#1c1e25] border border-[#262932] hover:border-[#323642] text-[12px] text-[#9ea4b0] hover:text-[#f1f3f5] inline-flex items-center gap-1.5 cursor-pointer"
-                  aria-label={tr("Refresh connector status", "Aggiorna stato connettore")}
+                  aria-label={tr("Refresh desktop status", "Aggiorna stato desktop")}
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>{tr("Refresh", "Aggiorna")}</span>
@@ -322,44 +246,75 @@ export const DesktopSettingsSection: React.FC<DesktopSettingsSectionProps> = ({
                   </span>
                   <span className="text-[11.5px] text-[#9ea4b0]">
                     {tr(
-                      "Check for new releases without re-downloading the installer.",
-                      "Verifica la presenza di nuove release senza riscaricare l'installer."
+                      "Verify signed desktop releases directly from GitHub Releases.",
+                      "Verifica le release desktop firmate direttamente da GitHub Releases."
                     )}
                   </span>
                 </div>
 
-                <button
-                  onClick={handleCheckUpdate}
-                  disabled={checkingUpdate || installingUpdate}
-                  type="button"
-                  className="min-h-10 md:min-h-[30px] px-3 rw-squircle-control border border-[#323642] bg-[#17191f] hover:bg-[#242730] text-[#d4d8e0] hover:text-[#f1f3f5] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0 self-start md:self-auto"
-                >
-                  <RefreshCw className={cn("w-3.5 h-3.5 text-[#9ea4b0]", checkingUpdate && "animate-spin")} />
-                  <span>
-                    {checkingUpdate ? tr("Checking...", "Controllo...") : tr("Check for updates", "Verifica aggiornamenti")}
-                  </span>
-                </button>
+                <div className="flex items-center gap-3 shrink-0 self-start md:self-auto">
+                  <button
+                    onClick={handleToggleAutoCheckUpdates}
+                    type="button"
+                    role="switch"
+                    aria-checked={autoCheckUpdates}
+                    aria-label={tr("Check updates on startup", "Controlla aggiornamenti all'avvio")}
+                    title={tr("Check on startup", "Controlla all'avvio")}
+                    className={cn(
+                      "w-9 h-5 rounded-full p-0.5 flex items-center cursor-pointer transition-colors shrink-0",
+                      autoCheckUpdates ? "bg-[#f1f3f5]" : "bg-[#2c303b]"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "w-4 h-4 rounded-full transition-transform",
+                        autoCheckUpdates ? "translate-x-4 bg-[#0c0d10]" : "translate-x-0 bg-[#9ea4b0]"
+                      )}
+                    />
+                  </button>
+
+                  <button
+                    onClick={handleCheckUpdate}
+                    disabled={checkingUpdate || installingUpdate}
+                    type="button"
+                    className="min-h-10 md:min-h-[30px] px-3 rw-squircle-control border border-[#323642] bg-[#17191f] hover:bg-[#242730] text-[#d4d8e0] hover:text-[#f1f3f5] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={cn("w-3.5 h-3.5 text-[#9ea4b0]", checkingUpdate && "animate-spin")} />
+                    <span>
+                      {checkingUpdate ? tr("Checking...", "Controllo...") : tr("Check for updates", "Verifica aggiornamenti")}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {updateInfo?.available && (
                 <div className="rw-squircle-tray p-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span className="text-[#f1f3f5] font-medium truncate">
-                      {tf("New version available: {version}", "Nuova versione disponibile: {version}", {
-                        version: updateInfo.version ?? "",
-                      })}
-                    </span>
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span className="text-[#f1f3f5] font-medium truncate">
+                        {tf("New version available: {version}", "Nuova versione disponibile: {version}", {
+                          version: updateInfo.version ?? "",
+                        })}
+                      </span>
+                    </div>
+                    {updateInfo.body && (
+                      <p className="text-[11.5px] text-[#9ea4b0] line-clamp-2 pl-6">
+                        {updateInfo.body}
+                      </p>
+                    )}
                   </div>
 
                   <button
                     onClick={handleInstallUpdate}
                     disabled={installingUpdate}
                     type="button"
-                    className="min-h-10 md:min-h-[30px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] font-semibold disabled:opacity-50 cursor-pointer shrink-0"
+                    className="min-h-10 md:min-h-[30px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] font-semibold disabled:opacity-50 cursor-pointer shrink-0 self-start sm:self-auto"
                   >
                     {installingUpdate
-                      ? tr("Installing...", "Installazione...")
+                      ? installProgress !== null
+                        ? tf("Downloading {pct}%...", "Download {pct}%...", { pct: installProgress })
+                        : tr("Installing...", "Installazione...")
                       : tr("Install and restart", "Installa e riavvia")}
                   </button>
                 </div>

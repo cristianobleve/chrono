@@ -13,6 +13,7 @@ import {
   FileText,
   Film,
   FolderOpen,
+  History,
   Image as ImageIcon,
   Loader2,
   Lock,
@@ -34,6 +35,7 @@ import type {
 } from "@/types";
 import type { DemoIssue, DemoProject } from "./demoData";
 import { CompactDropdown, RwNativeDialog, type CompactOption } from "./SaaSPrimitives";
+import { AssetVersionHistoryDialog } from "./AssetVersionHistoryDialog";
 import type { AdaptiveMediaMode } from "@/components/extpackets/AdaptiveMediaModal";
 import { formatBytesCompact } from "@/lib/projectAssetsClient";
 import { useTranslation } from "@/i18n";
@@ -299,6 +301,12 @@ export interface ProjectFilesSectionProps {
     }
   ) => Promise<ProjectAsset>;
   onDeleteAsset: (asset: ProjectAsset, permanent?: boolean) => Promise<void>;
+  onGetAssetVersions?: (
+    asset: ProjectAsset
+  ) => Promise<{ current: ProjectAsset; versions: ProjectAsset[] }>;
+  onRestoreAssetVersion?: (
+    asset: ProjectAsset
+  ) => Promise<{ asset: ProjectAsset; versions: ProjectAsset[] }>;
   onOpenIssue?: (issueId: string) => void;
   onNotify: (msg: string, type?: "success" | "error" | "warning" | "info") => void;
 }
@@ -314,6 +322,8 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({
   onGetAssetUrl,
   onUpdateAsset,
   onDeleteAsset,
+  onGetAssetVersions,
+  onRestoreAssetVersion,
   onOpenIssue,
   onNotify,
 }) => {
@@ -323,6 +333,8 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const versionInputRef = useRef<HTMLInputElement | null>(null);
   const [versionTargetAsset, setVersionTargetAsset] = useState<ProjectAsset | null>(null);
+  const [historyAsset, setHistoryAsset] = useState<ProjectAsset | null>(null);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
   const [showUploadBox, setShowUploadBox] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -481,6 +493,9 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({
     }
 
     if (successCount > 0) {
+      if (versionTarget) {
+        setHistoryRefreshKey((prev) => prev + 1);
+      }
       onNotify(
         successCount === 1
           ? tr("File uploaded to storage.", "File caricato nello storage.")
@@ -863,11 +878,26 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({
                       >
                         {asset.title}
                       </button>
-                      {asset.version > 1 && (
+                      {(asset.versionCount || asset.version) > 1 && onGetAssetVersions ? (
+                        <button
+                          type="button"
+                          onClick={() => setHistoryAsset(asset)}
+                          className="px-1.5 py-0.5 rw-squircle-badge-sm bg-[#242730] hover:bg-[#323642] text-[10.5px] font-mono text-[#d4d8e0] cursor-pointer"
+                          title={tf("{count} saved versions", "{count} versioni salvate", {
+                            count: asset.versionCount || asset.version,
+                          })}
+                        >
+                          v{asset.version}
+                          {(asset.versionCount || asset.version) > 1 &&
+                          asset.version !== (asset.versionCount || asset.version)
+                            ? `/${asset.versionCount}`
+                            : ""}
+                        </button>
+                      ) : (asset.versionCount || asset.version) > 1 ? (
                         <span className="px-1.5 py-0.5 rw-squircle-badge-sm bg-[#242730] text-[10.5px] font-mono text-[#d4d8e0]">
                           v{asset.version}
                         </span>
-                      )}
+                      ) : null}
                       {asset.visibility === "restricted" && (
                         <span
                           title={visibilityLabels.restricted}
@@ -949,6 +979,19 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({
 
                   {isDirectAsset && (
                     <>
+                      {onGetAssetVersions && (
+                        <button
+                          type="button"
+                          onClick={() => setHistoryAsset(asset)}
+                          aria-label={tf("Version history for {name}", "Storico versioni per {name}", {
+                            name: asset.title,
+                          })}
+                          title={tr("Version history", "Storico versioni")}
+                          className="w-9 h-9 sm:w-7 sm:h-7 rw-squircle-control bg-[#17191f] border border-[#262932] hover:border-[#3a3e4d] text-[#9ea4b0] hover:text-white inline-flex items-center justify-center cursor-pointer"
+                        >
+                          <History className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -1010,6 +1053,10 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({
               )
             );
             setDeleteTarget(null);
+            setHistoryRefreshKey((prev) => prev + 1);
+            if (historyAsset && historyAsset.id === deleteTarget.id && (historyAsset.versionCount || historyAsset.version || 1) <= 1) {
+              setHistoryAsset(null);
+            }
           } catch (err) {
             onNotify(
               err instanceof Error ? err.message : tr("Delete failed.", "Eliminazione non riuscita."),
@@ -1118,6 +1165,25 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({
           </div>
         </form>
       </RwNativeDialog>
+
+      {onGetAssetVersions && (
+        <AssetVersionHistoryDialog
+          asset={historyAsset}
+          open={Boolean(historyAsset)}
+          onClose={() => setHistoryAsset(null)}
+          onLoadVersions={onGetAssetVersions}
+          onRestoreVersion={onRestoreAssetVersion}
+          onOpenVersion={(ver) => handleOpenAsset(ver)}
+          onDownloadVersion={(ver) => handleDownloadAsset(ver)}
+          onUploadNewVersion={(target) => {
+            setVersionTargetAsset(target);
+            versionInputRef.current?.click();
+          }}
+          onRequestDeleteVersion={(ver) => setDeleteTarget(ver)}
+          refreshToken={historyRefreshKey}
+          onNotify={onNotify}
+        />
+      )}
 
       {viewerState.open && (
         <AdaptiveMediaModal

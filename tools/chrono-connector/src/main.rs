@@ -7,9 +7,11 @@ mod handlers;
 mod logger;
 mod media;
 mod queue;
+mod s3;
 mod setup;
 mod supabase;
 mod tray;
+mod updater;
 mod webui;
 mod webui_setup;
 mod win;
@@ -21,12 +23,13 @@ use serde_json::json;
 use std::env;
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use supabase::SupabaseClient;
 use tiny_http::{Header, Response, Server, StatusCode};
 use tray::run_tray_app;
+use updater::{cleanup_old_binary, ConnectorUpdateStatus};
 use win::{apply_process_priority, sync_windows_autostart};
 
 fn extract_bearer(headers: &[Header]) -> Option<String> {
@@ -80,6 +83,7 @@ fn send_control_request(addr: &str, method: &str, path: &str) -> Result<String, 
 }
 
 fn run_tray_and_server(wait_replace: bool, headless: bool) -> Result<(), String> {
+    cleanup_old_binary();
     let cfg = ConnectorConfig::load()?;
     // Persist complete normalized schema on startup so users can edit any flag or endpoint immediately
     let _ = cfg.save();
@@ -114,12 +118,14 @@ fn run_tray_and_server(wait_replace: bool, headless: bool) -> Result<(), String>
         }
     };
 
+    let manifest_url = cfg.update_manifest_url.clone();
     let state = Arc::new(AppState {
         sb: SupabaseClient::new(cfg),
         queue: ActivityQueue::load_or_new(queue_path, offline_persist),
         started_at: Instant::now(),
         requests_served: AtomicU64::new(0),
         running: AtomicBool::new(true),
+        update_state: Mutex::new(ConnectorUpdateStatus::initial(manifest_url)),
     });
     let startup_msg = if state.sb.is_offline_mode() {
         format!("chrono-connector started on http://{} (local offline mode)", listen_addr)
@@ -127,6 +133,46 @@ fn run_tray_and_server(wait_replace: bool, headless: bool) -> Result<(), String>
         format!("chrono-connector started on http://{}", listen_addr)
     };
     state.sb.log("INFO", &startup_msg);
+
+    // Silent startup + periodic update check (respecting localOfflineMode and autoCheckUpdates)
+    let update_state_ref = Arc::clone(&state);
+    thread::spawn(move || {
+        for _ in 0..4 {
+            if !update_state_ref.running.load(Ordering::Relaxed) {
+                return;
+            }
+            thread::sleep(Duration::from_secs(1));
+        }
+        loop {
+            if !update_state_ref.running.load(Ordering::Relaxed) {
+                return;
+            }
+            let live_cfg = update_state_ref.sb.get_config();
+            if live_cfg.auto_check_updates && !live_cfg.is_offline_mode() {
+                let res = updater::check_connector_update(&live_cfg, None);
+                if res.available {
+                    update_state_ref.sb.log(
+                        "INFO",
+                        &format!(
+                            "Chrono Connector update available: v{}",
+                            res.latest_version.as_deref().unwrap_or("")
+                        ),
+                    );
+                }
+                let mut guard = update_state_ref
+                    .update_state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                *guard = res;
+            }
+            for _ in 0..43200 {
+                if !update_state_ref.running.load(Ordering::Relaxed) {
+                    return;
+                }
+                thread::sleep(Duration::from_secs(2));
+            }
+        }
+    });
 
     // Background coalescing batch flusher
     let flusher_state = Arc::clone(&state);

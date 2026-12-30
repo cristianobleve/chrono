@@ -78,6 +78,23 @@ export const LinearAgentView: React.FC = () => {
     id: string;
     title: string;
   } | null>(null);
+  const [confirmAgentAction, setConfirmAgentAction] = useState<{
+    title: string;
+    itemName?: string;
+    description: string;
+    confirmLabel: string;
+    resolve: (confirmed: boolean) => void;
+  } | null>(null);
+
+  const requestAgentActionConfirmation = (opts: {
+    title: string;
+    itemName?: string;
+    description: string;
+    confirmLabel: string;
+  }) =>
+    new Promise<boolean>((resolve) => {
+      setConfirmAgentAction({ ...opts, resolve });
+    });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -190,13 +207,40 @@ export const LinearAgentView: React.FC = () => {
         actionResult?.type === "project_deleted"
       ) {
         const isBulk = actionResult.type !== "project_deleted" && actionResult.data?.filter === "all";
-        const actionLabel = actionResult.type === "project_deleted"
-          ? tr("delete the project", "eliminare il progetto")
-          : isBulk
-          ? tr("update all selected resources", "aggiornare tutte le risorse selezionate")
-          : tr("update the selected resource", "aggiornare la risorsa selezionata");
+        const targetLabel =
+          typeof actionResult.data?.targetId === "string"
+            ? actionResult.data.targetId
+            : undefined;
+        const confirmed = await requestAgentActionConfirmation({
+          title:
+            actionResult.type === "project_deleted"
+              ? tr("Delete project?", "Eliminare il progetto?")
+              : isBulk
+                ? tr("Confirm bulk update?", "Confermare aggiornamento multiplo?")
+                : tr("Confirm resource update?", "Confermare aggiornamento risorsa?"),
+          itemName: targetLabel,
+          description:
+            actionResult.type === "project_deleted"
+              ? tr(
+                  "This project and its references will be removed from the workspace.",
+                  "Questo progetto e i relativi riferimenti verranno rimossi dal workspace."
+                )
+              : isBulk
+                ? tr(
+                    "All matching workspace items will be updated with the requested changes.",
+                    "Tutti gli elementi corrispondenti nel workspace verranno aggiornati con le modifiche richieste."
+                  )
+                : tr(
+                    "The selected workspace item will be updated with the requested changes.",
+                    "La risorsa selezionata nel workspace verra aggiornata con le modifiche richieste."
+                  ),
+          confirmLabel:
+            actionResult.type === "project_deleted"
+              ? t.common.delete
+              : tr("Confirm", "Conferma"),
+        });
 
-        if (!window.confirm(tf("Confirm you want to {{action}}?", "Confermi di voler {{action}}?", { action: actionLabel }))) {
+        if (!confirmed) {
           actionResult = {
             type: "action_cancelled",
             data: { reason: "User declined confirmation", requestedAction: actionResult.type },
@@ -753,6 +797,22 @@ export const LinearAgentView: React.FC = () => {
           if (!confirmDeleteSession) return;
           deleteChatSession(confirmDeleteSession.id);
           setConfirmDeleteSession(null);
+        }}
+      />
+
+      <ConfirmDestructiveDialog
+        open={Boolean(confirmAgentAction)}
+        title={confirmAgentAction?.title || ""}
+        itemName={confirmAgentAction?.itemName}
+        description={confirmAgentAction?.description || ""}
+        confirmLabel={confirmAgentAction?.confirmLabel}
+        onCancel={() => {
+          confirmAgentAction?.resolve(false);
+          setConfirmAgentAction(null);
+        }}
+        onConfirm={() => {
+          confirmAgentAction?.resolve(true);
+          setConfirmAgentAction(null);
         }}
       />
     </div>

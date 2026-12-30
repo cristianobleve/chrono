@@ -28,7 +28,9 @@ import {
   type StoredMediaAssetItem,
 } from "@/lib/mediaUrl";
 import {
+  fetchProjectAssetVersions,
   resolveProjectAssetReadUrl,
+  restoreProjectAssetVersion,
   uploadProjectAssetDirect,
 } from "@/lib/projectAssetsClient";
 import type { NodePluginCatalogEntry } from "@/lib/nodes/types";
@@ -2503,13 +2505,26 @@ export function useLiveWorkspaceData(enabled: boolean) {
     }
   };
 
+  const computeLatestLocalAssets = (allLocal: ProjectAsset[], wsId: string): ProjectAsset[] => {
+    const wsItems = allLocal.filter((a) => (!a.workspaceId || a.workspaceId === wsId) && !a.deletedAt);
+    const counts = new Map<string, number>();
+    for (const item of wsItems) {
+      const gid = item.versionGroupId || item.id;
+      counts.set(gid, (counts.get(gid) || 0) + 1);
+    }
+    return wsItems
+      .filter((item) => item.isLatestVersion !== false)
+      .map((item) => ({
+        ...item,
+        versionCount: counts.get(item.versionGroupId || item.id) ?? 1,
+      }));
+  };
+
   const refreshAssets = useCallback(async () => {
     if (!activeWorkspaceId) return;
     if (isOfflineOrLocal) {
-      const localAssets = readLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, []).filter(
-        (a) => !a.workspaceId || a.workspaceId === activeWorkspaceId
-      );
-      setRawAssets(localAssets);
+      const allLocal = readLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, []);
+      setRawAssets(computeLatestLocalAssets(allLocal, activeWorkspaceId));
       return;
     }
     const headers = await buildClientAuthHeaders();
@@ -2558,43 +2573,56 @@ export function useLiveWorkspaceData(enabled: boolean) {
         typeof URL !== "undefined" && input.file instanceof Blob
           ? URL.createObjectURL(input.file)
           : "";
-      const created: ProjectAsset = {
-        id: assetId,
-        workspaceId: activeWorkspaceId,
-        projectId: input.projectId,
-        projectName: proj?.name || null,
-        projectIdentifier: proj?.identifier || null,
-        issueId: input.issueId || null,
-        costEntryId: input.costEntryId || null,
-        clientId: input.clientId || null,
-        uploadedBy: store.currentUser?.id || null,
-        uploaderName: store.currentUser?.name || null,
-        title: input.title?.trim() || input.filename,
-        originalFilename: input.filename,
-        category: input.category || "general",
-        visibility: input.visibility || "project",
-        sourceKind: input.sourceKind || "upload",
-        storageProvider: "local",
-        bucketId: "local-cache",
-        storagePath: null,
-        externalUrl: localUrl || null,
-        mimeType: input.mimeType || "application/octet-stream",
-        sizeBytes: input.file.size,
-        version: 1,
-        versionGroupId: input.versionGroupId || assetId,
-        isLatestVersion: true,
-        tags: input.tags || [],
-        metadata: {},
-        status: "ready",
-        origin: "project_asset",
-        createdAt: now,
-        updatedAt: now,
-      };
-      const next = mutateLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, (prev) => [
-        created,
-        ...prev,
-      ]);
-      setRawAssets(next);
+      const groupId = input.versionGroupId || assetId;
+      let nextVersion = 1;
+      let groupCount = 1;
+      const allNext = mutateLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, (prev) => {
+        const existingGroup = prev.filter((item) => (item.versionGroupId || item.id) === groupId);
+        const maxV = existingGroup.reduce((acc, item) => Math.max(acc, item.version || 1), 0);
+        nextVersion = existingGroup.length > 0 ? maxV + 1 : 1;
+        groupCount = existingGroup.length + 1;
+        const createdItem: ProjectAsset = {
+          id: assetId,
+          workspaceId: activeWorkspaceId,
+          projectId: input.projectId,
+          projectName: proj?.name || null,
+          projectIdentifier: proj?.identifier || null,
+          issueId: input.issueId || null,
+          costEntryId: input.costEntryId || null,
+          clientId: input.clientId || null,
+          uploadedBy: store.currentUser?.id || null,
+          uploaderName: store.currentUser?.name || null,
+          title: input.title?.trim() || input.filename,
+          originalFilename: input.filename,
+          category: input.category || "general",
+          visibility: input.visibility || "project",
+          sourceKind: input.sourceKind || "upload",
+          storageProvider: "local",
+          bucketId: "local-cache",
+          storagePath: null,
+          externalUrl: localUrl || null,
+          mimeType: input.mimeType || "application/octet-stream",
+          sizeBytes: input.file.size,
+          version: nextVersion,
+          versionCount: groupCount,
+          versionGroupId: groupId,
+          isLatestVersion: true,
+          tags: input.tags || [],
+          metadata: {},
+          status: "ready",
+          origin: "project_asset",
+          createdAt: now,
+          updatedAt: now,
+        };
+        const updatedPrev = prev.map((item) =>
+          (item.versionGroupId || item.id) === groupId
+            ? { ...item, isLatestVersion: false, versionCount: groupCount, updatedAt: now }
+            : item
+        );
+        return [createdItem, ...updatedPrev];
+      });
+      const created = allNext.find((item) => item.id === assetId)!;
+      setRawAssets(computeLatestLocalAssets(allNext, activeWorkspaceId));
       return created;
     }
 
@@ -2714,10 +2742,23 @@ export function useLiveWorkspaceData(enabled: boolean) {
     };
 
     if (isOfflineOrLocal) {
-      const next = mutateLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, (prev) =>
-        prev.filter((item) => item.id !== asset.id)
-      );
-      setRawAssets(next);
+      const groupId = asset.versionGroupId || asset.id;
+      const allNext = mutateLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, (prev) => {
+        const remaining = prev.filter((item) => item.id !== asset.id);
+        if (asset.isLatestVersion !== false) {
+          const siblings = remaining
+            .filter((item) => (item.versionGroupId || item.id) === groupId)
+            .sort((a, b) => (b.version || 1) - (a.version || 1));
+          const promoteId = siblings[0]?.id;
+          if (promoteId) {
+            return remaining.map((item) =>
+              item.id === promoteId ? { ...item, isLatestVersion: true } : item
+            );
+          }
+        }
+        return remaining;
+      });
+      setRawAssets(computeLatestLocalAssets(allNext, activeWorkspaceId));
       syncIssueAttachmentCleanup();
       return;
     }
@@ -2742,9 +2783,88 @@ export function useLiveWorkspaceData(enabled: boolean) {
     }));
     syncIssueAttachmentCleanup();
 
-    if ((asset.version || 1) > 1) {
+    if ((asset.versionCount || asset.version || 1) > 1) {
       await refreshAssets();
     }
+  };
+
+  const getAssetVersions = async (
+    asset: ProjectAsset
+  ): Promise<{ current: ProjectAsset; versions: ProjectAsset[] }> => {
+    if (!activeWorkspaceId) {
+      throw new Error(tr("No workspace selected.", "Nessun workspace selezionato."));
+    }
+    if (isOfflineOrLocal) {
+      const groupId = asset.versionGroupId || asset.id;
+      const allLocal = readLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, []);
+      const group = allLocal
+        .filter((item) => (item.versionGroupId || item.id) === groupId && !item.deletedAt)
+        .sort((a, b) => (b.version || 1) - (a.version || 1));
+      const versions = (group.length > 0 ? group : [asset]).map((item) => ({
+        ...item,
+        versionCount: Math.max(1, group.length),
+      }));
+      const current = versions.find((v) => v.isLatestVersion) || versions[0];
+      return { current, versions };
+    }
+    return fetchProjectAssetVersions({
+      workspaceId: activeWorkspaceId,
+      projectId: asset.projectId,
+      assetId: asset.id,
+    });
+  };
+
+  const restoreAssetVersion = async (
+    asset: ProjectAsset
+  ): Promise<{ asset: ProjectAsset; versions: ProjectAsset[] }> => {
+    if (!activeWorkspaceId) {
+      throw new Error(tr("No workspace selected.", "Nessun workspace selezionato."));
+    }
+    if (isOfflineOrLocal) {
+      const groupId = asset.versionGroupId || asset.id;
+      const now = new Date().toISOString();
+      const allNext = mutateLocalCollection<ProjectAsset>(LOCAL_STORAGE_KEYS.assets, (prev) =>
+        prev.map((item) => {
+          if ((item.versionGroupId || item.id) !== groupId) return item;
+          return {
+            ...item,
+            isLatestVersion: item.id === asset.id,
+            updatedAt: now,
+          };
+        })
+      );
+      setRawAssets(computeLatestLocalAssets(allNext, activeWorkspaceId));
+      const versions = allNext
+        .filter((item) => (item.versionGroupId || item.id) === groupId && !item.deletedAt)
+        .sort((a, b) => (b.version || 1) - (a.version || 1));
+      const promoted = versions.find((v) => v.id === asset.id) || {
+        ...asset,
+        isLatestVersion: true,
+      };
+      return { asset: promoted, versions };
+    }
+    const result = await restoreProjectAssetVersion({
+      workspaceId: activeWorkspaceId,
+      projectId: asset.projectId,
+      assetId: asset.id,
+    });
+    setRawAssets((prev) => [
+      result.asset,
+      ...prev.filter(
+        (item) =>
+          item.id !== result.asset.id && item.versionGroupId !== result.asset.versionGroupId
+      ),
+    ]);
+    patchWorkspaceCache(activeWorkspaceId, (prev) => ({
+      rawAssets: [
+        result.asset,
+        ...prev.rawAssets.filter(
+          (item) =>
+            item.id !== result.asset.id && item.versionGroupId !== result.asset.versionGroupId
+        ),
+      ],
+    }));
+    return result;
   };
 
   const migrateToR2 = async (opts?: { dryRun?: boolean; includePublicMedia?: boolean }) => {
@@ -2854,6 +2974,8 @@ export function useLiveWorkspaceData(enabled: boolean) {
       refreshAssets,
       uploadAsset,
       getAssetUrl,
+      getAssetVersions,
+      restoreAssetVersion,
       updateAsset,
       deleteAsset,
       migrateToR2,

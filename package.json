@@ -12,6 +12,7 @@
     "build": "next build",
     "build:desktop": "node scripts/build-desktop.mjs",
     "build:connector": "cargo build --release --manifest-path tools/chrono-connector/Cargo.toml",
+    "connector:install": "node scripts/install-connector.mjs",
     "build:installer": "cargo build --release --manifest-path tools/chrono-installer/Cargo.toml",
     "build:bundle": "node scripts/build-bundle.mjs",
     "start": "next start",

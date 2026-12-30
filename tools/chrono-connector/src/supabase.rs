@@ -300,6 +300,20 @@ impl SupabaseClient {
             return Some(format!("{}/media/{}", base, tail));
         }
         if let Some(tail) = trimmed.strip_prefix("/media/") {
+            if cfg.media_backend == "remote"
+                && (cfg.media_provider == "r2" || cfg.media_provider == "s3")
+            {
+                if let Some(s3) = cfg.build_s3_config() {
+                    return Some(crate::s3::build_s3_public_url(&s3, tail));
+                }
+            }
+            if cfg.media_backend == "local" {
+                return Some(format!(
+                    "http://{}/media/{}",
+                    cfg.listen_addr,
+                    tail.trim_start_matches('/')
+                ));
+            }
             return Some(format!(
                 "{}/media/{}",
                 base,
@@ -324,16 +338,66 @@ impl SupabaseClient {
 
     pub fn build_media_url(&self, storage_path: &str) -> String {
         let cfg = self.get_config();
+        let clean_path = storage_path.trim_start_matches('/');
+        if cfg.media_backend == "local" {
+            return format!("http://{}/media/{}", cfg.listen_addr, clean_path);
+        }
+        if cfg.media_provider == "r2" || cfg.media_provider == "s3" {
+            if let Some(s3) = cfg.build_s3_config() {
+                return crate::s3::build_s3_public_url(&s3, clean_path);
+            }
+        }
         let base = if cfg.public_media_base_url.trim().is_empty() {
             format!("http://{}", cfg.listen_addr)
         } else {
             cfg.public_media_base_url.trim_end_matches('/').to_string()
         };
-        format!(
-            "{}/media/{}",
-            base,
-            storage_path.trim_start_matches('/')
-        )
+        format!("{}/media/{}", base, clean_path)
+    }
+
+    pub fn forward_node_event(
+        &self,
+        auth: &AuthContext,
+        event_type: &str,
+        project_id: Option<&str>,
+        issue_id: Option<&str>,
+        payload: Value,
+    ) {
+        let cfg = self.get_config();
+        if !cfg.forward_node_events || cfg.strict_local_only || cfg.is_offline_mode() {
+            return;
+        }
+        let dash = cfg.dashboard_url.trim().trim_end_matches('/').to_string();
+        if dash.is_empty() {
+            return;
+        }
+        let Some(api_key) = cfg
+            .default_api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+        else {
+            return;
+        };
+
+        let body = json!({
+            "eventType": event_type,
+            "workspaceId": auth.workspace_id,
+            "projectId": project_id,
+            "issueId": issue_id,
+            "source": "chrono-connector",
+            "payload": payload,
+        });
+        let url = format!("{}/api/v1/events", dash);
+        let agent = self.http_agent();
+        thread::spawn(move || {
+            let _ = agent
+                .post(&url)
+                .set("Authorization", &format!("Bearer {}", api_key))
+                .set("Content-Type", "application/json")
+                .send_json(body);
+        });
     }
 
     fn execute_with_retry<T, F>(&self, op_label: &str, mut call_fn: F) -> Result<T, String>
@@ -738,9 +802,6 @@ impl SupabaseClient {
         requested_ws: Option<&str>,
     ) -> Result<AuthContext, String> {
         let cfg = self.get_config();
-        if cfg.is_offline_mode() {
-            return Err("Local offline mode active: cloud operations are disabled".to_string());
-        }
         let raw_token = if let Some(tok) = bearer_token.map(str::trim).filter(|s| !s.is_empty()) {
             Some(tok.to_string())
         } else if !cfg.local_auth_required {
@@ -748,6 +809,25 @@ impl SupabaseClient {
         } else {
             return Err("Authentication required (localAuthRequired=true)".to_string());
         };
+
+        if cfg.is_offline_mode() {
+            let ws_id = requested_ws
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .or(cfg.default_workspace_id.clone())
+                .unwrap_or_else(|| "ws-local".to_string());
+            if !cfg.allowed_workspaces.is_empty() && !cfg.allowed_workspaces.contains(&ws_id) {
+                return Err(format!("Workspace '{}' is not in allowedWorkspaces", ws_id));
+            }
+            return Ok(AuthContext {
+                auth_type: "local_offline".to_string(),
+                account_id: "acc-local".to_string(),
+                workspace_id: ws_id,
+                email: "offline@chrono.connector".to_string(),
+                scopes: vec!["read".into(), "write".into(), "upload".into()],
+            });
+        }
 
         if raw_token.is_none() && !cfg.local_auth_required {
             let ws_id = requested_ws

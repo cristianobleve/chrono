@@ -26,6 +26,30 @@ export interface DesktopUpdateInfo {
   version?: string;
   body?: string;
   date?: string;
+  error?: string;
+}
+
+const DESKTOP_AUTO_UPDATE_KEY = "chrono_desktop_auto_update_check";
+let startupUpdatePromise: Promise<DesktopUpdateInfo> | null = null;
+
+export function isDesktopAutoUpdateCheckEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = window.localStorage.getItem(DESKTOP_AUTO_UPDATE_KEY);
+    return raw === null ? true : raw === "1" || raw === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function setDesktopAutoUpdateCheckEnabled(enabled: boolean): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    window.localStorage.setItem(DESKTOP_AUTO_UPDATE_KEY, enabled ? "1" : "0");
+  } catch {
+    // Ignore storage quota errors
+  }
+  return enabled;
 }
 
 export interface DesktopRuntimeInfo {
@@ -235,19 +259,61 @@ export async function checkDesktopUpdate(): Promise<DesktopUpdateInfo> {
     }
     return { available: false };
   } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : typeof err === "string"
+          ? err
+          : trStatic(
+              "Unable to reach the update server.",
+              "Impossibile contattare il server degli aggiornamenti."
+            );
     console.warn("[Desktop] Update check error:", err);
-    return { available: false };
+    return { available: false, error: message };
   }
 }
 
-export async function downloadAndInstallDesktopUpdate(): Promise<boolean> {
+export function checkDesktopUpdateOnceOnStartup(): Promise<DesktopUpdateInfo> {
+  if (!isDesktopApp() || !isDesktopAutoUpdateCheckEnabled()) {
+    return Promise.resolve({ available: false });
+  }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return Promise.resolve({ available: false });
+  }
+  if (!startupUpdatePromise) {
+    startupUpdatePromise = checkDesktopUpdate();
+  }
+  return startupUpdatePromise;
+}
+
+export async function downloadAndInstallDesktopUpdate(
+  onProgress?: (pct: number | null) => void
+): Promise<boolean> {
   if (!isDesktopApp()) return false;
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
     const { relaunch } = await import("@tauri-apps/plugin-process");
     const update = await check();
     if (update && update.available) {
-      await update.downloadAndInstall();
+      let totalBytes = 0;
+      let downloadedBytes = 0;
+      await update.downloadAndInstall((event) => {
+        if (!onProgress) return;
+        if (event.event === "Started") {
+          totalBytes = Number(event.data?.contentLength || 0);
+          downloadedBytes = 0;
+          onProgress(totalBytes > 0 ? 0 : null);
+        } else if (event.event === "Progress") {
+          downloadedBytes += Number(event.data?.chunkLength || 0);
+          if (totalBytes > 0) {
+            onProgress(Math.min(99, Math.round((downloadedBytes / totalBytes) * 100)));
+          } else {
+            onProgress(null);
+          }
+        } else if (event.event === "Finished") {
+          onProgress(100);
+        }
+      });
       await relaunch();
       return true;
     }

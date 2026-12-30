@@ -2065,7 +2065,7 @@ const HTML_MAIN_AND_SCRIPT: &str = r####"
               <span id="hdrCloudIcon" style="display:inline-flex;align-items:center;justify-content:center;"></span>
             </button>
             <div id="hdrStatusTip" popover="hint" role="tooltip" class="rw-tooltip" style="position-anchor: --rw_cloud_anc;">Checking status...</div>
-            <a class="rw-btn" id="hdrWebLink" href="http://127.0.0.1:4789/ui" target="_blank" rel="noopener noreferrer" hidden>Open Web App</a>
+            <a class="rw-btn" id="hdrWebLink" href="http://127.0.0.1:4789/ui" target="_blank" rel="noopener noreferrer" hidden>Open Dashboard</a>
           </div>
         </div>
       </header>
@@ -2075,6 +2075,11 @@ const HTML_MAIN_AND_SCRIPT: &str = r####"
           <div id="offlineBanner" class="rw-banner">
             <span id="offlineBannerText">Local offline mode active. Queued events remain stored on disk.</span>
             <button type="button" class="rw-btn" id="offlineBannerAction" onclick="toggleQuickOffline()">Enable Cloud</button>
+          </div>
+
+          <div id="updateBanner" class="rw-banner" hidden style="display:none;">
+            <span id="updateBannerText">A new version of Chrono Connector is available.</span>
+            <button type="button" class="rw-btn primary" id="updateBannerAction" onclick="applyConnectorUpdate()">Update now</button>
           </div>
 
           <div id="errBanner" class="rw-banner error"></div>
@@ -2160,9 +2165,16 @@ const HTML_MAIN_AND_SCRIPT: &str = r####"
                   <div class="rw-row rw-row-inline">
                     <div class="rw-row-label">
                       <span class="rw-row-name" id="ovBucketTitle">Media storage</span>
-                      <span class="rw-row-hint ellipsis" id="ovBucket">media</span>
+                      <span class="rw-row-hint ellipsis" id="ovBucket">chrono-media</span>
                     </div>
                     <button type="button" class="rw-btn ghost" style="min-height:30px;padding:0 10px;font-size:12px;" onclick="openSetupWizard('initial', true)">Run setup</button>
+                  </div>
+                  <div class="rw-row rw-row-inline">
+                    <div class="rw-row-label">
+                      <span class="rw-row-name">Connector version</span>
+                      <span class="rw-row-hint ellipsis" id="ovVersionText">v0.4.0</span>
+                    </div>
+                    <button type="button" class="rw-btn ghost" id="ovCheckUpdateBtn" style="min-height:30px;padding:0 10px;font-size:12px;" onclick="checkConnectorUpdates()">Check updates</button>
                   </div>
                 </div>
               </div>
@@ -2459,6 +2471,10 @@ const HTML_MAIN_AND_SCRIPT: &str = r####"
                   <div class="rw-row-ctrl"><button type="button" class="rw-switch" role="switch" aria-checked="true" aria-label="Strict local connector" id="sw_strictLocalOnly" onclick="toggleSwitch('strictLocalOnly')"><span class="rw-switch-thumb"></span></button></div>
                 </div>
                 <div class="rw-row">
+                  <div class="rw-row-label"><span class="rw-row-name">Forward node workflow events</span><span class="rw-row-desc">Notify dashboard webhooks on agent mutations when strict local mode is off</span></div>
+                  <div class="rw-row-ctrl"><button type="button" class="rw-switch" role="switch" aria-checked="false" aria-label="Forward node workflow events" id="sw_forwardNodeEvents" onclick="toggleSwitch('forwardNodeEvents')"><span class="rw-switch-thumb"></span></button></div>
+                </div>
+                <div class="rw-row">
                   <div class="rw-row-label"><label for="f_httpTimeoutSecs" class="rw-row-name">HTTP request timeout</label><span class="rw-row-desc">Maximum wait time in seconds per Supabase request (3 to 120s)</span></div>
                   <div class="rw-row-ctrl"><div class="rw-slider-wrap" id="sl_httpTimeoutSecs"></div></div>
                 </div>
@@ -2531,8 +2547,41 @@ const HTML_MAIN_AND_SCRIPT: &str = r####"
                   <div class="rw-row-ctrl"><input type="text" class="rw-input" id="f_localMediaDir" /></div>
                 </div>
                 <div class="rw-row">
-                  <div class="rw-row-label"><label for="f_mediaS3Endpoint" class="rw-row-name">Custom or S3 media endpoint</label><span class="rw-row-desc">Optional remote S3 or custom object storage origin</span></div>
+                  <div class="rw-row-label"><label for="f_mediaS3Endpoint" class="rw-row-name">Custom or S3 media endpoint</label><span class="rw-row-desc">Optional remote R2, S3, or custom object storage origin</span></div>
                   <div class="rw-row-ctrl"><input type="text" class="rw-input" id="f_mediaS3Endpoint" placeholder="https://..." /></div>
+                </div>
+                <div class="rw-row">
+                  <div class="rw-row-label"><label for="f_mediaS3Bucket" class="rw-row-name">S3/R2 bucket name</label><span class="rw-row-desc">Target bucket for S3 or Cloudflare R2 media uploads</span></div>
+                  <div class="rw-row-ctrl"><input type="text" class="rw-input" id="f_mediaS3Bucket" placeholder="chrono-media" /></div>
+                </div>
+                <div class="rw-row">
+                  <div class="rw-row-label"><label for="f_mediaS3Region" class="rw-row-name">S3/R2 region</label><span class="rw-row-desc">Use auto for Cloudflare R2 or AWS region name</span></div>
+                  <div class="rw-row-ctrl"><input type="text" class="rw-input" id="f_mediaS3Region" placeholder="auto" /></div>
+                </div>
+                <div class="rw-row">
+                  <div class="rw-row-label"><label for="f_mediaS3PublicUrl" class="rw-row-name">S3/R2 public media domain</label><span class="rw-row-desc">Public CDN origin mapped to your S3/R2 bucket</span></div>
+                  <div class="rw-row-ctrl"><input type="text" class="rw-input" id="f_mediaS3PublicUrl" placeholder="https://img.example.com" /></div>
+                </div>
+                <div class="rw-row">
+                  <div class="rw-row-label"><label for="f_mediaS3AccessKeyId" class="rw-row-name">S3/R2 access key ID</label><span class="rw-row-desc">Access key used to sign SigV4 requests for R2/S3</span></div>
+                  <div class="rw-row-ctrl"><input type="text" class="rw-input" id="f_mediaS3AccessKeyId" placeholder="Access key ID..." /></div>
+                </div>
+                <div class="rw-row">
+                  <div class="rw-row-label">
+                    <label for="f_mediaS3SecretAccessKey" class="rw-row-name">S3/R2 secret access key <span class="rw-status-ind" id="s3KeyStatusInd"></span></label>
+                    <span class="rw-row-desc">Leave blank to keep the existing S3 secret in chrono-connector.json</span>
+                  </div>
+                  <div class="rw-row-ctrl">
+                    <div class="rw-secret-row">
+                      <div class="rw-input-wrap">
+                        <input type="password" class="rw-input" id="f_mediaS3SecretAccessKey" autocomplete="new-password" placeholder="Enter new S3 secret key..." />
+                        <button type="button" class="rw-eye-btn" aria-label="Show or hide S3 secret key" onclick="toggleSecretInput('f_mediaS3SecretAccessKey')">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                      </div>
+                      <button type="button" class="rw-btn danger" id="clearS3KeyBtn" onclick="clearSecretFlag('mediaS3SecretAccessKey')" style="display:none;">Remove</button>
+                    </div>
+                  </div>
                 </div>
                 <div class="rw-row">
                   <div class="rw-row-label"><span class="rw-row-name">Always encode lossless WebP</span><span class="rw-row-desc">Re-encode uploaded raster assets locally into lossless WebP</span></div>
@@ -2614,6 +2663,14 @@ const HTML_MAIN_AND_SCRIPT: &str = r####"
                   <div class="rw-row-label"><label for="f_logMaxSizeMb" class="rw-row-name">Max log file size</label><span class="rw-row-desc">Maximum log file size in megabytes before automatic rotation (1 to 50 MB)</span></div>
                   <div class="rw-row-ctrl"><div class="rw-slider-wrap" id="sl_logMaxSizeMb"></div></div>
                 </div>
+                <div class="rw-row">
+                  <div class="rw-row-label"><span class="rw-row-name">Check for updates on startup</span><span class="rw-row-desc">Verify connector releases on GitHub automatically when online</span></div>
+                  <div class="rw-row-ctrl"><button type="button" class="rw-switch" role="switch" aria-checked="true" aria-label="Check for updates on startup" id="sw_autoCheckUpdates" onclick="toggleSwitch('autoCheckUpdates')"><span class="rw-switch-thumb"></span></button></div>
+                </div>
+                <div class="rw-row">
+                  <div class="rw-row-label"><label for="f_updateManifestUrl" class="rw-row-name">Update manifest URL</label><span class="rw-row-desc">JSON manifest endpoint for standalone Connector updates</span></div>
+                  <div class="rw-row-ctrl"><input type="text" class="rw-input" id="f_updateManifestUrl" placeholder="https://github.com/cristianobleve/chrono/releases/latest/download/connector-latest.json" /></div>
+                </div>
               </div>
             </div>
           </section>
@@ -2693,7 +2750,9 @@ const HTML_MAIN_AND_SCRIPT: &str = r####"
 const TEXT_FIELDS = [
   "listenAddr", "dashboardUrl", "publicMediaBaseUrl", "supabaseUrl",
   "supabaseRestPath", "supabaseStoragePath", "supabaseBucket",
-  "localDbHost", "localDbName", "sqlitePath", "localMediaDir", "mediaS3Endpoint"
+  "localDbHost", "localDbName", "sqlitePath", "localMediaDir",
+  "mediaS3Endpoint", "mediaS3Region", "mediaS3Bucket", "mediaS3PublicUrl",
+  "mediaS3AccessKeyId", "updateManifestUrl"
 ];
 const SLIDER_SPECS = [
   { key: "httpTimeoutSecs", min: 3, max: 120, step: 1, unit: "s", label: "HTTP request timeout" },
@@ -2712,9 +2771,9 @@ const SLIDER_SPECS = [
 const NUM_FIELDS = SLIDER_SPECS.map((s) => s.key);
 const BOOL_FIELDS = [
   "localOfflineMode", "autostart", "pauseSync", "autoFlushEnabled", "offlineQueueEnabled",
-  "enableCache", "dedupIssuePatches", "strictLocalOnly", "localAuthRequired",
+  "enableCache", "dedupIssuePatches", "strictLocalOnly", "forwardNodeEvents", "localAuthRequired",
   "mediaAlwaysWebp", "mediaSvgSanitize", "trayMenuOnLeftClick",
-  "trayNotificationsOnError", "logToFile", "enableLocalWebUi"
+  "trayNotificationsOnError", "logToFile", "enableLocalWebUi", "autoCheckUpdates"
 ];
 const PAGE_TITLES = {
   overview: "Overview",
@@ -2783,7 +2842,7 @@ const sliderRegistry = {};
 let activePage = "overview";
 let activeDbTab = "tables";
 let currentConfig = {};
-let clearSecretFlags = { supabaseSecretKey: false, defaultApiKey: false };
+let clearSecretFlags = { supabaseSecretKey: false, defaultApiKey: false, mediaS3SecretAccessKey: false };
 let dbOverviewData = null;
 let selectedDbWorkspace = "";
 let selectedDbTable = "projects";
@@ -3291,6 +3350,9 @@ function clearSecretFlag(which) {
   } else if (which === "defaultApiKey") {
     document.getElementById("f_defaultApiKey").value = "";
     renderStatusIndicator(document.getElementById("apiKeyStatusInd"), "warn", "Will be removed on save");
+  } else if (which === "mediaS3SecretAccessKey") {
+    document.getElementById("f_mediaS3SecretAccessKey").value = "";
+    renderStatusIndicator(document.getElementById("s3KeyStatusInd"), "warn", "Will be removed on save");
   }
   setSettingsDirty(true);
 }
@@ -3325,6 +3387,34 @@ async function loadStats() {
     document.getElementById("qDedup").textContent = s.dedupSkips ?? 0;
     document.getElementById("qRetry").textContent = s.totalRetries ?? 0;
     document.getElementById("qDropped").textContent = s.totalDropped ?? 0;
+
+    const ovVer = document.getElementById("ovVersionText");
+    const updBanner = document.getElementById("updateBanner");
+    const updText = document.getElementById("updateBannerText");
+    const updBtn = document.getElementById("ovCheckUpdateBtn");
+    const verLabel = "v" + (s.connectorVersion || "0.4.0");
+    if (ovVer) {
+      ovVer.textContent = (s.updateStatus && s.updateStatus.available && s.updateStatus.latestVersion)
+        ? (verLabel + " (v" + s.updateStatus.latestVersion + " available)")
+        : verLabel;
+    }
+    if (updBtn && s.updateStatus && s.updateStatus.available) {
+      updBtn.textContent = "Update to v" + (s.updateStatus.latestVersion || "");
+      updBtn.onclick = applyConnectorUpdate;
+    } else if (updBtn) {
+      updBtn.textContent = "Check updates";
+      updBtn.onclick = checkConnectorUpdates;
+    }
+    if (updBanner && updText) {
+      if (s.updateStatus && s.updateStatus.available && s.updateStatus.latestVersion) {
+        updText.textContent = "Chrono Connector v" + s.updateStatus.latestVersion + " is available (current " + verLabel + ").";
+        updBanner.hidden = false;
+        updBanner.style.display = "flex";
+      } else {
+        updBanner.hidden = true;
+        updBanner.style.display = "none";
+      }
+    }
 
     const addr = s.listenAddr || "127.0.0.1:4789";
     document.getElementById("sbAddrLabel").textContent = addr;
@@ -3406,7 +3496,7 @@ async function loadStats() {
 async function loadSettings() {
   const cfg = await (await fetch("/connector/settings")).json();
   currentConfig = cfg;
-  clearSecretFlags = { supabaseSecretKey: false, defaultApiKey: false };
+  clearSecretFlags = { supabaseSecretKey: false, defaultApiKey: false, mediaS3SecretAccessKey: false };
 
   for (const k of TEXT_FIELDS) {
     const el = document.getElementById("f_" + k);
@@ -3423,6 +3513,7 @@ async function loadSettings() {
   document.getElementById("f_allowedWorkspaces").value = (cfg.allowedWorkspaces || []).join(", ");
   document.getElementById("f_supabaseSecretKey").value = "";
   document.getElementById("f_defaultApiKey").value = "";
+  document.getElementById("f_mediaS3SecretAccessKey").value = "";
 
   renderStatusIndicator(
     document.getElementById("sbKeyStatusInd"),
@@ -3437,6 +3528,13 @@ async function loadSettings() {
     cfg.defaultApiKeySet ? "Configured on disk" : "Not set"
   );
   document.getElementById("clearApiKeyBtn").style.display = cfg.defaultApiKeySet ? "inline-flex" : "none";
+
+  renderStatusIndicator(
+    document.getElementById("s3KeyStatusInd"),
+    cfg.mediaS3SecretAccessKeySet ? "ok" : "muted",
+    cfg.mediaS3SecretAccessKeySet ? "Configured on disk" : "Not set"
+  );
+  document.getElementById("clearS3KeyBtn").style.display = cfg.mediaS3SecretAccessKeySet ? "inline-flex" : "none";
 
   selectedPriority = cfg.startupPriority || "above_normal";
   if (selectRegistry.setPriorityDropdownSlot) {
@@ -3477,7 +3575,7 @@ async function loadSettings() {
     bucketEl.title = cfg.localMediaDir || "";
   } else {
     if (bucketTitleEl) bucketTitleEl.textContent = "Media storage bucket";
-    bucketEl.textContent = cfg.supabaseBucket || "media";
+    bucketEl.textContent = cfg.supabaseBucket || "chrono-media";
     bucketEl.title = cfg.supabaseBucket || "";
   }
 
@@ -3511,6 +3609,10 @@ async function saveSettings() {
   if (newApiKey) body.defaultApiKey = newApiKey;
   else if (clearSecretFlags.defaultApiKey) body.clearDefaultApiKey = true;
 
+  const newS3Secret = document.getElementById("f_mediaS3SecretAccessKey").value.trim();
+  if (newS3Secret) body.mediaS3SecretAccessKey = newS3Secret;
+  else if (clearSecretFlags.mediaS3SecretAccessKey) body.clearMediaS3SecretAccessKey = true;
+
   const res = await fetch("/connector/settings", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -3537,6 +3639,62 @@ async function postAction(path, okMsg) {
   if (activePage === "logs") await loadLogs();
 }
 
+async function checkConnectorUpdates() {
+  const btn = document.getElementById("ovCheckUpdateBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch("/connector/update/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const data = await res.json().catch(() => ({}));
+    const upd = data.update || {};
+    if (upd.lastError) {
+      toast(upd.lastError);
+    } else if (upd.available) {
+      toast("Update v" + upd.latestVersion + " available");
+    } else {
+      toast("Chrono Connector is up to date (v" + (upd.currentVersion || "0.4.0") + ")");
+    }
+    await loadStats();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function applyConnectorUpdate() {
+  toast("Downloading verified connector update...");
+  const res = await fetch("/connector/update/apply", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}"
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    toast(data.error || "Update failed");
+    return;
+  }
+  if (!data.applied) {
+    toast("Already on the latest version");
+    await loadStats();
+    return;
+  }
+  toast("Restarting connector on new version...");
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 400));
+    try {
+      const ping = await fetch("/health");
+      if (ping.ok) {
+        await loadStats();
+        await loadSettings();
+        toast("Connector updated and restarted cleanly");
+        return;
+      }
+    } catch {}
+  }
+}
+
 /* Database Console */
 async function loadDbOverview(showToast, quick) {
   const btn = document.getElementById("dbProbeBtn");
@@ -3555,7 +3713,7 @@ async function loadDbOverview(showToast, quick) {
     const lat = document.getElementById("dbLatencyBadge");
     const bktInd = document.getElementById("dbBucketInd");
     const ovLat = document.getElementById("stLatency");
-    const bktName = data.bucket?.name || "media";
+    const bktName = data.bucket?.name || "chrono-media";
 
     if (data.offlineMode) {
       dot.className = "rw-dot offline";

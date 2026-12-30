@@ -1010,6 +1010,52 @@ pub fn handle_storage_list(state: &AppState, query: &HashMap<String, String>) ->
         }));
     }
 
+    if cfg.media_backend == "remote" && (cfg.media_provider == "r2" || cfg.media_provider == "s3") {
+        let Some(s3_cfg) = cfg.build_s3_config() else {
+            return HttpReply::err(
+                400,
+                "S3/R2 endpoint, bucket, accessKeyId, and secretAccessKey must all be configured",
+            );
+        };
+        return match crate::s3::list_s3_objects(&s3_cfg, &prefix, limit) {
+            Ok(objs) => {
+                let items: Vec<Value> = objs
+                    .into_iter()
+                    .skip(offset)
+                    .map(|obj| {
+                        let name = obj
+                            .key
+                            .rsplit('/')
+                            .next()
+                            .unwrap_or(&obj.key)
+                            .to_string();
+                        let public_url = crate::s3::build_s3_public_url(&s3_cfg, &obj.key);
+                        json!({
+                            "name": name,
+                            "path": obj.key,
+                            "isFolder": false,
+                            "id": obj.key,
+                            "updatedAt": obj.last_modified,
+                            "createdAt": obj.last_modified,
+                            "size": obj.size,
+                            "mimeType": Value::Null,
+                            "publicUrl": public_url,
+                        })
+                    })
+                    .collect();
+                HttpReply::ok(json!({
+                    "ok": true,
+                    "backend": "s3",
+                    "provider": cfg.media_provider,
+                    "bucket": s3_cfg.bucket,
+                    "prefix": prefix,
+                    "items": items,
+                }))
+            }
+            Err(err) => HttpReply::err(502, err),
+        };
+    }
+
     if state.sb.is_offline_mode() {
         return HttpReply::err(409, "Local offline mode is active");
     }
@@ -1102,6 +1148,22 @@ pub fn handle_storage_delete(state: &AppState, query: &HashMap<String, String>) 
                 HttpReply::ok(json!({ "ok": true, "deletedPath": rel_path }))
             }
             Err(e) => HttpReply::err(500, format!("Failed deleting local media file: {}", e)),
+        };
+    }
+
+    if cfg.media_backend == "remote" && (cfg.media_provider == "r2" || cfg.media_provider == "s3") {
+        let Some(s3_cfg) = cfg.build_s3_config() else {
+            return HttpReply::err(
+                400,
+                "S3/R2 endpoint, bucket, accessKeyId, and secretAccessKey must all be configured",
+            );
+        };
+        return match crate::s3::delete_s3_object(&s3_cfg, path) {
+            Ok(_) => {
+                state.sb.log("WARN", &format!("Deleted S3 storage object {} from local Web UI", path));
+                HttpReply::ok(json!({ "ok": true, "deletedPath": path }))
+            }
+            Err(err) => HttpReply::err(502, err),
         };
     }
 
@@ -1229,6 +1291,40 @@ pub fn handle_storage_upload(
     }
 
     let storage_path = format!("{}/{}/{}", ws_segment, kind.as_str(), final_filename);
+
+    if cfg.media_backend == "remote" && (cfg.media_provider == "r2" || cfg.media_provider == "s3") {
+        let Some(s3_cfg) = cfg.build_s3_config() else {
+            return HttpReply::err(
+                400,
+                "S3/R2 endpoint, bucket, accessKeyId, and secretAccessKey must all be configured",
+            );
+        };
+        let public_url = match crate::s3::put_s3_object(
+            &s3_cfg,
+            &storage_path,
+            &optimized.content_type,
+            &optimized.bytes,
+        ) {
+            Ok(url) => url,
+            Err(e) => return HttpReply::err(502, e),
+        };
+        state.sb.log("INFO", &format!("Uploaded S3/R2 media {} via local Web UI", storage_path));
+        return HttpReply::ok(json!({
+            "ok": true,
+            "backend": "s3",
+            "media": {
+                "url": public_url,
+                "path": storage_path,
+                "filename": final_filename,
+                "mimeType": optimized.content_type,
+                "size": optimized.optimized_size,
+                "originalSize": optimized.original_size,
+                "width": optimized.width,
+                "height": optimized.height,
+                "savingsPct": optimized.savings_pct,
+            }
+        }));
+    }
 
     if let Err(e) = state
         .sb

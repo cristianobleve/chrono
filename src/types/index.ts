@@ -769,6 +769,7 @@ export interface ProjectAsset {
   sizeBytes: number;
   sha256Checksum?: string | null;
   version: number;
+  versionCount?: number;
   versionGroupId: string;
   isLatestVersion: boolean;
   tags: string[];

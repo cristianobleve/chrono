@@ -1,0 +1,64 @@
+name: Release Desktop & Connector
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            tools/chrono-connector -> target
+            tools/chrono-installer -> target
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build unified bundle, signed NSIS updater, and manifests
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: ${{ secrets.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY }}
+          NEXT_PUBLIC_GOOGLE_APP_ID: ${{ secrets.NEXT_PUBLIC_GOOGLE_APP_ID }}
+        run: npm run desktop:bundle
+
+      - name: Publish GitHub Release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/bundle/Chrono_*_x64-setup.exe
+            dist/bundle/Chrono_*_x64-updater.exe
+            dist/bundle/Chrono_*_x64-updater.exe.sig
+            dist/bundle/chrono_desktop.exe
+            dist/bundle/chrono-connector.exe
+            dist/bundle/chrono-connector.exe.sig
+            dist/bundle/chrono.mjs
+            dist/bundle/chrono-hook.mjs
+            dist/bundle/chrono.cmd
+            dist/bundle/latest.json
+            dist/bundle/connector-latest.json
+            dist/bundle/SHA256SUMS.txt

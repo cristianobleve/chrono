@@ -10,8 +10,8 @@ use crate::db_admin::{
 };
 use crate::logger::read_tail_lines;
 use crate::media::{
-    decode_base64_data_url, optimize_media_bytes, parse_multipart_form_data, sanitize_filename_stem,
-    unique_stamp, MediaKind, MediaOptimizeOptions,
+    decode_base64_data_url, optimize_media_bytes_with_format, parse_multipart_form_data,
+    sanitize_filename_stem, unique_stamp, MediaKind, MediaOptimizeOptions,
 };
 use crate::queue::{ActivityQueue, QueuedActivityEvent};
 use crate::setup::{handle_setup_complete, handle_setup_import, handle_setup_probe};
@@ -25,7 +25,7 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 pub struct AppState {
@@ -34,6 +34,7 @@ pub struct AppState {
     pub started_at: Instant,
     pub requests_served: AtomicU64,
     pub running: AtomicBool,
+    pub update_state: Mutex<crate::updater::ConnectorUpdateStatus>,
 }
 
 impl AppState {
@@ -242,7 +243,18 @@ pub fn sanitized_settings_json(cfg: &ConnectorConfig) -> Value {
     m.insert("mediaProvider".into(), json!(cfg.media_provider));
     m.insert("mediaS3Endpoint".into(), json!(cfg.media_s3_endpoint));
     m.insert("mediaS3Region".into(), json!(cfg.media_s3_region));
+    m.insert("mediaS3Bucket".into(), json!(cfg.media_s3_bucket));
+    m.insert("mediaS3PublicUrl".into(), json!(cfg.media_s3_public_url));
+    m.insert("mediaS3AccessKeyId".into(), json!(cfg.media_s3_access_key_id));
+    m.insert(
+        "mediaS3SecretAccessKeySet".into(),
+        json!(!cfg.media_s3_secret_access_key.trim().is_empty()),
+    );
     m.insert("localMediaDir".into(), json!(cfg.local_media_dir));
+    m.insert("forwardNodeEvents".into(), json!(cfg.forward_node_events));
+    m.insert("autoCheckUpdates".into(), json!(cfg.auto_check_updates));
+    m.insert("updateManifestUrl".into(), json!(cfg.update_manifest_url));
+    m.insert("connectorVersion".into(), json!(crate::updater::CONNECTOR_VERSION));
     m.insert("configFilePath".into(), json!(cfg.config_file_path.to_string_lossy()));
     m.insert("logFilePath".into(), json!(cfg.log_file_path.to_string_lossy()));
     m.insert("queueFilePath".into(), json!(cfg.queue_file_path.to_string_lossy()));
@@ -585,10 +597,50 @@ pub fn apply_settings_patch(
     {
         c.media_s3_region = s.to_string();
     }
+    if let Some(s) = patch["mediaS3Bucket"].as_str().map(str::trim) {
+        if !ignore_empty_strings || !s.is_empty() {
+            c.media_s3_bucket = s.to_string();
+        }
+    }
+    if let Some(s) = patch["mediaS3PublicUrl"]
+        .as_str()
+        .map(|v| v.trim().trim_end_matches('/'))
+    {
+        if !ignore_empty_strings || !s.is_empty() {
+            c.media_s3_public_url = s.to_string();
+        }
+    }
+    if let Some(s) = patch["mediaS3AccessKeyId"].as_str().map(str::trim) {
+        if !ignore_empty_strings || !s.is_empty() {
+            c.media_s3_access_key_id = s.to_string();
+        }
+    }
+    if let Some(s) = patch["mediaS3SecretAccessKey"]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        c.media_s3_secret_access_key = s.to_string();
+    } else if patch["clearMediaS3SecretAccessKey"].as_bool() == Some(true) {
+        c.media_s3_secret_access_key.clear();
+    }
     if let Some(s) = patch["localMediaDir"].as_str().map(str::trim) {
         if !ignore_empty_strings || !s.is_empty() {
             c.local_media_dir = s.to_string();
         }
+    }
+    if let Some(b) = patch["forwardNodeEvents"].as_bool() {
+        c.forward_node_events = b;
+    }
+    if let Some(b) = patch["autoCheckUpdates"].as_bool() {
+        c.auto_check_updates = b;
+    }
+    if let Some(s) = patch["updateManifestUrl"]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        c.update_manifest_url = s.to_string();
     }
 
     cache_needs_clear
@@ -1787,7 +1839,19 @@ pub fn handle_request(
         stats.insert("mediaProvider".into(), json!(cfg.media_provider));
         stats.insert("mediaS3Endpoint".into(), json!(cfg.media_s3_endpoint));
         stats.insert("mediaS3Region".into(), json!(cfg.media_s3_region));
+        stats.insert("mediaS3Bucket".into(), json!(cfg.media_s3_bucket));
+        stats.insert("mediaS3PublicUrl".into(), json!(cfg.media_s3_public_url));
+        stats.insert("mediaS3Configured".into(), json!(cfg.s3_configured()));
         stats.insert("localMediaDir".into(), json!(cfg.local_media_dir));
+        stats.insert("forwardNodeEvents".into(), json!(cfg.forward_node_events));
+        stats.insert("autoCheckUpdates".into(), json!(cfg.auto_check_updates));
+        stats.insert("connectorVersion".into(), json!(crate::updater::CONNECTOR_VERSION));
+        let upd_snap = state
+            .update_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        stats.insert("updateStatus".into(), json!(upd_snap));
         stats.insert("lastError".into(), json!(last_err));
         stats.insert("uptimeSecs".into(), json!(state.started_at.elapsed().as_secs()));
         stats.insert("queuePending".into(), json!(state.queue.pending_len()));
@@ -2032,6 +2096,41 @@ pub fn handle_request(
         return handle_storage_upload(state, content_type, body);
     }
 
+    if method == "GET" && path == "/connector/update" {
+        let upd = state
+            .update_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        return HttpReply::ok(json!({ "success": true, "update": upd }));
+    }
+
+    if method == "POST" && path == "/connector/update/check" {
+        let req_body: Value = serde_json::from_slice(body).unwrap_or_else(|_| json!({}));
+        let override_url = req_body["manifestUrl"].as_str();
+        let cfg = state.sb.get_config();
+        let res = crate::updater::check_connector_update(&cfg, override_url);
+        {
+            let mut guard = state.update_state.lock().unwrap_or_else(|e| e.into_inner());
+            *guard = res.clone();
+        }
+        return HttpReply::ok(json!({ "success": true, "update": res }));
+    }
+
+    if method == "POST" && path == "/connector/update/apply" {
+        let req_body: Value = serde_json::from_slice(body).unwrap_or_else(|_| json!({}));
+        let override_url = req_body["manifestUrl"].as_str();
+        let force = req_body["force"].as_bool().unwrap_or(false);
+        return match crate::updater::apply_connector_update(state, override_url, force) {
+            Ok(upd) => HttpReply::ok(json!({
+                "success": true,
+                "applied": upd.updating,
+                "update": upd,
+            })),
+            Err(err) => HttpReply::err(502, err),
+        };
+    }
+
     if method == "POST" && path == "/connector/shutdown" {
         let cfg = state.sb.get_config();
         let flushed = if cfg.pause_sync || cfg.is_offline_mode() {
@@ -2040,7 +2139,12 @@ pub fn handle_request(
             flush_queue_now(state, true).unwrap_or(0)
         };
         state.sb.log("INFO", "Connector shutdown requested via HTTP");
-        state.running.store(false, Ordering::SeqCst);
+        let shutdown_state = Arc::clone(state);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            shutdown_state.running.store(false, Ordering::SeqCst);
+            crate::win::post_quit_message();
+        });
         return HttpReply::ok(json!({ "success": true, "flushed": flushed, "stopping": true }));
     }
 
@@ -2392,12 +2496,6 @@ pub fn handle_request(
                 return HttpReply::err(400, "Update body is required");
             }
 
-            let pid = match find_project_in_workspace(&state.sb, &auth.workspace_id, &decoded) {
-                Ok(Some(p)) => p["id"].as_str().unwrap_or("").to_string(),
-                Ok(None) => return HttpReply::err(404, "Project not found"),
-                Err(e) => return HttpReply::err(500, e),
-            };
-
             let action = json_body["action"].as_str().unwrap_or("project.update_posted");
             let source = json_body["source"].as_str().unwrap_or("agent");
             let metadata = json_body.get("metadata").cloned().unwrap_or_else(|| json!({}));
@@ -2411,6 +2509,33 @@ pub fn handle_request(
                         update_body.chars().take(240).collect()
                     }
                 });
+
+            if state.sb.is_offline_mode() {
+                let pending = enqueue_activity(
+                    state,
+                    &auth,
+                    action,
+                    Some(details),
+                    Some(decoded),
+                    None,
+                    Some("project"),
+                    None,
+                    source,
+                    metadata,
+                );
+                return HttpReply::accepted(json!({
+                    "success": true,
+                    "queued": true,
+                    "offline": true,
+                    "queuePending": pending,
+                }));
+            }
+
+            let pid = match find_project_in_workspace(&state.sb, &auth.workspace_id, &decoded) {
+                Ok(Some(p)) => p["id"].as_str().unwrap_or("").to_string(),
+                Ok(None) => return HttpReply::err(404, "Project not found"),
+                Err(e) => return HttpReply::err(500, e),
+            };
 
             if activity_only {
                 let pending = enqueue_activity(
@@ -2452,9 +2577,16 @@ pub fn handle_request(
                 Some(pid.clone()),
                 None,
                 Some("project"),
-                Some(pid),
+                Some(pid.clone()),
                 source,
-                metadata,
+                metadata.clone(),
+            );
+            state.sb.forward_node_event(
+                &auth,
+                "project.update_posted",
+                Some(&pid),
+                None,
+                json!({ "project": { "id": pid }, "update": created, "status": json_body["status"] }),
             );
             let _ = flush_queue_now(state, false);
             state.sb.invalidate_workspace_snapshots(&auth.workspace_id);
@@ -2553,12 +2685,30 @@ pub fn handle_request(
                         &auth,
                         if saved.len() > 1 { "issues.batch_upserted" } else { "issue.upserted" },
                         Some(details),
-                        project_id,
+                        project_id.clone(),
                         single_id.clone(),
                         Some("issue"),
-                        single_id,
+                        single_id.clone(),
                         "agent",
                         json!({}),
+                    );
+                    let node_ev = if saved.len() == 1
+                        && saved[0]["status"].as_str() == Some("done")
+                    {
+                        "issue.completed"
+                    } else {
+                        "issue.created"
+                    };
+                    state.sb.forward_node_event(
+                        &auth,
+                        node_ev,
+                        project_id.as_deref(),
+                        single_id.as_deref(),
+                        json!({
+                            "count": saved.len(),
+                            "issue": saved.first().cloned().unwrap_or(Value::Null),
+                            "issues": saved,
+                        }),
                     );
                     HttpReply::created(json!({
                         "success": true,
@@ -2727,11 +2877,71 @@ pub fn handle_request(
                         updated["project_id"].as_str().map(String::from),
                         Some(iid.clone()),
                         Some("issue"),
-                        Some(iid),
+                        Some(iid.clone()),
                         "agent",
                         json!({}),
                     );
+                    let node_ev = if updated["status"].as_str() == Some("done") {
+                        "issue.completed"
+                    } else {
+                        "issue.updated"
+                    };
+                    state.sb.forward_node_event(
+                        &auth,
+                        node_ev,
+                        updated["project_id"].as_str(),
+                        Some(&iid),
+                        json!({ "issue": updated }),
+                    );
                     HttpReply::ok(json!({ "success": true, "issue": updated }))
+                }
+                Err(e) => HttpReply::err(500, e),
+            }
+        }
+
+        ("DELETE", ["api", "v1", "issues", issue_ref]) => {
+            let decoded = percent_decode(issue_ref);
+            let issue = match find_issue_in_workspace(&state.sb, &auth.workspace_id, &decoded) {
+                Ok(Some(i)) => i,
+                Ok(None) => return HttpReply::err(404, "Issue not found"),
+                Err(e) => return HttpReply::err(500, e),
+            };
+            let iid = issue["id"].as_str().unwrap_or("").to_string();
+            let pid = issue["project_id"].as_str().map(String::from);
+            let ident = issue["identifier"].as_str().unwrap_or(&decoded).to_string();
+            let title = issue["title"].as_str().unwrap_or("").to_string();
+
+            match state.sb.rest_delete(&format!(
+                "issues?id=eq.{}&workspace_id=eq.{}",
+                url_encode(&iid),
+                url_encode(&auth.workspace_id)
+            )) {
+                Ok(_) => {
+                    state.sb.invalidate_workspace_snapshots(&auth.workspace_id);
+                    enqueue_activity(
+                        state,
+                        &auth,
+                        "issue.deleted",
+                        Some(format!("Deleted {}: {}", ident, title)),
+                        pid.clone(),
+                        Some(iid.clone()),
+                        Some("issue"),
+                        Some(iid.clone()),
+                        "agent",
+                        json!({ "identifier": ident }),
+                    );
+                    state.sb.forward_node_event(
+                        &auth,
+                        "issue.deleted",
+                        pid.as_deref(),
+                        Some(&iid),
+                        json!({ "issueId": iid, "identifier": ident }),
+                    );
+                    HttpReply::ok(json!({
+                        "success": true,
+                        "deletedId": iid,
+                        "identifier": ident,
+                    }))
                 }
                 Err(e) => HttpReply::err(500, e),
             }
@@ -2911,6 +3121,128 @@ pub fn handle_request(
             }
         }
 
+        ("PATCH", ["api", "v1", "milestones"]) => {
+            let ms_id = json_body["id"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from);
+            let pref = json_body["projectId"].as_str().unwrap_or("").trim();
+            let raw_name = json_body["name"]
+                .as_str()
+                .or_else(|| json_body["milestoneName"].as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+
+            let target_ms = if let Some(ref id) = ms_id {
+                state
+                    .sb
+                    .rest_get(&format!(
+                        "project_milestones?id=eq.{}&select=*&limit=1",
+                        url_encode(id)
+                    ))
+                    .ok()
+                    .and_then(|v| v.as_array().and_then(|a| a.first()).cloned())
+            } else if !pref.is_empty() {
+                let project = match find_project_in_workspace(&state.sb, &auth.workspace_id, pref) {
+                    Ok(Some(p)) => p,
+                    Ok(None) => return HttpReply::err(404, "Project not found"),
+                    Err(e) => return HttpReply::err(500, e),
+                };
+                let pid = project["id"].as_str().unwrap_or("");
+                let list = state
+                    .sb
+                    .rest_get(&format!(
+                        "project_milestones?project_id=eq.{}&select=*",
+                        url_encode(pid)
+                    ))
+                    .unwrap_or_else(|_| json!([]));
+                list.as_array().and_then(|arr| {
+                    raw_name.and_then(|nm| {
+                        arr.iter()
+                            .find(|m| {
+                                m["name"]
+                                    .as_str()
+                                    .map(|s| s.eq_ignore_ascii_case(nm))
+                                    .unwrap_or(false)
+                            })
+                            .cloned()
+                    })
+                })
+            } else {
+                None
+            };
+
+            let Some(existing_ms) = target_ms else {
+                return HttpReply::err(404, "Milestone not found");
+            };
+            let target_id = existing_ms["id"].as_str().unwrap_or("").to_string();
+            let target_pid = existing_ms["project_id"].as_str().unwrap_or("").to_string();
+
+            let mut updates = serde_json::Map::new();
+            updates.insert("updated_at".into(), json!(now_iso_utc()));
+            if let Some(next_name) = json_body["newName"]
+                .as_str()
+                .or_else(|| if ms_id.is_some() { json_body["name"].as_str() } else { None })
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                updates.insert("name".into(), json!(next_name));
+            }
+            if json_body.get("targetDate").is_some() {
+                updates.insert("target_date".into(), json_body["targetDate"].clone());
+            }
+            if let Some(c) = json_body["completed"].as_bool() {
+                updates.insert("completed".into(), json!(c));
+            }
+            if let Some(so) = json_body["sortOrder"].as_i64() {
+                updates.insert("sort_order".into(), json!(so));
+            }
+
+            match state.sb.rest_patch(
+                &format!("project_milestones?id=eq.{}", url_encode(&target_id)),
+                &Value::Object(updates),
+            ) {
+                Ok(res) => {
+                    let updated = res
+                        .as_array()
+                        .and_then(|a| a.first())
+                        .cloned()
+                        .unwrap_or(existing_ms);
+                    state.sb.invalidate_workspace_snapshots(&auth.workspace_id);
+                    enqueue_activity(
+                        state,
+                        &auth,
+                        "milestone.updated",
+                        Some(format!(
+                            "Updated milestone {}",
+                            updated["name"].as_str().unwrap_or(&target_id)
+                        )),
+                        Some(target_pid.clone()),
+                        None,
+                        Some("milestone"),
+                        Some(target_id.clone()),
+                        "agent",
+                        json!({}),
+                    );
+                    let ms_ev = if updated["completed"].as_bool() == Some(true) {
+                        "milestone.completed"
+                    } else {
+                        "milestone.updated"
+                    };
+                    state.sb.forward_node_event(
+                        &auth,
+                        ms_ev,
+                        Some(&target_pid),
+                        None,
+                        json!({ "milestone": updated }),
+                    );
+                    HttpReply::ok(json!({ "success": true, "milestone": updated }))
+                }
+                Err(e) => HttpReply::err(500, e),
+            }
+        }
+
         _ => HttpReply::err(404, format!("Unsupported route {} {}", method, path)),
     }
 }
@@ -2924,6 +3256,7 @@ fn handle_media_upload(
     let kind: MediaKind;
     let project_ref: Option<String>;
     let attach_as: Option<String>;
+    let format_override: Option<String>;
     let mut filename = "asset".to_string();
     let mime_type: Option<String>;
     let raw_bytes: Vec<u8>;
@@ -2944,6 +3277,7 @@ fn handle_media_upload(
         kind = MediaKind::parse(parsed.fields.get("kind").map(String::as_str));
         project_ref = parsed.fields.get("projectId").cloned().filter(|s| !s.trim().is_empty());
         attach_as = parsed.fields.get("attachAs").cloned().filter(|s| !s.trim().is_empty());
+        format_override = parsed.fields.get("format").cloned().filter(|s| !s.trim().is_empty());
     } else {
         let json_body: Value = match serde_json::from_slice(body) {
             Ok(v) => v,
@@ -2956,6 +3290,11 @@ fn handle_media_upload(
             .filter(|s| !s.is_empty())
             .map(String::from);
         attach_as = json_body["attachAs"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from);
+        format_override = json_body["format"]
             .as_str()
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -2989,7 +3328,11 @@ fn handle_media_upload(
         }
     }
 
-    let resolved_project = if let Some(pref) = &project_ref {
+    let cfg = state.sb.get_config();
+    let offline = state.sb.is_offline_mode();
+    let resolved_project = if offline {
+        None
+    } else if let Some(pref) = &project_ref {
         match find_project_in_workspace(&state.sb, &auth.workspace_id, pref) {
             Ok(Some(p)) => Some(p),
             Ok(None) => return HttpReply::err(404, format!("Project '{}' not found", pref)),
@@ -2999,7 +3342,6 @@ fn handle_media_upload(
         None
     };
 
-    let cfg = state.sb.get_config();
     let max_bytes = (cfg.media_max_upload_mb.max(1) as usize) * 1024 * 1024;
     if raw_bytes.len() > max_bytes {
         return HttpReply::err(
@@ -3020,7 +3362,13 @@ fn handle_media_upload(
         svg_sanitize: cfg.media_svg_sanitize,
     };
 
-    let optimized = match optimize_media_bytes(&raw_bytes, mime_type.as_deref(), kind, &opts) {
+    let optimized = match optimize_media_bytes_with_format(
+        &raw_bytes,
+        mime_type.as_deref(),
+        kind,
+        &opts,
+        format_override.as_deref(),
+    ) {
         Ok(opt) => opt,
         Err(e) => return HttpReply::err(422, e),
     };
@@ -3039,14 +3387,64 @@ fn handle_media_upload(
     let final_filename = format!("{}-{}.{}", stem, unique_stamp(), optimized.extension);
     let storage_path = format!("{}/{}/{}", ws_segment, kind.as_str(), final_filename);
 
-    if let Err(e) = state
-        .sb
-        .upload_storage_object(&storage_path, &optimized.content_type, &optimized.bytes)
-    {
-        return HttpReply::err(502, e);
+    let public_url: String;
+    let active_backend: &str;
+
+    if cfg.media_backend == "local" {
+        let segments = vec![ws_segment.clone(), kind.as_str().to_string(), final_filename.clone()];
+        let (base_dir, dest_path, _) =
+            match resolve_local_media_segments(&cfg.local_media_dir, &segments, false) {
+                Ok(res) => res,
+                Err(e) => return HttpReply::err(400, e),
+            };
+        if let Err(e) = fs::create_dir_all(&base_dir) {
+            return HttpReply::err(500, format!("Failed creating local media dir: {}", e));
+        }
+        if let Some(parent) = dest_path.parent() {
+            if let Err(e) = fs::create_dir_all(parent) {
+                return HttpReply::err(500, format!("Failed creating media folder: {}", e));
+            }
+            if let (Ok(cb), Ok(cp)) = (fs::canonicalize(&base_dir), fs::canonicalize(parent)) {
+                if !cp.starts_with(&cb) {
+                    return HttpReply::err(403, "Media path escapes local media directory");
+                }
+            }
+        }
+        if let Err(e) = fs::write(&dest_path, &optimized.bytes) {
+            return HttpReply::err(500, format!("Failed writing local media file: {}", e));
+        }
+        public_url = state.sb.build_media_url(&storage_path);
+        active_backend = "local";
+    } else if offline {
+        return HttpReply::err(409, "Local offline mode active: switch Media storage to Local or enable Cloud");
+    } else if cfg.media_provider == "r2" || cfg.media_provider == "s3" {
+        let Some(s3_cfg) = cfg.build_s3_config() else {
+            return HttpReply::err(
+                400,
+                "S3/R2 endpoint, bucket, accessKeyId, and secretAccessKey must all be configured",
+            );
+        };
+        public_url = match crate::s3::put_s3_object(
+            &s3_cfg,
+            &storage_path,
+            &optimized.content_type,
+            &optimized.bytes,
+        ) {
+            Ok(url) => url,
+            Err(e) => return HttpReply::err(502, e),
+        };
+        active_backend = "s3";
+    } else {
+        if let Err(e) = state
+            .sb
+            .upload_storage_object(&storage_path, &optimized.content_type, &optimized.bytes)
+        {
+            return HttpReply::err(502, e);
+        }
+        public_url = state.sb.build_media_url(&storage_path);
+        active_backend = "supabase";
     }
 
-    let public_url = state.sb.build_media_url(&storage_path);
     let target_field = attach_as.as_deref().or(match kind {
         MediaKind::Cover => Some("cover"),
         MediaKind::Icon => Some("icon"),
@@ -3054,54 +3452,57 @@ fn handle_media_upload(
     });
 
     let mut updated_project = Value::Null;
-    if let (Some(proj), Some(field)) = (resolved_project, target_field) {
-        let pid = proj["id"].as_str().unwrap_or("");
-        let mut updates = serde_json::Map::new();
-        updates.insert("updated_at".into(), json!(now_iso_utc()));
-        if field == "cover" {
-            updates.insert("cover_url".into(), json!(public_url));
-            updates.insert("cover_gradient".into(), Value::Null);
-        } else if field == "icon" {
-            updates.insert("icon".into(), json!(public_url));
-        }
-
-        if let Ok(res) = state.sb.rest_patch(
-            &format!(
-                "projects?id=eq.{}&workspace_id=eq.{}",
-                url_encode(pid),
-                url_encode(&auth.workspace_id)
-            ),
-            &Value::Object(updates),
-        ) {
-            if let Some(row) = res.as_array().and_then(|a| a.first()).cloned() {
-                updated_project = state.sb.normalize_project_row(row);
+    if !offline {
+        if let (Some(proj), Some(field)) = (resolved_project, target_field) {
+            let pid = proj["id"].as_str().unwrap_or("");
+            let mut updates = serde_json::Map::new();
+            updates.insert("updated_at".into(), json!(now_iso_utc()));
+            if field == "cover" {
+                updates.insert("cover_url".into(), json!(public_url));
+                updates.insert("cover_gradient".into(), Value::Null);
+            } else if field == "icon" {
+                updates.insert("icon".into(), json!(public_url));
             }
-            enqueue_activity(
-                state,
-                &auth,
-                if field == "cover" {
-                    "project.cover_updated"
-                } else {
-                    "project.icon_updated"
-                },
-                Some(format!(
-                    "Updated {} ({} bytes, -{}%)",
-                    field, optimized.optimized_size, optimized.savings_pct
-                )),
-                Some(pid.to_string()),
-                None,
-                Some("project"),
-                Some(pid.to_string()),
-                "agent",
-                json!({}),
-            );
-            let _ = flush_queue_now(state, false);
-            state.sb.invalidate_workspace_snapshots(&auth.workspace_id);
+
+            if let Ok(res) = state.sb.rest_patch(
+                &format!(
+                    "projects?id=eq.{}&workspace_id=eq.{}",
+                    url_encode(pid),
+                    url_encode(&auth.workspace_id)
+                ),
+                &Value::Object(updates),
+            ) {
+                if let Some(row) = res.as_array().and_then(|a| a.first()).cloned() {
+                    updated_project = state.sb.normalize_project_row(row);
+                }
+                enqueue_activity(
+                    state,
+                    &auth,
+                    if field == "cover" {
+                        "project.cover_updated"
+                    } else {
+                        "project.icon_updated"
+                    },
+                    Some(format!(
+                        "Updated {} ({} bytes, -{}%)",
+                        field, optimized.optimized_size, optimized.savings_pct
+                    )),
+                    Some(pid.to_string()),
+                    None,
+                    Some("project"),
+                    Some(pid.to_string()),
+                    "agent",
+                    json!({}),
+                );
+                let _ = flush_queue_now(state, false);
+                state.sb.invalidate_workspace_snapshots(&auth.workspace_id);
+            }
         }
     }
 
     HttpReply::ok(json!({
         "success": true,
+        "backend": active_backend,
         "media": {
             "url": public_url,
             "path": storage_path,

@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import "./tokens.css";
-import { LogIn, Menu, PenSquare, RefreshCw } from "lucide-react";
+import { Download, LogIn, Menu, PenSquare, RefreshCw } from "lucide-react";
 import type {
   ClientRecord,
   IssueStatus,
@@ -25,11 +25,9 @@ import {
   saveCloudConfig,
 } from "@/lib/cloudConfig";
 import {
-  checkLocalConnector,
-  getDesktopRuntimeInfo,
+  checkDesktopUpdateOnceOnStartup,
   isDesktopApp,
-  type DesktopRuntimeInfo,
-  type LocalConnectorHealth,
+  type DesktopUpdateInfo,
 } from "@/lib/desktop";
 import {
   DEMO_USERS,
@@ -140,23 +138,6 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
 
   const live = useLiveWorkspaceData(true);
   const [offlinePreview, setOfflinePreview] = useState(false);
-  const [runtimeInfo, setRuntimeInfo] = useState<DesktopRuntimeInfo | null>(null);
-  const [connectorHealth, setConnectorHealth] = useState<LocalConnectorHealth | null>(null);
-
-  const refreshConnectorStatus = React.useCallback(async () => {
-    if (!isDesktopApp()) return;
-    const [rt, health] = await Promise.all([
-      getDesktopRuntimeInfo(),
-      checkLocalConnector(),
-    ]);
-    setRuntimeInfo(rt);
-    setConnectorHealth(health);
-  }, []);
-
-  useEffect(() => {
-    if (!isDesktopApp()) return;
-    void refreshConnectorStatus();
-  }, [refreshConnectorStatus]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -307,7 +288,6 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       return {
         label: tr("Local preview", "Anteprima locale"),
         tone: "local" as const,
-        connector: null as string | null,
       };
     }
     const desktop = isDesktopApp();
@@ -326,24 +306,12 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       tone = "local";
     }
 
-    let connector: string | null = null;
-    if (desktop) {
-      if (!runtimeInfo?.connectorInstalled) {
-        connector = tr("Connector: Not installed", "Connector: Non installato");
-      } else if (connectorHealth?.reachable) {
-        connector = tr("Connector: Active on 127.0.0.1:4789", "Connector: Attivo su 127.0.0.1:4789");
-      } else {
-        connector = tr("Connector: Stopped", "Connector: Fermo");
-      }
-    }
-    return { label, tone, connector };
+    return { label, tone };
   }, [
     usingLiveBackend,
     live.connectionState.networkOnline,
     live.connectionState.mode,
     live.isOfflineOrLocal,
-    runtimeInfo,
-    connectorHealth,
     tr,
   ]);
 
@@ -362,6 +330,24 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   useEffect(() => {
     setEditingBuilderNodeId(initialNodeBuilderId || null);
   }, [initialNodeBuilderId]);
+
+  const [desktopUpdateNotice, setDesktopUpdateNotice] = useState<DesktopUpdateInfo | null>(null);
+
+  useEffect(() => {
+    if (!isDesktopApp()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void checkDesktopUpdateOnceOnStartup().then((info) => {
+        if (!cancelled && info.available) {
+          setDesktopUpdateNotice(info);
+        }
+      });
+    }, 2400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   const effectiveConnections = usingLiveBackend ? live.rawConnections : demoConnections;
 
@@ -435,6 +421,17 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   const costs = usingLiveBackend ? live.costs : demoCosts;
   const effectiveAssets = useMemo<ProjectAsset[]>(() => {
     if (usingLiveBackend) return live.assets;
+    const versionCounts = new Map<string, number>();
+    for (const d of demoAssets) {
+      const gid = d.versionGroupId || d.id;
+      versionCounts.set(gid, (versionCounts.get(gid) || 0) + 1);
+    }
+    const latestDemoAssets = demoAssets
+      .filter((d) => d.isLatestVersion !== false)
+      .map((d) => ({
+        ...d,
+        versionCount: versionCounts.get(d.versionGroupId || d.id) ?? 1,
+      }));
     const linkedDemoAssetIds = new Set(demoAssets.map((d) => d.id));
     const issueAtts: ProjectAsset[] = [];
     for (const iss of demoIssues) {
@@ -472,7 +469,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
         });
       }
     }
-    return [...demoAssets, ...issueAtts];
+    return [...latestDemoAssets, ...issueAtts];
   }, [usingLiveBackend, live.assets, demoAssets, demoIssues, demoProjects]);
 
   const storageProviderLabel = usingLiveBackend
@@ -503,13 +500,16 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     const now = new Date().toISOString();
     const proj = demoProjects.find((p) => p.id === input.projectId);
     const id = `demo-ast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const groupId = input.versionGroupId || id;
     const prevVersion = input.versionGroupId
       ? demoAssets.reduce(
           (max, item) =>
-            item.versionGroupId === input.versionGroupId ? Math.max(max, item.version) : max,
+            (item.versionGroupId || item.id) === groupId ? Math.max(max, item.version) : max,
           0
         )
       : 0;
+    const nextGroupCount =
+      demoAssets.filter((item) => (item.versionGroupId || item.id) === groupId).length + 1;
     const created: ProjectAsset = {
       id,
       workspaceId: "ws-demo",
@@ -529,7 +529,8 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       mimeType: input.mimeType || "application/octet-stream",
       sizeBytes: input.file.size,
       version: prevVersion + 1,
-      versionGroupId: input.versionGroupId || id,
+      versionCount: nextGroupCount,
+      versionGroupId: groupId,
       isLatestVersion: true,
       tags: [],
       metadata: {},
@@ -540,7 +541,11 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     };
     setDemoAssets((prev) => [
       created,
-      ...prev.filter((item) => item.versionGroupId !== created.versionGroupId),
+      ...prev.map((item) =>
+        (item.versionGroupId || item.id) === groupId
+          ? { ...item, isLatestVersion: false, versionCount: nextGroupCount, updatedAt: now }
+          : item
+      ),
     ]);
     return created;
   };
@@ -588,7 +593,22 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       await live.assetActions.deleteAsset(asset, permanent);
       return;
     }
-    setDemoAssets((prev) => prev.filter((item) => item.id !== asset.id));
+    const groupId = asset.versionGroupId || asset.id;
+    setDemoAssets((prev) => {
+      const remaining = prev.filter((item) => item.id !== asset.id);
+      if (asset.isLatestVersion !== false) {
+        const siblings = remaining
+          .filter((item) => (item.versionGroupId || item.id) === groupId)
+          .sort((a, b) => (b.version || 1) - (a.version || 1));
+        const promoteId = siblings[0]?.id;
+        if (promoteId) {
+          return remaining.map((item) =>
+            item.id === promoteId ? { ...item, isLatestVersion: true } : item
+          );
+        }
+      }
+      return remaining;
+    });
     setDemoIssues((prev) =>
       prev.map((iss) => {
         if (!iss.attachments?.length) return iss;
@@ -612,6 +632,48 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
           : { ...iss, attachments: nextAtts };
       })
     );
+  };
+
+  const handleGetProjectAssetVersions = async (
+    asset: ProjectAsset
+  ): Promise<{ current: ProjectAsset; versions: ProjectAsset[] }> => {
+    if (usingLiveBackend) {
+      return live.assetActions.getAssetVersions(asset);
+    }
+    const groupId = asset.versionGroupId || asset.id;
+    const versions = demoAssets
+      .filter((item) => (item.versionGroupId || item.id) === groupId)
+      .sort((a, b) => (b.version || 1) - (a.version || 1));
+    const list = versions.length > 0 ? versions : [asset];
+    const current = list.find((v) => v.isLatestVersion) || list[0];
+    return { current, versions: list };
+  };
+
+  const handleRestoreProjectAssetVersion = async (
+    asset: ProjectAsset
+  ): Promise<{ asset: ProjectAsset; versions: ProjectAsset[] }> => {
+    if (usingLiveBackend) {
+      return live.assetActions.restoreAssetVersion(asset);
+    }
+    const groupId = asset.versionGroupId || asset.id;
+    const now = new Date().toISOString();
+    const updatedAll = demoAssets.map((item) => {
+      if ((item.versionGroupId || item.id) !== groupId) return item;
+      return {
+        ...item,
+        isLatestVersion: item.id === asset.id,
+        updatedAt: now,
+      };
+    });
+    setDemoAssets(updatedAll);
+    const versions = updatedAll
+      .filter((item) => (item.versionGroupId || item.id) === groupId)
+      .sort((a, b) => (b.version || 1) - (a.version || 1));
+    const promoted = versions.find((v) => v.id === asset.id) || {
+      ...asset,
+      isLatestVersion: true,
+    };
+    return { asset: promoted, versions };
   };
   const nodes = usingLiveBackend ? live.nodes : computedDemoNodes;
   const plugins = usingLiveBackend ? live.plugins : computedDemoPlugins;
@@ -1450,7 +1512,6 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
           onOpenProfile={() => openProfile(activeOperator.handle || "me")}
           connectionModeLabel={connectionBanner.label}
           connectionTone={connectionBanner.tone}
-          connectorStatusLabel={connectionBanner.connector}
           onOpenConnectionSettings={() => {
             setSettingsSection("database");
             handleNavigate("settings");
@@ -1621,6 +1682,25 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                  {desktopUpdateNotice?.available && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsSection("database");
+                        handleNavigate("settings");
+                      }}
+                      title={tr("Open update details in Desktop Settings", "Apri dettagli aggiornamento nelle Impostazioni Desktop")}
+                      className="h-[26px] px-2.5 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>
+                        {tf("Update v{version}", "Aggiorna v{version}", {
+                          version: desktopUpdateNotice.version || "",
+                        })}
+                      </span>
+                    </button>
+                  )}
+
                   {offlinePreview && !live.isAuthenticated && (
                     <button
                       type="button"
@@ -1812,6 +1892,8 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     onGetAssetUrl={handleGetProjectAssetUrl}
                     onUpdateAsset={handleUpdateProjectAsset}
                     onDeleteAsset={handleDeleteProjectAsset}
+                    onGetAssetVersions={handleGetProjectAssetVersions}
+                    onRestoreAssetVersion={handleRestoreProjectAssetVersion}
                     onOpenProject={(pid) => handleNavigate("project_detail", pid, activeDetailTab)}
                     onRequestNewClient={() => setQuickClientModalOpen(true)}
                     onUpdateProject={(patch) => {
@@ -2143,6 +2225,8 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     onUploadAsset={handleUploadProjectAsset}
                     onGetAssetUrl={handleGetProjectAssetUrl}
                     onDeleteAsset={handleDeleteProjectAsset}
+                    onGetAssetVersions={handleGetProjectAssetVersions}
+                    onRestoreAssetVersion={handleRestoreProjectAssetVersion}
                     onMigrateToR2={usingLiveBackend ? live.assetActions.migrateToR2 : undefined}
                     onOpenProject={(pid) => handleNavigate("project_detail", pid, "files")}
                     onOpenIssue={(issId) => setSelectedIssueId(issId)}
@@ -2428,9 +2512,6 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     preloadedEnrichmentHints={usingLiveBackend ? live.preloadedEnrichmentHints : null}
                     onSwitchToLocalMode={handleSwitchToLocalMode}
                     onSwitchToCloudMode={() => void handleSwitchToCloudMode()}
-                    runtimeInfo={runtimeInfo}
-                    connectorHealth={connectorHealth}
-                    onRefreshConnector={() => void refreshConnectorStatus()}
                   />
                 ) : (
                   <div className="p-8 text-[13px] text-[#6c727f]">

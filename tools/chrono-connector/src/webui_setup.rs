@@ -1283,7 +1283,7 @@ pub const SETUP_HTML: &str = r####"
 
               <div class="rw-setup-field">
                 <label for="imp_supabaseBucket" class="rw-setup-label">Media Target / Bucket</label>
-                <input type="text" id="imp_supabaseBucket" class="rw-input" placeholder="media" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" />
+                <input type="text" id="imp_supabaseBucket" class="rw-input" placeholder="chrono-media" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" />
               </div>
             </div>
 
@@ -1584,7 +1584,7 @@ pub const SETUP_HTML: &str = r####"
             <div class="rw-setup-grid-2">
               <div class="rw-setup-field t-input-wrap" id="wrap_wiz_supabaseBucket">
                 <label for="wiz_supabaseBucket" class="rw-setup-label">Bucket Name</label>
-                <input type="text" id="wiz_supabaseBucket" class="rw-input t-input t-error-shake" placeholder="media" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" data-error="err_wiz_supabaseBucket" required />
+                <input type="text" id="wiz_supabaseBucket" class="rw-input t-input t-error-shake" placeholder="chrono-media" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" data-error="err_wiz_supabaseBucket" required />
                 <p id="err_wiz_supabaseBucket" class="t-error-msg"></p>
               </div>
 
@@ -2465,7 +2465,7 @@ pub const SETUP_JS: &str = r####"
       supabaseUrl: effectiveSupabaseUrl,
       supabaseRestPath: (byId("wiz_supabaseRestPath")?.value || "/rest/v1").trim(),
       supabaseStoragePath: (byId("wiz_supabaseStoragePath")?.value || "/storage/v1").trim(),
-      supabaseBucket: (byId("wiz_supabaseBucket")?.value || "media").trim(),
+      supabaseBucket: (byId("wiz_supabaseBucket")?.value || "chrono-media").trim(),
       defaultWorkspaceId: (byId("wiz_defaultWorkspaceId")?.value || "").trim() || null,
       localOfflineMode: isOffline,
       strictLocalOnly: Boolean(wizardState.bools.strictLocalOnly),
@@ -2548,7 +2548,7 @@ pub const SETUP_JS: &str = r####"
 
     if (wizardState.mediaBranch === "remote") {
       addSummaryRow(mediaList, "Target", "Remote (" + wizardState.mediaRemoteProvider + ")");
-      addSummaryRow(mediaList, "Bucket", data.supabaseBucket || "media");
+      addSummaryRow(mediaList, "Bucket", data.supabaseBucket || "chrono-media");
       addSummaryRow(mediaList, "WebP / Max", (data.mediaAlwaysWebp ? "Lossless WebP" : "Original") + ", " + data.mediaCoverMaxWidth + "px / " + data.mediaMaxUploadMb + "MB");
     } else {
       addSummaryRow(mediaList, "Target", "Local Directory");
@@ -2746,7 +2746,7 @@ pub const SETUP_JS: &str = r####"
       byId("imp_supabaseSecretKey").value = "";
       byId("imp_defaultWorkspaceId").value = cfg.defaultWorkspaceId || "";
       byId("imp_dashboardUrl").value = cfg.dashboardUrl || "";
-      byId("imp_supabaseBucket").value = cfg.supabaseBucket || "media";
+      byId("imp_supabaseBucket").value = cfg.supabaseBucket || "chrono-media";
       byId("imp_listenAddr").value = cfg.listenAddr || "127.0.0.1:4789";
 
       const pp = data.previewProbe;
@@ -3090,7 +3090,7 @@ pub const SETUP_JS: &str = r####"
         supabaseUrl: probeSbUrl,
         supabaseStoragePath: (byId("wiz_supabaseStoragePath")?.value || "/storage/v1").trim(),
         supabaseSecretKey: probeSbKey || undefined,
-        supabaseBucket: (byId("wiz_supabaseBucket")?.value || "media").trim(),
+        supabaseBucket: (byId("wiz_supabaseBucket")?.value || "chrono-media").trim(),
         mediaS3Endpoint: (byId("wiz_mediaS3Endpoint")?.value || "").trim(),
         publicMediaBaseUrl: (byId("wiz_publicMediaBaseUrl")?.value || "").trim()
       }, byId("mediaRemoteTestBtn"));
@@ -3334,7 +3334,7 @@ pub const SETUP_JS: &str = r####"
     const defaultSqlite = deriveNeighborPath(c.configFilePath, "chrono-local.db", "~/chrono-connector/chrono-local.db");
     setVal("wiz_sqlitePath", c.sqlitePath || defaultSqlite);
 
-    setVal("wiz_supabaseBucket", c.supabaseBucket || "media");
+    setVal("wiz_supabaseBucket", c.supabaseBucket || "chrono-media");
     setVal("wiz_supabaseStoragePath", c.supabaseStoragePath || "/storage/v1");
     setVal("wiz_mediaS3Endpoint", c.mediaS3Endpoint || "");
     setVal("wiz_mediaSupabaseUrl", c.supabaseUrl || "");

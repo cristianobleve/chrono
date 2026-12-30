@@ -235,6 +235,11 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
     let open_log_item = MenuItem::new("Open log file", true, None);
     let reload_settings_item = MenuItem::new("Reload settings", true, None);
     let open_folder_item = MenuItem::new("Open config folder", true, None);
+    let check_update_item = MenuItem::new(
+        format!("Check for updates (v{})", crate::updater::CONNECTOR_VERSION),
+        true,
+        None,
+    );
 
     let restart_item = MenuItem::new("Restart connector", true, None);
     let quit_item = MenuItem::new("Quit", true, None);
@@ -258,6 +263,7 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
         &open_log_item,
         &reload_settings_item,
         &open_folder_item,
+        &check_update_item,
         &PredefinedMenuItem::separator(),
         &restart_item,
         &quit_item,
@@ -275,6 +281,7 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
     let tray_rx = TrayIconEvent::receiver();
     let mut last_metrics = String::new();
     let mut last_status = String::new();
+    let mut last_update_label = String::new();
     let mut last_left_click = init_cfg.tray_menu_on_left_click;
     let mut last_err_state = false;
 
@@ -360,6 +367,34 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
                     .map(|p| p.to_path_buf())
                     .unwrap_or_else(connector_data_dir);
                 open_target_shell(&dir.to_string_lossy());
+            } else if id == check_update_item.id() {
+                let st = Arc::clone(&state);
+                std::thread::spawn(move || {
+                    let already_avail = st
+                        .update_state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .available;
+                    if already_avail {
+                        if let Err(err) = crate::updater::apply_connector_update(&st, None, false) {
+                            st.sb.log("ERROR", &format!("Connector update failed: {}", err));
+                        }
+                    } else {
+                        let cfg = st.sb.get_config();
+                        let res = crate::updater::check_connector_update(&cfg, None);
+                        {
+                            let mut guard = st.update_state.lock().unwrap_or_else(|e| e.into_inner());
+                            *guard = res.clone();
+                        }
+                        if res.available {
+                            let _ = crate::updater::apply_connector_update(&st, None, false);
+                        } else if let Some(err) = res.last_error {
+                            st.sb.log("WARN", &format!("Update check failed: {}", err));
+                        } else {
+                            st.sb.log("INFO", "Chrono Connector is up to date");
+                        }
+                    }
+                });
             } else if id == reload_settings_item.id() {
                 if let Ok(reloaded) = state.reload_settings() {
                     sync_menu_checks(&reloaded);
@@ -433,7 +468,13 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
             } else if id == restart_item.id() {
                 let _ = flush_queue_now(&state, true);
                 if let Ok(exe) = std::env::current_exe() {
-                    let _ = Command::new(exe).arg("--replace").spawn();
+                    let mut cmd = Command::new(exe);
+                    for arg in std::env::args().skip(1) {
+                        if arg != "--replace" {
+                            cmd.arg(arg);
+                        }
+                    }
+                    let _ = cmd.arg("--replace").spawn();
                 }
                 state.running.store(false, Ordering::SeqCst);
                 post_quit_message();
@@ -473,6 +514,24 @@ pub fn run_tray_app(state: Arc<AppState>) -> Result<(), String> {
             let _ = tray.set_tooltip(Some(format_tooltip(&state)));
             last_metrics = current_metrics;
             last_status = current_status;
+        }
+
+        let next_update_label = {
+            let upd = state.update_state.lock().unwrap_or_else(|e| e.into_inner());
+            if upd.updating {
+                "Updating connector...".to_string()
+            } else if upd.available {
+                format!(
+                    "Install update v{}",
+                    upd.latest_version.as_deref().unwrap_or("")
+                )
+            } else {
+                format!("Check for updates (v{})", crate::updater::CONNECTOR_VERSION)
+            }
+        };
+        if next_update_label != last_update_label {
+            check_update_item.set_text(&next_update_label);
+            last_update_label = next_update_label;
         }
 
         true

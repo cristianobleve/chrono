@@ -10,6 +10,7 @@ import {
   FileSearch,
   FolderOpen,
   HardDrive,
+  History,
   Loader2,
   Lock,
   Plus,
@@ -28,6 +29,7 @@ import type {
 import type { DemoIssue, DemoProject } from "./demoData";
 import { ProjectSquircleBadge } from "./ProjectSquircleBadge";
 import { CompactDropdown, type CompactOption } from "./SaaSPrimitives";
+import { AssetVersionHistoryDialog } from "./AssetVersionHistoryDialog";
 import {
   ConfirmDeleteAssetDialog,
   inferAssetMediaKind,
@@ -73,6 +75,12 @@ export interface DemoFilesHubViewProps {
   }) => Promise<ProjectAsset>;
   onGetAssetUrl: (asset: ProjectAsset, download?: boolean) => Promise<string>;
   onDeleteAsset: (asset: ProjectAsset, permanent?: boolean) => Promise<void>;
+  onGetAssetVersions?: (
+    asset: ProjectAsset
+  ) => Promise<{ current: ProjectAsset; versions: ProjectAsset[] }>;
+  onRestoreAssetVersion?: (
+    asset: ProjectAsset
+  ) => Promise<{ asset: ProjectAsset; versions: ProjectAsset[] }>;
   onMigrateToR2?: (opts?: { dryRun?: boolean; includePublicMedia?: boolean }) => Promise<{
     attachmentsMigrated?: number;
     costsMigrated?: number;
@@ -94,6 +102,8 @@ export const DemoFilesHubView: React.FC<DemoFilesHubViewProps> = ({
   onUploadAsset,
   onGetAssetUrl,
   onDeleteAsset,
+  onGetAssetVersions,
+  onRestoreAssetVersion,
   onMigrateToR2,
   onOpenProject,
   onOpenIssue,
@@ -103,6 +113,10 @@ export const DemoFilesHubView: React.FC<DemoFilesHubViewProps> = ({
   const { categoryLabels, visibilityLabels } = useAssetLabels();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const versionInputRef = useRef<HTMLInputElement | null>(null);
+  const [versionTargetAsset, setVersionTargetAsset] = useState<ProjectAsset | null>(null);
+  const [historyAsset, setHistoryAsset] = useState<ProjectAsset | null>(null);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [query, setQuery] = useState("");
   const [projectFilter, setProjectFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -247,8 +261,9 @@ export const DemoFilesHubView: React.FC<DemoFilesHubViewProps> = ({
     [visibilityLabels]
   );
 
-  const handleUploadFiles = async (fileList: FileList | File[]) => {
-    if (!effectiveUploadProjectId) {
+  const handleUploadFiles = async (fileList: FileList | File[], versionTarget?: ProjectAsset | null) => {
+    const targetProjectId = versionTarget ? versionTarget.projectId : effectiveUploadProjectId;
+    if (!targetProjectId) {
       onNotify(tr("Create or select a project first.", "Crea o seleziona prima un progetto."), "error");
       return;
     }
@@ -260,16 +275,25 @@ export const DemoFilesHubView: React.FC<DemoFilesHubViewProps> = ({
     for (const file of files) {
       try {
         await onUploadAsset({
-          projectId: effectiveUploadProjectId,
+          projectId: targetProjectId,
           file,
           filename: file.name,
           mimeType: file.type || "application/octet-stream",
-          title: file.name,
-          category: uploadCategory,
-          visibility: uploadVisibility,
+          title: versionTarget ? versionTarget.title : file.name,
+          category: versionTarget ? versionTarget.category : uploadCategory,
+          visibility: versionTarget ? versionTarget.visibility : uploadVisibility,
           sourceKind: "upload",
-          issueId: uploadIssueId === "none" ? null : uploadIssueId,
-          clientId: uploadClientId === "none" ? null : uploadClientId,
+          issueId: versionTarget
+            ? versionTarget.issueId || null
+            : uploadIssueId === "none"
+              ? null
+              : uploadIssueId,
+          clientId: versionTarget
+            ? versionTarget.clientId || null
+            : uploadClientId === "none"
+              ? null
+              : uploadClientId,
+          versionGroupId: versionTarget ? versionTarget.versionGroupId : null,
         });
         okCount += 1;
       } catch (err) {
@@ -287,6 +311,9 @@ export const DemoFilesHubView: React.FC<DemoFilesHubViewProps> = ({
     }
 
     if (okCount > 0) {
+      if (versionTarget) {
+        setHistoryRefreshKey((prev) => prev + 1);
+      }
       onNotify(
         okCount === 1
           ? tr("File uploaded.", "File caricato.")
@@ -368,6 +395,19 @@ export const DemoFilesHubView: React.FC<DemoFilesHubViewProps> = ({
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto chrono-rework-scroll px-5 pb-12 pt-3 md:px-7">
+      <input
+        ref={versionInputRef}
+        type="file"
+        className="hidden"
+        onChange={(e) => {
+          const target = versionTargetAsset;
+          setVersionTargetAsset(null);
+          if (e.target.files?.length && target) {
+            void handleUploadFiles(e.target.files, target);
+          }
+          e.target.value = "";
+        }}
+      />
       <div className="w-full max-w-[1320px] flex flex-col gap-6">
         {/* Top Header */}
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -776,11 +816,26 @@ export const DemoFilesHubView: React.FC<DemoFilesHubViewProps> = ({
                                     >
                                       {asset.title}
                                     </button>
-                                    {asset.version > 1 && (
+                                    {(asset.versionCount || asset.version) > 1 && onGetAssetVersions ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setHistoryAsset(asset)}
+                                        className="px-1.5 py-0.5 rw-squircle-badge-sm bg-[#242730] hover:bg-[#323642] text-[10px] font-mono text-[#d4d8e0] cursor-pointer"
+                                        title={tf("{count} saved versions", "{count} versioni salvate", {
+                                          count: asset.versionCount || asset.version,
+                                        })}
+                                      >
+                                        v{asset.version}
+                                        {(asset.versionCount || asset.version) > 1 &&
+                                        asset.version !== (asset.versionCount || asset.version)
+                                          ? `/${asset.versionCount}`
+                                          : ""}
+                                      </button>
+                                    ) : (asset.versionCount || asset.version) > 1 ? (
                                       <span className="px-1.5 py-0.5 rw-squircle-badge-sm bg-[#242730] text-[10px] font-mono text-[#d4d8e0]">
                                         v{asset.version}
                                       </span>
-                                    )}
+                                    ) : null}
                                     {asset.visibility === "restricted" && (
                                       <span className="inline-flex items-center gap-1 text-[10.5px] font-mono text-amber-300">
                                         <Lock className="w-3 h-3" />
@@ -864,6 +919,37 @@ export const DemoFilesHubView: React.FC<DemoFilesHubViewProps> = ({
                                 >
                                   <Download className="w-3.5 h-3.5" />
                                 </button>
+                                {origin === "project_asset" && (
+                                  <>
+                                    {onGetAssetVersions && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setHistoryAsset(asset)}
+                                        aria-label={tf("Version history for {name}", "Storico versioni per {name}", {
+                                          name: asset.title,
+                                        })}
+                                        title={tr("Version history", "Storico versioni")}
+                                        className="w-7 h-7 rw-squircle-control bg-[#14151a] border border-[#262932] hover:border-[#3a3e4d] text-[#9ea4b0] hover:text-white inline-flex items-center justify-center cursor-pointer"
+                                      >
+                                        <History className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setVersionTargetAsset(asset);
+                                        versionInputRef.current?.click();
+                                      }}
+                                      aria-label={tf("Upload new version for {name}", "Carica nuova versione per {name}", {
+                                        name: asset.title,
+                                      })}
+                                      title={tr("New version", "Nuova versione")}
+                                      className="w-7 h-7 rw-squircle-control bg-[#14151a] border border-[#262932] hover:border-[#3a3e4d] text-[#9ea4b0] hover:text-white inline-flex items-center justify-center cursor-pointer"
+                                    >
+                                      <RefreshCw className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
                                 {canDeleteAsset && (
                                   <button
                                     type="button"
@@ -909,6 +995,10 @@ export const DemoFilesHubView: React.FC<DemoFilesHubViewProps> = ({
               )
             );
             setDeleteTarget(null);
+            setHistoryRefreshKey((prev) => prev + 1);
+            if (historyAsset && historyAsset.id === deleteTarget.id && (historyAsset.versionCount || historyAsset.version || 1) <= 1) {
+              setHistoryAsset(null);
+            }
           } catch (err) {
             onNotify(
               err instanceof Error
@@ -921,6 +1011,25 @@ export const DemoFilesHubView: React.FC<DemoFilesHubViewProps> = ({
           }
         }}
       />
+
+      {onGetAssetVersions && (
+        <AssetVersionHistoryDialog
+          asset={historyAsset}
+          open={Boolean(historyAsset)}
+          onClose={() => setHistoryAsset(null)}
+          onLoadVersions={onGetAssetVersions}
+          onRestoreVersion={onRestoreAssetVersion}
+          onOpenVersion={(ver) => handleOpenAsset(ver)}
+          onDownloadVersion={(ver) => handleDownloadAsset(ver)}
+          onUploadNewVersion={(target) => {
+            setVersionTargetAsset(target);
+            versionInputRef.current?.click();
+          }}
+          onRequestDeleteVersion={(ver) => setDeleteTarget(ver)}
+          refreshToken={historyRefreshKey}
+          onNotify={onNotify}
+        />
+      )}
 
       {viewerState.open && (
         <AdaptiveMediaModal

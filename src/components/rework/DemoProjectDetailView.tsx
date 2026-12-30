@@ -124,6 +124,12 @@ interface DemoProjectDetailViewProps {
     }
   ) => Promise<ProjectAsset>;
   onDeleteAsset?: (asset: ProjectAsset, permanent?: boolean) => Promise<void>;
+  onGetAssetVersions?: (
+    asset: ProjectAsset
+  ) => Promise<{ current: ProjectAsset; versions: ProjectAsset[] }>;
+  onRestoreAssetVersion?: (
+    asset: ProjectAsset
+  ) => Promise<{ asset: ProjectAsset; versions: ProjectAsset[] }>;
   onRequestNewClient?: () => void;
   onNotify: (msg: string, type?: "success" | "error" | "warning" | "info") => void;
   onNavigateNodes: () => void;
@@ -171,6 +177,8 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
   onGetAssetUrl,
   onUpdateAsset,
   onDeleteAsset,
+  onGetAssetVersions,
+  onRestoreAssetVersion,
   onRequestNewClient,
   onNotify,
   onNavigateNodes,
@@ -1810,6 +1818,8 @@ export const DemoProjectDetailView: React.FC<DemoProjectDetailViewProps> = ({
                   onGetAssetUrl={onGetAssetUrl}
                   onUpdateAsset={onUpdateAsset}
                   onDeleteAsset={onDeleteAsset}
+                  onGetAssetVersions={onGetAssetVersions}
+                  onRestoreAssetVersion={onRestoreAssetVersion}
                   onOpenIssue={onOpenIssue}
                   onNotify={onNotify}
                 />

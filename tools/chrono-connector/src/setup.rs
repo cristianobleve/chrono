@@ -967,6 +967,50 @@ pub fn handle_setup_probe(state: &AppState, body: &[u8]) -> HttpReply {
                 }));
             }
 
+            let bucket = non_empty_str(payload.get("mediaS3Bucket"))
+                .or_else(|| non_empty_str(payload.get("supabaseBucket")))
+                .unwrap_or_else(|| cfg.media_s3_bucket.clone());
+            let region = non_empty_str(payload.get("mediaS3Region"))
+                .unwrap_or_else(|| cfg.media_s3_region.clone());
+            let ak = non_empty_str(payload.get("mediaS3AccessKeyId"))
+                .unwrap_or_else(|| cfg.media_s3_access_key_id.clone());
+            let sk = non_empty_str(payload.get("mediaS3SecretAccessKey"))
+                .unwrap_or_else(|| cfg.media_s3_secret_access_key.clone());
+
+            if !bucket.trim().is_empty() && !ak.trim().is_empty() && !sk.trim().is_empty() {
+                let s3_cfg = crate::s3::S3ClientConfig {
+                    endpoint: endpoint.clone(),
+                    region,
+                    bucket: bucket.clone(),
+                    access_key_id: ak,
+                    secret_access_key: sk,
+                    public_url: non_empty_str(payload.get("mediaS3PublicUrl"))
+                        .unwrap_or_else(|| cfg.media_s3_public_url.clone()),
+                    timeout_secs: cfg.http_timeout_secs,
+                };
+                let started = Instant::now();
+                let res = crate::s3::list_s3_objects(&s3_cfg, "", 1);
+                let latency_ms = started.elapsed().as_millis() as u64;
+                return match res {
+                    Ok(_) => HttpReply::ok(json!({
+                        "ok": true,
+                        "target": "remote_media",
+                        "reachable": true,
+                        "latencyMs": latency_ms,
+                        "statusCode": 200,
+                        "message": format!("S3/R2 bucket '{}' verified via SigV4 in {} ms.", bucket, latency_ms),
+                    })),
+                    Err(e) => HttpReply::ok(json!({
+                        "ok": true,
+                        "target": "remote_media",
+                        "reachable": false,
+                        "latencyMs": latency_ms,
+                        "statusCode": Value::Null,
+                        "message": format!("S3/R2 verification failed: {}", e),
+                    })),
+                };
+            }
+
             let agent = ureq::AgentBuilder::new()
                 .timeout_connect(Duration::from_secs(3))
                 .timeout_read(Duration::from_secs(4))

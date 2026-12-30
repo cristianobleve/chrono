@@ -1,7 +1,9 @@
 use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
+use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::io::Cursor;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -270,6 +272,16 @@ pub fn optimize_media_bytes(
     kind: MediaKind,
     opts: &MediaOptimizeOptions,
 ) -> Result<OptimizedMedia, String> {
+    optimize_media_bytes_with_format(input, mime_type, kind, opts, None)
+}
+
+pub fn optimize_media_bytes_with_format(
+    input: &[u8],
+    mime_type: Option<&str>,
+    kind: MediaKind,
+    opts: &MediaOptimizeOptions,
+    format_override: Option<&str>,
+) -> Result<OptimizedMedia, String> {
     if input.is_empty() {
         return Err("Empty media payload".to_string());
     }
@@ -311,7 +323,11 @@ pub fn optimize_media_bytes(
     let width = img.width();
     let height = img.height();
 
-    if !opts.always_webp && !was_resized {
+    let normalized_format = format_override
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| matches!(s.as_str(), "webp" | "png" | "jpeg" | "jpg"));
+
+    if normalized_format.is_none() && !opts.always_webp && !was_resized {
         if let Some(mt) = mime_type {
             let low = mt.to_ascii_lowercase();
             let ext = if low.contains("png") {
@@ -337,6 +353,43 @@ pub fn optimize_media_bytes(
                     savings_pct: 0.0,
                 });
             }
+        }
+    }
+
+    if let Some(fmt) = normalized_format.as_deref() {
+        if fmt == "png" {
+            let mut png_out = Vec::new();
+            img.write_to(&mut Cursor::new(&mut png_out), ImageFormat::Png)
+                .map_err(|e| format!("PNG encoding failed: {}", e))?;
+            let opt_size = png_out.len();
+            return Ok(OptimizedMedia {
+                bytes: png_out,
+                content_type: "image/png".to_string(),
+                extension: "png".to_string(),
+                width: Some(width),
+                height: Some(height),
+                original_size,
+                optimized_size: opt_size,
+                savings_pct: compute_savings_pct(original_size, opt_size),
+            });
+        }
+        if fmt == "jpeg" || fmt == "jpg" {
+            let mut jpg_out = Vec::new();
+            let rgb = img.to_rgb8();
+            image::DynamicImage::ImageRgb8(rgb)
+                .write_to(&mut Cursor::new(&mut jpg_out), ImageFormat::Jpeg)
+                .map_err(|e| format!("JPEG encoding failed: {}", e))?;
+            let opt_size = jpg_out.len();
+            return Ok(OptimizedMedia {
+                bytes: jpg_out,
+                content_type: "image/jpeg".to_string(),
+                extension: "jpg".to_string(),
+                width: Some(width),
+                height: Some(height),
+                original_size,
+                optimized_size: opt_size,
+                savings_pct: compute_savings_pct(original_size, opt_size),
+            });
         }
     }
 
