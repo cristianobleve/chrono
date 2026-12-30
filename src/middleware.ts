@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isSocialPreviewCrawler, matchOgRoutePath } from "@/lib/og/crawler";
 
 const publicPaths = [
   "/",
@@ -17,6 +18,7 @@ const publicPaths = [
   "/setup",
   "/auth/callback",
   "/invite",
+  "/api/og",
   "/api/setup",
   "/api/workspace/invites",
   "/api/auth/reset-password",
@@ -69,6 +71,24 @@ export async function middleware(request: NextRequest) {
 
   if (isStaticAsset(pathname)) {
     return NextResponse.next();
+  }
+
+  const hasAuthCookie = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
+  const ogTarget = !hasAuthCookie ? matchOgRoutePath(pathname) : null;
+  if (ogTarget && isSocialPreviewCrawler(request.headers.get("user-agent"))) {
+    const rewriteUrl = new URL("/api/og/meta", request.url);
+    rewriteUrl.searchParams.set("kind", ogTarget.kind);
+    rewriteUrl.searchParams.set("slug", ogTarget.slug);
+    rewriteUrl.searchParams.set("path", ogTarget.originalPath);
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-chrono-og-kind", ogTarget.kind);
+    requestHeaders.set("x-chrono-og-slug", ogTarget.slug);
+    requestHeaders.set("x-chrono-og-path", ogTarget.originalPath);
+    return NextResponse.rewrite(rewriteUrl, {
+      request: {
+        headers: requestHeaders,
+      },
+    });
   }
 
   let response = NextResponse.next({ request });
@@ -126,7 +146,6 @@ export async function middleware(request: NextRequest) {
     return applyApiCors(response);
   }
 
-  const hasAuthCookie = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
   let user: { id: string } | null = null;
 
   if (hasAuthCookie) {

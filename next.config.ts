@@ -22,6 +22,9 @@ const nextConfig: NextConfig = {
   ...(isDesktop
     ? {}
     : {
+        outputFileTracingIncludes: {
+          "/api/og/image": ["./src/lib/og/fonts/**/*"],
+        },
         async rewrites() {
           return [
             {
