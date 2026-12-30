@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
+import { resolveRequestOriginFromHeaders } from "@/lib/og/crawler";
 import { getOgFonts } from "@/lib/og/fonts";
 import {
   resolveOgBrandContext,
@@ -34,9 +35,11 @@ export async function GET(req: NextRequest) {
   const slug = sanitizeOgSlug(url.searchParams.get("slug"));
   const themeParam = url.searchParams.get("theme");
 
+  const requestOrigin = resolveRequestOriginFromHeaders(req.headers, url.origin);
+
   const [fonts, baseBrand] = await Promise.all([
     getOgFonts(),
-    resolveOgBrandContext(url.origin),
+    resolveOgBrandContext(requestOrigin),
   ]);
 
   const resolvedTheme: "dark" | "light" =

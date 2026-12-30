@@ -101,6 +101,24 @@ function sanitizeOrigin(rawOrigin?: string): string {
   }
 }
 
+function isLocalhostUrl(urlValue: string): boolean {
+  try {
+    const host = new URL(urlValue).hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0";
+  } catch {
+    return false;
+  }
+}
+
+function truncateCleanSummary(raw: string, maxLen = 116): string {
+  const normalized = raw.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxLen) return normalized;
+  const slice = normalized.slice(0, maxLen).trimEnd();
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace > 48 ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[,.;:/-]+$/, "")}...`;
+}
+
 export async function resolveOgBrandContext(requestOrigin?: string): Promise<OgBrandContext> {
   const cleanOrigin = sanitizeOrigin(requestOrigin);
   try {
@@ -109,12 +127,16 @@ export async function resolveOgBrandContext(requestOrigin?: string): Promise<OgB
     const instanceName = cfg.instanceName.trim();
     const brandTitle = instanceName || (instanceSlug ? `Chrono ${instanceSlug.toUpperCase()}` : "Chrono");
     const theme: "dark" | "light" = cfg.defaultTheme === "light" ? "light" : "dark";
+    const resolvedSiteUrl =
+      cleanOrigin && (!cfg.siteUrl || (isLocalhostUrl(cfg.siteUrl) && !isLocalhostUrl(cleanOrigin)))
+        ? cleanOrigin
+        : cleanOrigin || cfg.siteUrl;
     return {
       instanceSlug,
       instanceName,
       brandTitle,
       theme,
-      siteUrl: cfg.siteUrl || cleanOrigin,
+      siteUrl: resolvedSiteUrl,
     };
   } catch {
     const envSlug = (process.env.NEXT_PUBLIC_INSTANCE_SLUG || "").trim();
@@ -126,7 +148,7 @@ export async function resolveOgBrandContext(requestOrigin?: string): Promise<OgB
       instanceName: envName,
       brandTitle: envName || (envSlug ? `Chrono ${envSlug.toUpperCase()}` : "Chrono"),
       theme: envTheme === "light" ? "light" : "dark",
-      siteUrl: envSite,
+      siteUrl: cleanOrigin || envSite,
     };
   }
 }
@@ -318,7 +340,7 @@ export async function resolveOgProject(rawSlug: string): Promise<OgProjectResolv
       typeof exact.status === "string" && exact.status.trim() ? exact.status.trim() : "Planned";
     const projectSummary =
       typeof exact.summary === "string" && exact.summary.trim()
-        ? exact.summary.trim().slice(0, 140)
+        ? truncateCleanSummary(exact.summary, 116)
         : "";
 
     return {
@@ -382,7 +404,7 @@ export async function buildOgMetadataFields(options: {
   requestOrigin?: string;
 }): Promise<BuiltOgMetaPayload> {
   const brand = await resolveOgBrandContext(options.requestOrigin);
-  const baseOrigin = brand.siteUrl || sanitizeOrigin(options.requestOrigin) || "";
+  const baseOrigin = sanitizeOrigin(options.requestOrigin) || brand.siteUrl || "";
   const canonicalUrl = baseOrigin ? `${baseOrigin}${options.originalPath}` : options.originalPath;
   const siteName = brand.instanceName || (brand.instanceSlug ? `Chrono / ${brand.instanceSlug.toUpperCase()}` : "Chrono");
 

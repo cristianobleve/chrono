@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { resolveRequestOriginFromHeaders } from "@/lib/og/crawler";
 import { buildOgMetadataFields, sanitizeOgSlug, type OgKind } from "@/lib/og/ogData";
 
 export const runtime = "nodejs";
@@ -38,14 +39,7 @@ export async function GET(req: NextRequest) {
     req.headers.get("x-chrono-og-path") || req.nextUrl.searchParams.get("path")
   );
 
-  const forwardedHost = req.headers.get("x-forwarded-host") || req.headers.get("host");
-  const forwardedProto =
-    req.headers.get("x-forwarded-proto") ||
-    req.nextUrl.protocol.replace(":", "") ||
-    "https";
-  const requestOrigin = forwardedHost
-    ? `${forwardedProto.split(",")[0].trim()}://${forwardedHost.split(",")[0].trim()}`
-    : req.nextUrl.origin;
+  const requestOrigin = resolveRequestOriginFromHeaders(req.headers, req.nextUrl.origin);
 
   const meta = await buildOgMetadataFields({
     kind,

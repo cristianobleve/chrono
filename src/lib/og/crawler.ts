@@ -91,3 +91,16 @@ export function matchOgRoutePath(pathname: string): OgMetaRouteTarget | null {
 
   return null;
 }
+
+export function resolveRequestOriginFromHeaders(headers: Headers, fallbackOrigin: string): string {
+  const rawHost = headers.get("x-forwarded-host") || headers.get("host");
+  const rawProto = headers.get("x-forwarded-proto") || "https";
+  if (rawHost) {
+    const host = rawHost.split(",")[0]?.trim();
+    const proto = rawProto.split(",")[0]?.trim() || "https";
+    if (host) {
+      return `${proto}://${host}`;
+    }
+  }
+  return fallbackOrigin;
+}
