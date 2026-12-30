@@ -163,10 +163,10 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
                 />
 
                 <Link
-                  href="/login"
+                  href="/#self-host"
                   className="hidden sm:inline-flex h-[32px] items-center rounded-[8px] bg-[#0a0a0a] hover:bg-neutral-800 px-3 text-[12.5px] font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] hl-press whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
                 >
-                  {isIt ? "Apri Dashboard" : "Open Dashboard"}
+                  {isIt ? "Self-Host" : "Self-Host"}
                 </Link>
 
                 <button
@@ -220,11 +220,11 @@ export function MarketingChrome({ children, fullBleed = false }: MarketingChrome
                 })}
                 <div className="pt-3 flex flex-col gap-2">
                   <Link
-                    href="/login"
+                    href="/#self-host"
                     onClick={() => setMobileMenuOpen(false)}
                     className="min-h-[44px] flex items-center justify-center rounded-[9px] bg-[#0a0a0a] hover:bg-neutral-800 text-[13.5px] font-medium text-white hl-press"
                   >
-                    {isIt ? "Apri Dashboard" : "Open Dashboard"}
+                    {isIt ? "Configura istanza" : "Self-Host Setup"}
                   </Link>
                 </div>
               </nav>

@@ -1304,7 +1304,9 @@ export async function getValidProviderAccessToken(params: {
     );
     const client = resolveProviderClientConfig(
       params.provider,
-      process.env.NEXT_PUBLIC_APP_URL || "https://chrono.cristianobleve.com"
+      process.env.NEXT_PUBLIC_APP_URL ||
+        process.env.NEXT_PUBLIC_SITE_URL ||
+        "http://localhost:3000"
     );
 
     const reqPayload = buildProviderTokenRequest({
@@ -1475,7 +1477,9 @@ export async function disconnectProviderOAuth(params: {
           if (rawTok) {
             const client = resolveProviderClientConfig(
               params.provider,
-              process.env.NEXT_PUBLIC_APP_URL || "https://chrono.cristianobleve.com"
+              process.env.NEXT_PUBLIC_APP_URL ||
+                process.env.NEXT_PUBLIC_SITE_URL ||
+                "http://localhost:3000"
             );
             await fetch(endpoints.revokeUrl, {
               method: "POST",

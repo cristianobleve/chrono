@@ -44,24 +44,24 @@ export function ResourcesContent() {
     ? [
         {
           icon: BookOpen,
-          title: "Workspace e Progetti",
-          text: "Accedi subito a progetti, issue, anagrafiche clienti, costi DDT e workflow builder Nodes.",
-          href: "/projects",
-          label: "Apri Dashboard",
+          title: "Self-Hosting e Istanza Web",
+          text: "Clona il repository, applica le migrazioni SQLite/Postgres e collega il tuo dominio tramite .env.local e /api/public-config.",
+          href: "/#self-host",
+          label: "Guida al setup",
         },
         {
           icon: Settings2,
-          title: "Preferenze e Scorciatoie",
-          text: "Configura lingua dell'interfaccia, vista iniziale, formato nomi e scorciatoie da tastiera.",
-          href: "/settings/preferences",
-          label: "Apri preferenze",
+          title: "Architettura e Funzionalità",
+          text: "Esplora progetti, issue, CRM clienti, costi DDT, workflow Nodes a 25 connettori e visualizzatori ExtPackets.",
+          href: "/product",
+          label: "Esplora moduli",
         },
         {
           icon: LifeBuoy,
-          title: "Dati, SQLite e Backup",
-          text: "Verifica connessione Supabase, switch Locale vs Cloud ed esporta archivi .chrono.json.",
-          href: "/settings/database",
-          label: "Controlla lo stato",
+          title: "Sicurezza, RLS e SQLite",
+          text: "Approfondisci il modello Row Level Security PostgreSQL, cifratura AES-256-GCM e storage locale offline su chrono.db.",
+          href: "/security",
+          label: "Specifiche sicurezza",
         },
         {
           icon: Download,
@@ -74,24 +74,24 @@ export function ResourcesContent() {
     : [
         {
           icon: BookOpen,
-          title: "Workspace and Projects",
-          text: "Open projects, backlog issues, client records, cost ledgers, and the Nodes workflow builder.",
-          href: "/projects",
-          label: "Open Dashboard",
+          title: "Self-Hosting & Web Instance",
+          text: "Clone the repository, push SQL migrations, and wire your custom domain via .env.local and /api/public-config.",
+          href: "/#self-host",
+          label: "Read setup guide",
         },
         {
           icon: Settings2,
-          title: "Preferences and Shortcuts",
-          text: "Configure interface language, default home route, display names, and keyboard shortcuts.",
-          href: "/settings/preferences",
-          label: "Open preferences",
+          title: "Product & Modules",
+          text: "Inspect project trees, issue workflows, client CRM, DDT cost exports, 25 Nodes connectors, and ExtPackets viewers.",
+          href: "/product",
+          label: "Explore modules",
         },
         {
           icon: LifeBuoy,
-          title: "Data, SQLite and Backups",
-          text: "Inspect Supabase health, Local vs Cloud mode switching, and portable .chrono.json exports.",
-          href: "/settings/database",
-          label: "Check status",
+          title: "Security, RLS & SQLite",
+          text: "Review PostgreSQL Row Level Security boundaries, AES-256-GCM token encryption, and local SQLite persistence.",
+          href: "/security",
+          label: "Security details",
         },
         {
           icon: Download,
@@ -113,7 +113,7 @@ export function ResourcesContent() {
     { id: "terminal", label: isIt ? "Terminale e CLI" : "Terminal & CLI" },
     { id: "commands", label: isIt ? "Comandi rapidi" : "Quick commands" },
     { id: "shortcuts", label: isIt ? "Scorciatoie" : "Shortcuts" },
-    { id: "access", label: isIt ? "Aree tecniche" : "Direct access" },
+    { id: "access", label: isIt ? "Documentazione" : "Documentation" },
   ];
 
   return (

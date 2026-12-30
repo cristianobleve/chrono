@@ -134,7 +134,7 @@ async function resolveLogoUrlForDomain(params: {
         method: "GET",
         redirect: "follow",
         headers: {
-          "User-Agent": "ChronoBot/1.0 (+https://chrono.cristianobleve.com)",
+          "User-Agent": "ChronoBot/1.0 (+https://github.com/cristianobleve/chrono)",
           Accept: "text/html",
         },
         signal: controller.signal,

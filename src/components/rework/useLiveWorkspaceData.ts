@@ -377,6 +377,7 @@ export function useLiveWorkspaceData(enabled: boolean) {
   const activeWorkspaceId = store.currentWorkspaceId || store.workspace?.id || "";
   const isOfflineOrLocal =
     connectionState.isOffline ||
+    !connectionState.supabaseConfigured ||
     isOfflineModeActive() ||
     (isDesktopApp() && !isAuthenticated);
 

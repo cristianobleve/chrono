@@ -26,10 +26,12 @@ import { useTranslation } from "@/i18n";
 
 export interface DesktopSettingsSectionProps {
   onNotify?: (msg: string) => void;
+  onOpenInstanceWizard?: () => void;
 }
 
 export const DesktopSettingsSection: React.FC<DesktopSettingsSectionProps> = ({
   onNotify,
+  onOpenInstanceWizard,
 }) => {
   const { tr, tf } = useTranslation();
   const [isDesktop, setIsDesktop] = useState(false);
@@ -169,6 +171,16 @@ export const DesktopSettingsSection: React.FC<DesktopSettingsSectionProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onOpenInstanceWizard && (
+                  <button
+                    type="button"
+                    onClick={onOpenInstanceWizard}
+                    className="min-h-10 md:min-h-[30px] px-3 rw-squircle-control bg-[#f1f3f5] hover:bg-white text-[#0c0d10] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>{tr("Instance setup wizard", "Configura istanza")}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => void refreshDesktopState()}

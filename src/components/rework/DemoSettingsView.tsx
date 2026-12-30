@@ -107,6 +107,7 @@ export interface DemoSettingsViewProps {
   preloadedEnrichmentHints?: Record<string, string> | null;
   onSwitchToLocalMode?: () => void;
   onSwitchToCloudMode?: () => void;
+  onOpenDesktopWizard?: () => void;
 }
 
 interface WorkspaceInvitationRow {
@@ -176,6 +177,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
   preloadedEnrichmentHints = null,
   onSwitchToLocalMode,
   onSwitchToCloudMode,
+  onOpenDesktopWizard,
 }) => {
   const {
     workspace,
@@ -2542,6 +2544,16 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isDesktopApp() && onOpenDesktopWizard && (
+                  <button
+                    type="button"
+                    onClick={onOpenDesktopWizard}
+                    className="min-h-10 md:min-h-[32px] px-3.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#323642] text-[12px] text-[#f1f3f5] font-medium cursor-pointer"
+                  >
+                    {tr("Configure database & storage", "Configura database e storage")}
+                  </button>
+                )}
+
                 {isOfflineModeActive() ? (
                   <button
                     type="button"
@@ -2641,6 +2653,7 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
             {isDesktopApp() && (
               <DesktopSettingsSection
                 onNotify={onNotify}
+                onOpenInstanceWizard={onOpenDesktopWizard}
               />
             )}
 

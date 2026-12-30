@@ -215,10 +215,10 @@ export function MethodContent() {
             </div>
 
             <Link
-              href="/login"
+              href="/#self-host"
               className="h-[38px] px-4 rounded-[9px] bg-[#0a0a0a] hover:bg-neutral-800 text-white text-[13.5px] font-medium shadow-[var(--hl-lift)] hl-press inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
             >
-              <span>{isIt ? "Apri Dashboard" : "Open Dashboard"}</span>
+              <span>{isIt ? "Crea la tua istanza" : "Deploy your instance"}</span>
               <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
             </Link>
           </section>

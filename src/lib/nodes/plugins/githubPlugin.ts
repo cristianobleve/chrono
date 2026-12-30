@@ -42,7 +42,7 @@ export const githubPlugin: NodePluginDefinition = {
         );
       },
       type: "text",
-      placeholder: "cristianobleve/chrono",
+      placeholder: "example-org/chrono",
     },
   ],
   triggers: [
@@ -59,7 +59,7 @@ export const githubPlugin: NodePluginDefinition = {
       },
       inboundWebhook: true,
       samplePayload: {
-        repository: { full_name: "cristianobleve/chrono" },
+        repository: { full_name: "example-org/chrono" },
         ref: "refs/heads/main",
         head_commit: { id: "abc123", message: "feat: nodes engine" },
       },
@@ -82,7 +82,7 @@ export const githubPlugin: NodePluginDefinition = {
           number: 48,
           title: "Add Nodes integration",
           merged: true,
-          html_url: "https://github.com/cristianobleve/chrono/pull/48",
+          html_url: "https://github.com/example-org/chrono/pull/48",
         },
       },
     },
@@ -130,7 +130,7 @@ export const githubPlugin: NodePluginDefinition = {
             );
           },
           type: "text",
-          placeholder: "cristianobleve/chrono",
+          placeholder: "example-org/chrono",
         },
         {
           name: "title",
@@ -168,7 +168,7 @@ export const githubPlugin: NodePluginDefinition = {
           name: "repo",
           label: "Repository (owner/repo)",
           type: "text",
-          placeholder: "cristianobleve/chrono",
+          placeholder: "example-org/chrono",
         },
         {
           name: "issueNumber",

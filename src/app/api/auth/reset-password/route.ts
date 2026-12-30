@@ -1,15 +1,10 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { sendPasswordRecoveryEmail } from "@/lib/mailer";
-
-const supabaseServer = createClient(
-  process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SECRET_KEY!,
-  { auth: { persistSession: false, autoRefreshToken: false } }
-);
+import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 
 export async function POST(req: Request) {
   try {
+    const supabaseServer = getSupabaseAdmin();
     const body = await req.json();
     const email = String(body.email || "").trim().toLowerCase();
 
@@ -17,7 +12,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Inserisci un indirizzo email valido." }, { status: 400 });
     }
 
-    const origin = req.headers.get("origin") || process.env.NEXT_PUBLIC_SITE_URL || "https://chrono.cristianobleve.com";
+    const origin =
+      req.headers.get("origin") ||
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      new URL(req.url).origin;
     const redirectTo = `${origin}/reset-password?recovery=1`;
 
     const { data, error } = await supabaseServer.auth.admin.generateLink({

@@ -497,12 +497,6 @@ export default function SettingsMembersPage() {
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-sm font-semibold text-white">{tr("Invite a member", "Invita un collaboratore")}</h2>
-          <Link
-            href="/email-preview"
-            className="text-xs text-zinc-400 hover:text-white transition-colors"
-          >
-            {tr("Preview invite email", "Anteprima email invito")}
-          </Link>
         </div>
 
         <form

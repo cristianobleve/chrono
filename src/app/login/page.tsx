@@ -127,8 +127,8 @@ function LoginContent() {
       } else if (isDesktop && !isSupabaseConfigured()) {
         throw new Error(
           tr(
-            "Enter a Chrono instance URL (e.g. https://chrono.cristianobleve.com) or continue in local mode.",
-            "Inserisci URL istanza Chrono (es. https://chrono.cristianobleve.com) o continua in modalità locale."
+            "Enter a Chrono instance URL (e.g. https://chrono.your-domain.com) or continue in local mode.",
+            "Inserisci URL istanza Chrono (es. https://chrono.tuaazienda.it) o continua in modalità locale."
           )
         );
       } else {
@@ -351,7 +351,7 @@ function LoginContent() {
                 <input
                   id="login-server-url"
                   type="text"
-                  placeholder="https://chrono.cristianobleve.com"
+                  placeholder="https://chrono.your-domain.com"
                   value={serverUrl}
                   onChange={(e) => setServerUrl(e.target.value)}
                   className="w-full h-[38px] px-3.5 rw-squircle-control bg-[#14151a] border border-[#262932] text-[#f1f3f5] text-[12px] font-mono placeholder:text-[#6c727f] outline-none"

@@ -1305,10 +1305,10 @@ export const DemoWorkflowBuilderView: React.FC<DemoWorkflowBuilderViewProps> = (
       const inner = selected || tr("Open details", "Apri dettaglio");
       insert =
         modeKind === "html"
-          ? `<a href="https://chrono.cristianobleve.com">${inner}</a>`
+          ? `<a href="https://chrono.example.com">${inner}</a>`
           : modeKind === "slack"
-            ? `<https://chrono.cristianobleve.com|${inner}>`
-            : `[${inner}](https://chrono.cristianobleve.com)`;
+            ? `<https://chrono.example.com|${inner}>`
+            : `[${inner}](https://chrono.example.com)`;
       caretOffset = insert.length;
     }
 

@@ -194,7 +194,7 @@ export const chronoPlugin: NodePluginDefinition = {
         );
       },
       samplePayload: {
-        project: { id: "proj-demo", identifier: "PRJ-321", name: "chrono" },
+        project: { id: "proj-demo", identifier: "PRJ-101", name: "chrono" },
         milestone: {
           id: "ms-1",
           get name() {
@@ -221,9 +221,9 @@ export const chronoPlugin: NodePluginDefinition = {
             return trStatic("supplier-ddt.pdf", "ddt-fornitore.pdf");
           },
           mimeType: "application/pdf",
-          url: "https://chrono.cristianobleve.com/media/demo/ddt.pdf",
+          url: "https://chrono.example.com/media/demo/ddt.pdf",
         },
-        project: { id: "proj-demo", identifier: "PRJ-321" },
+        project: { id: "proj-demo", identifier: "PRJ-101" },
       },
     },
     {
@@ -240,7 +240,7 @@ export const chronoPlugin: NodePluginDefinition = {
       samplePayload: {
         assetId: "ast_demo123",
         projectId: "proj-demo",
-        projectIdentifier: "PRJ-321",
+        projectIdentifier: "PRJ-101",
         title: "Contratto Servizi 2027.pdf",
         mimeType: "application/pdf",
         category: "contract",
@@ -261,7 +261,7 @@ export const chronoPlugin: NodePluginDefinition = {
       samplePayload: {
         assetId: "ast_demo124",
         projectId: "proj-demo",
-        projectIdentifier: "PRJ-321",
+        projectIdentifier: "PRJ-101",
         title: "Contratto Servizi 2027-signed.pdf",
         mimeType: "application/pdf",
         category: "contract",
@@ -552,7 +552,7 @@ export const chronoPlugin: NodePluginDefinition = {
           },
           type: "text",
           required: true,
-          placeholder: "PRJ-321",
+          placeholder: "PRJ-101",
         },
         {
           name: "name",
@@ -603,7 +603,7 @@ export const chronoPlugin: NodePluginDefinition = {
           },
           type: "text",
           required: true,
-          placeholder: "PRJ-321",
+          placeholder: "PRJ-101",
         },
         {
           name: "status",

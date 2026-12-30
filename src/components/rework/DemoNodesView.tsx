@@ -715,10 +715,10 @@ export const DemoNodesView: React.FC<DemoNodesViewProps> = ({
     void processWorkflowFiles(Array.from(input.files || []), input);
   };
 
-  const sampleCurlCommand = `curl -X POST https://chrono.cristianobleve.com/api/nodes/webhooks/<NODE_ID> \\
+  const sampleCurlCommand = `curl -X POST https://chrono.example.com/api/nodes/webhooks/<NODE_ID> \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer <INBOUND_TOKEN>" \\
-  -d '{"projectRef":"PRJ-321","title":"${tr("Custom Tool Event", "Evento da Custom Tool")}","unitPrice":120}'`;
+  -d '{"projectRef":"PRJ-101","title":"${tr("Custom Tool Event", "Evento da Custom Tool")}","unitPrice":120}'`;
 
   return (
     <div className="flex flex-col h-full min-h-0">

@@ -1,14 +1,8 @@
 import { createHash, randomBytes } from "crypto";
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { sendWorkspaceInviteEmail } from "@/lib/mailer";
 import { normalizeStoredMediaUrl } from "@/lib/mediaUrl";
-
-const supabaseServer = createClient(
-  process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SECRET_KEY!,
-  { auth: { persistSession: false, autoRefreshToken: false } }
-);
+import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 
 type AuthContext = { accountId: string; email: string };
 
@@ -17,6 +11,7 @@ function tokenHash(token: string) {
 }
 
 async function authenticate(req: Request): Promise<AuthContext | null> {
+  const supabaseServer = getSupabaseAdmin();
   const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return null;
   const { data: { user }, error } = await supabaseServer.auth.getUser(token);
@@ -45,6 +40,7 @@ async function authenticate(req: Request): Promise<AuthContext | null> {
 }
 
 async function canManageWorkspace(workspaceId: string, accountId: string) {
+  const supabaseServer = getSupabaseAdmin();
   const { data } = await supabaseServer
     .from("workspace_members")
     .select("role")
@@ -55,6 +51,7 @@ async function canManageWorkspace(workspaceId: string, accountId: string) {
 }
 
 async function getWorkspaceRole(workspaceId: string, accountId: string) {
+  const supabaseServer = getSupabaseAdmin();
   const { data } = await supabaseServer
     .from("workspace_members")
     .select("role")
@@ -74,6 +71,7 @@ async function createNotification(input: {
   href?: string;
   metadata?: any;
 }) {
+  const supabaseServer = getSupabaseAdmin();
   await supabaseServer.from("workspace_notifications").insert({
     workspace_id: input.workspaceId,
     recipient_account_id: input.recipientAccountId,
@@ -87,6 +85,7 @@ async function createNotification(input: {
 }
 
 export async function GET(req: Request) {
+  const supabaseServer = getSupabaseAdmin();
   const url = new URL(req.url);
   const previewToken = url.searchParams.get("preview_token") || url.searchParams.get("token");
   if (previewToken) {
@@ -200,6 +199,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const supabaseServer = getSupabaseAdmin();
   const auth = await authenticate(req);
   if (!auth) return NextResponse.json({ error: "Autenticazione richiesta" }, { status: 401 });
   const body = await req.json();
@@ -261,7 +261,10 @@ export async function POST(req: Request) {
     });
   }
 
-  const origin = req.headers.get("origin") || process.env.NEXT_PUBLIC_SITE_URL || "https://chrono.cristianobleve.com";
+  const origin =
+    req.headers.get("origin") ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    new URL(req.url).origin;
   const inviteUrl = `${origin}/invite/${rawToken}`;
 
   const mailResult = await sendWorkspaceInviteEmail({
@@ -285,6 +288,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const supabaseServer = getSupabaseAdmin();
   const auth = await authenticate(req);
   if (!auth) return NextResponse.json({ error: "Autenticazione richiesta" }, { status: 401 });
   const { id, member_id: memberId, workspace_id: workspaceId } = await req.json();
@@ -373,6 +377,7 @@ export async function DELETE(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const supabaseServer = getSupabaseAdmin();
   const body = await req.json();
   if (body.action === "update_member") {
     const auth = await authenticate(req);

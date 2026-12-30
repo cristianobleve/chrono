@@ -126,7 +126,7 @@ const ACTION_OUTPUT_FIELDS: Record<string, NodeOutputFieldDef[]> = {
   ],
   "chrono:update_project_status": [
     { key: "project.id", get label() { return trStatic("Project ID", "ID Progetto"); }, sample: "proj-123" },
-    { key: "project.identifier", get label() { return trStatic("Project Identifier", "Identificativo Progetto"); }, sample: "PRJ-321" },
+    { key: "project.identifier", get label() { return trStatic("Project Identifier", "Identificativo Progetto"); }, sample: "PRJ-101" },
     {
       key: "project.name",
       get label() { return trStatic("Project Name", "Nome Progetto"); },
@@ -144,19 +144,19 @@ const ACTION_OUTPUT_FIELDS: Record<string, NodeOutputFieldDef[]> = {
   ],
   "extpackets_pdf:analyze_pdf_entities": [
     { key: "vatNumbers", get label() { return trStatic("Detected VAT numbers", "Partite IVA rilevate"); }, sample: "[\"IT09876543210\"]" },
-    { key: "fiscalCodes", get label() { return trStatic("Detected tax codes", "Codici fiscali rilevati"); }, sample: "[\"BLVCST95A01H501X\"]" },
+    { key: "fiscalCodes", get label() { return trStatic("Detected tax codes", "Codici fiscali rilevati"); }, sample: "[\"RSSMRA80A01H501U\"]" },
     { key: "ibans", get label() { return trStatic("Detected IBANs", "IBAN rilevati"); }, sample: "[]" },
     { key: "length", get label() { return trStatic("Analyzed text length", "Lunghezza testo analizzato"); }, sample: "1240" },
   ],
   "extpackets_media:register_media_asset": [
     { key: "title", get label() { return trStatic("Content title", "Titolo contenuto"); }, sample: "Demo Release" },
-    { key: "mediaUrl", get label() { return trStatic("Stream or file URL", "URL stream o file"); }, sample: "https://cdn.cristianobleve.com/streams/demo/master.m3u8" },
+    { key: "mediaUrl", get label() { return trStatic("Stream or file URL", "URL stream o file"); }, sample: "https://cdn.example.com/streams/demo/master.m3u8" },
     { key: "kind", get label() { return trStatic("Target player", "Player target"); }, sample: "video" },
     { key: "theme", get label() { return trStatic("Player theme", "Tema player"); }, sample: "monochrome" },
   ],
   "extpackets_media:probe_stream_manifest": [
     { key: "status", get label() { return trStatic("HTTP Status", "Codice HTTP"); }, sample: "200" },
-    { key: "url", get label() { return trStatic("Verified stream URL", "URL stream verificato"); }, sample: "https://cdn.cristianobleve.com/streams/demo/master.m3u8" },
+    { key: "url", get label() { return trStatic("Verified stream URL", "URL stream verificato"); }, sample: "https://cdn.example.com/streams/demo/master.m3u8" },
   ],
   "discord:send_webhook_message": [
     { key: "delivered", get label() { return trStatic("Delivered", "Consegnato"); }, sample: "true" },
@@ -354,15 +354,15 @@ const ACTION_OUTPUT_FIELDS: Record<string, NodeOutputFieldDef[]> = {
   ],
   "github:create_issue": [
     { key: "number", get label() { return trStatic("GitHub Issue Number", "Numero Issue GitHub"); }, sample: "48" },
-    { key: "url", get label() { return trStatic("GitHub Issue URL", "URL Issue GitHub"); }, sample: "https://github.com/cristianobleve/chrono/issues/48" },
+    { key: "url", get label() { return trStatic("GitHub Issue URL", "URL Issue GitHub"); }, sample: "https://github.com/example-org/chrono/issues/48" },
   ],
   "github:comment_issue": [
     { key: "commentId", get label() { return trStatic("GitHub Comment ID", "ID Commento GitHub"); }, sample: "981234" },
-    { key: "url", get label() { return trStatic("GitHub Comment URL", "URL Commento GitHub"); }, sample: "https://github.com/cristianobleve/chrono/issues/48#issuecomment-981234" },
+    { key: "url", get label() { return trStatic("GitHub Comment URL", "URL Commento GitHub"); }, sample: "https://github.com/example-org/chrono/issues/48#issuecomment-981234" },
   ],
   "github:dispatch_repository_event": [
     { key: "dispatched", get label() { return trStatic("Dispatch sent", "Dispatch inviato"); }, sample: "true" },
-    { key: "repo", get label() { return trStatic("Target repository", "Repository target"); }, sample: "cristianobleve/chrono" },
+    { key: "repo", get label() { return trStatic("Target repository", "Repository target"); }, sample: "example-org/chrono" },
     { key: "eventType", get label() { return trStatic("Workflow event type", "Event type workflow"); }, sample: "chrono-deploy" },
   ],
   "gitlab:create_issue": [

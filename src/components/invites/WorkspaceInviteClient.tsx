@@ -81,8 +81,8 @@ export function WorkspaceInviteClient({ token }: WorkspaceInviteClientProps) {
                 icon_color: "#ffffff",
               },
               inviter: {
-                name: "Cristiano Bleve",
-                username: "cristianobleve",
+                name: "Alex Rivera",
+                username: "arivera",
               },
             });
             setLoading(false);

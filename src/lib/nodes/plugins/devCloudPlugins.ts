@@ -998,8 +998,8 @@ export const cloudflarePlugin: NodePluginDefinition = {
       },
       get description() {
         return trStatic(
-          "Invalidates cache for the entire Zone or specific URLs (e.g. img/cdn.cristianobleve.com).",
-          "Invalida la cache di tutta la Zone o di URL specifici (es. img/cdn.cristianobleve.com)."
+          "Invalidates cache for the entire Zone or specific URLs (e.g. img.example.com).",
+          "Invalida la cache di tutta la Zone o di URL specifici (es. img.example.com)."
         );
       },
       requiresConnection: true,

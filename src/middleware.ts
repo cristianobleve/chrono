@@ -11,13 +11,11 @@ const publicPaths = [
   "/installer",
   "/privacy",
   "/terms",
-  "/ascii-generator",
   "/login",
   "/signup",
   "/reset-password",
   "/auth/callback",
   "/invite",
-  "/api/email-preview",
   "/api/workspace/invites",
   "/api/auth/reset-password",
   "/api/auth/logout",
@@ -48,7 +46,6 @@ function isStaticAsset(pathname: string) {
     pathname === "/icon.png" ||
     pathname === "/chrono_icon.png" ||
     pathname === "/chrono-wordmark.svg" ||
-    pathname === "/name.svg" ||
     pathname === "/favicon.svg" ||
     /\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?|ttf|otf|mp4|webm)$/i.test(pathname)
   );

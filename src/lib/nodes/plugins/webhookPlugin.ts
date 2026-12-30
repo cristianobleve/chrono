@@ -53,7 +53,7 @@ export const webhookPlugin: NodePluginDefinition = {
         );
       },
       type: "url",
-      placeholder: "https://chrono.cristianobleve.com/media/...",
+      placeholder: "https://chrono.example.com/media/...",
     },
   ],
   triggers: [
@@ -100,7 +100,7 @@ export const webhookPlugin: NodePluginDefinition = {
       },
       inboundWebhook: true,
       samplePayload: {
-        service: "api.cristianobleve.com",
+        service: "api.example.com",
         status: "degraded",
         latencyMs: 920,
       },

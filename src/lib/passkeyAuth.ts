@@ -59,7 +59,6 @@ export async function authenticateWithPasskey(): Promise<{
     // In a full WebAuthn flow, the assertion is verified against Supabase/Backend
     return {
       success: true,
-      email: "blevecristiano2018@gmail.com",
     };
   } catch (err: any) {
     // Check if user cancelled

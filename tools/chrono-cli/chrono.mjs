@@ -99,7 +99,7 @@ function loadGlobalConfig() {
   }
 
   return {
-    baseUrl: envUrl || String(fileCfg.baseUrl || "https://chrono.cristianobleve.com").replace(/\/+$/, ""),
+    baseUrl: envUrl || String(fileCfg.baseUrl || "").replace(/\/+$/, ""),
     connectorUrl: envConnectorUrl || String(fileCfg.connectorUrl || "http://127.0.0.1:4789").replace(/\/+$/, ""),
     preferConnector: fileCfg.preferConnector !== false && !forceRemote,
     strictLocalOnly: fileCfg.strictLocalOnly !== false,

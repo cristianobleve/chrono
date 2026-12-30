@@ -1,32 +1,16 @@
 import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import {
   normalizeAccountMediaFields,
   normalizeProjectMediaFields,
   normalizeStoredMediaUrl,
 } from "@/lib/mediaUrl";
 import { dispatchChronoNodeEvent } from "@/lib/nodes/engine";
-
-const supabaseUrl =
-  process.env.SUPABASE_URL ||
-  process.env.NEXT_PUBLIC_SUPABASE_URL;
-
-const supabaseKey = process.env.SUPABASE_SECRET_KEY;
-
-if (!supabaseUrl || !supabaseKey) {
-  throw new Error("Missing SUPABASE_URL and SUPABASE_SECRET_KEY environment variables");
-}
-
-const supabaseServer = createClient(supabaseUrl, supabaseKey, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-  },
-});
+import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 
 export async function POST(req: Request) {
   try {
+    const supabaseServer = getSupabaseAdmin();
     const body = await req.json();
     const { action, payload } = body;
 
@@ -1277,6 +1261,7 @@ type AuthContext = {
 };
 
 async function authenticateRequest(req: Request): Promise<AuthContext | null> {
+  const supabaseServer = getSupabaseAdmin();
   const authorization = req.headers.get("authorization");
   const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return null;
@@ -1315,6 +1300,7 @@ function canManageAccounts(role: string) {
 
 async function hasWorkspaceAccess(workspaceId: string, accountId: string): Promise<boolean> {
   if (!workspaceId || !accountId) return false;
+  const supabaseServer = getSupabaseAdmin();
   const { data, error } = await supabaseServer
     .from("workspace_members")
     .select("id")
@@ -1327,6 +1313,7 @@ async function hasWorkspaceAccess(workspaceId: string, accountId: string): Promi
 
 
 async function resolveWorkspaceId(action: string, payload: any): Promise<string | null> {
+  const supabaseServer = getSupabaseAdmin();
   const directWorkspaceId = payload?.workspace_id || payload?.project?.workspace_id;
   if (directWorkspaceId) return directWorkspaceId;
 
@@ -1386,6 +1373,7 @@ async function resolveWorkspaceId(action: string, payload: any): Promise<string 
 
 async function lookupWorkspaceId(table: string, id?: string) {
   if (!id) return null;
+  const supabaseServer = getSupabaseAdmin();
   const { data } = await supabaseServer.from(table).select("workspace_id").eq("id", id).maybeSingle();
   return data?.workspace_id || null;
 }

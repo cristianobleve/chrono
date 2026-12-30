@@ -80,10 +80,10 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
         pageCount: 2,
         entities: {
           vatNumbers: ["IT09876543210"],
-          fiscalCodes: ["BLVCST95A01H501X"],
+          fiscalCodes: ["RSSMRA80A01H501U"],
           amounts: ["1240.00 EUR"],
         },
-        projectRef: "PRJ-321",
+        projectRef: "PRJ-101",
       },
     },
     {
@@ -100,10 +100,10 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
       inboundWebhook: true,
       samplePayload: {
         filename: "DDT-20261227-signed.pdf",
-        signedBy: "Cristiano Bleve",
+        signedBy: "Alex Rivera",
         fieldsFilled: 11,
         certificateEmbedded: false,
-        url: "https://chrono.cristianobleve.com/media/demo/ddt-signed.pdf",
+        url: "https://chrono.example.com/media/demo/ddt-signed.pdf",
       },
     },
   ],
@@ -134,7 +134,7 @@ export const extpacketsPdfPlugin: NodePluginDefinition = {
           },
           type: "text",
           required: true,
-          placeholder: "PRJ-321",
+          placeholder: "PRJ-101",
         },
         {
           name: "recipientName",
@@ -325,7 +325,7 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
         return trStatic("HLS stream CDN Base URL", "Base URL CDN stream HLS");
       },
       type: "url",
-      placeholder: "https://cdn.cristianobleve.com/streams",
+      placeholder: "https://cdn.example.com/streams",
     },
   ],
   triggers: [
@@ -344,7 +344,7 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
       samplePayload: {
         filename: "demo-release-1080p.mp4",
         mimeType: "video/mp4",
-        url: "https://chrono.cristianobleve.com/media/ws/attachment/demo.mp4",
+        url: "https://chrono.example.com/media/ws/attachment/demo.mp4",
         sizeBytes: 14200412,
       },
     },
@@ -361,7 +361,7 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
       },
       inboundWebhook: true,
       samplePayload: {
-        masterUrl: "https://cdn.cristianobleve.com/streams/demo/master.m3u8",
+        masterUrl: "https://cdn.example.com/streams/demo/master.m3u8",
         durationSec: 128,
         renditions: ["1080p", "720p", "480p"],
       },
@@ -447,7 +447,7 @@ export const extpacketsMediaPlugin: NodePluginDefinition = {
           },
           type: "url",
           required: true,
-          placeholder: "https://cdn.cristianobleve.com/streams/demo/master.m3u8",
+          placeholder: "https://cdn.example.com/streams/demo/master.m3u8",
         },
       ],
     },

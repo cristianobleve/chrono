@@ -19,9 +19,9 @@ export function useHydrated(): boolean {
 
 /**
  * Format user display name based on user preference:
- * - "full_name": e.g. "Cristiano Bleve"
- * - "username": e.g. "@blevecristiano2018"
- * - "first_name": e.g. "Cristiano"
+ * - "full_name": e.g. "Alex Rivera"
+ * - "username": e.g. "@arivera"
+ * - "first_name": e.g. "Alex"
  */
 export function formatUserDisplayName(
   user?: DisplayNameUser | null,

@@ -51,6 +51,13 @@ ehthumbs.db
 # Tooling and desktop build
 graphify-out/
 .agents/
+.chrono.json
+.chrono/
+.wrangler/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/hook.cache.json
 src-tauri/target/
 src-tauri/*.key
 

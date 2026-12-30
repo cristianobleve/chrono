@@ -242,16 +242,16 @@ export const DEMO_COVER_PRESETS: Array<{ id: string; label: string; url: string 
 export const DEMO_USERS: DemoUser[] = [
   {
     id: "u-1",
-    name: "Cristiano Bleve",
-    handle: "cristiano",
-    initials: "CB",
+    name: "Alex Rivera",
+    handle: "arivera",
+    initials: "AR",
     role: "Owner",
     roleLevel: "owner",
     get title() {
-      return trStatic("Founder & System Architect", "Founder e System Architect");
+      return trStatic("System Architect", "System Architect");
     },
     department: "Engineering",
-    email: "cristiano@chrono.local",
+    email: "alex.rivera@chrono.local",
     phone: "+39 02 9475 1100",
     get location() {
       return trStatic("Milan, Italy", "Milano, Italia");
@@ -263,8 +263,8 @@ export const DEMO_USERS: DemoUser[] = [
         "Architettura Chrono, sincronizzazione Rust locale, automazioni Nodes e contabilità commesse."
       );
     },
-    github: "cristianobleve",
-    website: "https://chrono.cristianobleve.com",
+    github: "example-org",
+    website: "https://chrono.example.com",
     availabilityStatus: "online",
     get statusText() {
       return trStatic("Working on v2.1 release", "Operativo su rilascio v2.1");
@@ -330,7 +330,7 @@ export const DEMO_USERS: DemoUser[] = [
 export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
   {
     id: "p-chrono",
-    identifier: "PRJ-321",
+    identifier: "PRJ-101",
     slug: "chrono",
     name: "chrono",
     get summary() {
@@ -352,14 +352,14 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     leadId: "u-1",
     memberIds: ["u-1", "u-2", "u-3"],
     targetDate: "2026-12-30",
-    repoUrl: "https://github.com/cristianobleve/chrono",
+    repoUrl: "https://github.com/example-org/chrono",
     links: [
       {
         id: "lnk-c1",
         get title() {
           return trStatic("Chrono GitHub Repository", "Repository GitHub Chrono");
         },
-        url: "https://github.com/cristianobleve/chrono",
+        url: "https://github.com/example-org/chrono",
         category: "github",
       },
       {
@@ -367,7 +367,7 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
         get title() {
           return trStatic("Chrono Web Portal", "Portale Web Chrono");
         },
-        url: "https://chrono.cristianobleve.com",
+        url: "https://chrono.example.com",
         category: "web",
       },
     ],
@@ -436,9 +436,9 @@ export const INITIAL_DEMO_PROJECTS: DemoProject[] = [
     leadId: "u-1",
     memberIds: ["u-1", "u-2"],
     targetDate: "2026-12-27",
-    repoUrl: "https://extpackets.cristianobleve.com/docs",
+    repoUrl: "https://docs.example.com/extpackets",
     links: [
-      { id: "lnk-ep1", title: "ExtPackets Docs & llms.txt", url: "https://extpackets.cristianobleve.com/docs", category: "docs" },
+      { id: "lnk-ep1", title: "ExtPackets Docs & llms.txt", url: "https://docs.example.com/extpackets", category: "docs" },
     ],
     milestones: [
       { id: "m-ep1", name: "@cristianobleve/player v1.0.24", targetDate: "2026-12-20", completed: true },
@@ -1434,7 +1434,7 @@ export const INITIAL_DEMO_NODES: DemoNodeItem[] = [
     get lastRun() {
       return trStatic("3 hrs ago", "3 ore fa");
     },
-    inboundUrl: "https://chrono.cristianobleve.com/api/nodes/webhooks/node-2",
+    inboundUrl: "https://chrono.example.com/api/nodes/webhooks/node-2",
   },
   {
     id: "node-3",
@@ -1480,7 +1480,7 @@ export const INITIAL_DEMO_NODES: DemoNodeItem[] = [
     get lastRun() {
       return trStatic("35 min ago", "35 min fa");
     },
-    inboundUrl: "https://chrono.cristianobleve.com/api/nodes/webhooks/node-3",
+    inboundUrl: "https://chrono.example.com/api/nodes/webhooks/node-3",
   },
   {
     id: "node-4",
@@ -1528,7 +1528,7 @@ export const INITIAL_DEMO_NODES: DemoNodeItem[] = [
     get lastRun() {
       return trStatic("2 hrs ago", "2 ore fa");
     },
-    inboundUrl: "https://chrono.cristianobleve.com/api/nodes/webhooks/node-4",
+    inboundUrl: "https://chrono.example.com/api/nodes/webhooks/node-4",
   },
   {
     id: "node-5",
@@ -1576,7 +1576,7 @@ export const INITIAL_DEMO_NODES: DemoNodeItem[] = [
     get lastRun() {
       return trStatic("1 hr ago", "1 ora fa");
     },
-    inboundUrl: "https://chrono.cristianobleve.com/api/nodes/webhooks/node-5",
+    inboundUrl: "https://chrono.example.com/api/nodes/webhooks/node-5",
   },
   {
     id: "node-6",
@@ -1614,7 +1614,7 @@ export const INITIAL_DEMO_NODES: DemoNodeItem[] = [
     get lastRun() {
       return trStatic("2 days ago", "2 giorni fa");
     },
-    inboundUrl: "https://chrono.cristianobleve.com/api/nodes/webhooks/node-6",
+    inboundUrl: "https://chrono.example.com/api/nodes/webhooks/node-6",
   },
 ];
 
@@ -1858,7 +1858,7 @@ export const INITIAL_DEMO_PLUGINS: DemoPluginConnection[] = [
     name: "GitHub Repository Sync",
     category: "dev",
     connected: true,
-    hint: "cristianobleve/chrono",
+    hint: "example-org/chrono",
     get detail() {
       return trStatic(
         "Push, Pull Request, Release, issue creation, and repository_dispatch.",

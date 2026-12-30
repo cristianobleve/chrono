@@ -275,7 +275,7 @@ export const CreateWorkspacePage: React.FC<CreateWorkspacePageProps> = ({ onBack
             )}
           >
             <span className="shrink-0 text-[#6c727f] text-[12px] font-mono select-none">
-              chrono.cristianobleve.com/
+              chrono.app/
             </span>
             <input
               type="text"

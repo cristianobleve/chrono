@@ -46,7 +46,7 @@ export const WorkspaceSwitcherDropdown: React.FC<WorkspaceSwitcherDropdownProps>
     return (
       <div className="flex items-center h-8 px-2.5 rounded-[6px] select-none">
         <img
-          src="/name.svg"
+          src="/chrono-wordmark.svg"
           alt="Chrono"
           className="h-3.5 w-auto object-contain opacity-95"
         />

@@ -161,7 +161,7 @@ export const NewWorkspaceModal: React.FC = () => {
             </label>
             <div className="h-9 px-3 rounded-lg bg-[#141518] border border-white/10 flex items-center text-xs text-zinc-500 focus-within:border-white/30 transition-colors">
               <span className="shrink-0 select-none font-mono text-[11px] text-zinc-500">
-                chrono.cristianobleve.com/
+                chrono.app/
               </span>
               <input
                 type="text"

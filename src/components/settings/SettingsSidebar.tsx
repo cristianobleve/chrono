@@ -14,7 +14,6 @@ import {
   Lock,
   ArrowLeft,
   KeyRound,
-  Mail,
   Workflow,
 } from "lucide-react";
 import { useLinearStore } from "@/store/useLinearStore";
@@ -42,7 +41,6 @@ function useSettingsNavGroups() {
     { label: tr("Agents and API", "Agenti e API"), href: "/settings/ai", icon: <KeyRound className="w-4 h-4" /> },
     { label: tr("Nodes and Plugins", "Nodes e Plugin"), href: "/settings/nodes", icon: <Workflow className="w-4 h-4" /> },
     { label: tr("Data and Backup", "Dati e Backup"), href: "/settings/database", icon: <Database className="w-4 h-4" /> },
-    { label: tr("Email Templates", "Template Email"), href: "/email-preview", icon: <Mail className="w-4 h-4" /> },
   ];
 
   const secondaryItems: NavItem[] = [

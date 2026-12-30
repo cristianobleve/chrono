@@ -219,22 +219,6 @@ export const CHRONO_PRIVACY_SERVICES: ConsentServiceEntry[] = [
     mechanismEn: "External image requests",
   },
   {
-    id: "cristianobleve-font-cdn",
-    category: "third_party",
-    nameIt: "Asset Font CDN (fonts.cristianobleve.com)",
-    nameEn: "Font CDN Assets (fonts.cristianobleve.com)",
-    provider: "fonts.cristianobleve.com",
-    storageKeys: ["fonts.cristianobleve.com"],
-    purposeIt:
-      "Caricamento opzionale di font web remoti aggiuntivi rispetto ai font Stack Sans e Inter Display gia inclusi in locale.",
-    purposeEn:
-      "Optional loading of supplemental remote webfonts beyond the self-hosted Stack Sans and Inter Display fonts.",
-    retentionIt: "Cache HTTP del browser",
-    retentionEn: "Browser HTTP cache",
-    mechanismIt: "Foglio di stile esterno opzionale",
-    mechanismEn: "Optional external stylesheet",
-  },
-  {
     id: "oauth-and-ai-on-demand",
     category: "third_party",
     nameIt: "Provider OAuth & AI su richiesta",

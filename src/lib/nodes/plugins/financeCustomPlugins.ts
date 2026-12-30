@@ -491,7 +491,7 @@ export const customToolPlugin: NodePluginDefinition = {
         );
       },
       type: "url",
-      placeholder: "https://chrono.cristianobleve.com/media/...",
+      placeholder: "https://chrono.example.com/media/...",
     },
     {
       name: "baseUrl",
@@ -528,7 +528,7 @@ export const customToolPlugin: NodePluginDefinition = {
       samplePayload: {
         tool: "erp-internal",
         action: "sync_order",
-        projectRef: "PRJ-321",
+        projectRef: "PRJ-101",
         data: {
           amount: 420,
           get note() {

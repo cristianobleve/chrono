@@ -208,7 +208,7 @@ export const ProviderOAuthAccountPanel: React.FC<ProviderOAuthAccountPanelProps>
   };
 
   const originHint =
-    typeof window !== "undefined" ? window.location.origin : "https://chrono.cristianobleve.com";
+    typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
 
   const currentTargetValue = (() => {
     switch (provider) {

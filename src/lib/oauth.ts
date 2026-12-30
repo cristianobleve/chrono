@@ -29,7 +29,7 @@ export interface ChronoOAuthResult {
   error?: string;
 }
 
-const DEFAULT_PUBLIC_CHRONO_URL = "https://chrono.cristianobleve.com";
+const DEFAULT_PUBLIC_CHRONO_URL = "";
 
 export async function signInWithChronoOAuth({
   provider,

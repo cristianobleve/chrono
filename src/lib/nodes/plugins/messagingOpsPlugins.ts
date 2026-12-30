@@ -80,11 +80,11 @@ export const slackPlugin: NodePluginDefinition = {
         command: "/chrono",
         get text() {
           return trStatic(
-            "open issue electrical panel checks PRJ-321",
-            "apri issue verifiche quadristica PRJ-321"
+            "open issue electrical panel checks PRJ-101",
+            "apri issue verifiche quadristica PRJ-101"
           );
         },
-        user_name: "cristiano",
+        user_name: "operator",
       },
     },
   ],
@@ -439,7 +439,7 @@ export const whatsappPlugin: NodePluginDefinition = {
           },
           type: "url",
           required: true,
-          placeholder: "https://chrono.cristianobleve.com/media/...",
+          placeholder: "https://chrono.example.com/media/...",
         },
         {
           name: "caption",

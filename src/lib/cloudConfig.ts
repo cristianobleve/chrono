@@ -3,14 +3,18 @@ import { isDesktopApp } from "./desktop";
 import { saveCloudConfigToSqlite } from "./desktopStorage";
 
 export type ChronoConnectionMode = "local" | "cloud";
+export type ChronoStorageMode = "local" | "instance_proxy" | "custom_cdn";
 
 export interface ChronoCloudConfig {
   mode: ChronoConnectionMode;
   offlineMode: boolean;
+  setupCompleted: boolean;
   connectorUrl: string;
   serverUrl: string;
   supabaseUrl: string;
   supabaseAnonKey: string;
+  storageMode: ChronoStorageMode;
+  mediaBaseUrl: string;
   linkedEmail: string | null;
   lastSyncedAt: string | null;
 }
@@ -36,10 +40,13 @@ const ENV_CHRONO_API_URL = (process.env.NEXT_PUBLIC_CHRONO_API_URL || "").trim()
 const DEFAULT_CONFIG: ChronoCloudConfig = {
   mode: "local",
   offlineMode: true,
+  setupCompleted: false,
   connectorUrl: DEFAULT_CONNECTOR_URL,
   serverUrl: "",
   supabaseUrl: "",
   supabaseAnonKey: "",
+  storageMode: "local",
+  mediaBaseUrl: "",
   linkedEmail: null,
   lastSyncedAt: null,
 };
@@ -81,10 +88,20 @@ export function getCloudConfig(): ChronoCloudConfig {
       return {
         mode: offlineMode ? "local" : mode,
         offlineMode,
-        connectorUrl: normalizeServerUrl(parsed.connectorUrl || DEFAULT_CONNECTOR_URL) || DEFAULT_CONNECTOR_URL,
+        setupCompleted:
+          typeof parsed.setupCompleted === "boolean" ? parsed.setupCompleted : true,
+        connectorUrl:
+          normalizeServerUrl(parsed.connectorUrl || DEFAULT_CONNECTOR_URL) || DEFAULT_CONNECTOR_URL,
         serverUrl: normalizeServerUrl(parsed.serverUrl || ""),
         supabaseUrl: (parsed.supabaseUrl || "").trim(),
         supabaseAnonKey: (parsed.supabaseAnonKey || "").trim(),
+        storageMode:
+          parsed.storageMode === "instance_proxy" || parsed.storageMode === "custom_cdn"
+            ? parsed.storageMode
+            : offlineMode
+              ? "local"
+              : "instance_proxy",
+        mediaBaseUrl: normalizeServerUrl(parsed.mediaBaseUrl || ""),
         linkedEmail: parsed.linkedEmail || null,
         lastSyncedAt: parsed.lastSyncedAt || null,
       };
@@ -94,17 +111,20 @@ export function getCloudConfig(): ChronoCloudConfig {
   }
 
   // On web, default to cloud mode when Supabase env vars are configured.
-  // On desktop standalone builds, stay plug-and-play in local mode until the user connects an account.
+  // On desktop standalone builds, stay agnostic in local SQLite mode until configured by the user.
   const desktop = isDesktopApp();
   const webCloudReady = !desktop && Boolean(ENV_SUPABASE_URL && ENV_SUPABASE_ANON_KEY);
   return {
     ...DEFAULT_CONFIG,
     mode: webCloudReady ? "cloud" : "local",
     offlineMode: !webCloudReady,
+    setupCompleted: !desktop,
     connectorUrl: DEFAULT_CONNECTOR_URL,
-    serverUrl: normalizeServerUrl(ENV_CHRONO_API_URL),
-    supabaseUrl: ENV_SUPABASE_URL,
-    supabaseAnonKey: ENV_SUPABASE_ANON_KEY,
+    serverUrl: desktop ? "" : normalizeServerUrl(ENV_CHRONO_API_URL),
+    supabaseUrl: desktop ? "" : ENV_SUPABASE_URL,
+    supabaseAnonKey: desktop ? "" : ENV_SUPABASE_ANON_KEY,
+    storageMode: webCloudReady ? "instance_proxy" : "local",
+    mediaBaseUrl: "",
   };
 }
 
@@ -136,6 +156,12 @@ export function saveCloudConfig(updates: Partial<ChronoCloudConfig>): ChronoClou
       updates.supabaseAnonKey !== undefined
         ? updates.supabaseAnonKey.trim()
         : current.supabaseAnonKey,
+    storageMode: updates.storageMode ?? current.storageMode,
+    mediaBaseUrl:
+      updates.mediaBaseUrl !== undefined
+        ? normalizeServerUrl(updates.mediaBaseUrl)
+        : current.mediaBaseUrl,
+    setupCompleted: updates.setupCompleted ?? current.setupCompleted,
   };
 
   if (typeof window !== "undefined") {
@@ -163,8 +189,9 @@ export function subscribeCloudConfig(listener: ConfigListener): () => void {
 
 export function getEffectiveSupabaseCredentials(): { url: string; anonKey: string } | null {
   const cfg = getCloudConfig();
-  const url = (cfg.supabaseUrl || ENV_SUPABASE_URL).trim();
-  const anonKey = (cfg.supabaseAnonKey || ENV_SUPABASE_ANON_KEY).trim();
+  const desktop = isDesktopApp();
+  const url = (cfg.supabaseUrl || (desktop ? "" : ENV_SUPABASE_URL)).trim();
+  const anonKey = (cfg.supabaseAnonKey || (desktop ? "" : ENV_SUPABASE_ANON_KEY)).trim();
   if (!url || !anonKey) return null;
   return { url, anonKey };
 }
@@ -181,6 +208,7 @@ export function hasNetworkConnection(): boolean {
 export function isOfflineModeActive(): boolean {
   const cfg = getCloudConfig();
   if (cfg.mode === "local" || cfg.offlineMode) return true;
+  if (!isSupabaseConfigured()) return true;
   if (!hasNetworkConnection()) return true;
   return false;
 }
@@ -189,7 +217,8 @@ export function getConnectionSnapshot(): ConnectionSnapshot {
   const cfg = getCloudConfig();
   const networkOnline = hasNetworkConnection();
   const supabaseConfigured = isSupabaseConfigured();
-  const isOffline = cfg.mode === "local" || cfg.offlineMode || !networkOnline;
+  const isOffline =
+    cfg.mode === "local" || cfg.offlineMode || !networkOnline || !supabaseConfigured;
   let reason: ConnectionSnapshot["reason"] = "cloud";
   if (cfg.mode === "local" || cfg.offlineMode) {
     reason = "local_mode";
@@ -240,7 +269,7 @@ export function getChronoApiBaseUrl(): string {
 
 export function hasRemoteApiBackend(): boolean {
   if (typeof window === "undefined") return false;
-  if (isOfflineModeActive()) return false;
+  if (isOfflineModeActive() || !isSupabaseConfigured()) return false;
   if (!isDesktopApp()) return true;
   return Boolean(getChronoApiBaseUrl());
 }
@@ -280,6 +309,8 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
 export interface RemoteChronoServerProbe {
   ok: boolean;
   serverUrl: string;
+  siteUrl?: string;
+  mediaBaseUrl?: string;
   supabaseUrl?: string;
   supabaseAnonKey?: string;
   latencyMs?: number;
@@ -331,6 +362,8 @@ export async function probeChronoServer(rawUrl: string): Promise<RemoteChronoSer
 
     const data = (await res.json()) as {
       ok?: boolean;
+      siteUrl?: string;
+      mediaBaseUrl?: string;
       supabaseUrl?: string;
       supabaseAnonKey?: string;
     };
@@ -350,6 +383,8 @@ export async function probeChronoServer(rawUrl: string): Promise<RemoteChronoSer
     return {
       ok: true,
       serverUrl,
+      siteUrl: (data.siteUrl || serverUrl).trim(),
+      mediaBaseUrl: (data.mediaBaseUrl || `${serverUrl}/media`).trim(),
       supabaseUrl: data.supabaseUrl,
       supabaseAnonKey: data.supabaseAnonKey,
       latencyMs: elapsed,

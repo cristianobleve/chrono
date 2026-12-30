@@ -62,7 +62,7 @@ export function normalizeRejectUnauthorized(value: unknown): boolean {
 }
 
 export function formatFromIdentity(fromEmail?: string, fromName?: string): string {
-  const fallback = sanitizeHeaderText(process.env.SMTP_FROM || "Chrono <chrono@cristianobleve.com>");
+  const fallback = sanitizeHeaderText(process.env.SMTP_FROM || "Chrono <noreply@chrono.local>");
   const cleanEmail = sanitizeHeaderText(fromEmail || "", 180);
   const cleanName = sanitizeHeaderText(fromName || "", 100);
 

@@ -262,15 +262,6 @@ export const ChronoNavbar: React.FC = () => {
                     <Timer size={14} className="text-zinc-400 group-hover:text-white transition-colors" />
                     <span>{t.nav.pomodoro}</span>
                   </Link>
-
-                  <Link
-                    href="/ascii-generator"
-                    onClick={() => setUserMenuOpen(false)}
-                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-[7px] text-xs text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors group cursor-pointer"
-                  >
-                    <ImageIcon size={14} className="text-zinc-400 group-hover:text-white transition-colors" />
-                    <span>ASCII</span>
-                  </Link>
                 </div>
 
                 {/* Logout Action */}

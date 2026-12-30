@@ -26,7 +26,7 @@ export const AISettingsView: React.FC = () => {
     preferences.aiModel || "gemini-flash-lite-latest"
   );
   const [drawerModel, setDrawerModel] = useState<AIModelDefinition | null>(null);
-  const [apiBaseUrl, setApiBaseUrl] = useState("https://chrono.cristianobleve.com/api/v1");
+  const [apiBaseUrl, setApiBaseUrl] = useState("http://localhost:3000/api/v1");
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
 
   const apiKeys = preferences.apiKeys || {};

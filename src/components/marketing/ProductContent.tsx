@@ -228,10 +228,10 @@ export function ProductContent() {
               </p>
               <div className="hl-rise flex flex-wrap items-center gap-2.5 pt-2" style={{ "--i": 2 } as React.CSSProperties}>
                 <Link
-                  href="/login"
+                  href="/#self-host"
                   className="h-[38px] px-4 rounded-[9px] bg-[#0a0a0a] hover:bg-neutral-800 text-white text-[13.5px] font-medium shadow-[var(--hl-lift)] hl-press inline-flex items-center gap-1.5"
                 >
-                  <span>{isIt ? "Apri Dashboard" : "Open Dashboard"}</span>
+                  <span>{isIt ? "Crea la tua istanza" : "Deploy your instance"}</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
                 </Link>
                 <Link

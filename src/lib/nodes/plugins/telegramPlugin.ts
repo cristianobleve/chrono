@@ -130,7 +130,7 @@ export const telegramPlugin: NodePluginDefinition = {
       samplePayload: {
         callback_query: {
           id: "cb_1",
-          data: "approve_ddt:PRJ-321",
+          data: "approve_ddt:PRJ-101",
           from: {
             get username() {
               return trStatic("manager", "responsabile");

@@ -15,7 +15,7 @@ import type { SettingsSectionId } from "@/components/rework/DemoSettingsView";
 import { ChronoLogo } from "@/components/ui/ChronoLogo";
 import { useTranslation } from "@/i18n";
 import { isDesktopApp } from "@/lib/desktop";
-import { getCloudConfig, isOfflineModeActive } from "@/lib/cloudConfig";
+import { getCloudConfig, isOfflineModeActive, isSupabaseConfigured } from "@/lib/cloudConfig";
 
 const TOOL_TITLES: Record<string, [string, string]> = {
   "/agent": ["Chrono Agent", "Chrono Agent"],
@@ -29,7 +29,6 @@ const TOOL_TITLES: Record<string, [string, string]> = {
   "/tags": ["Tags", "Tag"],
   "/views": ["Views", "Viste"],
   "/projects/import": ["Import Project", "Importa Progetto"],
-  "/email-preview": ["Email Templates", "Template Email"],
   "/reviews": ["Reviews", "Revisioni"],
 };
 
@@ -87,9 +86,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     "/privacy",
     "/terms",
   ].some((route) => pathname === route || pathname.startsWith(`${route}/`));
-  const isAsciiGenerator = pathname === "/ascii-generator";
   const isDemo = pathname === "/demo" || pathname.startsWith("/demo/");
-  const isStandalone = isHome || isLogin || isMarketing || isAsciiGenerator || isDemo;
+  const isStandalone = isHome || isLogin || isMarketing || isDemo;
 
   useEffect(() => {
     setDesktopClient(isDesktopApp());
@@ -100,10 +98,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     if (!isDesktopApp() || !_hasHydrated || !_desktopStorageReady) return;
 
     const cfg = getCloudConfig();
-    const localActive = isOfflineModeActive() || cfg.mode === "local";
+    const localActive = isOfflineModeActive() || cfg.mode === "local" || !isSupabaseConfigured();
 
     if (isHome) {
-      if (localActive) {
+      if (localActive || workspaces.length === 0) {
         ensureLocalStandaloneWorkspace();
       }
       const targetHome = resolvePreferredHomePath(defaultHomeView);
@@ -111,7 +109,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       return;
     }
 
-    if (!isStandalone && !isWorkspaceLoading && workspaces.length === 0 && localActive) {
+    if (!isStandalone && !isWorkspaceLoading && workspaces.length === 0) {
       ensureLocalStandaloneWorkspace();
     }
   }, [
@@ -144,7 +142,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }
 
   if (workspaces.length === 0 && !isWorkspaceLoading) {
-    if (desktopClient && (isOfflineModeActive() || getCloudConfig().mode === "local")) {
+    if (desktopClient && (isOfflineModeActive() || getCloudConfig().mode === "local" || !isSupabaseConfigured())) {
       return (
         <div className="h-screen w-screen bg-[#090a0d] flex items-center justify-center text-[12.5px] text-[#9ea4b0]">
           {tr("Initializing local workspace...", "Inizializzazione workspace locale...")}

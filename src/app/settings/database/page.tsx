@@ -667,7 +667,7 @@ export default function DatabaseSettingsPage() {
               type="text"
               value={serverUrlInput}
               onChange={(e) => setServerUrlInput(e.target.value)}
-              placeholder="https://chrono.cristianobleve.com"
+              placeholder="https://chrono.your-domain.com"
               className="h-9 flex-1 rounded-[8px] border border-white/10 bg-[#121316] px-3 text-xs text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
             />
             <button

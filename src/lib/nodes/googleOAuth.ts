@@ -87,12 +87,24 @@ export function isGoogleOAuthConfigured(): boolean {
 export function getGooglePickerPublicConfig(): {
   configured: boolean;
   apiKeyConfigured: boolean;
+  apiKey: string | null;
   appId: string | null;
 } {
+  const apiKey = (
+    process.env.GOOGLE_PICKER_API_KEY ||
+    process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY ||
+    ""
+  ).trim();
+  const appId = (
+    process.env.GOOGLE_APP_ID ||
+    process.env.NEXT_PUBLIC_GOOGLE_APP_ID ||
+    ""
+  ).trim();
   return {
     configured: isGoogleOAuthConfigured(),
-    apiKeyConfigured: Boolean((process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY || "").trim()),
-    appId: (process.env.NEXT_PUBLIC_GOOGLE_APP_ID || "").trim() || null,
+    apiKeyConfigured: Boolean(apiKey),
+    apiKey: apiKey || null,
+    appId: appId || null,
   };
 }
 
@@ -994,7 +1006,12 @@ export async function getValidGoogleAccessToken(params: {
   }
 
   try {
-    const client = resolveGoogleOAuthClientConfig(params.appOrigin || "https://chrono.cristianobleve.com");
+    const client = resolveGoogleOAuthClientConfig(
+      params.appOrigin ||
+        process.env.NEXT_PUBLIC_APP_URL ||
+        process.env.NEXT_PUBLIC_SITE_URL ||
+        "http://localhost:3000"
+    );
     const refreshToken = decryptOAuthSecret(
       String(tokRow.refresh_token_encrypted),
       typeof tokRow.key_version === "number" ? tokRow.key_version : 1

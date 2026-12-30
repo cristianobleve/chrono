@@ -1,12 +1,6 @@
 import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-const supabaseServer = createClient(
-  process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SECRET_KEY!,
-  { auth: { persistSession: false, autoRefreshToken: false } }
-);
+import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 
 type AuthContext = {
   accountId: string;
@@ -15,6 +9,7 @@ type AuthContext = {
 };
 
 async function authenticate(req: Request): Promise<AuthContext | null> {
+  const supabaseServer = getSupabaseAdmin();
   const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return null;
   const { data: { user }, error } = await supabaseServer.auth.getUser(token);
@@ -45,6 +40,7 @@ async function authenticate(req: Request): Promise<AuthContext | null> {
 }
 
 export async function GET(req: Request) {
+  const supabaseServer = getSupabaseAdmin();
   const auth = await authenticate(req);
   if (!auth) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
@@ -108,6 +104,7 @@ export async function GET(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const supabaseServer = getSupabaseAdmin();
   const auth = await authenticate(req);
   if (!auth) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   const body = await req.json();

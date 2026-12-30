@@ -143,7 +143,7 @@ function getEmailAttachments(type: "invite" | "recovery" | "welcome"): SendMailO
 }
 
 function getBaseStyles(isWebPreview = false): string {
-  const fontPrefix = isWebPreview ? "/fonts" : "https://chrono.cristianobleve.com/fonts";
+  const fontPrefix = isWebPreview ? "/fonts" : `${(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/+$/, "")}/fonts`;
 
   return `
     @font-face {
@@ -437,11 +437,13 @@ function getBaseStyles(isWebPreview = false): string {
 function renderEmailFooter(
   userEmail: string,
   footerLogoSrc: string,
-  lang: SupportedLanguage
+  lang: SupportedLanguage,
+  siteUrl?: string
 ): string {
   const currentYear = new Date().getFullYear();
   const sampleEmail = pickLang(lang, "user@domain.com", "utente@dominio.it");
   const emailEscaped = escapeHtml(userEmail || sampleEmail);
+  const resolvedSite = (siteUrl || process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "");
   const sentToNotice = tf(
     lang,
     'Message sent to <span style="color:#09090b;font-weight:500;">{{email}}</span> for your Chrono account. If you did not request this action, you can ignore this email without any changes to your profile.',
@@ -450,6 +452,13 @@ function renderEmailFooter(
   );
   const helpLabel = tf(lang, "Help Center", "Centro assistenza");
   const prefsLabel = tf(lang, "Notification preferences", "Preferenze notifiche");
+  const linksMarkup = resolvedSite
+    ? `<p style="margin:0;font-size:11px;line-height:17px;">
+            <a href="${escapeHtml(resolvedSite)}/resources" target="_blank" style="color:#18181b;text-decoration:underline;margin-right:12px;">${helpLabel}</a>
+            <a href="${escapeHtml(resolvedSite)}/privacy" target="_blank" style="color:#18181b;text-decoration:underline;margin-right:12px;">Privacy</a>
+            <a href="${escapeHtml(resolvedSite)}/settings/preferences" target="_blank" style="color:#18181b;text-decoration:underline;">${prefsLabel}</a>
+          </p>`
+    : "";
 
   return `
     <table role="presentation" class="gmail-section" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -459,13 +468,9 @@ function renderEmailFooter(
             ${sentToNotice}
           </p>
           <p class="gmail-address" style="margin:0 0 10px;font-size:11px;line-height:17px;color:#71717a;">
-            &copy; ${currentYear} Chrono, <a href="https://cristianobleve.com" target="_blank" style="color:#52525b;text-decoration:none;font-weight:500;">cristianobleve.com</a>
+            &copy; ${currentYear} Chrono
           </p>
-          <p style="margin:0;font-size:11px;line-height:17px;">
-            <a href="https://chrono.cristianobleve.com/resources" target="_blank" style="color:#18181b;text-decoration:underline;margin-right:12px;">${helpLabel}</a>
-            <a href="https://chrono.cristianobleve.com/privacy" target="_blank" style="color:#18181b;text-decoration:underline;margin-right:12px;">Privacy</a>
-            <a href="https://chrono.cristianobleve.com/settings/preferences" target="_blank" style="color:#18181b;text-decoration:underline;">${prefsLabel}</a>
-          </p>
+          ${linksMarkup}
         </td>
         <td class="gmail-right">
           <img
@@ -539,7 +544,7 @@ export function renderWorkspaceInviteEmailHtml(
       { email: params.to }
     ),
     ``,
-    `© ${currentYear} Chrono, cristianobleve.com.`,
+    `© ${currentYear} Chrono`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
@@ -694,7 +699,7 @@ export function renderPasswordRecoveryEmailHtml(
       "Il collegamento scade tra 24 ore. Se non hai richiesto il recupero, puoi ignorare questa email senza alcuna modifica al tuo account."
     ),
     ``,
-    `© ${currentYear} Chrono, cristianobleve.com.`,
+    `© ${currentYear} Chrono`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
@@ -805,7 +810,7 @@ export function renderWelcomeEmailHtml(
 } {
   const lang = resolveEmailLang(params.lang, options?.lang);
   const displayName = params.name ? escapeHtml(params.name) : "";
-  const siteUrl = params.siteUrl || "https://chrono.cristianobleve.com";
+  const siteUrl = params.siteUrl || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const subject = params.name
     ? tf(lang, "Chrono account active ({{name}})", "Account Chrono attivo ({{name}})", {
         name: params.name,
@@ -836,7 +841,7 @@ export function renderWelcomeEmailHtml(
     tf(lang, "Open Chrono:", "Apri Chrono:"),
     siteUrl,
     ``,
-    `© ${currentYear} Chrono, cristianobleve.com.`,
+    `© ${currentYear} Chrono`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>

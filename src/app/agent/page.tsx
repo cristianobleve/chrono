@@ -1,11 +1,11 @@
 "use client";
 
-import { ChronoAgentView } from "@/components/agent/ChronoAgentView";
+import { LinearAgentView } from "@/components/agent/LinearAgentView";
 
 export default function AgentPage() {
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
-      <ChronoAgentView />
+      <LinearAgentView />
     </div>
   );
 }

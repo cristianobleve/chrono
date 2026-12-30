@@ -224,7 +224,7 @@ export const DemoSidebar: React.FC<DemoSidebarProps> = ({
             className="flex items-center px-2 py-1.5 rw-squircle-control hover:bg-white/[0.045] min-w-0 cursor-pointer transition-colors"
           >
             <img
-              src="/name.svg"
+              src="/chrono-wordmark.svg"
               alt="Chrono"
               className="h-[1.0625rem] w-auto object-contain opacity-95"
             />

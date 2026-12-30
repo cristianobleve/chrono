@@ -439,13 +439,13 @@ export function HomeLanding() {
           >
             <SpringCopyPill commands={heroCommands} isIt={isIt} />
 
-            <Link
-              href="/login"
+            <a
+              href="#self-host"
               className="h-[40px] px-4 rounded-[9px] bg-[#0a0a0a] hover:bg-neutral-800 text-white text-[13.5px] font-medium shadow-[var(--hl-lift)] hl-press inline-flex items-center gap-1.5 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
             >
-              <span>{isIt ? "Apri Dashboard" : "Open Dashboard"}</span>
+              <span>{isIt ? "Crea la tua istanza" : "Deploy your instance"}</span>
               <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
-            </Link>
+            </a>
           </div>
 
           <div
@@ -713,6 +713,88 @@ export function HomeLanding() {
                 )}
               </article>
             ))}
+          </div>
+
+          {/* Self-Host Your Own Instance */}
+          <div
+            id="self-host"
+            className="scroll-mt-24 pt-6 flex flex-col gap-6"
+          >
+            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <h2 className="text-[clamp(1.35rem,2.5vw,1.65rem)] font-medium tracking-[-0.025em] leading-[1.2] text-[#0a0a0a]">
+                  {isIt
+                    ? "Distribuisci la tua istanza Chrono indipendente."
+                    : "Deploy your own independent Chrono instance."}
+                </h2>
+                <p className="text-[14px] text-neutral-500 max-w-[60ch] leading-[1.6]">
+                  {isIt
+                    ? "Nessun endpoint condiviso predefinito. Avvia Chrono in locale su SQLite oppure collega la tua istanza Web e Supabase in tre passaggi."
+                    : "Zero hardcoded shared endpoints. Run Chrono offline on local SQLite or wire your own Web and Supabase deployment in three steps."}
+                </p>
+              </div>
+
+              <a
+                href="https://github.com/cristianobleve/chrono"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-10 md:h-[36px] px-4 rounded-[8px] border border-neutral-200 hover:border-[#0a0a0a] bg-white text-[#0a0a0a] text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0 self-start md:self-auto"
+              >
+                <span>{isIt ? "Repository GitHub" : "GitHub Repository"}</span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-neutral-500" />
+              </a>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <article className="hl-card p-5 flex flex-col gap-3 min-w-0">
+                <span className="font-mono text-[11px] text-emerald-700">01</span>
+                <h3 className="text-[15px] font-medium text-[#0a0a0a]">
+                  {isIt ? "Clona e applica lo schema SQL" : "Clone and push SQL migrations"}
+                </h3>
+                <p className="text-[13px] leading-[1.6] text-neutral-500">
+                  {isIt
+                    ? "Crea un progetto Supabase dedicato, copia .env.example in .env.local e applica tutte le migrazioni da supabase/migrations."
+                    : "Create a dedicated Supabase project, copy .env.example to .env.local, and push all schemas from supabase/migrations."}
+                </p>
+                <pre className="mt-auto rounded-[8px] bg-neutral-100 border border-black/[0.06] px-3 py-2 text-[11.5px] font-mono text-[#0a0a0a] whitespace-pre-wrap break-all">
+                  {`git clone https://github.com/cristianobleve/chrono.git\nnpx supabase db push`}
+                </pre>
+              </article>
+
+              <article className="hl-card p-5 flex flex-col gap-3 min-w-0">
+                <span className="font-mono text-[11px] text-emerald-700">02</span>
+                <h3 className="text-[15px] font-medium text-[#0a0a0a]">
+                  {isIt ? "Avvia il server Web e Storage" : "Deploy Web and Object Storage"}
+                </h3>
+                <p className="text-[13px] leading-[1.6] text-neutral-500">
+                  {isIt
+                    ? "Pubblica Next.js su Vercel o Node impostando le variabili server (SUPABASE_SECRET_KEY, NODES_ENCRYPTION_KEY, R2_* opzionali)."
+                    : "Host Next.js on Vercel or Node with your server secrets (SUPABASE_SECRET_KEY, NODES_ENCRYPTION_KEY, optional R2_*)."}
+                </p>
+                <pre className="mt-auto rounded-[8px] bg-neutral-100 border border-black/[0.06] px-3 py-2 text-[11.5px] font-mono text-[#0a0a0a] overflow-x-auto">
+                  {`npm install && npm run build\nGET /api/public-config`}
+                </pre>
+              </article>
+
+              <article className="hl-card p-5 flex flex-col gap-3 min-w-0">
+                <span className="font-mono text-[11px] text-emerald-700">03</span>
+                <h3 className="text-[15px] font-medium text-[#0a0a0a]">
+                  {isIt ? "Collega Desktop o Connector" : "Connect Desktop or Connector"}
+                </h3>
+                <p className="text-[13px] leading-[1.6] text-neutral-500">
+                  {isIt
+                    ? "Chrono Desktop si avvia su SQLite locale. Nella procedura iniziale puoi inserire l'URL della tua istanza o le credenziali Supabase."
+                    : "Chrono Desktop boots on local SQLite. Use the built-in setup wizard to link your instance URL or direct Supabase credentials."}
+                </p>
+                <Link
+                  href="/download"
+                  className="mt-auto min-h-10 md:h-[34px] px-3 rounded-[8px] bg-[#0a0a0a] hover:bg-neutral-800 text-white text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{isIt ? "Scarica client neutro v3.0.0" : "Download neutral client v3.0.0"}</span>
+                </Link>
+              </article>
+            </div>
           </div>
 
           {/* Transparent Checksum + FAQ */}

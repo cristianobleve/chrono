@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
       expiresAt: tokenData.expiresAt,
       email: tokenData.email,
       identityId: tokenData.identityId,
-      apiKey: (process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY || "").trim() || null,
+      apiKey: pickerPublic.apiKey,
       appId: pickerPublic.appId,
     });
   } catch (err: unknown) {

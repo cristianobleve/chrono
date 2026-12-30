@@ -995,7 +995,7 @@ export function getLocalizedOfflineFallbackCatalog(
           name: "customLogoUrl",
           label: l("Custom tool logo", "Logo tool personalizzato"),
           type: "url",
-          placeholder: "https://chrono.cristianobleve.com/media/...",
+          placeholder: "https://chrono.example.com/media/...",
         },
         {
           name: "baseUrl",

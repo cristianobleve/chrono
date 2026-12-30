@@ -373,16 +373,14 @@ export async function openGoogleResourcePicker(params: {
     };
   }
 
-  const developerKey =
-    (tokenData.apiKey || "").trim() ||
-    (process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY || "").trim();
+  const developerKey = (tokenData.apiKey || "").trim();
 
   if (!developerKey) {
     return {
       picked: false,
       error: trStatic(
-        "NEXT_PUBLIC_GOOGLE_PICKER_API_KEY is not configured. Add the public Picker key (restricted by HTTP Referrer) or use Create new.",
-        "NEXT_PUBLIC_GOOGLE_PICKER_API_KEY non configurata. Aggiungi la chiave pubblica Picker (ristretta per Referrer HTTP) oppure usa Crea nuova."
+        "GOOGLE_PICKER_API_KEY is not configured on this instance. Add the server Picker key or use Create new.",
+        "GOOGLE_PICKER_API_KEY non configurata su questa istanza. Aggiungi la chiave Picker lato server oppure usa Crea nuova."
       ),
     };
   }

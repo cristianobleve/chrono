@@ -176,7 +176,7 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
   };
 
   const originHint =
-    typeof window !== "undefined" ? window.location.origin : "https://chrono.cristianobleve.com";
+    typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
 
   return (
     <div className="p-3.5 rw-squircle-control bg-[#121317] border border-[#262932] flex flex-col gap-3">
@@ -237,7 +237,7 @@ export const GoogleOAuthAccountPanel: React.FC<GoogleOAuthAccountPanelProps> = (
           <span>
             {tr("Set", "Imposta")} <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>,{" "}
             <code>OAUTH_ENCRYPTION_KEY</code> {tr("and", "e")}{" "}
-            <code>NEXT_PUBLIC_GOOGLE_PICKER_API_KEY</code>,{" "}
+            <code>GOOGLE_PICKER_API_KEY</code>,{" "}
             {tr(
               "then authorize this redirect URI in Google Cloud:",
               "quindi autorizza su Google Cloud questo URI di reindirizzamento:"

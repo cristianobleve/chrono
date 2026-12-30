@@ -20,6 +20,7 @@ import { supabase } from "@/lib/supabase";
 import { signInWithChronoOAuth } from "@/lib/oauth";
 import { useLinearStore } from "@/store/useLinearStore";
 import {
+  getCloudConfig,
   hasNetworkConnection,
   isSupabaseConfigured,
   saveCloudConfig,
@@ -60,6 +61,7 @@ import { DemoClientsView } from "./DemoClientsView";
 import { DemoClientDetailView } from "./DemoClientDetailView";
 import { DemoInboxView } from "./DemoInboxView";
 import { DemoSettingsView, type SettingsSectionId } from "./DemoSettingsView";
+import { DesktopOnboardingWizard } from "./DesktopOnboardingWizard";
 import { DemoProfileView } from "./DemoProfileView";
 import type { DemoUser } from "./demoData";
 import type { AccountRole } from "@/types";
@@ -193,7 +195,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
     () => [
       {
         id: "in-1",
-        actor: "Cristiano Bleve",
+        actor: "Alex Rivera",
         verb: tr("completed", "ha completato"),
         object: tr(
           "CHR-28 and enabled Discord Node #releases",
@@ -332,6 +334,20 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
   }, [initialNodeBuilderId]);
 
   const [desktopUpdateNotice, setDesktopUpdateNotice] = useState<DesktopUpdateInfo | null>(null);
+  const desktopStorageReady = useLinearStore((state) => state._desktopStorageReady);
+  const [desktopWizardOpen, setDesktopWizardOpen] = useState(false);
+  const [setupCompleted, setSetupCompleted] = useState(true);
+
+  useEffect(() => {
+    if (!isAppMode || !isDesktopApp() || !desktopStorageReady) return;
+    setSetupCompleted(getCloudConfig().setupCompleted);
+  }, [isAppMode, desktopStorageReady]);
+
+  const showDesktopWizard =
+    isAppMode &&
+    isDesktopApp() &&
+    desktopStorageReady &&
+    (desktopWizardOpen || !setupCompleted);
 
   useEffect(() => {
     if (!isDesktopApp()) return;
@@ -1100,6 +1116,10 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
       return;
     }
     if (!isSupabaseConfigured()) {
+      if (isDesktopApp()) {
+        setDesktopWizardOpen(true);
+        return;
+      }
       router.push("/login");
       return;
     }
@@ -1479,7 +1499,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
 
   return (
     <div className="chrono-rework-shell h-screen w-screen overflow-hidden flex text-[var(--rw-text-primary)]">
-      {!showAuthGate && !awaitingStandaloneAuth && (
+      {!showAuthGate && !awaitingStandaloneAuth && (!showDesktopWizard || setupCompleted) && (
         <DemoSidebar
           activeRoute={
             externalToolHref
@@ -1528,6 +1548,42 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
             <div className="flex-1 flex items-center justify-center text-[12.5px] text-[#9ea4b0]">
               {tr("Checking workspace session...", "Verifica sessione workspace...")}
             </div>
+          ) : showDesktopWizard ? (
+            <DesktopOnboardingWizard
+              isReconfigure={desktopWizardOpen && setupCompleted}
+              onDismiss={
+                desktopWizardOpen && setupCompleted
+                  ? () => setDesktopWizardOpen(false)
+                  : undefined
+              }
+              onComplete={({ mode, openLogin }) => {
+                setSetupCompleted(true);
+                setDesktopWizardOpen(false);
+                if (mode === "local") {
+                  useLinearStore.setState({ supabaseStatus: "local" });
+                  useLinearStore.getState().ensureLocalStandaloneWorkspace();
+                  notify(
+                    tr(
+                      "Desktop configured in Local SQLite mode.",
+                      "Desktop configurato in modalita SQLite Locale."
+                    )
+                  );
+                } else {
+                  void live.reloadAll();
+                  if (openLogin) {
+                    router.push("/login");
+                    return;
+                  }
+                  useLinearStore.getState().ensureLocalStandaloneWorkspace();
+                  notify(
+                    tr(
+                      "Instance endpoints saved cleanly.",
+                      "Endpoint istanza salvati correttamente."
+                    )
+                  );
+                }
+              }}
+            />
           ) : showAuthGate ? (
             <div className="flex-1 overflow-y-auto chrono-rework-scroll p-6 md:p-12 flex items-center justify-center">
               <div className="w-full max-w-[440px] rw-squircle-card p-6 sm:p-7 flex flex-col gap-5">
@@ -2512,6 +2568,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
                     preloadedEnrichmentHints={usingLiveBackend ? live.preloadedEnrichmentHints : null}
                     onSwitchToLocalMode={handleSwitchToLocalMode}
                     onSwitchToCloudMode={() => void handleSwitchToCloudMode()}
+                    onOpenDesktopWizard={() => setDesktopWizardOpen(true)}
                   />
                 ) : (
                   <div className="p-8 text-[13px] text-[#6c727f]">

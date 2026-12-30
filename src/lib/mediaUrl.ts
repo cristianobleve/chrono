@@ -1,8 +1,8 @@
-import { buildApiUrl, getChronoApiBaseUrl } from "./cloudConfig";
+import { buildApiUrl, getChronoApiBaseUrl, getCloudConfig } from "./cloudConfig";
 import { isDesktopApp } from "./desktop";
 
 export const CHRONO_MEDIA_BUCKET = "chrono-media";
-export const DEFAULT_CHRONO_MEDIA_BASE_URL = "https://chrono.cristianobleve.com/media";
+export const DEFAULT_CHRONO_MEDIA_BASE_URL = "/media";
 
 export interface StoredMediaAssetItem {
   path: string;
@@ -21,6 +21,15 @@ const MEDIA_HTTP_PATH_RE = /^https?:\/\/([^/]+)\/media\/([^?#]+?)(?:\?[^#]*)?$/i
 const RELATIVE_MEDIA_PATH_RE = /^\/media\/([^?#]+?)(?:\?[^#]*)?$/i;
 
 export function getCanonicalMediaBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    const cfg = getCloudConfig();
+    if (cfg.mediaBaseUrl) {
+      return cfg.mediaBaseUrl.replace(/\/+$/, "");
+    }
+    if (cfg.serverUrl && isDesktopApp()) {
+      return `${cfg.serverUrl.replace(/\/+$/, "")}/media`;
+    }
+  }
   const configured = (
     process.env.NEXT_PUBLIC_MEDIA_BASE_URL ||
     process.env.CHRONO_MEDIA_BASE_URL ||
@@ -55,7 +64,6 @@ function isKnownChronoMediaHost(hostname: string): boolean {
   const lower = hostname.toLowerCase().split(":")[0];
   const configuredHost = getCanonicalMediaHostname();
   return (
-    lower === "chrono.cristianobleve.com" ||
     lower === "localhost" ||
     lower === "127.0.0.1" ||
     (configuredHost !== null && lower === configuredHost)
@@ -161,8 +169,7 @@ export function normalizeAccountMediaFields<T extends Record<string, any>>(row: 
 }
 
 /**
- * Resolves a media URL for UI rendering across web (`chrono.cristianobleve.com`,
- * `localhost`) and standalone Tauri desktop builds.
+ * Resolves a media URL for UI rendering across web and standalone Tauri desktop builds.
  */
 export function resolveClientMediaUrl(rawUrl: string): string;
 export function resolveClientMediaUrl(rawUrl: string | null | undefined): string | null;
@@ -176,8 +183,12 @@ export function resolveClientMediaUrl(rawUrl?: string | null): string | null {
   }
 
   if (isDesktopApp()) {
+    const cfg = getCloudConfig();
+    if (cfg.storageMode === "custom_cdn" && cfg.mediaBaseUrl) {
+      return `${cfg.mediaBaseUrl.replace(/\/+$/, "")}/${mediaPath}`;
+    }
     const apiBase = getChronoApiBaseUrl();
-    return apiBase ? buildApiUrl(`/media/${mediaPath}`) : buildPublicMediaUrl(mediaPath);
+    return apiBase ? buildApiUrl(`/media/${mediaPath}`) : `/media/${mediaPath}`;
   }
 
   return `/media/${mediaPath}`;

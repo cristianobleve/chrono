@@ -34,7 +34,7 @@ export const ChronoWordmark: React.FC<{ className?: string; logoSize?: number }>
 }) => {
   return (
     <div className={cn("flex items-center gap-2.5 select-none", className)}>
-      <img src="/name.svg" alt="Chrono" style={{ height: logoSize, width: logoSize * 5.89 }} className="object-contain" />
+      <img src="/chrono-wordmark.svg" alt="Chrono" style={{ height: logoSize, width: logoSize * 5.89 }} className="object-contain" />
     </div>
   );
 };
