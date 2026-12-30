@@ -1729,29 +1729,42 @@ pub fn handle_request(
                 Ok(res) => res,
                 Err(e) => return HttpReply::err(400, e),
             };
-        if !base_dir.exists() || !target_path.exists() {
-            return HttpReply::err(404, "Media asset not found");
+        if base_dir.exists() && target_path.exists() {
+            let Ok(canon_base) = fs::canonicalize(&base_dir) else {
+                return HttpReply::err(404, "Media base directory not found");
+            };
+            let Ok(canon_target) = fs::canonicalize(&target_path) else {
+                return HttpReply::err(404, "Media asset not found");
+            };
+            if !canon_target.starts_with(&canon_base) {
+                return HttpReply::err(403, "Forbidden media path");
+            }
+            if !canon_target.is_file() {
+                return HttpReply::err(404, "Media asset not found");
+            }
+            let mime = infer_media_mime(&canon_target);
+            if method == "HEAD" {
+                return HttpReply::owned_bytes(mime, Vec::new(), "public, max-age=3600");
+            }
+            return match fs::read(&canon_target) {
+                Ok(bytes) => HttpReply::owned_bytes(mime, bytes, "public, max-age=3600"),
+                Err(e) => HttpReply::err(500, format!("Failed reading media file: {}", e)),
+            };
         }
-        let Ok(canon_base) = fs::canonicalize(&base_dir) else {
-            return HttpReply::err(404, "Media base directory not found");
-        };
-        let Ok(canon_target) = fs::canonicalize(&target_path) else {
-            return HttpReply::err(404, "Media asset not found");
-        };
-        if !canon_target.starts_with(&canon_base) {
-            return HttpReply::err(403, "Forbidden media path");
+        if cfg.media_backend == "remote" && (cfg.media_provider == "r2" || cfg.media_provider == "s3") {
+            if let Some(s3_cfg) = cfg.build_s3_config() {
+                let joined_key = decoded_segments.join("/");
+                return match crate::s3::get_s3_object(&s3_cfg, &joined_key, method == "HEAD") {
+                    Ok(Some(obj)) => {
+                        let mime = infer_media_mime(std::path::Path::new(&joined_key));
+                        HttpReply::owned_bytes(mime, obj.bytes, "public, max-age=3600")
+                    }
+                    Ok(None) => HttpReply::err(404, "Media asset not found"),
+                    Err(e) => HttpReply::err(502, e),
+                };
+            }
         }
-        if !canon_target.is_file() {
-            return HttpReply::err(404, "Media asset not found");
-        }
-        let mime = infer_media_mime(&canon_target);
-        if method == "HEAD" {
-            return HttpReply::owned_bytes(mime, Vec::new(), "public, max-age=3600");
-        }
-        return match fs::read(&canon_target) {
-            Ok(bytes) => HttpReply::owned_bytes(mime, bytes, "public, max-age=3600"),
-            Err(e) => HttpReply::err(500, format!("Failed reading media file: {}", e)),
-        };
+        return HttpReply::err(404, "Media asset not found");
     }
 
     if method == "GET" && (path == "/health" || path == "/connector/health") {
@@ -3424,15 +3437,15 @@ fn handle_media_upload(
                 "S3/R2 endpoint, bucket, accessKeyId, and secretAccessKey must all be configured",
             );
         };
-        public_url = match crate::s3::put_s3_object(
+        if let Err(e) = crate::s3::put_s3_object(
             &s3_cfg,
             &storage_path,
             &optimized.content_type,
             &optimized.bytes,
         ) {
-            Ok(url) => url,
-            Err(e) => return HttpReply::err(502, e),
-        };
+            return HttpReply::err(502, e);
+        }
+        public_url = state.sb.build_media_url(&storage_path);
         active_backend = "s3";
     } else {
         if let Err(e) = state

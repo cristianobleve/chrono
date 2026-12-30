@@ -1029,7 +1029,11 @@ pub fn handle_storage_list(state: &AppState, query: &HashMap<String, String>) ->
                             .next()
                             .unwrap_or(&obj.key)
                             .to_string();
-                        let public_url = crate::s3::build_s3_public_url(&s3_cfg, &obj.key);
+                        let public_url = if crate::s3::has_custom_public_url(&s3_cfg) {
+                            crate::s3::build_s3_public_url(&s3_cfg, &obj.key)
+                        } else {
+                            format!("/media/{}", obj.key.trim_start_matches('/'))
+                        };
                         json!({
                             "name": name,
                             "path": obj.key,

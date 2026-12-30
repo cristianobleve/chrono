@@ -283,42 +283,61 @@ impl SupabaseClient {
             .clear();
     }
 
+    fn build_proxy_media_prefix(cfg: &ConnectorConfig) -> String {
+        let raw_base = if !cfg.public_media_base_url.trim().is_empty() {
+            cfg.public_media_base_url.trim().trim_end_matches('/').to_string()
+        } else if !cfg.dashboard_url.trim().is_empty() {
+            cfg.dashboard_url.trim().trim_end_matches('/').to_string()
+        } else {
+            format!("http://{}", cfg.listen_addr)
+        };
+        if raw_base.ends_with("/media") {
+            raw_base
+        } else {
+            format!("{}/media", raw_base)
+        }
+    }
+
+    fn extract_unsigned_r2_key(url_str: &str) -> Option<&str> {
+        let lower = url_str.to_ascii_lowercase();
+        if lower.contains("x-amz-signature=") {
+            return None;
+        }
+        let rest = url_str
+            .strip_prefix("https://")
+            .or_else(|| url_str.strip_prefix("http://"))?;
+        let slash_after_host = rest.find('/')?;
+        let host = &rest[..slash_after_host];
+        if !host.to_ascii_lowercase().ends_with(".r2.cloudflarestorage.com") {
+            return None;
+        }
+        let after_host = rest[slash_after_host + 1..].trim_start_matches('/');
+        let slash_after_bucket = after_host.find('/')?;
+        let key_with_query = &after_host[slash_after_bucket + 1..];
+        let key = key_with_query.split(['?', '#']).next()?.trim_start_matches('/');
+        if key.is_empty() {
+            None
+        } else {
+            Some(key)
+        }
+    }
+
     pub fn normalize_media_url(&self, raw: Option<&str>) -> Option<String> {
         let trimmed = raw?.trim();
         if trimmed.is_empty() {
             return None;
         }
         let cfg = self.get_config();
-        let base = if cfg.public_media_base_url.trim().is_empty() {
-            format!("http://{}", cfg.listen_addr)
-        } else {
-            cfg.public_media_base_url.trim_end_matches('/').to_string()
-        };
         let bucket_marker = format!("/storage/v1/object/public/{}/", cfg.supabase_bucket);
         if let Some(idx) = trimmed.find(&bucket_marker) {
             let tail = trimmed[idx + bucket_marker.len()..].trim_start_matches('/');
-            return Some(format!("{}/media/{}", base, tail));
+            return Some(format!("{}/{}", Self::build_proxy_media_prefix(&cfg), tail));
+        }
+        if let Some(r2_key) = Self::extract_unsigned_r2_key(trimmed) {
+            return Some(self.build_media_url(r2_key));
         }
         if let Some(tail) = trimmed.strip_prefix("/media/") {
-            if cfg.media_backend == "remote"
-                && (cfg.media_provider == "r2" || cfg.media_provider == "s3")
-            {
-                if let Some(s3) = cfg.build_s3_config() {
-                    return Some(crate::s3::build_s3_public_url(&s3, tail));
-                }
-            }
-            if cfg.media_backend == "local" {
-                return Some(format!(
-                    "http://{}/media/{}",
-                    cfg.listen_addr,
-                    tail.trim_start_matches('/')
-                ));
-            }
-            return Some(format!(
-                "{}/media/{}",
-                base,
-                tail.trim_start_matches('/')
-            ));
+            return Some(self.build_media_url(tail));
         }
         Some(trimmed.to_string())
     }
@@ -344,15 +363,12 @@ impl SupabaseClient {
         }
         if cfg.media_provider == "r2" || cfg.media_provider == "s3" {
             if let Some(s3) = cfg.build_s3_config() {
-                return crate::s3::build_s3_public_url(&s3, clean_path);
+                if crate::s3::has_custom_public_url(&s3) {
+                    return crate::s3::build_s3_public_url(&s3, clean_path);
+                }
             }
         }
-        let base = if cfg.public_media_base_url.trim().is_empty() {
-            format!("http://{}", cfg.listen_addr)
-        } else {
-            cfg.public_media_base_url.trim_end_matches('/').to_string()
-        };
-        format!("{}/media/{}", base, clean_path)
+        format!("{}/{}", Self::build_proxy_media_prefix(&cfg), clean_path)
     }
 
     pub fn forward_node_event(

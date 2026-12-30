@@ -1,6 +1,15 @@
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const MAX_S3_GET_BYTES: u64 = 50 * 1024 * 1024;
+
+#[derive(Clone, Debug)]
+pub struct S3DownloadedObject {
+    pub content_type: Option<String>,
+    pub bytes: Vec<u8>,
+}
 
 #[derive(Clone, Debug)]
 pub struct S3ClientConfig {
@@ -239,6 +248,10 @@ fn build_agent(timeout_secs: u64) -> ureq::Agent {
         .build()
 }
 
+pub fn has_custom_public_url(cfg: &S3ClientConfig) -> bool {
+    !cfg.public_url.trim().is_empty()
+}
+
 pub fn build_s3_public_url(cfg: &S3ClientConfig, object_key: &str) -> String {
     let clean_key = encode_rfc3986(object_key.trim_start_matches('/'), false);
     let custom_public = cfg.public_url.trim().trim_end_matches('/');
@@ -248,6 +261,65 @@ pub fn build_s3_public_url(cfg: &S3ClientConfig, object_key: &str) -> String {
     let endpoint = cfg.endpoint.trim().trim_end_matches('/');
     let bucket = encode_rfc3986(cfg.bucket.trim_matches('/'), true);
     format!("{}/{}/{}", endpoint, bucket, clean_key)
+}
+
+pub fn get_s3_object(
+    cfg: &S3ClientConfig,
+    object_key: &str,
+    head_only: bool,
+) -> Result<Option<S3DownloadedObject>, String> {
+    let endpoint = parse_endpoint(&cfg.endpoint)?;
+    let canonical_uri = build_canonical_path(&endpoint.base_path, &cfg.bucket, Some(object_key));
+    let epoch_secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let query = BTreeMap::new();
+    let method = if head_only { "HEAD" } else { "GET" };
+    let (url, auth, amz_date, payload_hash) =
+        build_signed_headers(cfg, method, &canonical_uri, &query, &[], epoch_secs)?;
+
+    let agent = build_agent(cfg.timeout_secs);
+    let req = if head_only {
+        agent.head(&url)
+    } else {
+        agent.get(&url)
+    }
+    .set("Host", &endpoint.host)
+    .set("x-amz-date", &amz_date)
+    .set("x-amz-content-sha256", &payload_hash)
+    .set("Authorization", &auth);
+
+    match req.call() {
+        Ok(resp) => {
+            let content_type = resp
+                .header("content-type")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            if head_only {
+                return Ok(Some(S3DownloadedObject {
+                    content_type,
+                    bytes: Vec::new(),
+                }));
+            }
+            let mut buf = Vec::new();
+            resp.into_reader()
+                .take(MAX_S3_GET_BYTES)
+                .read_to_end(&mut buf)
+                .map_err(|e| format!("Failed reading S3 GET body: {}", e))?;
+            Ok(Some(S3DownloadedObject {
+                content_type,
+                bytes: buf,
+            }))
+        }
+        Err(ureq::Error::Status(404, _)) => Ok(None),
+        Err(ureq::Error::Status(code, resp)) => {
+            let body = resp.into_string().unwrap_or_default();
+            let detail = body.chars().take(240).collect::<String>();
+            Err(format!("S3 {} failed HTTP {}: {}", method, code, detail))
+        }
+        Err(err) => Err(format!("S3 {} transport error: {}", method, err)),
+    }
 }
 
 pub fn put_s3_object(

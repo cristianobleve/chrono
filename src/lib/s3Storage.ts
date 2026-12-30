@@ -309,6 +309,29 @@ export async function getS3ObjectBuffer(params: {
 }
 
 /**
+ * Fetches a raw SigV4-authenticated S3/R2 response suitable for streaming media proxies.
+ * Returns null if S3/R2 storage is not configured on this instance.
+ */
+export async function fetchS3ObjectResponse(params: {
+  key: string;
+  method?: "GET" | "HEAD";
+  headers?: Record<string, string>;
+  bucket?: string;
+}): Promise<Response | null> {
+  await ensureRuntimeConfigLoaded();
+  const cfg = getS3StorageConfig();
+  if (!cfg.configured || !cfg.endpoint) {
+    return null;
+  }
+  const { client, endpoint, bucket } = await getS3ClientContext(params.bucket);
+  const url = buildObjectUrl(endpoint, bucket, params.key);
+  return client.fetch(url.toString(), {
+    method: params.method || "GET",
+    headers: params.headers,
+  });
+}
+
+/**
  * Deletes an object from S3/R2. Succeeds idempotently when already absent.
  */
 export async function deleteS3Object(params: {

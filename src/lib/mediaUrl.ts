@@ -17,6 +17,8 @@ export interface StoredMediaAssetItem {
 
 const SUPABASE_PUBLIC_BUCKET_RE =
   /^https?:\/\/[^/]+\/storage\/v1\/object\/public\/chrono-media\/([^?#]+?)(?:\?[^#]*)?$/i;
+const R2_PRIVATE_ENDPOINT_RE =
+  /^https?:\/\/[a-z0-9-]+(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com\/([^/?#]+)\/([^?#]+?)(?:\?([^#]*))?$/i;
 const MEDIA_HTTP_PATH_RE = /^https?:\/\/([^/]+)\/media\/([^?#]+?)(?:\?[^#]*)?$/i;
 const RELATIVE_MEDIA_PATH_RE = /^\/media\/([^?#]+?)(?:\?[^#]*)?$/i;
 
@@ -82,6 +84,20 @@ export function extractChronoMediaPath(rawUrl?: string | null): string | null {
   const supaMatch = trimmed.match(SUPABASE_PUBLIC_BUCKET_RE);
   if (supaMatch?.[1]) {
     return sanitizeChronoMediaPath(supaMatch[1]);
+  }
+
+  const r2Match = trimmed.match(R2_PRIVATE_ENDPOINT_RE);
+  if (r2Match?.[2]) {
+    const query = r2Match[3] || "";
+    if (!/X-Amz-Signature=/i.test(query)) {
+      let decodedKey = r2Match[2];
+      try {
+        decodedKey = decodeURIComponent(r2Match[2]);
+      } catch {
+        decodedKey = r2Match[2];
+      }
+      return sanitizeChronoMediaPath(decodedKey);
+    }
   }
 
   const relMatch = trimmed.match(RELATIVE_MEDIA_PATH_RE);
