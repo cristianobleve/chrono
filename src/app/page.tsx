@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { HomeLanding } from "@/components/marketing/HomeLanding";
+import { HomeEntryGate } from "@/components/marketing/HomeEntryGate";
 
 export const metadata: Metadata = {
   title: "Chrono | Projects, Issues, Nodes & Offline Desktop v3.0.0",
@@ -20,5 +20,5 @@ export const metadata: Metadata = {
 };
 
 export default function HomePage() {
-  return <HomeLanding />;
+  return <HomeEntryGate />;
 }

@@ -1588,9 +1588,7 @@ export const DemoWorkspaceShell: React.FC<DemoWorkspaceShellProps> = ({
             <div className="flex-1 overflow-y-auto chrono-rework-scroll p-6 md:p-12 flex items-center justify-center">
               <div className="w-full max-w-[440px] rw-squircle-card p-6 sm:p-7 flex flex-col gap-5">
                 <div className="flex items-center gap-3">
-                  <span className="w-9 h-9 rw-squircle-badge bg-[#191b22] border border-[#2d303b] flex items-center justify-center shrink-0">
-                    <img src="/chrono-icon.svg" alt="" className="w-4 h-4" />
-                  </span>
+                  <img src="/chrono-icon.svg" alt="" className="w-6 h-6 shrink-0" />
                   <div className="flex flex-col">
                     <h1 className="rw-font-display text-[17px] font-semibold text-[#f1f3f5]">
                       {tr("Connect your live workspace", "Collega il workspace reale")}

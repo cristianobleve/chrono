@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/apiAuth";
+import { ensureRuntimeConfigLoaded } from "@/lib/runtimeConfig";
 import { isMissingRelationError } from "@/lib/costService";
 import { buildCredentialHint, decryptSecrets, encryptSecrets } from "@/lib/nodes/crypto";
 import { mapNodeConnectionRow } from "@/lib/nodes/engine";
@@ -29,6 +30,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
 
+    await ensureRuntimeConfigLoaded();
     const supabase = getSupabaseAdmin();
     const [{ data, error }, { data: idRows, error: idErr }] = await Promise.all([
       supabase

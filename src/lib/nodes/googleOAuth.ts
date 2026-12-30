@@ -5,6 +5,7 @@ import {
   randomBytes,
 } from "crypto";
 import { trStatic } from "@/i18n/translator";
+import { ensureRuntimeConfigLoaded, getRuntimeEnv } from "@/lib/runtimeConfig";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
 import type {
   GoogleOAuthIdentitySummary,
@@ -79,8 +80,8 @@ export function isGoogleOAuthServiceId(value: string): value is GoogleOAuthServi
 
 export function isGoogleOAuthConfigured(): boolean {
   return Boolean(
-    (process.env.GOOGLE_CLIENT_ID || "").trim() &&
-      (process.env.GOOGLE_CLIENT_SECRET || "").trim()
+    getRuntimeEnv("GOOGLE_CLIENT_ID") &&
+      getRuntimeEnv("GOOGLE_CLIENT_SECRET")
   );
 }
 
@@ -90,16 +91,12 @@ export function getGooglePickerPublicConfig(): {
   apiKey: string | null;
   appId: string | null;
 } {
-  const apiKey = (
-    process.env.GOOGLE_PICKER_API_KEY ||
-    process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY ||
-    ""
-  ).trim();
-  const appId = (
-    process.env.GOOGLE_APP_ID ||
-    process.env.NEXT_PUBLIC_GOOGLE_APP_ID ||
-    ""
-  ).trim();
+  const apiKey =
+    getRuntimeEnv("GOOGLE_PICKER_API_KEY") ||
+    getRuntimeEnv("NEXT_PUBLIC_GOOGLE_PICKER_API_KEY");
+  const appId =
+    getRuntimeEnv("GOOGLE_APP_ID") ||
+    getRuntimeEnv("NEXT_PUBLIC_GOOGLE_APP_ID");
   return {
     configured: isGoogleOAuthConfigured(),
     apiKeyConfigured: Boolean(apiKey),
@@ -174,9 +171,9 @@ function resolveOAuthKeyRing(): ParsedKeyRing {
   }
 
   const primary =
-    (process.env.OAUTH_ENCRYPTION_KEY || "").trim() ||
-    (process.env.NODES_ENCRYPTION_KEY || "").trim() ||
-    (process.env.SUPABASE_SECRET_KEY || "").trim();
+    getRuntimeEnv("OAUTH_ENCRYPTION_KEY") ||
+    getRuntimeEnv("NODES_ENCRYPTION_KEY") ||
+    getRuntimeEnv("SUPABASE_SECRET_KEY");
 
   if (primary && !keysByVersion.has(1)) {
     keysByVersion.set(1, deriveKeyFromSecret(primary, 1));
@@ -276,8 +273,8 @@ function resolveGoogleOAuthClientConfig(appOrigin: string): {
   clientSecret: string;
   redirectUri: string;
 } {
-  const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
-  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || "").trim();
+  const clientId = getRuntimeEnv("GOOGLE_CLIENT_ID");
+  const clientSecret = getRuntimeEnv("GOOGLE_CLIENT_SECRET");
   if (!clientId || !clientSecret) {
     throw new GoogleOAuthError(
       "NOT_CONFIGURED",
@@ -289,8 +286,10 @@ function resolveGoogleOAuthClientConfig(appOrigin: string): {
     );
   }
   const cleanOrigin =
-    (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "") ||
-    appOrigin.replace(/\/+$/, "");
+    (getRuntimeEnv("NEXT_PUBLIC_APP_URL") || getRuntimeEnv("NEXT_PUBLIC_SITE_URL")).replace(
+      /\/+$/,
+      ""
+    ) || appOrigin.replace(/\/+$/, "");
   return {
     clientId,
     clientSecret,
@@ -370,6 +369,7 @@ export async function createGoogleOAuthStart(params: {
   redirectAfter?: string | null;
   forceConsent?: boolean;
 }): Promise<{ authorizeUrl: string; expiresAt: string }> {
+  await ensureRuntimeConfigLoaded();
   const client = resolveGoogleOAuthClientConfig(params.appOrigin);
   const supabase = getSupabaseAdmin();
 
@@ -509,6 +509,7 @@ export async function handleGoogleOAuthCallback(params: {
   grantedScopes: string[];
   redirectAfter: string;
 }> {
+  await ensureRuntimeConfigLoaded();
   const supabase = getSupabaseAdmin();
   const stateHash = hashOAuthState(params.rawState);
   const nowIso = new Date().toISOString();
@@ -855,6 +856,7 @@ export async function getValidGoogleAccessToken(params: {
   identityId: string;
   grantedScopes: string[];
 }> {
+  await ensureRuntimeConfigLoaded();
   const supabase = getSupabaseAdmin();
 
   const loadIdentityAndTokens = async () => {

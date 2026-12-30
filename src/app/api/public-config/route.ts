@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { getEffectivePublicInstanceConfig } from "@/lib/runtimeConfig";
+import { resolveS3StorageConfig } from "@/lib/s3Storage";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -13,25 +15,27 @@ export async function OPTIONS() {
 export async function GET(req: Request) {
   const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
   const supabaseAnonKey = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin || "")
-    .trim()
-    .replace(/\/+$/, "");
-  const mediaBaseUrl = (
-    process.env.NEXT_PUBLIC_MEDIA_BASE_URL ||
-    process.env.CHRONO_MEDIA_BASE_URL ||
-    (siteUrl ? `${siteUrl}/media` : "/media")
-  )
-    .trim()
-    .replace(/\/+$/, "");
+  const requestOrigin = new URL(req.url).origin;
+
+  const [publicCfg, s3Cfg] = await Promise.all([
+    getEffectivePublicInstanceConfig(requestOrigin),
+    resolveS3StorageConfig(),
+  ]);
 
   return NextResponse.json(
     {
       ok: Boolean(supabaseUrl && supabaseAnonKey),
       mode: supabaseUrl && supabaseAnonKey ? "hosted" : "unconfigured",
-      siteUrl,
-      mediaBaseUrl,
+      instanceSlug: publicCfg.instanceSlug,
+      instanceName: publicCfg.instanceName,
+      disableLanding: publicCfg.disableLanding,
+      defaultTheme: publicCfg.defaultTheme,
+      defaultPalette: publicCfg.defaultPalette,
+      siteUrl: publicCfg.siteUrl || requestOrigin,
+      mediaBaseUrl: publicCfg.mediaBaseUrl,
       supabaseUrl,
       supabaseAnonKey,
+      r2Configured: s3Cfg.configured,
     },
     { status: 200, headers: CORS_HEADERS }
   );

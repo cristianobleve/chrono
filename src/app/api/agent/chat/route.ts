@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ensureRuntimeConfigLoaded, getRuntimeEnv } from "@/lib/runtimeConfig";
 
 export async function POST(req: NextRequest) {
+  await ensureRuntimeConfigLoaded();
   try {
     const {
       prompt,
@@ -154,7 +156,7 @@ Style Guidelines:
     }
 
     // 3. Google Gemini Neural Engine (Default or explicit key)
-    const geminiKey = apiKey || process.env.GEMINI_API_KEY;
+    const geminiKey = apiKey || getRuntimeEnv("GEMINI_API_KEY");
     if (geminiKey && geminiKey.trim().length > 5) {
       const candidateModels = [
         model.startsWith("gemini") ? model : "gemini-flash-lite-latest",
@@ -225,7 +227,7 @@ function isAllowedAgentBaseUrl(value: string) {
     const url = new URL(value);
     if (!['http:', 'https:'].includes(url.protocol)) return false;
 
-    const configured = (process.env.AI_ALLOWED_BASE_URLS || '')
+    const configured = getRuntimeEnv("AI_ALLOWED_BASE_URLS")
       .split(',')
       .map((entry) => entry.trim().replace(/\/$/, ''))
       .filter(Boolean);

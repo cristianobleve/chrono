@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { trStatic } from "@/i18n/translator";
 import { assertSafeOutboundUrl, encryptSecrets } from "@/lib/nodes/crypto";
+import { ensureRuntimeConfigLoaded, getRuntimeEnv } from "@/lib/runtimeConfig";
 import {
   decryptOAuthSecret,
   encryptOAuthSecret,
@@ -259,7 +260,9 @@ export function getProviderOAuthSpec(provider: OAuthProviderId): OAuthProviderSp
 }
 
 export function getGitLabBaseUrl(): string {
-  const raw = (process.env.GITLAB_BASE_URL || "https://gitlab.com").trim().replace(/\/+$/, "");
+  const raw = (getRuntimeEnv("GITLAB_BASE_URL") || "https://gitlab.com")
+    .trim()
+    .replace(/\/+$/, "");
   assertSafeOutboundUrl(raw);
   return raw;
 }
@@ -287,10 +290,7 @@ function resolveProviderEndpoints(provider: OAuthProviderId): {
 
 export function isProviderOAuthConfigured(provider: OAuthProviderId): boolean {
   const spec = PROVIDER_OAUTH_SPECS[provider];
-  return Boolean(
-    (process.env[spec.clientIdEnv] || "").trim() &&
-      (process.env[spec.clientSecretEnv] || "").trim()
-  );
+  return Boolean(getRuntimeEnv(spec.clientIdEnv) && getRuntimeEnv(spec.clientSecretEnv));
 }
 
 export function getConfiguredOAuthProvidersMap(): Record<string, boolean> {
@@ -310,8 +310,8 @@ function resolveProviderClientConfig(
   redirectUri: string;
 } {
   const spec = PROVIDER_OAUTH_SPECS[provider];
-  const clientId = (process.env[spec.clientIdEnv] || "").trim();
-  const clientSecret = (process.env[spec.clientSecretEnv] || "").trim();
+  const clientId = getRuntimeEnv(spec.clientIdEnv);
+  const clientSecret = getRuntimeEnv(spec.clientSecretEnv);
   if (!clientId || !clientSecret) {
     throw new ProviderOAuthError(
       "NOT_CONFIGURED",
@@ -324,8 +324,10 @@ function resolveProviderClientConfig(
     );
   }
   const cleanOrigin =
-    (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "") ||
-    appOrigin.replace(/\/+$/, "");
+    (getRuntimeEnv("NEXT_PUBLIC_APP_URL") || getRuntimeEnv("NEXT_PUBLIC_SITE_URL")).replace(
+      /\/+$/,
+      ""
+    ) || appOrigin.replace(/\/+$/, "");
   return {
     clientId,
     clientSecret,
@@ -497,6 +499,7 @@ export async function createProviderOAuthStart(params: {
   connectionId?: string | null;
   redirectAfter?: string | null;
 }): Promise<{ authorizeUrl: string; expiresAt: string }> {
+  await ensureRuntimeConfigLoaded();
   const client = resolveProviderClientConfig(params.provider, params.appOrigin);
   const spec = PROVIDER_OAUTH_SPECS[params.provider];
   const supabase = getSupabaseAdmin();
@@ -840,6 +843,7 @@ export async function handleProviderOAuthCallback(params: {
   grantedScopes: string[];
   redirectAfter: string;
 }> {
+  await ensureRuntimeConfigLoaded();
   const supabase = getSupabaseAdmin();
   const stateHash = hashOAuthState(params.rawState);
   const nowIso = new Date().toISOString();
@@ -1165,6 +1169,7 @@ export async function getValidProviderAccessToken(params: {
   email: string;
   identityId: string;
 }> {
+  await ensureRuntimeConfigLoaded();
   const supabase = getSupabaseAdmin();
   const spec = PROVIDER_OAUTH_SPECS[params.provider];
 

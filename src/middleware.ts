@@ -14,8 +14,10 @@ const publicPaths = [
   "/login",
   "/signup",
   "/reset-password",
+  "/setup",
   "/auth/callback",
   "/invite",
+  "/api/setup",
   "/api/workspace/invites",
   "/api/auth/reset-password",
   "/api/auth/logout",
@@ -26,9 +28,20 @@ const publicPaths = [
   "/media",
 ];
 
+function isLandingDisabled(): boolean {
+  const raw = (
+    process.env.NEXT_PUBLIC_DISABLE_LANDING ||
+    process.env.CHRONO_DISABLE_LANDING ||
+    ""
+  )
+    .trim()
+    .toLowerCase();
+  return raw === "true" || raw === "1";
+}
+
 function isPublicRequest(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  if (pathname === "/") return true;
+  if (pathname === "/") return !isLandingDisabled();
   if (/^\/api\/nodes\/oauth\/[a-z0-9_-]+\/callback$/i.test(pathname)) {
     return true;
   }
@@ -131,8 +144,14 @@ export async function middleware(request: NextRequest) {
 
   if (!user && !isPublicRequest(request)) {
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+    if (pathname !== "/") {
+      loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+    }
     return NextResponse.redirect(loginUrl);
+  }
+
+  if (user && (pathname === "/" && isLandingDisabled())) {
+    return NextResponse.redirect(new URL("/projects", request.url));
   }
 
   if (user && (pathname === "/login" || pathname === "/signup")) {

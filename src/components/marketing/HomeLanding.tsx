@@ -764,16 +764,20 @@ export function HomeLanding() {
               <article className="hl-card p-5 flex flex-col gap-3 min-w-0">
                 <span className="font-mono text-[11px] text-emerald-700">02</span>
                 <h3 className="text-[15px] font-medium text-[#0a0a0a]">
-                  {isIt ? "Avvia il server Web e Storage" : "Deploy Web and Object Storage"}
+                  {isIt ? "Configura Web, API e R2 Storage" : "Configure Web, APIs, and R2 Storage"}
                 </h3>
                 <p className="text-[13px] leading-[1.6] text-neutral-500">
                   {isIt
-                    ? "Pubblica Next.js su Vercel o Node impostando le variabili server (SUPABASE_SECRET_KEY, NODES_ENCRYPTION_KEY, R2_* opzionali)."
-                    : "Host Next.js on Vercel or Node with your server secrets (SUPABASE_SECRET_KEY, NODES_ENCRYPTION_KEY, optional R2_*)."}
+                    ? "Pubblica su Vercel o Node e apri /setup direttamente dall'istanza per collegare Supabase, Cloudflare R2, SMTP e provider OAuth."
+                    : "Deploy to Vercel or Node, then open /setup directly on your deployed site to configure Supabase, Cloudflare R2, SMTP, and OAuth."}
                 </p>
-                <pre className="mt-auto rounded-[8px] bg-neutral-100 border border-black/[0.06] px-3 py-2 text-[11.5px] font-mono text-[#0a0a0a] overflow-x-auto">
-                  {`npm install && npm run build\nGET /api/public-config`}
-                </pre>
+                <Link
+                  href="/setup"
+                  className="mt-auto min-h-10 md:h-[34px] px-3 rounded-[8px] border border-neutral-200 hover:border-[#0a0a0a] bg-white text-[#0a0a0a] text-[12px] font-mono inline-flex items-center justify-between gap-2"
+                >
+                  <span>/setup - /api/public-config</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
+                </Link>
               </article>
 
               <article className="hl-card p-5 flex flex-col gap-3 min-w-0">

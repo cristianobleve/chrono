@@ -7,7 +7,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { hasNetworkConnection } from "@/lib/cloudConfig";
 import { useTranslation } from "@/i18n";
-import { ChronoWordmark } from "@/components/ui/ChronoLogo";
+import { ChronoBrandLockup } from "@/components/ui/ChronoLogo";
 
 function SignupContent() {
   const searchParams = useSearchParams();
@@ -123,11 +123,12 @@ function SignupContent() {
     <main className="chrono-rework-shell min-h-screen bg-[#090a0d] text-[#f1f3f5] flex items-center justify-center p-6">
       <section className="w-full max-w-[440px] rw-squircle-card bg-[#121317] p-7 sm:p-8 text-left flex flex-col gap-5">
         <div className="flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center gap-2.5 rw-squircle-control" aria-label="Chrono home">
-            <div className="w-7 h-7 rw-squircle-badge bg-[#17191f] border border-[#262932] flex items-center justify-center">
-              <img src="/icon.png" alt="" className="h-4 w-4 object-contain" />
-            </div>
-            <ChronoWordmark logoSize={14} />
+          <Link href="/" className="inline-flex items-center rw-squircle-control" aria-label="Chrono home">
+            <ChronoBrandLockup
+              instanceSlug={process.env.NEXT_PUBLIC_INSTANCE_SLUG || process.env.NEXT_PUBLIC_INSTANCE_NAME}
+              logoSize={14}
+              iconSize={20}
+            />
           </Link>
         </div>
 

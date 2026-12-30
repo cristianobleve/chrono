@@ -9,6 +9,7 @@ export interface ChronoCloudConfig {
   mode: ChronoConnectionMode;
   offlineMode: boolean;
   setupCompleted: boolean;
+  instanceSlug?: string;
   connectorUrl: string;
   serverUrl: string;
   supabaseUrl: string;
@@ -41,6 +42,7 @@ const DEFAULT_CONFIG: ChronoCloudConfig = {
   mode: "local",
   offlineMode: true,
   setupCompleted: false,
+  instanceSlug: "",
   connectorUrl: DEFAULT_CONNECTOR_URL,
   serverUrl: "",
   supabaseUrl: "",
@@ -90,6 +92,7 @@ export function getCloudConfig(): ChronoCloudConfig {
         offlineMode,
         setupCompleted:
           typeof parsed.setupCompleted === "boolean" ? parsed.setupCompleted : true,
+        instanceSlug: typeof parsed.instanceSlug === "string" ? parsed.instanceSlug.trim() : "",
         connectorUrl:
           normalizeServerUrl(parsed.connectorUrl || DEFAULT_CONNECTOR_URL) || DEFAULT_CONNECTOR_URL,
         serverUrl: normalizeServerUrl(parsed.serverUrl || ""),
@@ -119,6 +122,7 @@ export function getCloudConfig(): ChronoCloudConfig {
     mode: webCloudReady ? "cloud" : "local",
     offlineMode: !webCloudReady,
     setupCompleted: !desktop,
+    instanceSlug: "",
     connectorUrl: DEFAULT_CONNECTOR_URL,
     serverUrl: desktop ? "" : normalizeServerUrl(ENV_CHRONO_API_URL),
     supabaseUrl: desktop ? "" : ENV_SUPABASE_URL,
@@ -162,6 +166,8 @@ export function saveCloudConfig(updates: Partial<ChronoCloudConfig>): ChronoClou
         ? normalizeServerUrl(updates.mediaBaseUrl)
         : current.mediaBaseUrl,
     setupCompleted: updates.setupCompleted ?? current.setupCompleted,
+    instanceSlug:
+      updates.instanceSlug !== undefined ? updates.instanceSlug.trim() : current.instanceSlug,
   };
 
   if (typeof window !== "undefined") {
@@ -309,10 +315,12 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
 export interface RemoteChronoServerProbe {
   ok: boolean;
   serverUrl: string;
+  instanceSlug?: string;
   siteUrl?: string;
   mediaBaseUrl?: string;
   supabaseUrl?: string;
   supabaseAnonKey?: string;
+  r2Configured?: boolean;
   latencyMs?: number;
   error?: string;
 }
@@ -362,10 +370,12 @@ export async function probeChronoServer(rawUrl: string): Promise<RemoteChronoSer
 
     const data = (await res.json()) as {
       ok?: boolean;
+      instanceSlug?: string;
       siteUrl?: string;
       mediaBaseUrl?: string;
       supabaseUrl?: string;
       supabaseAnonKey?: string;
+      r2Configured?: boolean;
     };
 
     if (!data?.supabaseUrl || !data?.supabaseAnonKey) {
@@ -383,10 +393,12 @@ export async function probeChronoServer(rawUrl: string): Promise<RemoteChronoSer
     return {
       ok: true,
       serverUrl,
+      instanceSlug: (data.instanceSlug || "").trim(),
       siteUrl: (data.siteUrl || serverUrl).trim(),
       mediaBaseUrl: (data.mediaBaseUrl || `${serverUrl}/media`).trim(),
       supabaseUrl: data.supabaseUrl,
       supabaseAnonKey: data.supabaseAnonKey,
+      r2Configured: Boolean(data.r2Configured),
       latencyMs: elapsed,
     };
   } catch (err: unknown) {

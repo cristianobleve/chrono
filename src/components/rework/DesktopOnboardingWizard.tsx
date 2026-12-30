@@ -55,12 +55,16 @@ export const DesktopOnboardingWizard: React.FC<DesktopOnboardingWizardProps> = (
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [dbChoice, setDbChoice] = useState<DesktopDatabaseChoice>(initialDbChoice);
   const [serverUrl, setServerUrl] = useState(initialCfg.serverUrl || "");
+  const [instanceSlug, setInstanceSlug] = useState(initialCfg.instanceSlug || "");
+  const [connectorUrl, setConnectorUrl] = useState(initialCfg.connectorUrl || "http://127.0.0.1:4789");
   const [supabaseUrl, setSupabaseUrl] = useState(initialCfg.supabaseUrl || "");
   const [supabaseAnonKey, setSupabaseAnonKey] = useState(initialCfg.supabaseAnonKey || "");
   const [storageMode, setStorageMode] = useState<ChronoStorageMode>(
     initialCfg.storageMode || (initialDbChoice === "local_sqlite" ? "local" : "instance_proxy")
   );
   const [mediaBaseUrl, setMediaBaseUrl] = useState(initialCfg.mediaBaseUrl || "");
+  const [connectorProbeMsg, setConnectorProbeMsg] = useState<string | null>(null);
+  const [probingConnector, setProbingConnector] = useState(false);
 
   const [probeState, setProbeState] = useState<ProbeVerificationState>({
     status: "idle",
@@ -122,6 +126,9 @@ export const DesktopOnboardingWizard: React.FC<DesktopOnboardingWizardProps> = (
     }
 
     setServerUrl(res.serverUrl);
+    if (res.instanceSlug !== undefined) {
+      setInstanceSlug(res.instanceSlug);
+    }
     setSupabaseUrl(res.supabaseUrl);
     setSupabaseAnonKey(res.supabaseAnonKey);
     if (res.mediaBaseUrl) {
@@ -131,12 +138,49 @@ export const DesktopOnboardingWizard: React.FC<DesktopOnboardingWizardProps> = (
     setProbeState({
       status: "ok",
       latencyMs: res.latencyMs,
-      message: tf(
-        "Runtime configuration loaded from /api/public-config ({ms} ms).",
-        "Configurazione caricata a runtime da /api/public-config ({ms} ms).",
-        { ms: res.latencyMs ?? 0 }
-      ),
+      message: res.r2Configured
+        ? tf(
+            "Loaded /api/public-config + R2 Storage active ({ms} ms).",
+            "Caricato /api/public-config con R2 Storage attivo ({ms} ms).",
+            { ms: res.latencyMs ?? 0 }
+          )
+        : tf(
+            "Runtime configuration loaded from /api/public-config ({ms} ms).",
+            "Configurazione caricata a runtime da /api/public-config ({ms} ms).",
+            { ms: res.latencyMs ?? 0 }
+          ),
     });
+  };
+
+  const handleProbeLocalConnector = async () => {
+    const cleanConn = normalizeServerUrl(connectorUrl) || "http://127.0.0.1:4789";
+    setConnectorUrl(cleanConn);
+    setProbingConnector(true);
+    setConnectorProbeMsg(null);
+    try {
+      const res = await fetch(`${cleanConn}/v1/health`, { method: "GET" });
+      if (res.status === 401 || res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; version?: string; engine?: string };
+        setConnectorProbeMsg(
+          data?.ok
+            ? tr("Chrono Connector reachable on ", "Chrono Connector attivo su ") + cleanConn
+            : tr("Chrono Connector listening (API auth active) on ", "Chrono Connector in ascolto (auth API attiva) su ") + cleanConn
+        );
+      } else {
+        setConnectorProbeMsg(
+          tf("Connector returned HTTP {status}.", "Connector ha risposto HTTP {status}.", { status: res.status })
+        );
+      }
+    } catch {
+      setConnectorProbeMsg(
+        tr(
+          "Chrono Connector not running locally (optional). Launch it if AI agents use local sync.",
+          "Chrono Connector non avviato in locale (opzionale). Avvialo se gli AI Agent usano la sync locale."
+        )
+      );
+    } finally {
+      setProbingConnector(false);
+    }
   };
 
   const handleProbeSupabaseDirect = async () => {
@@ -237,6 +281,7 @@ export const DesktopOnboardingWizard: React.FC<DesktopOnboardingWizardProps> = (
           return;
         }
         setServerUrl(res.serverUrl);
+        if (res.instanceSlug !== undefined) setInstanceSlug(res.instanceSlug);
         setSupabaseUrl(res.supabaseUrl);
         setSupabaseAnonKey(res.supabaseAnonKey);
         if (res.mediaBaseUrl) setMediaBaseUrl(res.mediaBaseUrl);
@@ -310,6 +355,8 @@ export const DesktopOnboardingWizard: React.FC<DesktopOnboardingWizardProps> = (
         mode: isLocal ? "local" : "cloud",
         offlineMode: isLocal,
         setupCompleted: true,
+        instanceSlug: isLocal ? "" : instanceSlug.trim(),
+        connectorUrl: normalizeServerUrl(connectorUrl) || "http://127.0.0.1:4789",
         serverUrl: cleanServer,
         supabaseUrl: cleanSupabaseUrl,
         supabaseAnonKey: cleanAnon,
@@ -374,9 +421,7 @@ export const DesktopOnboardingWizard: React.FC<DesktopOnboardingWizardProps> = (
         {/* Top bar (flowless, no divider line) */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-9 h-9 rw-squircle-badge bg-[#121317] border border-[#262932] flex items-center justify-center shrink-0">
-              <img src="/chrono-icon.svg" alt="" className="w-4 h-4" />
-            </span>
+            <img src="/chrono-icon.svg" alt="" className="w-6 h-6 shrink-0" />
             <div className="flex flex-col min-w-0">
               <h1 className="rw-font-display text-[18px] font-semibold tracking-[-0.02em] text-[#f1f3f5]">
                 {tr("Configure Chrono Desktop", "Configura Chrono Desktop")}
@@ -724,12 +769,39 @@ export const DesktopOnboardingWizard: React.FC<DesktopOnboardingWizardProps> = (
                       />
                       <span className="text-[11.5px] text-[#8a909d]">
                         {tr(
-                          "Private S3/R2 signing keys stay strictly on your server or chrono-connector.",
-                          "Le chiavi private S3 o R2 restano esclusivamente sul server o in chrono-connector."
+                          "Private S3/R2 signing keys stay strictly on your Web server (/setup) or chrono-connector.",
+                          "Le chiavi private S3 o R2 restano esclusivamente sul server Web (/setup) o in chrono-connector."
                         )}
                       </span>
                     </div>
                   )}
+
+                  <div className="flex flex-col gap-1.5 pt-1">
+                    <label htmlFor="wizard-connector-url" className="text-[12px] font-medium text-[#d4d8e0]">
+                      {tr("Optional Local Chrono Connector URL", "Indirizzo Chrono Connector locale (opzionale)")}
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        id="wizard-connector-url"
+                        type="url"
+                        value={connectorUrl}
+                        onChange={(e) => setConnectorUrl(e.target.value)}
+                        placeholder="http://127.0.0.1:4789"
+                        className="flex-1 min-h-11 px-3.5 rw-squircle-control bg-[#0c0d10] border border-[#2a2e39] text-[12.5px] font-mono text-[#f1f3f5] outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={probingConnector}
+                        onClick={() => void handleProbeLocalConnector()}
+                        className="min-h-11 px-3.5 rw-squircle-control bg-[#1c1e25] border border-[#323642] text-[12px] text-[#f1f3f5] cursor-pointer shrink-0"
+                      >
+                        {probingConnector ? tr("Testing...", "Verifica...") : tr("Verify Connector", "Verifica Connector")}
+                      </button>
+                    </div>
+                    {connectorProbeMsg && (
+                      <span className="text-[11.5px] text-[#9ea4b0]">{connectorProbeMsg}</span>
+                    )}
+                  </div>
                 </div>
               )}
             </>

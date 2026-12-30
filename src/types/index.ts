@@ -389,6 +389,7 @@ export interface UserPreferences {
   usePointerCursors: boolean;
   underlineLinks: boolean;
   theme: "dark" | "light" | "system";
+  colorPalette?: "monochrome" | "slate" | "cobalt" | "emerald" | "stone";
   language?: "en" | "it";
   geminiApiKey?: string;
   aiModel?: string;

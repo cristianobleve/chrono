@@ -1583,7 +1583,7 @@ pub const SETUP_HTML: &str = r####"
 
             <div class="rw-setup-grid-2">
               <div class="rw-setup-field t-input-wrap" id="wrap_wiz_supabaseBucket">
-                <label for="wiz_supabaseBucket" class="rw-setup-label">Bucket Name</label>
+                <label for="wiz_supabaseBucket" class="rw-setup-label" id="lbl_wiz_supabaseBucket">Bucket Name</label>
                 <input type="text" id="wiz_supabaseBucket" class="rw-input t-input t-error-shake" placeholder="chrono-media" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" data-error="err_wiz_supabaseBucket" required />
                 <p id="err_wiz_supabaseBucket" class="t-error-msg"></p>
               </div>
@@ -1594,9 +1594,54 @@ pub const SETUP_HTML: &str = r####"
               </div>
 
               <div class="rw-setup-field t-input-wrap" id="wiz_mediaS3EndpointWrap" hidden>
-                <label for="wiz_mediaS3Endpoint" class="rw-setup-label">S3 or Custom Endpoint URL</label>
-                <input type="url" id="wiz_mediaS3Endpoint" class="rw-input t-input t-error-shake" placeholder="https://s3.example.com" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" data-error="err_wiz_mediaS3Endpoint" />
+                <label for="wiz_mediaS3Endpoint" class="rw-setup-label">S3 / R2 or Custom Endpoint URL</label>
+                <input type="url" id="wiz_mediaS3Endpoint" class="rw-input t-input t-error-shake" placeholder="https://&lt;account&gt;.eu.r2.cloudflarestorage.com" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" data-error="err_wiz_mediaS3Endpoint" />
                 <p id="err_wiz_mediaS3Endpoint" class="t-error-msg"></p>
+              </div>
+            </div>
+
+            <div class="rw-setup-fields" id="wiz_mediaS3CredsWrap" hidden>
+              <div class="rw-setup-grid-2">
+                <div class="rw-setup-field t-input-wrap" id="wrap_wiz_mediaS3Bucket">
+                  <label for="wiz_mediaS3Bucket" class="rw-setup-label">S3 / R2 Bucket Name</label>
+                  <input type="text" id="wiz_mediaS3Bucket" class="rw-input t-input t-error-shake" placeholder="chrono-assets" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" data-error="err_wiz_mediaS3Bucket" />
+                  <p id="err_wiz_mediaS3Bucket" class="t-error-msg"></p>
+                </div>
+
+                <div class="rw-setup-field">
+                  <label for="wiz_mediaS3Region" class="rw-setup-label">Region</label>
+                  <input type="text" id="wiz_mediaS3Region" class="rw-input" placeholder="auto" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" />
+                </div>
+              </div>
+
+              <div class="rw-setup-grid-2">
+                <div class="rw-setup-field t-input-wrap" id="wrap_wiz_mediaS3AccessKeyId">
+                  <label for="wiz_mediaS3AccessKeyId" class="rw-setup-label">S3 / R2 Access Key ID</label>
+                  <input type="text" id="wiz_mediaS3AccessKeyId" class="rw-input t-input t-error-shake" placeholder="Access key ID..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" data-error="err_wiz_mediaS3AccessKeyId" />
+                  <p id="err_wiz_mediaS3AccessKeyId" class="t-error-msg"></p>
+                </div>
+
+                <div class="rw-setup-field t-input-wrap" id="wrap_wiz_mediaS3SecretAccessKey">
+                  <div class="rw-setup-label-row">
+                    <label for="wiz_mediaS3SecretAccessKey" class="rw-setup-label">S3 / R2 Secret Access Key</label>
+                    <span id="wizMediaS3KeySavedBadge" class="rw-setup-saved-tag" hidden>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                      <span>Configured</span>
+                    </span>
+                  </div>
+                  <div class="rw-input-wrap">
+                    <input type="password" id="wiz_mediaS3SecretAccessKey" class="rw-input t-input t-error-shake" placeholder="Leave blank to keep existing..." autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" data-error="err_wiz_mediaS3SecretAccessKey" />
+                    <button type="button" class="rw-eye-btn" data-toggle-secret="wiz_mediaS3SecretAccessKey" aria-pressed="false" aria-label="Show S3 secret key">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </div>
+                  <p id="err_wiz_mediaS3SecretAccessKey" class="t-error-msg"></p>
+                </div>
+              </div>
+
+              <div class="rw-setup-field">
+                <label for="wiz_mediaS3PublicUrl" class="rw-setup-label">S3 / R2 Public Media Domain (optional)</label>
+                <input type="url" id="wiz_mediaS3PublicUrl" class="rw-input" placeholder="https://assets.example.com" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false" />
               </div>
             </div>
 
@@ -2192,12 +2237,17 @@ pub const SETUP_JS: &str = r####"
     }
 
     const mediaProv = wizardState.mediaRemoteProvider;
+    const sbBucketWrap = byId("wrap_wiz_supabaseBucket");
     const sbPathWrap = byId("wiz_supabaseStoragePathWrap");
     const s3Wrap = byId("wiz_mediaS3EndpointWrap");
+    const s3CredsWrap = byId("wiz_mediaS3CredsWrap");
     const mediaSbAuthWrap = byId("wiz_mediaRemoteSupabaseAuthWrap");
     const isSupabaseStorage = mediaProv === "supabase";
+    const isS3OrR2 = mediaProv === "r2" || mediaProv === "s3";
+    if (sbBucketWrap) sbBucketWrap.hidden = isS3OrR2;
     if (sbPathWrap) sbPathWrap.hidden = !isSupabaseStorage;
     if (s3Wrap) s3Wrap.hidden = isSupabaseStorage;
+    if (s3CredsWrap) s3CredsWrap.hidden = !isS3OrR2;
     if (mediaSbAuthWrap) {
       const showAuth = isSupabaseStorage && wizardState.dbBranch !== "cloud";
       mediaSbAuthWrap.hidden = !showAuth;
@@ -2383,13 +2433,13 @@ pub const SETUP_JS: &str = r####"
 
   function validateMediaRemoteStep() {
     clearStepErrors("media-remote");
-    const bucket = (byId("wiz_supabaseBucket")?.value || "").trim();
-    if (!bucket) {
-      setFieldError("wiz_supabaseBucket", "Enter a target bucket or container name.");
-      byId("wiz_supabaseBucket")?.focus();
-      return false;
-    }
     if (wizardState.mediaRemoteProvider === "supabase") {
+      const bucket = (byId("wiz_supabaseBucket")?.value || "").trim();
+      if (!bucket) {
+        setFieldError("wiz_supabaseBucket", "Enter a target bucket or container name.");
+        byId("wiz_supabaseBucket")?.focus();
+        return false;
+      }
       if (wizardState.dbBranch !== "cloud") {
         const sbUrl = (byId("wiz_mediaSupabaseUrl")?.value || "").trim();
         if (!isValidUrlString(sbUrl)) {
@@ -2405,7 +2455,39 @@ pub const SETUP_JS: &str = r####"
           return false;
         }
       }
+    } else if (wizardState.mediaRemoteProvider === "r2" || wizardState.mediaRemoteProvider === "s3") {
+      const s3Url = (byId("wiz_mediaS3Endpoint")?.value || "").trim();
+      if (!isValidUrlString(s3Url)) {
+        setFieldError("wiz_mediaS3Endpoint", "Enter a valid R2 or S3 endpoint URL.");
+        byId("wiz_mediaS3Endpoint")?.focus();
+        return false;
+      }
+      const s3Bucket = (byId("wiz_mediaS3Bucket")?.value || "").trim();
+      if (!s3Bucket) {
+        setFieldError("wiz_mediaS3Bucket", "Enter the target R2 or S3 bucket name.");
+        byId("wiz_mediaS3Bucket")?.focus();
+        return false;
+      }
+      const ak = (byId("wiz_mediaS3AccessKeyId")?.value || "").trim();
+      if (!ak) {
+        setFieldError("wiz_mediaS3AccessKeyId", "Enter your R2 or S3 access key ID.");
+        byId("wiz_mediaS3AccessKeyId")?.focus();
+        return false;
+      }
+      const sk = (byId("wiz_mediaS3SecretAccessKey")?.value || "").trim();
+      const hasSavedS3Key = Boolean(typeof currentConfig === "object" && currentConfig && currentConfig.mediaS3SecretAccessKeySet);
+      if (!sk && !hasSavedS3Key) {
+        setFieldError("wiz_mediaS3SecretAccessKey", "Enter your R2 or S3 secret access key.");
+        byId("wiz_mediaS3SecretAccessKey")?.focus();
+        return false;
+      }
     } else {
+      const bucket = (byId("wiz_supabaseBucket")?.value || "").trim();
+      if (!bucket) {
+        setFieldError("wiz_supabaseBucket", "Enter a target container name.");
+        byId("wiz_supabaseBucket")?.focus();
+        return false;
+      }
       const s3Url = (byId("wiz_mediaS3Endpoint")?.value || "").trim();
       if (!isValidUrlString(s3Url)) {
         setFieldError("wiz_mediaS3Endpoint", "Enter a valid storage endpoint URL.");
@@ -2482,6 +2564,10 @@ pub const SETUP_JS: &str = r####"
       mediaMaxUploadMb: maxUploadMb,
       sqlitePath: (byId("wiz_sqlitePath")?.value || "").trim(),
       mediaS3Endpoint: (byId("wiz_mediaS3Endpoint")?.value || "").trim(),
+      mediaS3Bucket: (byId("wiz_mediaS3Bucket")?.value || "").trim(),
+      mediaS3Region: (byId("wiz_mediaS3Region")?.value || "auto").trim(),
+      mediaS3PublicUrl: (byId("wiz_mediaS3PublicUrl")?.value || "").trim(),
+      mediaS3AccessKeyId: (byId("wiz_mediaS3AccessKeyId")?.value || "").trim(),
       localMediaDir: (byId("wiz_localMediaDir")?.value || "").trim(),
       localDbHost: (byId("wiz_localHost")?.value || "127.0.0.1").trim(),
       localDbPort: Number((byId("wiz_localPort")?.value || "5432").trim()) || 5432,
@@ -2502,6 +2588,9 @@ pub const SETUP_JS: &str = r####"
 
     const apiKey = (byId("wiz_defaultApiKey")?.value || "").trim();
     if (apiKey) payload.defaultApiKey = apiKey;
+
+    const s3Secret = (byId("wiz_mediaS3SecretAccessKey")?.value || "").trim();
+    if (s3Secret) payload.mediaS3SecretAccessKey = s3Secret;
 
     return payload;
   }
@@ -2548,7 +2637,10 @@ pub const SETUP_JS: &str = r####"
 
     if (wizardState.mediaBranch === "remote") {
       addSummaryRow(mediaList, "Target", "Remote (" + wizardState.mediaRemoteProvider + ")");
-      addSummaryRow(mediaList, "Bucket", data.supabaseBucket || "chrono-media");
+      const effectiveBucket = (wizardState.mediaRemoteProvider === "r2" || wizardState.mediaRemoteProvider === "s3")
+        ? (data.mediaS3Bucket || "chrono-assets")
+        : (data.supabaseBucket || "chrono-media");
+      addSummaryRow(mediaList, "Bucket", effectiveBucket);
       addSummaryRow(mediaList, "WebP / Max", (data.mediaAlwaysWebp ? "Lossless WebP" : "Original") + ", " + data.mediaCoverMaxWidth + "px / " + data.mediaMaxUploadMb + "MB");
     } else {
       addSummaryRow(mediaList, "Target", "Local Directory");
@@ -2840,6 +2932,7 @@ pub const SETUP_JS: &str = r####"
           value: wizardState.mediaRemoteProvider,
           options: [
             { value: "supabase", label: "Supabase Storage Bucket", hint: "default" },
+            { value: "r2", label: "Cloudflare R2 (SigV4)", hint: "auto" },
             { value: "s3", label: "S3-Compatible Bucket" },
             { value: "custom", label: "Custom Media Endpoint" }
           ],
@@ -3092,6 +3185,11 @@ pub const SETUP_JS: &str = r####"
         supabaseSecretKey: probeSbKey || undefined,
         supabaseBucket: (byId("wiz_supabaseBucket")?.value || "chrono-media").trim(),
         mediaS3Endpoint: (byId("wiz_mediaS3Endpoint")?.value || "").trim(),
+        mediaS3Bucket: (byId("wiz_mediaS3Bucket")?.value || "").trim(),
+        mediaS3Region: (byId("wiz_mediaS3Region")?.value || "auto").trim(),
+        mediaS3PublicUrl: (byId("wiz_mediaS3PublicUrl")?.value || "").trim(),
+        mediaS3AccessKeyId: (byId("wiz_mediaS3AccessKeyId")?.value || "").trim(),
+        mediaS3SecretAccessKey: (byId("wiz_mediaS3SecretAccessKey")?.value || "").trim() || undefined,
         publicMediaBaseUrl: (byId("wiz_publicMediaBaseUrl")?.value || "").trim()
       }, byId("mediaRemoteTestBtn"));
     });
@@ -3301,7 +3399,7 @@ pub const SETUP_JS: &str = r####"
     if (c.dbProvider && LOCAL_DB_PORTS[c.dbProvider]) {
       wizardState.dbLocalProvider = c.dbProvider;
     }
-    if (c.mediaProvider && ["supabase", "s3", "custom"].includes(c.mediaProvider)) {
+    if (c.mediaProvider && ["supabase", "r2", "s3", "custom"].includes(c.mediaProvider)) {
       wizardState.mediaRemoteProvider = c.mediaProvider;
     }
 
@@ -3337,6 +3435,13 @@ pub const SETUP_JS: &str = r####"
     setVal("wiz_supabaseBucket", c.supabaseBucket || "chrono-media");
     setVal("wiz_supabaseStoragePath", c.supabaseStoragePath || "/storage/v1");
     setVal("wiz_mediaS3Endpoint", c.mediaS3Endpoint || "");
+    setVal("wiz_mediaS3Bucket", c.mediaS3Bucket || "chrono-assets");
+    setVal("wiz_mediaS3Region", c.mediaS3Region || "auto");
+    setVal("wiz_mediaS3PublicUrl", c.mediaS3PublicUrl || "");
+    setVal("wiz_mediaS3AccessKeyId", c.mediaS3AccessKeyId || "");
+    setVal("wiz_mediaS3SecretAccessKey", "");
+    const s3Saved = byId("wizMediaS3KeySavedBadge");
+    if (s3Saved) s3Saved.hidden = !c.mediaS3SecretAccessKeySet;
     setVal("wiz_mediaSupabaseUrl", c.supabaseUrl || "");
     setVal("wiz_mediaSupabaseSecretKey", "");
     const mediaSbSaved = byId("wizMediaSbKeySavedBadge");

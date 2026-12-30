@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateApiRequest } from "@/lib/apiAuth";
+import { ensureRuntimeConfigLoaded } from "@/lib/runtimeConfig";
 import {
   getGooglePickerPublicConfig,
   getValidGoogleAccessToken,
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest) {
       appOrigin: req.nextUrl.origin,
     });
 
+    await ensureRuntimeConfigLoaded();
     const pickerPublic = getGooglePickerPublicConfig();
 
     return NextResponse.json({

@@ -4,8 +4,8 @@ import React, { Suspense, useEffect, useState } from "react";
 import { useLinearStore } from "@/store/useLinearStore";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Eye, EyeOff, Fingerprint, HardDrive, WifiOff } from "lucide-react";
-import { ChronoWordmark } from "@/components/ui/ChronoLogo";
+import { Eye, EyeOff, Fingerprint, HardDrive, Sliders, WifiOff } from "lucide-react";
+import { ChronoBrandLockup } from "@/components/ui/ChronoLogo";
 import { Silk } from "@/components/ui/react-bits/Silk";
 import { isPasskeySupported } from "@/lib/passkeyAuth";
 import { refreshSupabaseClient, supabase } from "@/lib/supabase";
@@ -41,6 +41,10 @@ function LoginContent() {
   const [isDesktop, setIsDesktop] = useState(false);
   const [networkOnline, setNetworkOnline] = useState(true);
   const [serverUrl, setServerUrl] = useState("");
+  const [instanceSlug, setInstanceSlug] = useState(
+    (process.env.NEXT_PUBLIC_INSTANCE_SLUG || process.env.NEXT_PUBLIC_INSTANCE_NAME || "").trim()
+  );
+  const [unconfiguredWeb, setUnconfiguredWeb] = useState(false);
 
   useEffect(() => {
     setPasskeyAvailable(isPasskeySupported());
@@ -48,7 +52,27 @@ function LoginContent() {
     setIsDesktop(desktop);
     setNetworkOnline(hasNetworkConnection());
     if (desktop) {
-      setServerUrl(getCloudConfig().serverUrl || "");
+      const cfg = getCloudConfig();
+      setServerUrl(cfg.serverUrl || "");
+      if (cfg.instanceSlug) {
+        setInstanceSlug(cfg.instanceSlug);
+      }
+    } else {
+      fetch("/api/public-config", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data) return;
+          const slug = typeof data.instanceSlug === "string" && data.instanceSlug.trim()
+            ? data.instanceSlug.trim()
+            : typeof data.instanceName === "string"
+              ? data.instanceName.trim()
+              : "";
+          if (slug) setInstanceSlug(slug);
+          if (data.mode === "unconfigured") {
+            setUnconfiguredWeb(true);
+          }
+        })
+        .catch(() => {});
     }
     const onOnline = () => setNetworkOnline(true);
     const onOffline = () => setNetworkOnline(false);
@@ -245,11 +269,8 @@ function LoginContent() {
     <div className="chrono-rework-shell min-h-screen w-full bg-[#090a0d] flex flex-col lg:flex-row select-none text-[#f1f3f5]">
       <div className="w-full lg:w-[470px] xl:w-[500px] flex flex-col justify-between p-6 sm:p-10 md:p-12 z-20 bg-[#121317] shrink-0">
         <header className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5 rw-squircle-control focus-visible:outline-2" aria-label="Chrono home">
-            <div className="w-8 h-8 rw-squircle-badge bg-[#17191f] border border-[#262932] flex items-center justify-center">
-              <img src="/icon.png" alt="" className="h-5 w-5 object-contain" />
-            </div>
-            <ChronoWordmark logoSize={15} />
+          <Link href="/" className="inline-flex items-center rw-squircle-control focus-visible:outline-2" aria-label="Chrono home">
+            <ChronoBrandLockup instanceSlug={instanceSlug} logoSize={15} iconSize={22} />
           </Link>
         </header>
 
@@ -268,6 +289,25 @@ function LoginContent() {
                   : "Sign in to your Chrono workspace."}
             </p>
           </div>
+
+          {!isDesktop && unconfiguredWeb && (
+            <div className="rw-squircle-tray p-3.5 border border-[#262932] flex flex-col gap-2.5">
+              <div className="flex items-start gap-2.5 text-[12px] text-[#d4d8e0]">
+                <Sliders className="w-4 h-4 shrink-0 mt-0.5 text-[#9ea4b0]" />
+                <span>
+                  {isIt
+                    ? "Istanza non ancora configurata. Completa Supabase, Cloudflare R2 e le chiavi API dal wizard web."
+                    : "Instance not configured yet. Set up Supabase, Cloudflare R2, and API keys from the web wizard."}
+                </span>
+              </div>
+              <Link
+                href="/setup"
+                className="min-h-10 px-3.5 rw-squircle-control bg-[#f1f3f5] text-[#0c0d10] text-[12px] font-semibold inline-flex items-center justify-center self-start"
+              >
+                {isIt ? "Configura istanza (/setup)" : "Configure instance (/setup)"}
+              </Link>
+            </div>
+          )}
 
           {isDesktop && (
             <button

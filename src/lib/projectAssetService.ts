@@ -13,6 +13,7 @@ import {
   headS3Object,
   isR2AssetsConfigured,
   putS3Object,
+  resolveS3StorageConfig,
 } from "./s3Storage";
 import { getSupabaseAdmin } from "./supabaseStorage";
 import type {
@@ -465,7 +466,7 @@ export async function listWorkspaceOrProjectAssets(params: {
   };
 }> {
   const supabase = getSupabaseAdmin();
-  const s3Cfg = getS3StorageConfig();
+  const s3Cfg = await resolveS3StorageConfig();
   const includeAggregated = params.includeAggregated !== false;
 
   const [projectsRes, issuesRes, costsRes, clientsRes, accountsRes, pmRes] =
@@ -854,7 +855,7 @@ export async function createPresignedProjectAssetUpload(params: {
     filename: cleanFilename,
   });
 
-  const s3Cfg = getS3StorageConfig();
+  const s3Cfg = await resolveS3StorageConfig();
   const useR2 = s3Cfg.configured;
   const storageProvider: ProjectAssetStorageProvider = useR2
     ? s3Cfg.provider === "s3"

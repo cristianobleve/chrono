@@ -64,6 +64,10 @@ const CONNECTOR_FORMAT_KEYS: &[&str] = &[
     "mediaProvider",
     "mediaS3Endpoint",
     "mediaS3Region",
+    "mediaS3Bucket",
+    "mediaS3AccessKeyId",
+    "mediaS3SecretAccessKey",
+    "mediaS3PublicUrl",
     "localMediaDir",
 ];
 
@@ -119,6 +123,9 @@ const NON_SECRET_CONNECTOR_KEYS: &[&str] = &[
     "mediaProvider",
     "mediaS3Endpoint",
     "mediaS3Region",
+    "mediaS3Bucket",
+    "mediaS3AccessKeyId",
+    "mediaS3PublicUrl",
     "localMediaDir",
 ];
 
@@ -442,6 +449,9 @@ pub fn handle_setup_import(state: &AppState, body: &[u8]) -> HttpReply {
             if let Some(db_pass) = non_empty_str(parsed_obj.get("localDbPassword")) {
                 local_db_password_included = true;
                 mapped_patch.insert("localDbPassword".into(), json!(db_pass));
+            }
+            if let Some(s3_secret) = non_empty_str(parsed_obj.get("mediaS3SecretAccessKey")) {
+                mapped_patch.insert("mediaS3SecretAccessKey".into(), json!(s3_secret));
             }
         }
         "chrono-cli-config" => {

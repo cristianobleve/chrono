@@ -1,7 +1,7 @@
 import type { AuthenticatedApiContext } from "./apiAuth";
 import { CHRONO_MEDIA_BUCKET, extractChronoMediaPath } from "./mediaUrl";
 import { uploadBufferAsProjectAsset } from "./projectAssetService";
-import { getS3StorageConfig, putS3Object } from "./s3Storage";
+import { putS3Object, resolveS3StorageConfig } from "./s3Storage";
 import { getSupabaseAdmin } from "./supabaseStorage";
 import type { IssueAttachment } from "@/types";
 
@@ -48,7 +48,7 @@ export async function migrateWorkspaceSupabaseAssetsToR2(params: {
   dryRun?: boolean;
   includePublicMedia?: boolean;
 }): Promise<AssetMigrationReport> {
-  const s3Cfg = getS3StorageConfig();
+  const s3Cfg = await resolveS3StorageConfig();
   const dryRun = Boolean(params.dryRun);
   const report: AssetMigrationReport = {
     dryRun,

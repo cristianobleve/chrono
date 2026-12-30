@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import { decryptSecrets } from "@/lib/nodes/crypto";
 import { getSupabaseAdmin } from "@/lib/supabaseStorage";
+import { ensureRuntimeConfigLoaded, getRuntimeEnv } from "@/lib/runtimeConfig";
 import { getRuntimeLanguage, tf, type SupportedLanguage } from "@/i18n/translator";
 
 export type SmtpEncryptionMode = "tls" | "starttls" | "none";
@@ -62,7 +63,7 @@ export function normalizeRejectUnauthorized(value: unknown): boolean {
 }
 
 export function formatFromIdentity(fromEmail?: string, fromName?: string): string {
-  const fallback = sanitizeHeaderText(process.env.SMTP_FROM || "Chrono <noreply@chrono.local>");
+  const fallback = sanitizeHeaderText(getRuntimeEnv("SMTP_FROM") || "Chrono <noreply@chrono.local>");
   const cleanEmail = sanitizeHeaderText(fromEmail || "", 180);
   const cleanName = sanitizeHeaderText(fromName || "", 100);
 
@@ -280,15 +281,17 @@ export async function sendSmtpTestEmail(
 }
 
 export function getEnvFallbackSmtpParams(): SmtpTransportParams | null {
-  const pass = process.env.SMTP_PASS;
+  const pass = getRuntimeEnv("SMTP_PASS");
   if (!pass) return null;
 
-  const host = sanitizeHeaderText(process.env.SMTP_HOST || "smtp.resend.com", 253);
-  const rawPort = Number(process.env.SMTP_PORT || 465);
-  const encryption = normalizeSmtpEncryption(process.env.SMTP_ENCRYPTION, rawPort);
+  const host = sanitizeHeaderText(getRuntimeEnv("SMTP_HOST") || "smtp.resend.com", 253);
+  const rawPort = Number(getRuntimeEnv("SMTP_PORT") || 465);
+  const encryption = normalizeSmtpEncryption(getRuntimeEnv("SMTP_ENCRYPTION"), rawPort);
   const port = normalizeSmtpPort(rawPort, encryption);
-  const user = sanitizeHeaderText(process.env.SMTP_USER || "resend", 200);
-  const rejectUnauthorized = normalizeRejectUnauthorized(process.env.SMTP_TLS_REJECT_UNAUTHORIZED);
+  const user = sanitizeHeaderText(getRuntimeEnv("SMTP_USER") || "resend", 200);
+  const rejectUnauthorized = normalizeRejectUnauthorized(
+    getRuntimeEnv("SMTP_TLS_REJECT_UNAUTHORIZED")
+  );
 
   return {
     host,
@@ -296,7 +299,7 @@ export function getEnvFallbackSmtpParams(): SmtpTransportParams | null {
     encryption,
     user,
     pass,
-    fromEmail: sanitizeHeaderText(process.env.SMTP_FROM || "", 180) || undefined,
+    fromEmail: sanitizeHeaderText(getRuntimeEnv("SMTP_FROM") || "", 180) || undefined,
     rejectUnauthorized,
   };
 }
@@ -304,6 +307,7 @@ export function getEnvFallbackSmtpParams(): SmtpTransportParams | null {
 export async function loadWorkspaceSmtpParams(
   workspaceId?: string | null
 ): Promise<{ params: SmtpTransportParams; source: "workspace" | "env" } | null> {
+  await ensureRuntimeConfigLoaded();
   if (workspaceId) {
     try {
       const supabase = getSupabaseAdmin();

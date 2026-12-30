@@ -1,4 +1,5 @@
 import { AwsClient } from "aws4fetch";
+import { ensureRuntimeConfigLoaded, getRuntimeEnv } from "@/lib/runtimeConfig";
 
 export interface S3StorageConfig {
   configured: boolean;
@@ -32,7 +33,7 @@ export interface S3ObjectHead {
 }
 
 function cleanEnv(name: string): string {
-  return (process.env[name] || "").trim();
+  return getRuntimeEnv(name);
 }
 
 function normalizeJurisdiction(raw: string): "eu" | "fedramp" | null {
@@ -96,11 +97,17 @@ export function isR2AssetsConfigured(): boolean {
   return getS3StorageConfig().configured;
 }
 
-function getS3ClientContext(bucketOverride?: string): {
+export async function resolveS3StorageConfig(): Promise<S3StorageConfig> {
+  await ensureRuntimeConfigLoaded();
+  return getS3StorageConfig();
+}
+
+async function getS3ClientContext(bucketOverride?: string): Promise<{
   client: AwsClient;
   endpoint: string;
   bucket: string;
-} {
+}> {
+  await ensureRuntimeConfigLoaded();
   const cfg = getS3StorageConfig();
   const accessKeyId = cleanEnv("R2_ACCESS_KEY_ID") || cleanEnv("S3_ACCESS_KEY_ID");
   const secretAccessKey = cleanEnv("R2_SECRET_ACCESS_KEY") || cleanEnv("S3_SECRET_ACCESS_KEY");
@@ -152,7 +159,7 @@ export async function createS3PresignedPutUrl(params: {
   expiresInSec?: number;
   bucket?: string;
 }): Promise<PresignedUploadResult> {
-  const { client, endpoint, bucket } = getS3ClientContext(params.bucket);
+  const { client, endpoint, bucket } = await getS3ClientContext(params.bucket);
   const ttl = Math.max(60, Math.min(3600, params.expiresInSec ?? 900));
   const url = buildObjectUrl(endpoint, bucket, params.key);
   url.searchParams.set("X-Amz-Expires", String(ttl));
@@ -190,7 +197,7 @@ export async function createS3PresignedGetUrl(params: {
   inlineMimeType?: string | null;
   bucket?: string;
 }): Promise<PresignedDownloadResult> {
-  const { client, endpoint, bucket } = getS3ClientContext(params.bucket);
+  const { client, endpoint, bucket } = await getS3ClientContext(params.bucket);
   const ttl = Math.max(60, Math.min(3600, params.expiresInSec ?? 300));
   const url = buildObjectUrl(endpoint, bucket, params.key);
   url.searchParams.set("X-Amz-Expires", String(ttl));
@@ -226,7 +233,7 @@ export async function putS3Object(params: {
   cacheControl?: string;
   bucket?: string;
 }): Promise<{ etag: string | null }> {
-  const { client, endpoint, bucket } = getS3ClientContext(params.bucket);
+  const { client, endpoint, bucket } = await getS3ClientContext(params.bucket);
   const url = buildObjectUrl(endpoint, bucket, params.key);
   const headers: Record<string, string> = {
     "Content-Type": params.contentType || "application/octet-stream",
@@ -259,7 +266,7 @@ export async function headS3Object(params: {
   key: string;
   bucket?: string;
 }): Promise<S3ObjectHead> {
-  const { client, endpoint, bucket } = getS3ClientContext(params.bucket);
+  const { client, endpoint, bucket } = await getS3ClientContext(params.bucket);
   const url = buildObjectUrl(endpoint, bucket, params.key);
   const res = await client.fetch(url.toString(), { method: "HEAD" });
 
@@ -287,7 +294,7 @@ export async function getS3ObjectBuffer(params: {
   key: string;
   bucket?: string;
 }): Promise<{ buffer: Buffer; contentType: string | null }> {
-  const { client, endpoint, bucket } = getS3ClientContext(params.bucket);
+  const { client, endpoint, bucket } = await getS3ClientContext(params.bucket);
   const url = buildObjectUrl(endpoint, bucket, params.key);
   const res = await client.fetch(url.toString(), { method: "GET" });
 
@@ -308,7 +315,7 @@ export async function deleteS3Object(params: {
   key: string;
   bucket?: string;
 }): Promise<void> {
-  const { client, endpoint, bucket } = getS3ClientContext(params.bucket);
+  const { client, endpoint, bucket } = await getS3ClientContext(params.bucket);
   const url = buildObjectUrl(endpoint, bucket, params.key);
   const res = await client.fetch(url.toString(), { method: "DELETE" });
 

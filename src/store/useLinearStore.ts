@@ -3,6 +3,14 @@ import { persist, createJSONStorage, StateStorage } from "zustand/middleware";
 import { hasConsent } from "@/lib/privacy/consent";
 import { normalizeLanguage, setRuntimeLanguage, trStatic, type SupportedLanguage } from "@/i18n/translator";
 import {
+  applyChronoAppearance,
+  CHRONO_PALETTE_STORAGE_KEY,
+  CHRONO_THEME_STORAGE_KEY,
+  normalizeChronoPalette,
+  normalizeChronoThemeMode,
+  persistChronoAppearance,
+} from "@/lib/theme";
+import {
   Project,
   Issue,
   Milestone,
@@ -132,6 +140,28 @@ const getSavedLang = (): SupportedLanguage => {
   return setRuntimeLanguage("en");
 };
 
+const getSavedTheme = (): "dark" | "light" | "system" => {
+  if (typeof window !== "undefined") {
+    try {
+      const saved = window.localStorage.getItem(CHRONO_THEME_STORAGE_KEY);
+      if (saved === "dark" || saved === "light" || saved === "system") {
+        return saved;
+      }
+    } catch (_) {}
+  }
+  return "dark";
+};
+
+const getSavedColorPalette = () => {
+  if (typeof window !== "undefined") {
+    try {
+      const saved = window.localStorage.getItem(CHRONO_PALETTE_STORAGE_KEY);
+      if (saved) return normalizeChronoPalette(saved);
+    } catch (_) {}
+  }
+  return "monochrome" as const;
+};
+
 const initialPreferences: UserPreferences = {
   defaultHomeView: "projects",
   displayNames: "full_name",
@@ -141,7 +171,8 @@ const initialPreferences: UserPreferences = {
   fontSize: "default",
   usePointerCursors: false,
   underlineLinks: false,
-  theme: "dark",
+  theme: getSavedTheme(),
+  colorPalette: getSavedColorPalette(),
   language: getSavedLang(),
   geminiApiKey: "",
   aiModel: "gemini-flash-lite-latest",
@@ -3363,6 +3394,16 @@ export const useLinearStore = create<LinearState>()(
         }));
 
         if (typeof document !== "undefined") {
+          if (updates.theme !== undefined || updates.colorPalette !== undefined) {
+            const nextTheme = normalizeChronoThemeMode(
+              updates.theme ?? get().preferences?.theme ?? "dark"
+            );
+            const nextPalette = normalizeChronoPalette(
+              updates.colorPalette ?? get().preferences?.colorPalette ?? "monochrome"
+            );
+            applyChronoAppearance(nextTheme, nextPalette);
+            persistChronoAppearance(nextTheme, nextPalette);
+          }
           const canPersistPref = hasConsent("preferences") || isDesktopApp();
           if (updates.defaultHomeView && canPersistPref) {
             document.cookie = `chrono_default_home=${updates.defaultHomeView}; path=/; max-age=31536000; SameSite=Lax`;

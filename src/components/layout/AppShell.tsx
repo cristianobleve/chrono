@@ -74,6 +74,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     pathname === "/login" ||
     pathname === "/signup" ||
     pathname === "/reset-password" ||
+    pathname === "/setup" ||
     pathname.startsWith("/invite/");
   const isHome = pathname === "/";
   const isMarketing = [
@@ -271,9 +272,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {isWorkspaceLoading && (
         <div className="fixed inset-0 z-[999] bg-[#090a0d]/95 flex flex-col items-center justify-center gap-3.5 select-none">
-          <div className="w-12 h-12 rw-squircle-badge bg-[#17191f] border border-[#262932] flex items-center justify-center">
-            <ChronoLogo size={24} glow={false} />
-          </div>
+          <ChronoLogo size={28} glow={false} />
           <div className="flex flex-col items-center gap-1">
             <span className="text-[13.5px] font-semibold text-[#f1f3f5] tracking-tight">
               {t.common.workspaceLoading} &quot;{workspace.name}&quot;

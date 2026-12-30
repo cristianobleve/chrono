@@ -62,6 +62,19 @@
    with Chromium Superellipse Squircles & Stack Sans + Inter typography.
    ========================================================================== */
 
+:root {
+  color-scheme: light dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+:root,
 .chrono-rework-shell,
 .rw-portal-surface {
   --rw-bg-shell: #090a0d;
@@ -83,13 +96,189 @@
 
   --rw-text-primary: #f1f3f5;
   --rw-text-secondary: #9ea4b0;
-  --rw-text-muted: #6c727f;
+  --rw-text-muted: #767d8c;
 
   --rw-accent: #f1f3f5;
+  --rw-accent-hover: #ffffff;
   --rw-accent-fg: #0c0d10;
+  --rw-accent-subtle: rgba(241, 243, 245, 0.12);
+  --rw-backdrop: rgba(6, 7, 10, 0.78);
   --rw-squircle-k: 1.65;
   --rw-font-mono: var(--font-mono), "DM Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+}
 
+/* Palette specializations in Dark Mode (default) */
+:root[data-chrono-palette="slate"],
+:root[data-chrono-palette="slate"] .chrono-rework-shell,
+:root[data-chrono-palette="slate"] .rw-portal-surface {
+  --rw-bg-shell: #0a0d14;
+  --rw-bg-sidebar: #0a0d14;
+  --rw-bg-canvas: #111622;
+  --rw-bg-layer-1: #161c2a;
+  --rw-bg-layer-2: #1c2434;
+  --rw-bg-layer-3: #242e42;
+  --rw-bg-surface: #1c2434;
+  --rw-bg-tray: #161c2a;
+  --rw-bg-elevated: #242e42;
+  --rw-bg-active: #242e42;
+  --rw-border: #273145;
+  --rw-border-subtle: #1f2738;
+  --rw-border-strong: #36445e;
+  --rw-accent: #e2e8f0;
+  --rw-accent-hover: #ffffff;
+  --rw-accent-fg: #090d16;
+}
+
+:root[data-chrono-palette="cobalt"],
+:root[data-chrono-palette="cobalt"] .chrono-rework-shell,
+:root[data-chrono-palette="cobalt"] .rw-portal-surface {
+  --rw-bg-shell: #080a10;
+  --rw-bg-sidebar: #080a10;
+  --rw-bg-canvas: #10131c;
+  --rw-bg-layer-1: #151926;
+  --rw-bg-layer-2: #1b2030;
+  --rw-bg-layer-3: #232a3e;
+  --rw-border: #272f46;
+  --rw-border-subtle: #1f2538;
+  --rw-border-strong: #35405f;
+  --rw-accent: #93c5fd;
+  --rw-accent-hover: #bfdbfe;
+  --rw-accent-fg: #081226;
+  --rw-accent-subtle: rgba(147, 197, 253, 0.16);
+}
+
+:root[data-chrono-palette="emerald"],
+:root[data-chrono-palette="emerald"] .chrono-rework-shell,
+:root[data-chrono-palette="emerald"] .rw-portal-surface {
+  --rw-bg-shell: #080b0a;
+  --rw-bg-sidebar: #080b0a;
+  --rw-bg-canvas: #101513;
+  --rw-bg-layer-1: #141b18;
+  --rw-bg-layer-2: #1a231f;
+  --rw-bg-layer-3: #222e29;
+  --rw-border: #25332d;
+  --rw-border-subtle: #1d2823;
+  --rw-border-strong: #33473e;
+  --rw-accent: #6ee7b7;
+  --rw-accent-hover: #a7f3d0;
+  --rw-accent-fg: #052216;
+  --rw-accent-subtle: rgba(110, 231, 183, 0.14);
+}
+
+:root[data-chrono-palette="stone"],
+:root[data-chrono-palette="stone"] .chrono-rework-shell,
+:root[data-chrono-palette="stone"] .rw-portal-surface {
+  --rw-bg-shell: #0b0b0a;
+  --rw-bg-sidebar: #0b0b0a;
+  --rw-bg-canvas: #141412;
+  --rw-bg-layer-1: #1a1917;
+  --rw-bg-layer-2: #201f1c;
+  --rw-bg-layer-3: #292824;
+  --rw-border: #2d2c28;
+  --rw-border-subtle: #23221f;
+  --rw-border-strong: #3d3b36;
+  --rw-accent: #f5f5f4;
+  --rw-accent-hover: #ffffff;
+  --rw-accent-fg: #141412;
+}
+
+/* Light Mode Base + Palettes */
+:root[data-chrono-resolved-theme="light"],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell,
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface {
+  --rw-bg-shell: #f4f5f7;
+  --rw-bg-sidebar: #f4f5f7;
+  --rw-bg-canvas: #ffffff;
+  --rw-bg-layer-1: #f7f8fa;
+  --rw-bg-layer-2: #ffffff;
+  --rw-bg-layer-3: #eceef2;
+  --rw-bg-surface: #ffffff;
+  --rw-bg-tray: #f3f4f7;
+  --rw-bg-elevated: #ffffff;
+  --rw-bg-hover: rgba(15, 23, 42, 0.055);
+  --rw-bg-active: #e7eaf0;
+
+  --rw-border: #dfe3eb;
+  --rw-border-subtle: #e7eaf0;
+  --rw-border-strong: #c5ccd9;
+  --rw-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+
+  --rw-text-primary: #0d1016;
+  --rw-text-secondary: #4a5262;
+  --rw-text-muted: #5d6678;
+
+  --rw-accent: #0d1016;
+  --rw-accent-hover: #232938;
+  --rw-accent-fg: #ffffff;
+  --rw-accent-subtle: rgba(13, 16, 22, 0.08);
+  --rw-backdrop: rgba(15, 23, 42, 0.42);
+}
+
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="slate"],
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="slate"] .chrono-rework-shell,
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="slate"] .rw-portal-surface {
+  --rw-bg-shell: #eff3f8;
+  --rw-bg-sidebar: #eff3f8;
+  --rw-bg-tray: #edf1f7;
+  --rw-bg-layer-1: #f4f7fb;
+  --rw-bg-layer-3: #e3e9f2;
+  --rw-bg-active: #dce4f0;
+  --rw-border: #d5deea;
+  --rw-border-subtle: #e2e8f2;
+  --rw-border-strong: #b6c3d6;
+  --rw-accent: #0f172a;
+  --rw-accent-hover: #1e293b;
+  --rw-accent-fg: #ffffff;
+}
+
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="cobalt"],
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="cobalt"] .chrono-rework-shell,
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="cobalt"] .rw-portal-surface {
+  --rw-bg-shell: #f2f5fa;
+  --rw-bg-sidebar: #f2f5fa;
+  --rw-bg-tray: #f1f4f9;
+  --rw-bg-layer-1: #f5f7fc;
+  --rw-border: #d8e0ee;
+  --rw-border-strong: #b6c5e0;
+  --rw-accent: #1d4ed8;
+  --rw-accent-hover: #1e40af;
+  --rw-accent-fg: #ffffff;
+  --rw-accent-subtle: rgba(29, 78, 216, 0.1);
+}
+
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="emerald"],
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="emerald"] .chrono-rework-shell,
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="emerald"] .rw-portal-surface {
+  --rw-bg-shell: #f2f6f4;
+  --rw-bg-sidebar: #f2f6f4;
+  --rw-bg-tray: #f1f5f3;
+  --rw-bg-layer-1: #f5f8f6;
+  --rw-border: #d6e2dc;
+  --rw-border-strong: #b5cac0;
+  --rw-accent: #047857;
+  --rw-accent-hover: #065f46;
+  --rw-accent-fg: #ffffff;
+  --rw-accent-subtle: rgba(4, 120, 87, 0.1);
+}
+
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="stone"],
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="stone"] .chrono-rework-shell,
+:root[data-chrono-resolved-theme="light"][data-chrono-palette="stone"] .rw-portal-surface {
+  --rw-bg-shell: #f4f4f2;
+  --rw-bg-sidebar: #f4f4f2;
+  --rw-bg-tray: #f2f2ef;
+  --rw-bg-layer-1: #f7f7f5;
+  --rw-bg-layer-3: #e8e8e4;
+  --rw-border: #dfded9;
+  --rw-border-subtle: #e9e8e4;
+  --rw-border-strong: #c8c6be;
+  --rw-accent: #1c1917;
+  --rw-accent-hover: #292524;
+  --rw-accent-fg: #ffffff;
+}
+
+.chrono-rework-shell,
+.rw-portal-surface {
   color: var(--rw-text-primary);
   font-family: "Stack Sans Text", var(--font-heading), "Inter Display", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -167,10 +356,10 @@
     corner-shape: squircle;
     corner-shape: superellipse(var(--rw-squircle-k, 1.68));
     -webkit-corner-shape: squircle;
-    border: 1px solid #232630;
+    border: 1px solid var(--rw-border);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.045),
-      0 22px 48px -28px rgba(0, 0, 0, 0.85);
+      var(--rw-highlight-top),
+      0 22px 48px -28px rgba(0, 0, 0, 0.45);
   }
 }
 
@@ -237,13 +426,13 @@
 }
 
 .chrono-rework-shell ::selection {
-  background-color: rgba(255, 255, 255, 0.16);
+  background-color: var(--rw-accent-subtle);
   color: var(--rw-text-primary);
 }
 
 .chrono-rework-shell :where(button, a, select, summary, [role="button"], [tabindex]):focus-visible,
 .rw-portal-surface :where(button, a):focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.55);
+  outline: 2px solid var(--rw-accent);
   outline-offset: 2px;
 }
 
@@ -254,7 +443,7 @@
 .chrono-rework-shell input:not(.rw-borderless-input):focus,
 .chrono-rework-shell textarea:not(.rw-borderless-input):focus {
   outline: none;
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: var(--rw-border-strong);
 }
 
 .chrono-rework-shell .rw-borderless-input:focus,
@@ -277,12 +466,12 @@
 }
 
 .chrono-rework-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--rw-border-strong);
   border-radius: 9999px;
 }
 
 .chrono-rework-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--rw-text-muted);
 }
 
 @keyframes rw-panel-enter {
@@ -304,8 +493,8 @@
 :where(dialog.rw-native-dialog) {
   margin: auto;
   padding: 0;
-  border: 1px solid #2b2f3c;
-  background-color: #14161c;
+  border: 1px solid var(--rw-border-strong);
+  background-color: var(--rw-bg-canvas);
   color: var(--rw-text-primary);
   overflow: hidden;
   max-width: min(var(--rw-dialog-maxw, 38rem), calc(100vw - 1.5rem));
@@ -321,7 +510,7 @@ dialog.rw-native-dialog:modal {
 }
 
 dialog.rw-native-dialog::backdrop {
-  background: rgba(6, 7, 10, 0.78);
+  background: var(--rw-backdrop);
   overscroll-behavior: contain;
 }
 
@@ -374,10 +563,183 @@ dialog.rw-native-dialog::backdrop {
 .rw-anchor-popover {
   inset: auto;
   margin: 0;
-  border: 1px solid #323642;
-  background-color: #1a1c23;
-  color: #f1f3f5;
-  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--rw-border-strong);
+  background-color: var(--rw-bg-elevated);
+  color: var(--rw-text-primary);
+  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.35), var(--rw-highlight-top);
+}
+
+/* ==========================================================================
+   Palette Accent & Light-Scheme Utility Mapping Across All Workspace Surfaces
+   ========================================================================== */
+
+:root[data-chrono-palette]:not([data-chrono-palette="monochrome"]) .chrono-rework-shell button.bg-\[\#f1f3f5\],
+:root[data-chrono-palette]:not([data-chrono-palette="monochrome"]) .chrono-rework-shell a.bg-\[\#f1f3f5\],
+:root[data-chrono-palette]:not([data-chrono-palette="monochrome"]) .rw-portal-surface button.bg-\[\#f1f3f5\] {
+  background-color: var(--rw-accent);
+  color: var(--rw-accent-fg);
+}
+
+:root[data-chrono-palette]:not([data-chrono-palette="monochrome"]) .chrono-rework-shell button.bg-\[\#f1f3f5\]:hover,
+:root[data-chrono-palette]:not([data-chrono-palette="monochrome"]) .chrono-rework-shell a.bg-\[\#f1f3f5\]:hover,
+:root[data-chrono-palette]:not([data-chrono-palette="monochrome"]) .rw-portal-surface button.bg-\[\#f1f3f5\]:hover {
+  background-color: var(--rw-accent-hover);
+}
+
+:root[data-chrono-palette]:not([data-chrono-palette="monochrome"]) .chrono-rework-shell .rw-plane-tablist::before {
+  background: var(--rw-accent);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#090a0d\] {
+  background-color: var(--rw-bg-shell);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#0c0d10\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#0b0c0f\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .bg-\[\#0c0d10\] {
+  background-color: var(--rw-bg-layer-1);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#101115\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#111216\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#121317\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .bg-\[\#121317\] {
+  background-color: var(--rw-bg-canvas);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#14151a\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#14161b\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#14161c\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#15171d\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#17191f\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .bg-\[\#14151a\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .bg-\[\#17191f\] {
+  background-color: var(--rw-bg-layer-1);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#191b22\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#1a1c23\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#1c1e25\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#22252f\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#242730\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#262933\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .bg-\[\#1a1c23\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .bg-\[\#1c1e25\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .bg-\[\#242730\] {
+  background-color: var(--rw-bg-layer-3);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#f1f3f5\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .bg-\[\#f1f3f5\] {
+  background-color: var(--rw-accent);
+  color: var(--rw-accent-fg);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#f1f3f5\]:hover,
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .bg-\[\#f1f3f5\]:hover {
+  background-color: var(--rw-accent-hover);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#f1f3f5\] .text-\[\#0c0d10\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#f1f3f5\].text-\[\#0c0d10\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#f1f3f5\].text-\[\#090a0d\] {
+  color: var(--rw-accent-fg);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .hover\:bg-white\/\[0\.03\]:hover,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .hover\:bg-white\/\[0\.045\]:hover,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .hover\:bg-white\/\[0\.06\]:hover,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .hover\:bg-white\/\[0\.07\]:hover,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .hover\:bg-\[\#1c1e25\]:hover,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .hover\:bg-\[\#242730\]:hover,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .hover\:bg-\[\#2c303b\]:hover,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .hover\:bg-\[\#2d313d\]:hover,
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .hover\:bg-white\/\[0\.06\]:hover {
+  background-color: var(--rw-bg-hover);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-\[\#1f222c\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-\[\#20222b\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-\[\#23262f\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-\[\#232630\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-\[\#262932\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-\[\#2a2e39\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-\[\#2b2f3c\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-\[\#2c303b\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-\[\#323642\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-white\/\[0\.08\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .border-white\/\[0\.06\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .border-\[\#262932\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .border-\[\#323642\] {
+  border-color: var(--rw-border);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-\[\#f1f3f5\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-\[\#e1e2e4\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-white,
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .text-\[\#f1f3f5\] {
+  color: var(--rw-text-primary);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-\[\#d4d8e0\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-\[\#c8cdd6\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .text-\[\#d4d8e0\] {
+  color: var(--rw-text-secondary);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-\[\#9ea4b0\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-\[\#8a909d\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-\[\#6c727f\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-\[\#5c6270\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .text-\[\#9ea4b0\],
+:root[data-chrono-resolved-theme="light"] .rw-portal-surface .text-\[\#6c727f\] {
+  color: var(--rw-text-muted);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .hover\:text-white:hover,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .hover\:text-\[\#f1f3f5\]:hover {
+  color: var(--rw-text-primary);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-emerald-300,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-emerald-400 {
+  color: #047857;
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-rose-300,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-rose-400 {
+  color: #be123c;
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-amber-300,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .text-amber-400 {
+  color: #b45309;
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell img[src="/chrono-wordmark.svg"],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell img[src="/chrono-icon.svg"],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell img[src="/icon.png"] {
+  filter: invert(1) brightness(0.16);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#2c303b\] {
+  background-color: #cbd2df;
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#9ea4b0\] {
+  background-color: #ffffff;
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#f1f3f5\] .bg-\[\#0c0d10\],
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell .bg-\[\#f1f3f5\] .text-\[\#9ea4b0\] {
+  background-color: var(--rw-accent-fg);
+  color: var(--rw-accent-fg);
+}
+
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell select,
+:root[data-chrono-resolved-theme="light"] .chrono-rework-shell option {
+  background-color: var(--rw-bg-layer-1);
+  color: var(--rw-text-primary);
 }
 
 .rw-anchor-popover:popover-open {

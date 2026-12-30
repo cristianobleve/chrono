@@ -9,6 +9,7 @@ import {
   decryptSecrets,
   encryptSecrets,
 } from "@/lib/nodes/crypto";
+import { ensureRuntimeConfigLoaded, getRuntimeEnv } from "@/lib/runtimeConfig";
 import {
   decodeDataUrlOrBase64,
   fetchRemoteImageBuffer,
@@ -557,10 +558,11 @@ export async function loadClientEnrichmentSecrets(workspaceId: string): Promise<
   secrets: ClientEnrichmentSecrets;
   hints: Record<string, string>;
 }> {
+  await ensureRuntimeConfigLoaded();
   const envDefaults: ClientEnrichmentSecrets = {
-    openapiApiKey: process.env.OPENAPI_IT_API_KEY || "",
-    brandfetchClientId: process.env.BRANDFETCH_CLIENT_ID || "",
-    logoDevPublicKey: process.env.LOGODEV_PUBLIC_KEY || "",
+    openapiApiKey: getRuntimeEnv("OPENAPI_IT_API_KEY"),
+    brandfetchClientId: getRuntimeEnv("BRANDFETCH_CLIENT_ID"),
+    logoDevPublicKey: getRuntimeEnv("LOGODEV_PUBLIC_KEY"),
   };
 
   try {

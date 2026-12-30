@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Bell,
   Building2,
@@ -16,6 +17,9 @@ import {
   KeyRound,
   LogOut,
   Mail,
+  Monitor,
+  Moon,
+  Palette,
   Plug,
   Plus,
   RefreshCw,
@@ -25,6 +29,7 @@ import {
   ShieldCheck,
   Sliders,
   Sparkles,
+  Sun,
   Terminal,
   Trash2,
   Upload,
@@ -35,6 +40,12 @@ import {
 import { CookieSettingsTrigger } from "@/components/privacy/CookieSettingsTrigger";
 import { useLinearStore } from "@/store/useLinearStore";
 import { useTranslation, getTranslation, type SupportedLanguage } from "@/i18n";
+import {
+  CHRONO_COLOR_PALETTES,
+  resolveEffectiveTheme,
+  type ChronoColorPaletteId,
+  type ChronoThemeMode,
+} from "@/lib/theme";
 import { AVAILABLE_AI_MODELS } from "@/lib/aiModels";
 import {
   apiFetch,
@@ -1269,6 +1280,161 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
         {/* SECTION: PREFERENCES */}
         {activeSection === "preferences" && (
           <div className="flex flex-col gap-5">
+            {/* Appearance: Theme & Color Palette */}
+            <div className="rw-squircle-card p-5 flex flex-col gap-5">
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-2 text-[13px] font-semibold text-[#f1f3f5]">
+                  <Palette className="w-4 h-4 text-[#9ea4b0]" />
+                  <span>{tr("Theme & Color Palette", "Tema e Palette Colori")}</span>
+                </div>
+                <p className="text-[12px] text-[#6c727f]">
+                  {tr(
+                    "Switch between system, dark, or light appearance and select your workspace surface palette.",
+                    "Scegli tra tema di sistema, scuro o chiaro e seleziona la palette del workspace."
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <span className="text-[12px] font-medium text-[#d4d8e0]">
+                  {tr("Color scheme", "Modalità tema")}
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-label={tr("Color scheme", "Modalità tema")}>
+                  {(
+                    [
+                      {
+                        id: "system" as ChronoThemeMode,
+                        label: tr("System", "Sistema"),
+                        sub:
+                          resolveEffectiveTheme("system") === "dark"
+                            ? tr("Currently dark", "Attualmente scuro")
+                            : tr("Currently light", "Attualmente chiaro"),
+                        icon: Monitor,
+                      },
+                      {
+                        id: "dark" as ChronoThemeMode,
+                        label: tr("Dark", "Scuro"),
+                        sub: tr("Obsidian surface", "Superficie scura"),
+                        icon: Moon,
+                      },
+                      {
+                        id: "light" as ChronoThemeMode,
+                        label: tr("Light", "Chiaro"),
+                        sub: tr("High-contrast daylight", "Superficie chiara"),
+                        icon: Sun,
+                      },
+                    ] as const
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    const active = (preferences.theme || "dark") === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          updatePreferences({ theme: item.id });
+                          onNotify(
+                            tf("Theme updated: {theme}", "Tema aggiornato: {theme}", {
+                              theme: item.label,
+                            })
+                          );
+                        }}
+                        className={cn(
+                          "min-h-[54px] px-3.5 py-2.5 rw-squircle-control border text-left flex items-center gap-3 cursor-pointer transition-colors",
+                          active
+                            ? "bg-[#f1f3f5] border-[#f1f3f5] text-[#0c0d10]"
+                            : "bg-[#14151a] border-[#262932] hover:border-[#323642] text-[#f1f3f5]"
+                        )}
+                      >
+                        <Icon
+                          className={cn(
+                            "w-4 h-4 shrink-0",
+                            active ? "text-[#0c0d10]" : "text-[#9ea4b0]"
+                          )}
+                        />
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-[12.5px] font-semibold leading-tight">
+                            {item.label}
+                          </span>
+                          <span
+                            className={cn(
+                              "text-[11px] leading-tight mt-0.5 truncate",
+                              active ? "opacity-80 text-[#0c0d10]" : "text-[#6c727f]"
+                            )}
+                          >
+                            {item.sub}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <span className="text-[12px] font-medium text-[#d4d8e0]">
+                  {tr("Workspace color palette", "Palette colori workspace")}
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5" role="radiogroup" aria-label={tr("Workspace color palette", "Palette colori workspace")}>
+                  {CHRONO_COLOR_PALETTES.map((pal) => {
+                    const active = (preferences.colorPalette || "monochrome") === pal.id;
+                    const resolvedMode = resolveEffectiveTheme(preferences.theme || "dark");
+                    const bgSwatch = resolvedMode === "light" ? pal.swatches.lightBg : pal.swatches.darkBg;
+                    const surfSwatch =
+                      resolvedMode === "light" ? pal.swatches.lightSurface : pal.swatches.darkSurface;
+                    const accSwatch =
+                      resolvedMode === "light" ? pal.swatches.lightAccent : pal.swatches.darkAccent;
+
+                    return (
+                      <button
+                        key={pal.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          updatePreferences({ colorPalette: pal.id as ChronoColorPaletteId });
+                          onNotify(
+                            tf("Palette applied: {name}", "Palette applicata: {name}", {
+                              name: lang === "it" ? pal.nameIt : pal.nameEn,
+                            })
+                          );
+                        }}
+                        className={cn(
+                          "p-3 rw-squircle-control border text-left flex flex-col gap-2.5 cursor-pointer transition-colors min-w-0",
+                          active
+                            ? "bg-[#1c1e25] border-[#f1f3f5]"
+                            : "bg-[#14151a] border-[#262932] hover:border-[#323642]"
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-white/20"
+                              style={{ backgroundColor: bgSwatch }}
+                            />
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-white/20"
+                              style={{ backgroundColor: surfSwatch }}
+                            />
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-white/20"
+                              style={{ backgroundColor: accSwatch }}
+                            />
+                          </div>
+                          {active && <Check className="w-3.5 h-3.5 text-[#f1f3f5] shrink-0" />}
+                        </div>
+                        <span className="text-[12px] font-semibold text-[#f1f3f5] truncate">
+                          {lang === "it" ? pal.nameIt : pal.nameEn}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
             <div className="rw-squircle-card p-5 flex flex-col gap-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex items-center justify-between gap-3">
@@ -2544,6 +2710,15 @@ export const DemoSettingsView: React.FC<DemoSettingsViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {!isDesktopApp() && (
+                  <Link
+                    href="/setup"
+                    className="min-h-10 md:min-h-[32px] px-3.5 rw-squircle-control bg-[#1c1e25] hover:bg-[#242730] border border-[#323642] text-[12px] text-[#f1f3f5] font-medium inline-flex items-center"
+                  >
+                    {tr("Web instance & R2 setup (/setup)", "Setup istanza & R2 (/setup)")}
+                  </Link>
+                )}
+
                 {isDesktopApp() && onOpenDesktopWizard && (
                   <button
                     type="button"
